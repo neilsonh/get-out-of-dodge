@@ -27,7 +27,8 @@ import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
 import { hush, KEYS, LANDING, swoop } from './arrive'
 import { SHOTS } from './goods'
-import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Shape, type Street, type StreetObject } from './town'
+import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Point, type Shape, type Street, type StreetObject } from './town'
+import { bestStreet, seen, streets } from './view'
 
 const query = new URLSearchParams(location.search)
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -99,7 +100,9 @@ const start = nearestRoad(query.has('any') ? drivable : main.length ? main : dat
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
 shelve(shops, [start.x, start.z], field.reachable(start.x, start.z))
-player.yaw = query.has('yaw') ? Number(query.get('yaw')) : Math.atan2(-start.dx * north, -start.dz * north)
+const here: Point = [start.x, start.z]
+const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
+player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(drivable, here), shown, here)
 player.body.rotation.y = player.yaw + Math.PI
 
 const eye = query.get('eye')?.split(',').map(Number)

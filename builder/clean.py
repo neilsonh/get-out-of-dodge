@@ -47,10 +47,14 @@ CLEAR = 0.004
 MOST = 0.3
 JOIN = 6
 GROW = 9
-NUDGE = 40
+CELL = 8
+WIDEST = 32
+TALLEST = 4
+TOUCHING = 16
+ALONE = 4
+AHEAD = 0.15
 GAP = 0.03
-OVERLAP = 60
-SAME = 0.5
+SAME = 0.45
 BLEND = 24
 REACH = 120
 FOOT = 100
@@ -174,7 +178,7 @@ class Cleaner:
         wall = picture.crop((0, below, picture.width, picture.height))
         built = ((kinds == BUILDING) & seen)[below:].mean()
         good = usable(sharp, leafy, moving) and faces(level_share(wall, seen[below:]), built, fit)
-        return solid.sum() / whole, solid, mask, kinds == SKY, kinds == GREEN, good
+        return solid.sum() / whole, solid, mask, kinds == SKY, kinds == GREEN, ((kinds == BUILDING) & seen).sum() / whole, good
 
     def erase(self, picture, mask):
         torch = self.torch
@@ -196,18 +200,49 @@ def covered(alpha):
     return (alpha[-FOOT:] >= HALF).mean(axis=0) > MOSTLY
 
 
+def coarse(image):
+    rows, columns = image.shape[0] // CELL, image.shape[1] // CELL
+    cells = image[: rows * CELL, : columns * CELL].reshape(rows, CELL, columns, CELL, 4)
+    shown = (cells[..., 3] >= HALF).mean(axis=(1, 3)) > 0.9
+    gray = cells[..., :3].mean(axis=(1, 3, 4))
+    around = ndimage.gaussian_filter(np.where(shown, gray, 0), 5) / np.maximum(ndimage.gaussian_filter(shown.astype("f4"), 5), 1e-3)
+    return np.dstack([np.where(shown, gray - around, 0), shown])
+
+
+def matched(first, second):
+    a, b = coarse(first), coarse(second)
+    found = []
+    for down in range(-TALLEST, TALLEST + 1):
+        for right in range(-WIDEST, WIDEST + 1):
+            if abs(right) >= a.shape[1] or abs(down) >= a.shape[0]:
+                continue
+            moved = np.nan_to_num(shift(b, (down, right)))
+            both = (a[..., 1] > 0) & (moved[..., 1] > 0)
+            if both.any(axis=0).sum() < TOUCHING:
+                continue
+            p, q = a[..., 0][both], moved[..., 0][both]
+            found.append((float((p * q).sum() / np.sqrt((p * p).sum() * (q * q).sum() + 1e-6)), down, right))
+    if not found:
+        return None
+    alike, down, right = max(found)
+    other = max((value for value, _, column in found if abs(column - right) > ALONE), default=0)
+    return (down * CELL, right * CELL) if alike >= SAME and alike - other >= AHEAD else None
+
+
 def filled(base, other):
     first, second = np.asarray(base, "f4"), np.asarray(other, "f4")
-    move = offset(first[..., :3], second[..., :3], NUDGE)
-    second = shift(second, move)
-    second[np.isnan(second)] = 0
-    have, give = covered(first[..., 3]), covered(second[..., 3])
+    have = covered(first[..., 3])
+    move = matched(first, second)
+    if move is None:
+        return None
+    second = np.nan_to_num(shift(second, move))
+    fine = offset(first[..., :3], second[..., :3], CELL)
+    second = np.nan_to_num(shift(second, fine))
+    give = covered(second[..., 3])
     both = (first[..., 3] >= HALF) & (second[..., 3] >= HALF)
-    if (give & ~have).mean() < GAP or (have & give).sum() < OVERLAP:
+    if (give & ~have).mean() < GAP:
         return None
-    a, b = (ndimage.gaussian_filter(side[..., :3].mean(axis=2), THIN)[both] for side in (first, second))
-    if np.corrcoef(a, b)[0, 1] < SAME:
-        return None
+    a, b = (side[..., :3].mean(axis=2)[both] for side in (first, second))
     gain = np.clip(np.median(a) / max(np.median(b), 1), 0.6, 1.6)
     second[..., :3] = np.clip(second[..., :3] * gain, 0, 255)
     inside = ndimage.distance_transform_edt(np.pad(have, 1, mode="edge"))[1:-1]
@@ -242,6 +277,10 @@ def slant(cleaner, depth, picture):
     return steepness(near, kinds, shown)
 
 
+def tried(whole, worth):
+    return sorted(worth, key=lambda number: (number in whole, worth[number]), reverse=True)
+
+
 def prepare(target, building, edge, views, slanted=lambda picture: 0.0):
     files = [target / f"{building}-{edge}-{entry['view']}.webp" for entry in views]
     full = [Image.open(file).convert("RGBA") for file in files]
@@ -260,13 +299,15 @@ def prepare(target, building, edge, views, slanted=lambda picture: 0.0):
 
 def main():
     started = time.time()
-    target = ROOT / "towns" / sys.argv[1] / "walls"
+    tidy(ROOT / "towns" / sys.argv[1] / "walls", Cleaner(), Depth(), started)
+
+
+def tidy(target, cleaner, depth, started):
     record = json.loads((target / "walls.json").read_text())
     groups = {}
     for entry in record:
         if not entry.get("clean"):
             groups.setdefault((entry["building"], entry["edge"]), []).append(entry)
-    cleaner, depth = Cleaner(), Depth()
     swapped = erased = left = joined = 0
     dropped = set()
     tones = json.loads((target / TONES).read_text()) if (target / TONES).exists() else {}
@@ -277,9 +318,11 @@ def main():
             entry["clean"] = True
             entry.pop("relief", None)
         shown, masks, skies, greens, fit = {}, {}, {}, {}, []
-        for number in sorted(whole, key=worth.get, reverse=True):
-            share, solid, mask, sky, green, good = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
-            if good and share >= SHOWN:
+        for number in tried(whole, worth):
+            if fit and number not in whole:
+                break
+            share, solid, mask, sky, green, built, good = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
+            if good and share >= SHOWN and (number in whole or built >= SHOWN):
                 fit.append(number)
             shown[number], masks[number], skies[number], greens[number] = share, mask, sky, green
             tone = wall_tone(pictures[number], solid) if share >= TONED else None
@@ -300,7 +343,7 @@ def main():
             if whole_wall:
                 full[best], pictures[best] = whole_wall, whole_wall.convert("RGB")
                 joined += 1
-                _, _, masks[best], skies[best], greens[best], _ = cleaner.read(pictures[best], views[best]["margin"], None)
+                _, _, masks[best], skies[best], greens[best], _, _ = cleaner.read(pictures[best], views[best]["margin"], None)
         swapped += best != 0
         lead(target, views, best)
         share = masks[best].mean()

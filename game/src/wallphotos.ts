@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Shape, TownData } from './town'
+import type { Point, Shape, TownData } from './town'
 
 const DENSITY = 40
 const PROUD = 0.04
@@ -75,6 +75,7 @@ function ends(data: TownData, view: WallPhoto) {
 export class WallPhotos {
   private shown = new Map<WallPhoto, THREE.Mesh | null>()
   private middles: [WallPhoto, number, number][]
+  readonly lines: [Point, Point][]
   added: (mesh: THREE.Mesh) => void = () => undefined
   private queue: WallPhoto[] = []
   private pumping = false
@@ -87,6 +88,7 @@ export class WallPhotos {
     private shapes: Map<string, Shape>,
     private flat: boolean,
   ) {
+    this.lines = views.map((view) => ends(data, view) as [Point, Point])
     this.middles = views.map((view) => {
       const [a, b] = ends(data, view)
       return [view, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]

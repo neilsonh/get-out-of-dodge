@@ -1,8 +1,11 @@
+import json
+import time
+
 import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -153,3 +156,59 @@ def test_a_nearer_wall_in_front_reads_as_steep():
 def test_a_photo_with_hardly_any_building_is_not_judged():
     near = np.linspace(1, 20, 100)[None].repeat(40, axis=0)
     assert steepness(near, np.zeros((40, 100), int), np.ones((40, 100), bool)) == 0
+
+
+def test_photos_that_show_part_of_a_wall_are_tried_last():
+    assert tried([1, 2], {0: 0.9, 1: 0.2, 2: 0.4, 3: 0.5}) == [2, 1, 0, 3]
+
+
+def test_a_photo_that_sits_metres_off_is_moved_before_it_fills_a_gap():
+    whole = blocks(3)
+    part = whole.copy()
+    part[:, 500:] = 0
+    other = np.roll(whole, 120, axis=1)
+    other[:, :200] = 0
+    result = np.asarray(filled(Image.fromarray(part), Image.fromarray(other)), "f4")
+    assert np.abs(result[:, 510:670, :3] - whole[:, 510:670, :3]).mean() < 6
+
+
+def test_a_repeating_wall_is_left_alone():
+    column = blocks(3)[:, :80]
+    whole = np.tile(column, (1, 10, 1))
+    part = whole.copy()
+    part[:, 500:] = 0
+    assert filled(Image.fromarray(part), Image.fromarray(whole)) is None
+
+
+class Picky:
+    def __init__(self, building):
+        self.building = building
+
+    def read(self, picture, margin, fit):
+        nothing = np.zeros((picture.height, picture.width), bool)
+        whole = np.asarray(picture).sum(axis=2)[:, -1].any()
+        return 0.9, ~nothing, nothing, nothing, nothing, self.building, not whole
+
+
+def rejected(folder, building):
+    whole, part = blocks(3), blocks(3)
+    part[:, 500:] = 0
+    entries = []
+    for view, pixels in enumerate((whole, part)):
+        Image.fromarray(pixels).save(folder / f"7-2-{view}.webp", lossless=True)
+        entries.append({"building": 7, "edge": 2, "view": view, "length": 15, "margin": 1.5, "photo": str(view), "credit": "", "color": None, "fit": None, "open": 1})
+    (folder / "walls.json").write_text(json.dumps(entries))
+    tidy(folder, Picky(building), None, time.time())
+    return json.loads((folder / "walls.json").read_text())
+
+
+def test_a_wall_with_no_usable_photo_leaves_the_list_with_its_pictures(tmp_path):
+    assert rejected(tmp_path, 0.1) == []
+    assert json.loads((tmp_path / "skipped.json").read_text()) == [[7, 2]]
+    assert not list(tmp_path.glob("*.webp"))
+
+
+def test_a_good_photo_of_part_of_a_wall_beats_none(tmp_path):
+    left = rejected(tmp_path, 0.9)
+    assert left[0]["photo"] == "1"
+    assert all((tmp_path / f"7-2-{entry['view']}.webp").exists() for entry in left)
