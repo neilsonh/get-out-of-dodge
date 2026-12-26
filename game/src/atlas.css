@@ -35,3 +35,13 @@
 #making-bar { height: 100%; background: #e5a93b; transform: scaleX(0); transform-origin: left; transition: transform 1s linear; }
 #making button { background: #2b323a; color: #f3efe6; }
 @media (prefers-reduced-motion: reduce) { .card, .card button, .pin::before { transition: none; } }
+#tank { position: absolute; left: 12px; top: 58px; padding: 10px 14px 12px 12px; border-radius: 6px; background: #14181dcc; display: grid; gap: 6px; pointer-events: none; text-shadow: 0 1px 3px #000c; font-variant-numeric: tabular-nums; }
+#tank strong, #tank span { display: flex; align-items: center; gap: 8px; }
+#tank strong { font-size: 20px; }
+#tank span { transition: opacity 200ms ease; }
+#tank[data-loading='true'] span { opacity: 0.4; }
+#tank .icon, #has-stores .icon { width: 20px; height: 20px; }
+#has-stores { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 18px; font-weight: 700; }
+#has-stores span { display: flex; align-items: center; gap: 6px; }
+.pin:disabled { opacity: 0.4 !important; cursor: default; }
+.pin:disabled:active::before { transform: none; }

@@ -41,6 +41,7 @@ export class Storefronts {
   private badges = new Map<Shop['trade'], THREE.Texture>()
   private marks = new Map<Shop, THREE.Sprite>()
   private stands = new Map<Shop, THREE.Group>()
+  readonly found = new Set<Shop>()
   added: (body: THREE.Object3D) => void = () => undefined
 
   constructor(private scene: THREE.Scene, private shops: Shop[], private ground: Ground) {}
@@ -49,6 +50,7 @@ export class Storefronts {
     for (const shop of this.shops) {
       const away = Math.hypot(shop.door[0] - x, shop.door[1] - z)
       this.point(shop, away)
+      if (away < FAINT) this.found.add(shop)
       if (!shop.stand) continue
       const stand = this.stands.get(shop)
       if (stand) stand.visible = away < YARD

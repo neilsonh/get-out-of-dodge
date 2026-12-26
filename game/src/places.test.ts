@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apart, nameTown, nearestTown, outline, progress, readRequest } from './places.ts'
+import { apart, circle, drive, milesApart, nameTown, nearestTown, outline, progress, readRequest } from './places.ts'
 
 test('a town name is safe to use as a folder', () => {
   assert.equal(nameTown({ label: 'Coeur d’Alene', lon: -116.7805, lat: 47.6777 }), 'coeur-d-alene-47678-116781')
@@ -31,5 +31,16 @@ test('progress only moves forward and never finishes early', () => {
 test('a spot is named for the town it is in, not a tiny place next door', () => {
   const towns = [{ name: 'Bozeman', kind: 'city', lon: -111.037, lat: 45.679 }, { name: 'Hillside', kind: 'hamlet', lon: -111.02, lat: 45.67 }]
   assert.equal(nearestTown({ lon: -111.02, lat: 45.671 }, towns), 'Bozeman')
+  assert.equal(nearestTown({ lon: -111.02, lat: 45.671 }, towns.slice(1)), 'Hillside')
   assert.equal(nearestTown({ lon: -105, lat: 40 }, towns), '40.000, -105.000')
+})
+
+test('gas decides how far you can go, and you have to leave', () => {
+  const from = { lon: -120.38, lat: 37.98 }
+  const near = { lon: -120.38, lat: 38.7 }
+  assert.deepEqual(drive({ gas: 50, from, leaving: true }, near), { miles: 50, open: true })
+  assert.equal(drive({ gas: 49, from, leaving: true }, near).open, false)
+  assert.equal(drive({ gas: 50, from, leaving: true }, from).open, false)
+  assert.equal(drive({ gas: 0, from, leaving: false }, from).open, true)
+  for (const [lon, lat] of circle(from, 100)) assert.ok(Math.abs(milesApart(from, { lon, lat }) - 100) < 2)
 })

@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
 
@@ -10,6 +11,8 @@ const TOWNS = join(ROOT, 'towns')
 const PYTHON = join(ROOT, '.venv', 'bin', 'python')
 const PHOTO_TILES = 'https://tiles.mapillary.com/maps/vtp/mly1_public/2'
 const LONGEST = 2000
+const FARTHEST = 200
+const run = promisify(execFile)
 
 let job: { build: Build; child: ChildProcess } | null = null
 let last: Build | null = null
@@ -84,8 +87,16 @@ function begin(place: Omit<Place, 'id'>) {
   return build
 }
 
+async function findStores(asked: URLSearchParams) {
+  const [lon, lat, miles] = ['lon', 'lat', 'miles'].map((key) => Number(asked.get(key)))
+  const spot = readRequest({ label: 'stores', lon, lat })
+  if (!spot || !(miles > 0 && miles <= FARTHEST)) return null
+  const { stdout } = await run(PYTHON, [join(ROOT, 'builder', 'stores.py'), String(spot.lon), String(spot.lat), String(Math.ceil(miles / 20) * 20)], { cwd: ROOT, maxBuffer: 2 ** 26 })
+  return JSON.parse(stdout)
+}
+
 async function answer(request: IncomingMessage, reply: ServerResponse) {
-  const path = new URL(request.url ?? '', 'http://desk').pathname
+  const { pathname: path, searchParams } = new URL(request.url ?? '', 'http://desk')
   const tile = path.match(/^\/photos\/(\d{1,2})\/(\d+)\/(\d+)$/)
   if (tile) {
     const found = await fetch(`${PHOTO_TILES}/${tile.slice(1).join('/')}?access_token=${readToken()}`)
@@ -95,6 +106,10 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
       reply.setHeader('cache-control', 'max-age=86400')
     }
     return reply.end(found.ok ? Buffer.from(await found.arrayBuffer()) : undefined)
+  }
+  if (path === '/stores') {
+    const stores = await findStores(searchParams)
+    return send(reply, stores ? 200 : 400, stores)
   }
   if (path === '/places') return send(reply, 200, listPlaces())
   if (path !== '/build') return send(reply, 404, null)

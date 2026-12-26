@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
-import { GUNS, Pockets, REWARD, shelve, SHOTS, stock, tradeOf, type Good, type Trade } from './goods.ts'
+import { GUNS, MILE, Pockets, RACK, REWARD, shelve, SHOTS, stock, TANK, tradeOf, type Good, type Trade } from './goods.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
 
@@ -11,48 +11,40 @@ const town = (...trades: Trade[]) => {
   return shops
 }
 const guns = (shops: { goods: Good[] }[]) => new Set(shops.flatMap(({ goods }) => goods.flatMap(({ gun }) => gun ?? [])))
-const find = (trade: Trade, label: string) => town(trade, trade, trade).flatMap(({ goods }) => goods).find((good) => good.label === label)!
+const find = (trade: Trade, label: string) => [...RACK, ...town(trade).flatMap(({ goods }) => goods)].find((good) => good.label === label)!
 
 const LUCK = Array.from({ length: 20 }, (_, seed) => {
   let state = seed + 1
   return () => (state = (state * 16807) % 2147483647) / 2147483647
 })
 
-test('every gun is sold somewhere you can walk to, whatever shops the town has', () => {
+test('each store carries only guns it would really have', () => {
   for (const luck of LUCK) {
-    for (const trades of [['guns', 'tools', 'guns'], ['guns'], ['meals', 'bar'], ['garage', 'stand', 'garage'], Array(60).fill('meals'), Array(60).fill('tools')] as Trade[][]) {
-      const shops = town(...trades)
-      shelve(shops, [0, 0], ([x]) => x !== 10, luck)
-      const open = shops.filter(({ door }) => door[0] !== 10)
-      assert.equal(guns(open).size, GUNS.length)
-      assert.ok(shops.length < 2 || !shops[1].goods.some(({ gun }) => gun))
-    }
+    const shops = town('guns', 'outdoors', 'mart', 'pawn', 'army', 'meals', 'gas', 'tools')
+    shelve(shops, [0, 0], undefined, luck)
+    const racks = (trade: Trade) => new Set(shops.find((shop) => shop.trade === trade)!.goods.flatMap(({ gun }) => (gun ? SHOTS[gun].rack : [])))
+    assert.deepEqual([...racks('mart')].filter((rack) => rack !== 'Shotguns' && rack !== 'Rifles'), [])
+    assert.ok(racks('army').has('Launchers') || racks('army').has('Machine guns'))
+    for (const trade of ['guns', 'outdoors', 'mart', 'pawn'] as Trade[]) assert.ok(!racks(trade).has('Launchers') && !racks(trade).has('Machine guns'))
+    for (const trade of ['meals', 'gas', 'tools'] as Trade[]) assert.equal(racks(trade).size, 0)
   }
 })
 
-test('only some shops sell guns, each with a few, and which ones changes every game', () => {
-  const shops = () => town(...(Array(40).fill('tools') as Trade[]))
-  const [one, two] = [shops(), shops()]
-  shelve(one, [0, 0], undefined, LUCK[3])
-  shelve(two, [0, 0], undefined, LUCK[4])
-  const stocked = one.filter(({ goods }) => goods.some(({ gun }) => gun))
-  assert.ok(stocked.length <= 14 && stocked.every(({ goods }) => goods.filter(({ gun }) => gun).length <= 4))
-  const where = (all: typeof one, gun: string) => all.findIndex(({ goods }) => goods.some((good) => good.gun === gun))
-  assert.ok(GUNS.filter((gun) => where(one, gun) !== where(two, gun)).length > GUNS.length / 2)
+test('no single town without an army post has everything', () => {
+  const shops = town(...(Array(12).fill('guns') as Trade[]), ...(Array(12).fill('outdoors') as Trade[]))
+  assert.ok(guns(shops).size < GUNS.length)
 })
 
-test('the pistol you can afford at the start is at one of the two closest gun sellers', () => {
-  for (const luck of LUCK) {
-    const shops = town(...(Array(30).fill('pawn') as Trade[]))
-    shelve(shops, [0, 0], undefined, luck)
-    const sellers = shops.filter(({ goods }) => goods.some(({ gun }) => gun))
-    assert.ok(sellers.slice(0, 2).some(({ goods }) => goods.some(({ gun }) => gun === 'm1911')))
+test('every town has the first pistol within reach', () => {
+  for (const trades of [['meals', 'bar'], ['stand'], ['meals', 'used', 'guns'], ['mart']] as Trade[][]) {
+    const shops = town('garage', ...trades)
+    shelve(shops, [0, 0], ([x]) => x > 0)
+    assert.ok(shops.slice(1).some(({ goods }) => goods.some(({ gun }) => gun === 'm1911')))
   }
 })
 
 test('any shop with guns sells ammo for the ones carried', () => {
-  const [shop] = town('guns')
-  const few = shop.goods.filter(({ gun }) => gun === 'glock')
+  const few = RACK.filter(({ gun }) => gun === 'glock')
   assert.deepEqual(stock(few, ['glock', 'ak47']).map(({ gun }) => gun), ['glock', 'ak47'])
   assert.equal(stock([], ['glock']).length, 0)
 })
@@ -63,6 +55,28 @@ test('a store sells what that exact kind of store would have', () => {
   assert.equal(tradeOf('specialty_store', 'gun_and_ammo_store'), 'guns')
   assert.equal(tradeOf('fashion_and_apparel_store', 'jewelry_store'), null)
   assert.equal(tradeOf('restaurant', 'pizza_restaurant'), 'meals')
+})
+
+test('real store names decide who sells guns', () => {
+  const field = (name: string) => tradeOf('sporting_goods_store', 'hunting_and_fishing_store', name)
+  assert.deepEqual(['Sonora Fly Company', 'The Next Eddy', 'Broadway Bait Rod & Gun', 'The Sportsman'].map(field), ['sport', 'sport', 'outdoors', 'outdoors'])
+  assert.equal(tradeOf('specialty_store', 'gun_and_ammo_store', 'Combat Junkies Airsoft'), 'sport')
+  assert.equal(tradeOf('department_store', 'department_store', 'Walmart Supercenter'), 'mart')
+  assert.equal(tradeOf('shopping', 'shopping', 'Walmart'), null)
+  assert.equal(tradeOf('sporting_goods_store', 'sporting_goods_store', "Cabela's"), 'outdoors')
+  assert.equal(tradeOf('military_site', 'military_site', 'Montana National Guard Armory'), 'army')
+  assert.equal(tradeOf('military_site', 'military_site', 'Army Reserve Recruiting'), null)
+  assert.equal(tradeOf('gas_station', 'gas_station', 'Shell'), 'gas')
+})
+
+test('gas costs money and stops when the tank is full or the money runs out', () => {
+  const pockets = new Pockets()
+  pockets.gas = TANK - 1
+  assert.deepEqual([pockets.pump(), pockets.pump()], [true, false])
+  assert.equal(pockets.money, 500 - MILE)
+  Object.assign(pockets, { gas: 0, money: MILE * 3 })
+  while (pockets.pump());
+  assert.deepEqual([pockets.gas, pockets.money], [3, 0])
 })
 
 test('food heals and furniture becomes barricades', () => {

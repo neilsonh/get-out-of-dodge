@@ -20,8 +20,8 @@ function area(points: Point[]) {
 }
 
 const STANDS: { trade: Trade; name: string; beaten: Trade[] }[] = [
-  { trade: 'garage', name: 'Garage sale', beaten: ['garage', 'tools', 'furniture', 'guns', 'pawn', 'sport'] },
-  { trade: 'stand', name: 'Lemonade stand', beaten: ['stand', 'meals', 'food', 'coffee', 'medicine'] },
+  { trade: 'garage', name: 'Garage sale', beaten: ['garage', 'tools', 'furniture', 'guns', 'outdoors', 'mart', 'pawn', 'used', 'sport'] },
+  { trade: 'stand', name: 'Lemonade stand', beaten: ['stand', 'meals', 'food', 'gas', 'coffee', 'medicine'] },
 ]
 const EMPTY = 130
 const [SMALL, LARGE] = [50, 380]
@@ -48,7 +48,7 @@ export function findShops(data: TownData, matches: Map<Building, Place[]>, field
   const shops: Shop[] = []
   for (const [building, places] of matches) {
     for (const place of places) {
-      const trade = tradeOf(place.kind, place.what)
+      const trade = tradeOf(place.kind, place.what, place.name)
       const spot = trade && doorway(building, ...place.at, 1.6, streets, field)
       if (trade && spot) shops.push({ name: place.name, trade, door: spot.door, out: spot.out, goods: [] })
     }

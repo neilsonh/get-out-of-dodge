@@ -16,8 +16,8 @@ function painted(geometry: THREE.BufferGeometry, color: string) {
   return flat
 }
 
-const box = (wide: number, tall: number, deep: number, x: number, y: number, z: number, color: string) => painted(new THREE.BoxGeometry(wide, tall, deep).translate(x, y, z), color)
-const post = (radius: number, tall: number, x: number, y: number, z: number, color: string) => painted(new THREE.CylinderGeometry(radius, radius, tall, 12).translate(x, y, z), color)
+export const box = (wide: number, tall: number, deep: number, x: number, y: number, z: number, color: string) => painted(new THREE.BoxGeometry(wide, tall, deep).translate(x, y, z), color)
+export const post = (radius: number, tall: number, x: number, y: number, z: number, color: string) => painted(new THREE.CylinderGeometry(radius, radius, tall, 12).translate(x, y, z), color)
 
 function dumpster() {
   const [body, rib, lid] = ['#2f4a3a', '#294133', '#1d1f20']

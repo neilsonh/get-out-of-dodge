@@ -27,6 +27,11 @@ export class Field {
     for (const points of cars) this.trace(points, CAR)
   }
 
+  block(points: Point[]) {
+    this.trace(points, CAR)
+    this.ready = false
+  }
+
   bar(a: Point, b: Point, up: boolean) {
     if (up) this.trace([a, b], BARRIER)
     else this.trace([a, b], BARRIER, true)

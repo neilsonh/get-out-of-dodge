@@ -13,7 +13,7 @@ export type Gun = (typeof GUNS)[number]
 export type Melee = 'knife' | 'bat' | 'crowbar'
 export type Weapon = Gun | Melee
 export type Perk = 'tough' | 'quick' | 'rapid' | 'wind' | 'numb'
-export type Trade = 'guns' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand'
+export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand'
 
 export type Voice = 'pistol' | 'heavy' | 'magnum' | 'shotgun' | 'rifle' | 'sharp' | 'cannon' | 'thump' | 'rocket'
 
@@ -110,7 +110,7 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
   pierce ? `through ${pierce} cops` : '',
 ].filter(Boolean).join(', ')
 
-const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`, gun }))
+export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
 const TUNE: Good = { label: 'Gunsmith', price: 5000, detail: 'Double damage, gun in hand', tune: true }
@@ -119,14 +119,25 @@ const BAT: Good = { label: 'Bat', price: 750, detail: '360 damage', melee: 'bat'
 const SHOES: Good = { label: 'Running shoes', price: 2000, detail: PERKS.wind, perk: 'wind' }
 const LUMBER: Good = { label: 'Lumber', price: 150, detail: 'One barricade', boards: 1 }
 
+const SHELVES: Good = { label: 'Table and shelves', price: 250, detail: 'Two barricades', boards: 2 }
+const BANDAGES: Good = { label: 'Bandages', price: 150, detail: 'Full health', heal: 200 }
+const OUTFIT: Good = { label: 'New outfit', price: 400, detail: `Disguise, ${DISGUISE} s, until you attack`, disguise: true }
+const SNACK: Good = { label: 'Snack', price: 50, detail: '+50 health', heal: 50 }
+const ENERGY: Good = { label: 'Energy drink', price: 2000, detail: PERKS.wind, perk: 'wind' }
+
 const SOLD: Record<Trade, Good[]> = {
-  guns: [FRAG, FLASH, { label: 'Speed loader', price: 2000, detail: PERKS.rapid, perk: 'rapid' }],
+  guns: [FRAG, { label: 'Speed loader', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, TUNE],
+  outdoors: [BAT, SHOES],
+  mart: [BAT, LUMBER, BANDAGES, OUTFIT],
+  army: [FRAG, FLASH, { label: 'Body armor', price: 2000, detail: PERKS.numb, perk: 'numb' }, TUNE],
+  gas: [SNACK, ENERGY],
+  used: [BAT, SHELVES],
   sport: [BAT, SHOES],
   tools: [LUMBER, { label: 'Crowbar', price: 2000, detail: '700 damage', melee: 'crowbar' }],
-  furniture: [{ label: 'Table and shelves', price: 250, detail: 'Two barricades', boards: 2 }],
+  furniture: [SHELVES],
   pawn: [FLASH, BAT],
   medicine: [
-    { label: 'Bandages', price: 150, detail: 'Full health', heal: 200 },
+    BANDAGES,
     { label: 'First aid kit', price: 1500, detail: 'One revive', revive: true },
   ],
   meals: [
@@ -138,19 +149,21 @@ const SOLD: Record<Trade, Good[]> = {
     { label: 'Coffee', price: 3000, detail: PERKS.quick, perk: 'quick' },
   ],
   bar: [{ label: 'Stiff drink', price: 2000, detail: PERKS.numb, perk: 'numb' }],
-  food: [
-    { label: 'Snack', price: 50, detail: '+50 health', heal: 50 },
-    { label: 'Energy drink', price: 2000, detail: PERKS.wind, perk: 'wind' },
-  ],
-  clothes: [{ label: 'New outfit', price: 400, detail: `Disguise, ${DISGUISE} s, until you attack`, disguise: true }],
+  food: [SNACK, ENERGY],
+  clothes: [OUTFIT],
   garage: [{ ...LUMBER, label: 'Old door' }, BAT],
   stand: [{ label: 'Lemonade', price: 40, detail: '+50 health', heal: 50 }],
 }
 
 export const TRADES: Record<Trade, { label: string; color: string; gear: boolean }> = {
-  guns: { label: 'Guns', color: '#17507f', gear: true },
+  guns: { label: 'Gun store', color: '#17507f', gear: true },
+  outdoors: { label: 'Outdoors', color: '#2f7d6b', gear: true },
+  mart: { label: 'Big store', color: '#2b6fd0', gear: true },
+  army: { label: 'Army post', color: '#5c6b2f', gear: true },
+  pawn: { label: 'Pawn shop', color: '#111417', gear: true },
+  gas: { label: 'Gas station', color: '#c21f16', gear: true },
   sport: { label: 'Sports and shoes', color: '#4f93c9', gear: true },
-  pawn: { label: 'Secondhand', color: '#111417', gear: true },
+  used: { label: 'Secondhand', color: '#6b6f73', gear: true },
   tools: { label: 'Hardware', color: '#b4581c', gear: true },
   furniture: { label: 'Furniture', color: '#e0a13a', gear: true },
   medicine: { label: 'Pharmacy', color: '#1c7a55', gear: true },
@@ -166,11 +179,13 @@ export const TRADES: Record<Trade, { label: string; color: string; gear: boolean
 const listed = (trades: Partial<Record<Trade, string>>) => new Map(Object.entries(trades).flatMap(([trade, kinds]) => kinds.split(' ').map((kind) => [kind, trade as Trade] as const)))
 
 const EXACT = listed({
-  guns: 'gun_and_ammo_store hunting_and_fishing_store gun_store',
-  sport: 'sporting_goods_store outdoor_store shoe_store bike_store ski_and_snowboard_store skate_store',
+  guns: 'gun_and_ammo_store gun_store',
+  sport: 'hunting_and_fishing_store sporting_goods_store outdoor_store shoe_store bike_store ski_and_snowboard_store skate_store',
   tools: 'hardware_store building_supply_store auto_parts_store tire_shop',
   furniture: 'furniture_store home_goods_store mattress_store appliance_store',
-  pawn: 'pawn_shop second_hand_store antique_store flea_market auction_house',
+  pawn: 'pawn_shop',
+  used: 'second_hand_store antique_store flea_market auction_house',
+  gas: 'gas_station fueling_station',
   medicine: 'pharmacy drug_store medical_supply_store',
   bar: 'liquor_store beer_wine_spirits_store',
   food: 'grocery_store asian_grocery_store international_grocery_store health_food_store specialty_foods_store produce_store butcher_shop seafood_market',
@@ -180,20 +195,38 @@ const EXACT = listed({
 const BROAD = listed({
   tools: 'vehicle_parts_store',
   medicine: 'pharmacy_and_drug_store',
-  food: 'gas_station fueling_station convenience_store market farmers_market',
+  gas: 'gas_station fueling_station',
+  food: 'convenience_store market farmers_market',
   meals: 'restaurant casual_eatery fast_food_restaurant food_truck_stand',
   coffee: 'cafe coffee_shop',
   bar: 'bar brewery',
 })
 
-export function tradeOf(kind: string | null, what: string | null = null) {
-  return EXACT.get(what ?? '') ?? BROAD.get(kind ?? '') ?? null
+const OUTDOORS = /cabela|bass pro|scheels|sportsm[ae]n|\bguns?\b|firearm|rifle|\bammo\b|hunting|\bhunters?\b|^hunt/i
+const MART = /^(walmart|big 5|dick.s sporting|academy sports)/i
+const TOYS = /air ?soft|air ?guns?|paintball|bb guns?/i
+const POST = /national guard|armory|air force base|\bafb\b|army (base|depot|garrison)|^fort |naval (air )?(station|base)|marine corps (air|base)|barracks|arsenal/i
+const DESK = /recruit|museum|memorial|former|community|school|credit union|housing|headquarters|office/i
+const FIELD = ['sporting_goods_store', 'outdoor_store', 'hunting_and_fishing_store']
+const LARGE = ['department_store', 'superstore', ...FIELD]
+
+export function tradeOf(kind: string | null, what: string | null = null, name = ''): Trade | null {
+  const known = EXACT.get(what ?? '') ?? BROAD.get(kind ?? '') ?? null
+  if (what === 'military_base' || what === 'military_site') return POST.test(name) && !DESK.test(name) ? 'army' : null
+  if (TOYS.test(name)) return known === 'guns' ? 'sport' : known
+  if (LARGE.includes(what ?? '') && MART.test(name)) return 'mart'
+  if (FIELD.includes(what ?? '') && OUTDOORS.test(name)) return 'outdoors'
+  return known
 }
 
-const NEARBY = 26
-const SELLERS = 14
-const CHEAP = 1500
-const LIKELY: Trade[] = ['guns', 'pawn', 'sport', 'tools', 'garage', 'furniture']
+export const ARMED: Partial<Record<Trade, { racks: Shot['rack'][]; from?: number; to?: number; count: number }>> = {
+  guns: { racks: ['Pistols', 'Submachine guns', 'Shotguns', 'Rifles', 'Snipers'], to: 6000, count: 9 },
+  outdoors: { racks: ['Pistols', 'Shotguns', 'Rifles', 'Snipers'], count: 11 },
+  mart: { racks: ['Shotguns', 'Rifles'], to: 2300, count: 3 },
+  pawn: { racks: ['Pistols', 'Submachine guns', 'Shotguns', 'Rifles'], to: 2500, count: 2 },
+  army: { racks: ['Rifles', 'Machine guns', 'Launchers'], from: 3700, count: 7 },
+}
+const FIRST: Trade[] = ['guns', 'outdoors', 'pawn', 'used', 'garage']
 
 interface Stocked {
   trade: Trade
@@ -212,26 +245,17 @@ export function shuffled<T>(items: readonly T[], luck: () => number) {
 
 export function shelve(shops: Stocked[], from: [number, number], reached: (door: [number, number]) => boolean = () => true, luck: () => number = Math.random) {
   const away = ({ door }: Stocked) => Math.hypot(door[0] - from[0], door[1] - from[1])
-  for (const shop of shops) shop.goods = [...SOLD[shop.trade]]
+  for (const shop of shops) {
+    const { racks, from: least = 0, to: most = Infinity, count } = ARMED[shop.trade] ?? { racks: [], count: 0 }
+    const fits = RACK.filter(({ gun, price }) => racks.includes(SHOTS[gun!].rack) && price >= least && price <= most)
+    shop.goods = [...shuffled(fits, luck).slice(0, count), ...SOLD[shop.trade]]
+  }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
-  if (!near.length) return
-  const likely = near.filter(({ trade }) => LIKELY.includes(trade)).slice(0, NEARBY)
-  const others = near.filter(({ trade }) => !LIKELY.includes(trade)).slice(0, NEARBY)
-  const sellers = [...shuffled(likely, luck), ...shuffled(others, luck)].slice(0, SELLERS)
-  const deal = (good: Good, to: Stocked[]) => {
-    const missing = to.filter(({ goods }) => !goods.includes(good))
-    const count = ({ goods, trade }: Stocked) => goods.filter(({ gun }) => gun).length / (trade === 'guns' ? 3 : 1)
-    const least = Math.min(...missing.map(count))
-    shuffled(missing.filter((shop) => count(shop) === least), luck)[0]?.goods.push(good)
-  }
-  const first = [...sellers].sort((a, b) => away(a) - away(b)).slice(0, 2)
-  deal(RACK[0], first)
-  for (const good of shuffled(RACK.slice(1), luck)) deal(good, sellers)
-  for (const good of shuffled(RACK.filter(({ price }) => price < CHEAP), luck)) deal(good, sellers)
-  for (const good of [...SOLD.guns, TUNE]) if (!near.some(({ goods }) => goods.includes(good))) deal(good, sellers)
+  const first = near.find(({ trade }) => FIRST.includes(trade)) ?? near[0]
+  if (first && !first.goods.includes(RACK[0])) first.goods.push(RACK[0])
   const order = (good: Good) => (good.gun ? RACK.indexOf(good) : RACK.length)
-  for (const { goods } of sellers) goods.sort((a, b) => order(a) - order(b))
+  for (const { goods } of shops) goods.sort((a, b) => order(a) - order(b))
 }
 
 export function stock(goods: Good[], carried: Gun[]) {
@@ -242,6 +266,10 @@ export function stock(goods: Good[], carried: Gun[]) {
 const odds = (gun: Gun) => (gun === 'm1911' ? 0 : SHOTS[gun].launch ? 2 : SHOTS[gun].price > 7000 ? 3 : 5)
 
 const zero = () => Object.fromEntries(GUNS.map((gun) => [gun, 0])) as Record<Gun, number>
+
+export const TANK = 200
+export const CAN = 60
+export const MILE = 4
 
 export class Pockets {
   money = 500
@@ -257,6 +285,7 @@ export class Pockets {
   revive = false
   boards = 1
   disguise = 0
+  gas = 40
 
   get most() {
     return this.perks.has('tough') ? 200 : 100
@@ -274,6 +303,13 @@ export class Pockets {
     this.held = gun
     this.loaded[gun] = SHOTS[gun].clip
     this.spare[gun] = SHOTS[gun].spare
+  }
+
+  pump() {
+    if (this.gas >= TANK || this.money < MILE) return false
+    this.gas++
+    this.money -= MILE
+    return true
   }
 
   refill() {

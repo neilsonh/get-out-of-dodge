@@ -45,7 +45,9 @@
         <dt>Round</dt><dd id="away-round"></dd>
         <dt>Cops down</dt><dd id="away-downed"></dd>
         <dt>Money</dt><dd id="away-money"></dd>
-        <dt>Gun</dt><dd id="away-gun"></dd>
+        <dt>Guns</dt><dd id="away-gun"></dd>
+        <dt>Gas</dt><dd id="away-gas"></dd>
+        <dt>Towns escaped</dt><dd id="away-towns"></dd>
       </dl>
       <button id="onward">Pick the next town</button>
     </dialog>
@@ -77,13 +79,16 @@
         <li><i></i>Street photos</li>
         <li><i class="off"></i>No 3D scan</li>
       </ul>
+      <div id="tank" hidden></div>
       <section id="spot" class="card" hidden>
         <h2 id="spot-name"></h2>
         <dl>
           <dt>Buildings</dt><dd id="has-buildings"></dd>
           <dt>Street photos</dt><dd id="has-photos"></dd>
           <dt>3D scan</dt><dd id="has-scan"></dd>
+          <dt id="far-label" hidden>Drive</dt><dd id="far" hidden></dd>
         </dl>
+        <div id="has-stores" hidden></div>
         <button id="drop">Drop in</button>
       </section>
       <section id="making" class="card" hidden>

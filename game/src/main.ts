@@ -20,6 +20,7 @@ import { loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { shelve } from './goods'
+import { Pumps } from './pumps'
 import { Storefronts } from './storefronts'
 import { Game } from './game'
 import { Hud } from './hud'
@@ -39,7 +40,8 @@ const drawn = query.has('drawn') || query.has('hand')
 const loaded = (share: number) => (element('loading-bar').style.transform = `scaleX(${share})`)
 
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
-const label = known.find(({ id }) => id === name)?.label ?? name
+const place = known.find(({ id }) => id === name) ?? null
+const label = place?.label ?? name
 element('loading-name').textContent = label
 loaded(0.08)
 
@@ -107,6 +109,7 @@ const start = nearestRoad(query.has('any') ? drivable : main.length ? main : dat
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
 shelve(shops, [start.x, start.z], field.reachable(start.x, start.z))
+const pumps = new Pumps(scene, data, ground, walls, field, roads, field.reachable(start.x, start.z))
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
 player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(drivable, here), shown, here)
@@ -124,7 +127,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), size: data.size })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), size: data.size })
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (pack) game.unpack(pack)
@@ -208,16 +211,18 @@ game.onAway = (carried) => {
   element('away-round').textContent = String(carried.round)
   element('away-downed').textContent = String(carried.downed)
   element('away-money').textContent = `$${carried.money.toLocaleString('en-US')}`
-  element('away-gun').textContent = carried.gun ? SHOTS[carried.gun].label : 'Knife'
+  element('away-gun').textContent = carried.guns.map(({ gun }) => SHOTS[gun].label).join(', ') || 'Knife'
+  element('away-gas').textContent = `${carried.gas} miles`
+  element('away-towns').textContent = String(carried.towns)
   element('onward').onclick = () => {
-    sessionStorage.setItem('pack', JSON.stringify({ ...carried, night }))
+    sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, leaving: true }))
     location.assign('/')
   }
   away.showModal()
 }
 
 const map = element<HTMLCanvasElement>('map')
-const mark = drawMap(map, data, shops)
+const mark = drawMap(map, data, shops, storefronts.found, pumps.spots)
 const toggleMap = () => (map.hidden = !map.hidden)
 const pad = new Pad({ game, player, held, pause: hold, map: toggleMap })
 addEventListener('keydown', (event) => {

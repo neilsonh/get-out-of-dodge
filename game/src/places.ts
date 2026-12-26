@@ -74,10 +74,34 @@ export function progress(done: string[], seconds: number) {
 const PULL: Record<string, number> = { city: 9000, town: 5000, village: 2500 }
 
 export function nearestTown(spot: { lon: number; lat: number }, towns: { name: string; kind: string; lon: number; lat: number }[]) {
-  const ranked = towns
-    .filter(({ kind }) => kind in PULL)
-    .map((town) => ({ name: town.name, away: apart(spot, town), score: apart(spot, town) / PULL[town.kind] }))
-    .filter(({ away }) => away < 25000)
-    .sort((a, b) => a.score - b.score)
-  return ranked[0]?.name ?? `${spot.lat.toFixed(3)}, ${spot.lon.toFixed(3)}`
+  const rank = (known: typeof towns) =>
+    known
+      .map((town) => ({ name: town.name, away: apart(spot, town), score: apart(spot, town) / (PULL[town.kind] ?? 1) }))
+      .filter(({ away }) => away < 25000)
+      .sort((a, b) => a.score - b.score)[0]?.name
+  return rank(towns.filter(({ kind }) => kind in PULL)) ?? rank(towns) ?? `${spot.lat.toFixed(3)}, ${spot.lon.toFixed(3)}`
+}
+
+const MILE = 1609.34
+
+export const milesApart = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => apart(a, b) / MILE
+
+export function circle({ lon, lat }: { lon: number; lat: number }, miles: number): [number, number][] {
+  const up = (miles * MILE) / METERS
+  return Array.from({ length: 97 }, (_, i) => {
+    const turn = ((i % 96) / 96) * Math.PI * 2
+    return [lon + (Math.sin(turn) * up) / Math.cos((lat * Math.PI) / 180), lat + Math.cos(turn) * up]
+  })
+}
+
+interface Trip {
+  gas: number
+  from?: { lon: number; lat: number } | null
+  leaving?: boolean
+}
+
+export function drive(trip: Trip, to: { lon: number; lat: number }) {
+  if (!trip.from) return { miles: 0, open: true }
+  const miles = Math.round(milesApart(trip.from, to))
+  return { miles, open: miles <= trip.gas && !(trip.leaving && apart(trip.from, to) < SIZE) }
 }

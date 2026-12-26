@@ -1,10 +1,13 @@
 import type { Shop } from './doors'
-import { TRADES } from './goods'
+import { ARMED, TRADES } from './goods'
+import { ICONS } from './icons'
 import { LOOT, type Loot } from './loot'
 import type { Point, TownData } from './town'
-import { PARTS, type Hidden } from './trip'
+import { PARTS, rough, SEARCH, type Hidden } from './trip'
 
-export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]) {
+export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[], found: Set<Shop>, pumps: Point[]) {
+  const sought = shops.filter(({ trade }) => ARMED[trade]).map((shop) => ({ shop, area: rough(shop.door, data.size) }))
+  const known = shops.filter(({ trade }) => !ARMED[trade] && trade !== 'gas')
   const side = 1600
   canvas.width = canvas.height = side
   const pen = canvas.getContext('2d')!
@@ -40,7 +43,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   }
   const trades = Object.values(TRADES)
   taken.push([0, side - 54 - trades.length * 34, 270, side])
-  for (const { door } of shops) taken.push([at(door[0]) - 9, at(door[1]) - 9, at(door[0]) + 9, at(door[1]) + 9])
+  for (const { door } of known) taken.push([at(door[0]) - 9, at(door[1]) - 9, at(door[0]) + 9, at(door[1]) + 9])
   pen.font = '600 19px Georgia, serif'
   pen.fillStyle = '#3e3220'
   const named = new Set<string>()
@@ -59,9 +62,21 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.stroke()
     pen.fill()
   }
-  for (const { trade, door } of [...shops].sort((a, b) => Number(TRADES[a.trade].gear) - Number(TRADES[b.trade].gear))) {
+  for (const { trade, door } of [...known].sort((a, b) => Number(TRADES[a.trade].gear) - Number(TRADES[b.trade].gear))) {
     dot(at(door[0]), at(door[1]), TRADES[trade].gear ? 10 : 6, TRADES[trade].color)
   }
+  const stamp = (x: number, y: number, size: number, trade: Shop['trade']) => {
+    dot(x, y, size, TRADES[trade].color)
+    pen.save()
+    pen.translate(x, y)
+    pen.scale(size / 17, size / 17)
+    pen.translate(-12, -12)
+    pen.lineWidth = 2
+    pen.strokeStyle = '#fffaf0'
+    pen.stroke(new Path2D(ICONS[trade]))
+    pen.restore()
+  }
+  for (const [x, z] of pumps) stamp(at(x), at(z), 18, 'gas')
   pen.fillStyle = '#f6efdd'
   pen.fillRect(16, side - 38 - trades.length * 34, 240, trades.length * 34 + 22)
   pen.textAlign = 'left'
@@ -77,6 +92,24 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   base.getContext('2d')!.drawImage(canvas, 0, 0)
   return (x: number, z: number, yaw: number, loot: { kind: Loot; at: Point }[], box: Point, trip: { stage: string; missing: Hidden[]; at: { x: number; z: number }; ways: Point[] }) => {
     pen.drawImage(base, 0, 0)
+    for (const { shop, area } of sought) {
+      const { color } = TRADES[shop.trade]
+      if (found.has(shop)) {
+        dot(at(shop.door[0]), at(shop.door[1]), 14, color)
+        continue
+      }
+      const [cx, cy, wide] = [at(area[0]), at(area[1]), (SEARCH / data.size) * side]
+      pen.beginPath()
+      pen.arc(cx, cy, wide, 0, Math.PI * 2)
+      pen.fillStyle = `${color}2e`
+      pen.fill()
+      pen.setLineDash([16, 12])
+      pen.lineWidth = 5
+      pen.strokeStyle = color
+      pen.stroke()
+      pen.setLineDash([])
+      stamp(cx, cy, 26, shop.trade)
+    }
     for (const { kind, at: spot } of loot) {
       pen.fillStyle = LOOT[kind].color
       pen.strokeStyle = '#1d1a14'

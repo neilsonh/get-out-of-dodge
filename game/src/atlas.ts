@@ -2,7 +2,10 @@ import { Map as Atlas, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEv
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
-import { apart, nearestTown, outline, progress, SIZE, type Build, type Place } from './places'
+import { TRADES, tradeOf, type Trade } from './goods'
+import { badge, icon } from './icons'
+import { apart, circle, drive, milesApart, nearestTown, outline, progress, SIZE, type Build, type Place } from './places'
+import type { Pack } from './trip'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
 const TILES = 'https://tiles.openfreemap.org/planet'
@@ -14,6 +17,8 @@ const REACH = 150
 const [WIDE, TALL] = [120, 20]
 const SAME = 350
 const POLL = 1000
+const SHOWN: Trade[] = ['army', 'outdoors', 'guns', 'mart', 'pawn', 'gas']
+const WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -27,13 +32,23 @@ element('atlas').hidden = false
 element('loading').hidden = true
 
 const places: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : []))
-const map = new Atlas({ container: 'chart', style: STYLE, bounds: COUNTRY, fitBoundsOptions: { padding: 40 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 17, maxBounds: LIMITS, attributionControl: { compact: true } })
+const packed = sessionStorage.getItem('pack')
+const pack = packed ? (JSON.parse(packed) as Pack) : null
+const from = pack?.from ?? null
+const ring = pack && from ? circle(from, pack.gas) : null
+const reach = (spot: { lon: number; lat: number }) => (pack ? drive(pack, spot) : { miles: 0, open: true })
+let stores: { trade: Trade; name: string; lon: number; lat: number }[] = []
+const frame: [number, number, number, number] = ring ? [ring[72][0], ring[48][1], ring[24][0], ring[0][1]] : COUNTRY
+const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: { padding: 40 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 17, maxBounds: LIMITS, attributionControl: { compact: true } })
 map.touchZoomRotate.disableRotation()
 let chosen: Omit<Place, 'id'> | null = null
 let busy = false
 let turn = 0
 
-const play = (id: string) => location.assign(`/?town=${encodeURIComponent(id)}`)
+function play({ id, label, lon, lat }: Place) {
+  if (pack) sessionStorage.setItem('pack', JSON.stringify({ ...pack, gas: pack.gas - reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false }))
+  location.assign(`/?town=${encodeURIComponent(id)}`)
+}
 
 const pins = places.map((place) => {
   const pin = document.createElement('button')
@@ -41,8 +56,9 @@ const pins = places.map((place) => {
   pin.append(Object.assign(document.createElement('span'), { textContent: place.label }))
   pin.addEventListener('click', (event) => {
     event.stopPropagation()
-    if (!busy) play(place.id)
+    if (!busy && reach(place).open) play(place)
   })
+  pin.disabled = !reach(place).open
   new Marker({ element: pin, anchor: 'left', offset: [-7, 0] }).setLngLat([place.lon, place.lat]).addTo(map)
   return { place, pin }
 })
@@ -86,8 +102,59 @@ map.on('load', () => {
   map.addLayer({ id: 'abroad', type: 'fill', source: 'abroad', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.85 } }, words)
   map.addLayer({ id: 'towns', type: 'circle', source: 'towns', 'source-layer': 'place', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
   map.addLayer({ id: 'structures', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: { 'fill-opacity': 0 } })
+  if (pack && from && ring) {
+    const area = (rings: [number, number][][]) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: rings } })
+    map.addSource('range', { type: 'geojson', data: area([ring]) })
+    map.addSource('beyond', { type: 'geojson', data: area([WORLD, ring]) })
+    map.addLayer({ id: 'beyond', type: 'fill', source: 'beyond', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
+    map.addLayer({ id: 'range', type: 'line', source: 'range', paint: { 'line-color': '#f3efe6', 'line-width': 2.5 } })
+    void stock(from, pack.gas)
+  }
   map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 2 } })
 })
+
+async function stock(center: { lon: number; lat: number }, miles: number) {
+  if (miles < 1) return
+  element('tank').dataset.loading = 'true'
+  const found: { name: string; kind: string; what: string; lon: number; lat: number }[] = await fetch(`/desk/stores?lon=${center.lon}&lat=${center.lat}&miles=${miles}`).then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
+  element('tank').dataset.loading = 'false'
+  stores = found.flatMap(({ name, kind, what, lon, lat }) => {
+    const trade = tradeOf(kind, what, name)
+    return trade && SHOWN.includes(trade) && milesApart(center, { lon, lat }) <= miles ? [{ trade, name, lon, lat }] : []
+  })
+  for (const trade of SHOWN) {
+    const picture = badge(trade)
+    map.addImage(trade, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
+  }
+  map.addSource('stores', { type: 'geojson', data: { type: 'FeatureCollection', features: stores.map(({ trade, lon, lat }) => ({ type: 'Feature', properties: { trade, order: SHOWN.indexOf(trade) }, geometry: { type: 'Point', coordinates: [lon, lat] } })) } })
+  const layout = { 'icon-image': ['get', 'trade'], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.65, 11, 0.95] } as const
+  map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'trade'], 'gas'], layout: layout as never })
+  map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'trade'], 'gas'], layout: layout as never })
+}
+
+function tank() {
+  if (!pack || !from) return
+  const fuel = document.createElement('strong')
+  fuel.append(icon('gas'), `${pack.gas} mi`)
+  const cash = document.createElement('strong')
+  cash.append(icon('cash'), `$${pack.money.toLocaleString('en-US')}`)
+  const kinds = SHOWN.map((trade) => {
+    const row = document.createElement('span')
+    row.append(icon(trade), TRADES[trade].label)
+    return row
+  })
+  element('tank').replaceChildren(fuel, cash, ...kinds)
+  element('tank').hidden = false
+  element('legend').hidden = true
+  go.textContent = 'Drive'
+}
+tank()
+
+function inSquare(spot: { lon: number; lat: number }) {
+  const up = SIZE / 2 / 111320
+  const across = up / Math.cos((spot.lat * Math.PI) / 180)
+  return stores.filter(({ lon, lat }) => Math.abs(lon - spot.lon) < across && Math.abs(lat - spot.lat) < up)
+}
 
 const draw = (spot: { lon: number; lat: number } | null) =>
   map.getSource<GeoJSONSource>('box')?.setData({
@@ -98,8 +165,8 @@ const draw = (spot: { lon: number; lat: number } | null) =>
 const settled = () => new Promise<void>((done) => (map.loaded() && !map.isMoving() ? done() : map.once('idle', () => done())))
 
 function around(spot: { lon: number; lat: number }) {
-  const ring = outline(spot.lon, spot.lat, REACH * 2).map((corner) => map.project(corner))
-  return [ring[0], ring[2]] as [(typeof ring)[0], (typeof ring)[0]]
+  const edge = outline(spot.lon, spot.lat, REACH * 2).map((corner) => map.project(corner))
+  return [edge[0], edge[2]] as [(typeof edge)[0], (typeof edge)[0]]
 }
 
 function named(spot: { lon: number; lat: number }) {
@@ -137,12 +204,29 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
   row('has-photos', checks.photographed)
   row('has-scan', checks.scanned)
   row('has-buildings', checks.built)
-  go.disabled = !(inside && checks.photographed && checks.built)
+  const trip = reach(spot)
+  element('far').hidden = element('far-label').hidden = !from
+  element('far').textContent = `${trip.miles} mi`
+  element('far').dataset.ok = String(trip.open)
+  const sold = inSquare(spot)
+  const has = element('has-stores')
+  has.hidden = !sold.length
+  has.replaceChildren(
+    ...SHOWN.filter((trade) => sold.some((store) => store.trade === trade)).map((trade) => {
+      const mark = document.createElement('span')
+      mark.title = TRADES[trade].label
+      mark.append(icon(trade), String(sold.filter((store) => store.trade === trade).length))
+      return mark
+    }),
+  )
+  go.disabled = !(inside && checks.photographed && checks.built && trip.open)
   panel.hidden = false
 }
 
 map.on('click', (event: MapMouseEvent) => {
   if (busy || !map.getSource('box')) return
+  const store = map.getLayer('stores') && map.queryRenderedFeatures(event.point, { layers: ['stores', 'pumps'] })[0]
+  if (store?.geometry.type === 'Point') return void choose({ lng: store.geometry.coordinates[0], lat: store.geometry.coordinates[1] })
   if (map.getZoom() < REGION - 1) map.easeTo({ center: event.lngLat, zoom: REGION, duration: still ? 0 : 700 })
   else void choose(event.lngLat)
 })
@@ -171,7 +255,7 @@ async function follow(build: Build) {
   let now: Build | null = build
   while (busy && now?.id === build.id) {
     show(now)
-    if (now.stage === 'ready') return play(now.id)
+    if (now.stage === 'ready') return play(now)
     if (now.stage === 'failed') return
     await new Promise((done) => setTimeout(done, POLL))
     now = await fetch('/desk/build').then((reply) => reply.json()).catch(() => now)
@@ -181,7 +265,7 @@ async function follow(build: Build) {
 go.addEventListener('click', async () => {
   if (!chosen || busy) return
   const close = places.find((place) => apart(place, chosen!) < SAME)
-  if (close) return play(close.id)
+  if (close) return play(close)
   go.disabled = true
   const reply = await fetch('/desk/build', { method: 'POST', body: JSON.stringify(chosen) }).catch(() => null)
   go.disabled = false

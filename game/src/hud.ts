@@ -184,7 +184,7 @@ export class Hud {
     this.scope.hidden = !this.game.scoped
     this.aim.hidden = this.game.driving || this.game.browsing || Boolean(held) && this.game.runner.zoom > 0.6
     const thrown = (['frag', 'flash'] as Thrown[]).filter((kind) => pockets.thrown[kind]).map((kind) => [{ key: keyLabel(kind === 'frag' ? 'G' : 'T'), icon: kind, text: String(pockets.thrown[kind]) }])
-    fill(this.boards, 'Gear', [...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
+    fill(this.boards, 'Gear', [[{ icon: 'gas' as const, text: `${pockets.gas} mi` }], ...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
     const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
     if (pockets.revive) active.push([{ icon: 'revive' }])

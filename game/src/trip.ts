@@ -1,4 +1,4 @@
-import type { Gun, Melee, Perk, Trade } from './goods'
+import type { Gun, Melee, Perk, Thrown, Trade } from './goods'
 import type { Point } from './town'
 
 export const HOLD = 3
@@ -7,12 +7,19 @@ export const WARM = 60
 export type Part = 'gas' | 'battery' | 'keys'
 
 export const PARTS: Record<Part, { label: string; trades: Trade[] }> = {
-  gas: { label: 'Gas', trades: ['food', 'tools', 'garage', 'sport'] },
-  battery: { label: 'Battery', trades: ['tools', 'guns', 'garage', 'pawn', 'furniture'] },
+  gas: { label: 'Gas', trades: ['gas', 'tools', 'garage', 'food'] },
+  battery: { label: 'Battery', trades: ['tools', 'mart', 'garage', 'pawn', 'used', 'furniture'] },
   keys: { label: 'Car keys', trades: ['bar', 'meals', 'coffee', 'clothes'] },
 }
 
 const [NEAR, FAR, APART] = [30, 130, 25]
+export const SEARCH = 110
+
+export function rough([x, z]: Point, size: number, luck: () => number = Math.random): Point {
+  const [turn, off] = [luck() * Math.PI * 2, SEARCH * (0.35 + luck() * 0.45)]
+  const keep = (value: number) => Math.min(size / 2, Math.max(-size / 2, value))
+  return [keep(x + Math.sin(turn) * off), keep(z + Math.cos(turn) * off)]
+}
 
 export interface Hidden {
   part: Part
@@ -38,13 +45,24 @@ export interface Pack {
   downed: number
   money: number
   melee: Melee
-  gun: Gun | null
-  loaded: number
-  spare: number
-  tuned: boolean
+  guns: { gun: Gun; loaded: number; spare: number; tuned: boolean }[]
+  held: Gun | null
+  thrown: Record<Thrown, number>
+  boards: number
+  revive: boolean
   perks: Perk[]
+  gas: number
+  towns: number
   first: boolean
   night: boolean
+  from?: Spot | null
+  leaving?: boolean
+}
+
+export interface Spot {
+  label: string
+  lon: number
+  lat: number
 }
 
 export class Roads {
