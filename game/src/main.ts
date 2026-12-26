@@ -1,0 +1,289 @@
+import * as THREE from 'three'
+import { addBuildings } from './buildings'
+import { addRoads, addTerrain } from './landscape'
+import { addTrees } from './trees'
+import { drawMap } from './map'
+import { Lamplight } from './lamplight'
+import { Look } from './look'
+import { Player, Walls } from './player'
+import { addCars } from './cars'
+import { addLamps, parkingSpots, RoadIndex } from './streets'
+import { matchPlaces, Signs } from './signs'
+import { loadMaterials, setPaint } from './materials'
+import { Person } from './person'
+import { addProps, sortObjects, updateProps } from './props'
+import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { findShops, stationSpots } from './doors'
+import { Field } from './field'
+import { shelve } from './goods'
+import { Storefronts } from './storefronts'
+import { Game } from './game'
+import { Hud } from './hud'
+import type { Pack } from './trip'
+import type { Place } from './places'
+import { hush, KEYS, LANDING, swoop } from './arrive'
+import { SHOTS } from './goods'
+import { loadList, loadTown, nearestRoad, settle, type Front, type PaintSheet, type Shape, type Street, type StreetObject } from './town'
+
+const query = new URLSearchParams(location.search)
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const canvas = element<HTMLCanvasElement>('view')
+const name = query.get('town') ?? 'sonora'
+const drawn = query.has('drawn') || query.has('hand')
+const loaded = (share: number) => (element('loading-bar').style.transform = `scaleX(${share})`)
+
+const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
+const label = known.find(({ id }) => id === name)?.label ?? name
+element('loading-name').textContent = label
+loaded(0.08)
+
+const { data, ground } = await loadTown(name)
+const [fronts, shapes, objects, materials, person, photo] = await Promise.all([
+  !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
+  loadList<Shape>(name, 'shapes'),
+  loadList<StreetObject>(name, 'objects'),
+  loadMaterials(),
+  Person.load(),
+  new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
+])
+performance.mark('files')
+loaded(0.5)
+const laid = await fetch(`/${name}/street.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Street>) : null))
+const [cover, tint] = await Promise.all(['cover.png', 'tint.jpg'].map((file) => new THREE.TextureLoader().loadAsync(`/${name}/${file}`).catch(() => null)))
+if (tint) tint.colorSpace = THREE.SRGBColorSpace
+settle(data, shapes)
+const sheet = query.has('flat') || !drawn ? null : await fetch(`/${name}/paint.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<PaintSheet>) : null))
+if (sheet) setPaint(await new THREE.TextureLoader().loadAsync(`/${name}/paint.png`))
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500)
+const look = new Look(renderer, scene, camera)
+
+const matches = matchPlaces(data)
+const roads = new RoadIndex(data.roads)
+const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
+addRoads(scene, data, ground, roads, materials, laid, earth)
+const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null)
+const { footprints: cars, update: updateCars } = addCars(scene, parkingSpots(data, roads), ground)
+const props = sortObjects(laid?.objects ?? objects, data, roads)
+const { glow: lamps, glows } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
+await addProps(scene, props, ground, data)
+const wallPhotos = !drawn ? await loadWallPhotos(name) : []
+const tones = !drawn ? await loadTones(name) : new Map<number, string>()
+const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
+const bare = new Set(wallPhotos.map((view) => `${data.buildings[view.building].id}:${view.edge}`))
+const { glow, built } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
+const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
+const signs = new Signs(scene, data, ground, built)
+const walls = new Walls([...data.buildings, ...cars])
+const player = new Player(ground, walls, data.size, canvas, person)
+const field = new Field(data.size, data.buildings.map(({ points }) => points), cars.map(({ points }) => points))
+const shops = findShops(data, matches, field)
+const storefronts = new Storefronts(scene, shops, ground)
+scene.add(player.body)
+
+const main = data.roads.filter((road) => road.kind === 'primary' || road.kind === 'secondary')
+const drivable = data.roads.filter((road) => road.width >= 5)
+const start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
+player.position.set(start.x, ground.at(start.x, start.z), start.z)
+const north = start.dz > 0 ? -1 : 1
+shelve(shops, [start.x, start.z])
+player.yaw = query.has('yaw') ? Number(query.get('yaw')) : Math.atan2(-start.dx * north, -start.dz * north)
+player.body.rotation.y = player.yaw + Math.PI
+
+const eye = query.get('eye')?.split(',').map(Number)
+if (eye) {
+  const [x, z, heading, pitch = 0, fov = 75] = eye
+  const turn = (heading * Math.PI) / 180
+  const tilt = (pitch * Math.PI) / 180
+  camera.fov = fov
+  camera.position.set(x, ground.at(x, z) + 2.5, z)
+  camera.lookAt(x + Math.sin(turn) * Math.cos(tilt), camera.position.y + Math.sin(tilt), z - Math.cos(turn) * Math.cos(tilt))
+  player.body.visible = false
+  player.position.set(x, ground.at(x, z), z)
+}
+
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), size: data.size })
+const packed = sessionStorage.getItem('pack')
+const pack = packed ? (JSON.parse(packed) as Pack) : null
+if (pack) game.unpack(pack)
+look.closeup.casters = [player.body, ...Object.values(game.guns).map(({ body }) => body)]
+const hud = new Hud(game)
+const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
+lamplight.reach(scene)
+photoWalls.added = (mesh) => lamplight.reach(mesh)
+game.onOutfit = () => person.change()
+storefronts.added = (body) => lamplight.reach(body)
+element('hud').hidden = !query.has('bench')
+
+let night = pack?.night ?? query.has('night')
+const menu = element<HTMLDialogElement>('start')
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+let landing = 1
+const grab = () => void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${name}]:checked`)!.value
+menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
+if (pack?.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
+menu.addEventListener('cancel', (event) => event.preventDefault())
+menu.addEventListener('change', () => {
+  night = picked('time') === 'night'
+  setLight()
+})
+element('go').addEventListener('click', () => {
+  sessionStorage.removeItem('pack')
+  player.first = picked('view') === 'first'
+  menu.close()
+  grab()
+  landing = still ? 1 : 0
+  element('hud').hidden = !still
+})
+element('start-name').textContent = label
+for (const list of document.querySelectorAll('.keys')) {
+  for (const [key, does] of KEYS) list.append(Object.assign(document.createElement('dt'), { textContent: key }), Object.assign(document.createElement('dd'), { textContent: does }))
+}
+
+const pause = element<HTMLDialogElement>('pause')
+const held = () => menu.open || pause.open || landing < 1
+const hold = () => {
+  if (eye || query.has('bench') || held() || game.stopped || game.driving) return
+  player.keys.clear()
+  player.sighting = false
+  game.trigger(false)
+  document.exitPointerLock()
+  pause.showModal()
+}
+hush(held)
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) hold()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hold()
+})
+addEventListener('keydown', (event) => {
+  if (event.code !== 'Escape' || held()) return
+  event.preventDefault()
+  hold()
+})
+pause.addEventListener('close', grab)
+element('resume').addEventListener('click', () => pause.close())
+for (const id of ['leave', 'back']) element(id).addEventListener('click', () => location.assign('/'))
+function setLight() {
+  look.set(night)
+  lamplight.set(night)
+  game.effects.dim = night ? 0.3 : 1
+  glow(night)
+  lamps.emissiveIntensity = night ? 5 : 0
+}
+setLight()
+
+const away = element<HTMLDialogElement>('away')
+away.addEventListener('cancel', (event) => event.preventDefault())
+game.onAway = (carried) => {
+  document.exitPointerLock()
+  element('away-from').textContent = `Out of ${label}`
+  element('away-round').textContent = String(carried.round)
+  element('away-downed').textContent = String(carried.downed)
+  element('away-money').textContent = `$${carried.money.toLocaleString('en-US')}`
+  element('away-gun').textContent = carried.gun ? SHOTS[carried.gun].label : 'Knife'
+  element('onward').onclick = () => {
+    sessionStorage.setItem('pack', JSON.stringify({ ...carried, night }))
+    location.assign('/')
+  }
+  away.showModal()
+}
+
+const map = element<HTMLCanvasElement>('map')
+const mark = drawMap(map, data, shops)
+addEventListener('keydown', (event) => {
+  if (event.code === 'KeyM') map.hidden = !map.hidden
+  if (game.stopped) return
+  if (event.code === 'KeyN') {
+    night = !night
+    setLight()
+  }
+})
+
+function resize() {
+  const ratio = Math.min(devicePixelRatio, 1.5)
+  renderer.setPixelRatio(ratio)
+  renderer.setSize(innerWidth, innerHeight, false)
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+}
+addEventListener('resize', resize)
+resize()
+
+const named = data.roads.filter((road) => road.name)
+const street = element('street')
+const stats = element('stats')
+let frames = 0
+let since = performance.now()
+let last = since
+
+function report(now: number) {
+  const near = nearestRoad(named, player.position.x, player.position.z)
+  street.textContent = near.distance < 25 ? near.road.name : ''
+  const rate = Math.round((frames * 1000) / (now - since))
+  const feet = Math.round(player.position.y * 3.28084).toLocaleString()
+  stats.textContent = `${feet} ft · ${rate} fps`
+  signs.update(player.position.x, player.position.z)
+  updateTrees(player.position.x, player.position.z)
+  updateCars(player.position.x, player.position.z)
+  updateProps(player.position.x, player.position.z)
+  photoWalls.update(player.position.x, player.position.z)
+  void photoWalls.trickle()
+  storefronts.update(player.position.x, player.position.z)
+  frames = 0
+  since = now
+}
+
+renderer.setAnimationLoop((now) => {
+  const passed = Math.max(0, (now - last) / 1000)
+  const delta = Math.min(0.05, passed)
+  last = now
+  if (!eye) {
+    const step = held() ? 0 : delta
+    if (!game.stopped && !game.driving) player.update(step)
+    if (game.driving || game.getaway.stage === 'gone') game.getaway.chase(camera, player, step)
+    else player.aim(camera)
+    game.update(step)
+    player.body.visible = !game.scoped && !game.driving && game.getaway.stage !== 'gone'
+    if (landing < 1 && !menu.open) {
+      landing = Math.min(1, landing + Math.min(0.4, passed) / LANDING)
+      swoop(camera, landing)
+      if (landing === 1) element('hud').hidden = false
+    }
+    hud.update()
+    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box.at, game.getaway)
+  }
+  look.render(player.position)
+  frames++
+  if (now - since > 400) report(now)
+})
+signs.update(player.position.x, player.position.z)
+updateTrees(player.position.x, player.position.z)
+updateCars(player.position.x, player.position.z)
+updateProps(player.position.x, player.position.z)
+photoWalls.update(player.position.x, player.position.z)
+loaded(0.75)
+await photoWalls.fill()
+loaded(1)
+element('loading').hidden = true
+if (!eye && !query.has('bench')) menu.showModal()
+performance.mark('ready')
+if (query.has('bench')) {
+  Object.assign(window, { dodge: { THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
+  const context = renderer.getContext()
+  const pixels = new Uint8Array(4)
+  const draw = () => {
+    look.render(player.position)
+    context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixels)
+  }
+  for (let i = 0; i < 5; i++) draw()
+  const from = performance.now()
+  for (let i = 0; i < 30; i++) draw()
+  const each = (performance.now() - from) / 30
+  const { triangles, calls } = renderer.info.render
+  document.title = `bench ${each.toFixed(1)} ms, ${triangles} triangles, ${calls} calls, ${renderer.domElement.width}x${renderer.domElement.height}`
+}

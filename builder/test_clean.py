@@ -1,0 +1,118 @@
+import numpy as np
+from PIL import Image, ImageDraw
+
+from clean import LEVEL, SOFT, faces, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
+
+
+def test_sky_behind_a_wire_is_opened():
+    sky = np.zeros((100, 100), bool)
+    sky[:60, :40] = True
+    sky[30:33, :40] = False
+    result = open_sky(np.zeros_like(sky), sky)
+    assert result[:55, :35].all()
+    assert not result[:, 50:].any()
+
+
+def test_sky_reflected_in_a_window_stays():
+    sky = np.zeros((100, 100), bool)
+    sky[:10] = True
+    sky[40:60, 40:60] = True
+    result = open_sky(np.zeros_like(sky), sky)
+    assert result[:10].all()
+    assert not result[30:].any()
+
+
+def test_wall_tone_ignores_trees_and_dark_windows():
+    pixels = np.full((120, 120, 3), (170, 80, 60), "uint8")
+    pixels[:, :50] = (40, 120, 30)
+    pixels[40:60, 60:80] = (15, 15, 20)
+    solid = np.ones((120, 120), bool)
+    solid[:, :50] = False
+    tone = wall_tone(Image.fromarray(pixels), solid)
+    assert tone == "#aa503c"
+
+
+def test_wall_tone_needs_enough_wall():
+    assert wall_tone(Image.new("RGB", (40, 40)), np.zeros((40, 40), bool)) is None
+
+
+def test_a_view_with_something_in_the_way_stands_out():
+    clear = np.full((160, 320, 3), 150, "uint8")
+    blocked = clear.copy()
+    blocked[:, 220:] = 30
+    shares = odd_shares([Image.fromarray(view) for view in (blocked, clear, clear)])
+    assert shares[0] > 0.25
+    assert shares[1] == shares[2] == 0
+
+
+def test_brightness_alone_is_not_an_obstruction():
+    dim = Image.new("RGB", (320, 160), (90, 90, 90))
+    bright = Image.new("RGB", (320, 160), (180, 180, 180))
+    assert odd_shares([dim, bright, bright]) == [0, 0, 0]
+
+
+def test_glaring_white_trim_does_not_outvote_brick():
+    noise = np.random.default_rng(1).integers(-25, 26, (120, 120, 3))
+    pixels = (np.array([165, 95, 80]) + noise).astype("uint8")
+    pixels[:, :45] = 255
+    tone = wall_tone(Image.fromarray(pixels), np.ones((120, 120), bool))
+    red, green, blue = (int(tone[at : at + 2], 16) for at in (1, 3, 5))
+    assert red > green + 40 and red > blue + 40
+
+
+def test_a_small_photo_blown_up_counts_as_soft():
+    noise = np.random.default_rng(1).integers(0, 255, (200, 300, 3), "uint8")
+    crisp = Image.fromarray(noise)
+    blown = crisp.resize((30, 20), Image.BOX).resize((300, 200), Image.BICUBIC)
+    shown = np.ones((200, 300), bool)
+    assert sharpness(blown, shown) < SOFT < sharpness(crisp, shown)
+
+
+def test_trees_and_cars_make_a_photo_unusable():
+    assert usable(0.5, 0.2, 0.0)
+    assert not usable(0.5, 0.6, 0.0)
+    assert not usable(0.5, 0.2, 0.4)
+
+
+def boards(drop):
+    picture = Image.new("RGB", (300, 200), (200, 190, 170))
+    draw = ImageDraw.Draw(picture)
+    for y in range(-200, 400, 20):
+        draw.line((0, y, 300, y + drop), fill=(90, 80, 70), width=3)
+    return picture
+
+
+def test_boards_running_away_from_the_street_are_not_level():
+    shown = np.ones((200, 300), bool)
+    assert level_share(boards(0), shown) > 0.9
+    assert level_share(boards(80), shown) < LEVEL
+
+
+def test_a_slanted_or_unbuilt_view_is_not_a_wall():
+    assert faces(0.4, 0.7, None)
+    assert not faces(0.1, 0.7, None)
+    assert not faces(0.2, 0.0, None)
+    assert faces(0.5, 0.0, None)
+
+
+def test_a_matched_roofline_outranks_slanted_lines():
+    assert faces(0.1, 0.0, 0.2)
+
+
+def test_trees_above_the_roof_are_cut_but_trees_on_the_wall_stay():
+    clear = np.zeros((100, 100), bool)
+    green = np.zeros_like(clear)
+    green[:40, :50] = True
+    green[70:, 60:] = True
+    result = treetops(clear, green, 30)
+    assert result[:30, :50].all()
+    assert not result[30:].any()
+    assert not result[:, 50:].any()
+
+
+def test_a_photo_that_was_mostly_cut_away_is_dropped():
+    clear = np.ones((100, 100), bool)
+    clear[:, :20] = False
+    assert hollow(clear)
+    clear[:, :60] = False
+    assert not hollow(clear)

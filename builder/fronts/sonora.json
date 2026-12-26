@@ -1,0 +1,951 @@
+[
+ {
+  "id": "873b4377-8ac2-4837-8706-66954a43db73",
+  "edge": 3,
+  "wall": "#a04a3c",
+  "material": "brick",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 0.45,
+    "cover": "metal",
+    "color": "#9a6a4c",
+    "stripe": null,
+    "front": "#d9d2c4"
+   },
+   {
+    "share": 0.3,
+    "cover": "awning",
+    "color": "#5a5350",
+    "stripe": null,
+    "front": "#3c4a44",
+    "wall": "#66756c",
+    "finish": "brick"
+   },
+   {
+    "share": 0.25,
+    "cover": "flat",
+    "color": "#8f8c86",
+    "stripe": null,
+    "front": "#d8d5cd",
+    "wall": "#e9e6df",
+    "finish": "stucco"
+   }
+  ],
+  "signs": [
+   {
+    "text": "LITTLE ROOTS TOY SHOP",
+    "ink": "#f1e6cf",
+    "board": "#5a5350",
+    "at": 0.6,
+    "place": "cover",
+    "width": 0.27
+   }
+  ]
+ },
+ {
+  "id": "810be6ab-8b84-41c6-9ece-9db554842385",
+  "edge": 1,
+  "wall": "#ebe7dd",
+  "material": "stucco",
+  "trim": "#d8c9a6",
+  "top": "arch",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#6e655a",
+    "stripe": null,
+    "front": "#5b4a40"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "9f9341cd-5089-400c-a3b1-c711c0f1ee47",
+  "edge": 1,
+  "wall": "#bd8552",
+  "material": "brick",
+  "trim": "#d9b98f",
+  "top": "step",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 0.6,
+    "cover": "awning",
+    "color": "#8d8b86",
+    "stripe": "#ecebe6",
+    "front": "#6a5a4c"
+   },
+   {
+    "share": 0.4,
+    "cover": null,
+    "color": null,
+    "stripe": null,
+    "front": "#6e4028"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "cbfe6a08-677b-4ca1-a37b-1d27d1a51f49",
+  "edge": 3,
+  "wall": "#8c4a3e",
+  "material": "brick",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": true,
+  "upper": [
+   "rect",
+   "rect",
+   "rect"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#4d2f30",
+    "stripe": null,
+    "front": "#e0d6c6"
+   }
+  ],
+  "signs": [
+   {
+    "text": "The Union Democrat",
+    "ink": "#8b6a2e",
+    "board": "#e6ddcf",
+    "at": 0.5,
+    "place": "wall",
+    "width": 0.6
+   }
+  ]
+ },
+ {
+  "id": "153fdcd8-01bc-4d25-937f-88c377dfad1e",
+  "edge": 3,
+  "wall": "#8c4340",
+  "material": "brick",
+  "trim": "#cfcabb",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": null,
+    "color": null,
+    "stripe": null,
+    "front": "#d8d2c2"
+   }
+  ],
+  "signs": [
+   {
+    "text": "SONORA FLY CO.",
+    "ink": "#b5452f",
+    "board": "#e9eef0",
+    "at": 0.5,
+    "place": "wall",
+    "width": 0.4
+   },
+   {
+    "text": "patagonia",
+    "ink": "#ffffff",
+    "board": "#1c2430",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.42
+   }
+  ]
+ },
+ {
+  "id": "c67e1440-a1ea-48b2-8958-b6e75de9e518",
+  "edge": 3,
+  "wall": "#efece5",
+  "material": "stucco",
+  "trim": "#d9d4c8",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#a99878",
+    "stripe": "#efe9da",
+    "front": "#7a746a"
+   }
+  ],
+  "signs": [
+   {
+    "text": "ELEMENT SALON",
+    "ink": "#e9e2d0",
+    "board": "#4b4640",
+    "at": 0.2,
+    "place": "low",
+    "width": 0.2
+   }
+  ]
+ },
+ {
+  "id": "4f50049b-6cef-4fdd-b333-24f718b378c4",
+  "edge": 3,
+  "wall": "#dcdfd6",
+  "material": "stucco",
+  "trim": "#f3f1ea",
+  "top": "gable",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#2f9a83",
+    "stripe": null,
+    "front": "#4b5450"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "734e4181-1b35-4b17-a4b7-3b6a10919dd6",
+  "edge": 4,
+  "wall": "#93303a",
+  "material": "brick",
+  "trim": "#a53c45",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#7c232c",
+    "stripe": null,
+    "front": "#5d1a22"
+   }
+  ],
+  "signs": [
+   {
+    "text": "SERVENTE'S SALOON",
+    "ink": "#f0dcb8",
+    "board": "#5d1a22",
+    "at": 0.5,
+    "place": "wall",
+    "width": 0.7
+   }
+  ]
+ },
+ {
+  "id": "51fbabee-6c9e-4cca-accd-3a2dc7401bd3",
+  "edge": 2,
+  "wall": "#96333c",
+  "material": "brick",
+  "trim": "#a53c45",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#a03540",
+    "stripe": null,
+    "front": "#6d1c26"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "0b47769a-fe4d-46e8-8b68-6c353b9e1f51",
+  "edge": 3,
+  "wall": "#eeeae2",
+  "material": "stucco",
+  "trim": "#ffffff",
+  "top": "gable",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#2f5a41",
+    "stripe": null,
+    "front": "#3d3b38"
+   }
+  ],
+  "signs": [
+   {
+    "text": "RAVEN",
+    "ink": "#e8e0cc",
+    "board": "#2f5a41",
+    "at": 0.5,
+    "place": "cover",
+    "width": 0.5
+   }
+  ]
+ },
+ {
+  "id": "925d8fac-a6eb-45cb-9ead-97fa7e2e22cb",
+  "edge": 3,
+  "wall": "#ece7df",
+  "material": "brick",
+  "trim": "#f6f3ec",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#57534f",
+    "stripe": null,
+    "front": "#3f3c3a"
+   }
+  ],
+  "signs": [
+   {
+    "text": "Fittin' Pretty",
+    "ink": "#ffffff",
+    "board": "#57534f",
+    "at": 0.5,
+    "place": "cover",
+    "width": 0.6
+   }
+  ]
+ },
+ {
+  "id": "40b88376-2891-4881-90e5-4775f1de66a0",
+  "edge": 1,
+  "wall": "#a35440",
+  "material": "brick",
+  "trim": "#e3d6c6",
+  "top": "flat",
+  "cornice": true,
+  "upper": [
+   "bay",
+   "arch",
+   "arch",
+   "bay"
+  ],
+  "bays": [
+   {
+    "share": 0.55,
+    "cover": null,
+    "color": null,
+    "stripe": null,
+    "front": "#5a3a78",
+    "fascia": "#8db04e"
+   },
+   {
+    "share": 0.45,
+    "cover": null,
+    "color": null,
+    "stripe": null,
+    "front": "#5a3a78",
+    "fascia": "#8db04e"
+   }
+  ],
+  "signs": [
+   {
+    "text": "CANDY",
+    "ink": "#ffffff",
+    "board": "#2f2a38",
+    "at": 0.72,
+    "place": "low",
+    "width": 0.26
+   }
+  ]
+ },
+ {
+  "id": "4a4637ce-760d-4297-976a-c074edf84063",
+  "edge": 5,
+  "wall": "#8a8378",
+  "material": "wood",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "mansard",
+    "color": "#8d7a66",
+    "stripe": null,
+    "front": "#50545a"
+   }
+  ],
+  "signs": [
+   {
+    "text": "SONORA BREWING CO.",
+    "ink": "#2b2b2b",
+    "board": "#cfc6b4",
+    "at": 0.68,
+    "place": "low",
+    "width": 0.24
+   }
+  ]
+ },
+ {
+  "id": "582e9240-fff2-4961-a6c1-31e2977c83cb",
+  "edge": 3,
+  "wall": "#e9e6de",
+  "material": "brick",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#b9b3a6",
+    "stripe": null,
+    "front": "#8f8b84"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "6a995121-6214-420e-9c9b-404ea99654ff",
+  "edge": 3,
+  "wall": "#eeeae4",
+  "material": "wood",
+  "trim": "#5f8a6c",
+  "top": "step",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#5f9a72",
+    "stripe": null,
+    "front": "#5c5f58"
+   }
+  ],
+  "signs": [
+   {
+    "text": "ANTIQUES",
+    "ink": "#f3ecd6",
+    "board": "#4f7a5c",
+    "at": 0.5,
+    "place": "wall",
+    "width": 0.4
+   }
+  ]
+ },
+ {
+  "id": "796c018b-8a8a-4454-ba2d-020b8c000a4a",
+  "edge": 3,
+  "wall": "#bdb49f",
+  "material": "stucco",
+  "trim": "#8f8878",
+  "top": "flat",
+  "cornice": true,
+  "upper": [
+   "arch",
+   "arch",
+   "arch",
+   "arch"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": null,
+    "color": null,
+    "stripe": null,
+    "front": "#3b3936"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "2da24944-0d82-4362-9987-42cb5d482177",
+  "edge": 1,
+  "wall": "#b0a192",
+  "material": "stucco",
+  "trim": "#8d7f72",
+  "top": "step",
+  "cornice": false,
+  "upper": [
+   "arch",
+   "arch"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#4a3c38",
+    "stripe": null,
+    "front": "#4b403a"
+   }
+  ],
+  "signs": [
+   {
+    "text": "RUNWAY XCHANGE",
+    "ink": "#e8dcc4",
+    "board": "#4a2f2c",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.85
+   }
+  ]
+ },
+ {
+  "id": "3dae55eb-5c40-4c87-b2ca-e8d2079b650c",
+  "edge": 1,
+  "wall": "#b08052",
+  "material": "brick",
+  "trim": "#b5653f",
+  "top": "tile",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#7f867f",
+    "stripe": null,
+    "front": "#5e4637"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "024dfe1e-a389-4c43-8ee2-fbc9eac3e227",
+  "edge": 1,
+  "wall": "#cfc8b8",
+  "material": "stucco",
+  "trim": "#e4dece",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#78817a",
+    "stripe": null,
+    "front": "#6c665c"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "83d3c885-cdcc-4dbb-9471-4ba94a093d42",
+  "edge": 1,
+  "wall": "#e2d2b4",
+  "material": "stucco",
+  "trim": "#b5653f",
+  "top": "tile",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#6d2233",
+    "stripe": null,
+    "front": "#7a4a36"
+   }
+  ],
+  "signs": [
+   {
+    "text": "DANCING   POOL",
+    "ink": "#f4ead6",
+    "board": "#6d2233",
+    "at": 0.5,
+    "place": "cover",
+    "width": 0.8
+   }
+  ]
+ },
+ {
+  "id": "129d88fb-c9e9-4402-abe4-5b1e5d5c7815",
+  "edge": 3,
+  "wall": "#cbbd98",
+  "material": "stucco",
+  "trim": "#b7a77f",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#a89c7c",
+    "stripe": null,
+    "front": "#8e4a36"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "57a5a43f-d575-4988-803c-7ce8a393a773",
+  "edge": 3,
+  "wall": "#55645a",
+  "material": "wood",
+  "trim": "#6d7b70",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#84927f",
+    "stripe": null,
+    "front": "#3a4640"
+   }
+  ],
+  "signs": [
+   {
+    "text": "THE DIAMONDBACK GRILL",
+    "ink": "#e4e0d0",
+    "board": "#33403a",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.8
+   }
+  ]
+ },
+ {
+  "id": "d0e07888-e82c-4921-beb6-c931bc11be06",
+  "edge": 1,
+  "wall": "#cdb89a",
+  "material": "stone",
+  "trim": "#b8a486",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#8d7f6b",
+    "stripe": null,
+    "front": "#bfb294"
+   }
+  ],
+  "signs": [
+   {
+    "text": "MOUNTAIN HOME GIFTS",
+    "ink": "#4b3a2c",
+    "board": "#d6c7a8",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.7
+   }
+  ]
+ },
+ {
+  "id": "f020e5f7-cb1f-4848-9b39-54596d419db1",
+  "edge": 1,
+  "wall": "#8a4334",
+  "material": "brick",
+  "trim": "#e8dcc0",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#7d6f60",
+    "stripe": null,
+    "front": "#e8dcc0"
+   }
+  ],
+  "signs": [
+   {
+    "text": "C O F F E E",
+    "ink": "#2f2a26",
+    "board": "#e8dcc0",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.75
+   }
+  ]
+ },
+ {
+  "id": "aa3767bf-5ba2-4965-9e02-c6c0fe6a10db",
+  "edge": 1,
+  "wall": "#d8c7a8",
+  "material": "stucco",
+  "trim": "#8c4a3c",
+  "top": "flat",
+  "cornice": false,
+  "upper": [
+   "bay",
+   "rect",
+   "bay"
+  ],
+  "bays": [
+   {
+    "share": 0.54,
+    "cover": "metal",
+    "color": "#5d8279",
+    "stripe": null,
+    "front": "#4d5d56",
+    "extra": 2.4
+   },
+   {
+    "share": 0.46,
+    "cover": "metal",
+    "color": "#5d8279",
+    "stripe": null,
+    "front": "#4d5d56",
+    "wall": "#a8604c",
+    "finish": "stucco"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "857ce6d6-4025-4523-92d2-b5a5f99db4e4",
+  "edge": 1,
+  "wall": "#d5cbb9",
+  "material": "stucco",
+  "trim": "#efe8da",
+  "top": "arch",
+  "cornice": false,
+  "upper": [
+   "rect",
+   "rect",
+   "rect"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "metal",
+    "color": "#6f6c66",
+    "stripe": null,
+    "front": "#6a655c"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "34c797ba-e9b8-4d75-8109-e53deac93261",
+  "edge": 1,
+  "wall": "#a5583f",
+  "material": "brick",
+  "trim": "#d8ccb4",
+  "top": "flat",
+  "cornice": true,
+  "upper": [
+   "arch",
+   "arch",
+   "arch"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "balcony",
+    "color": "#d8ccb4",
+    "stripe": null,
+    "front": "#6b4a3a"
+   }
+  ],
+  "signs": [
+   {
+    "text": "SIERRA OUTDOOR OUTFITTERS",
+    "ink": "#3b4a40",
+    "board": "#cfd0c6",
+    "at": 0.5,
+    "place": "low",
+    "width": 0.7
+   }
+  ]
+ },
+ {
+  "id": "9d0fc43e-b16a-4d2f-b84d-7e3e5adae5b1",
+  "edge": 1,
+  "wall": "#b87f58",
+  "material": "brick",
+  "trim": "#8f5c3e",
+  "top": "flat",
+  "cornice": false,
+  "upper": [
+   "rect",
+   "rect",
+   "rect",
+   "rect"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#3d5c50",
+    "stripe": null,
+    "front": "#7a6a58"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "a501f302-c4de-4cd6-a1eb-9af5b67ae64e",
+  "edge": 4,
+  "wall": "#b5765f",
+  "material": "brick",
+  "trim": "#c88d74",
+  "top": "flat",
+  "cornice": true,
+  "upper": [],
+  "bays": [
+   {
+    "share": 0.26,
+    "cover": "awning",
+    "color": "#3f78ad",
+    "stripe": "#e6ecf0",
+    "front": "#c9c3b7"
+   },
+   {
+    "share": 0.38,
+    "cover": "awning",
+    "color": "#d0644a",
+    "stripe": null,
+    "front": "#7d6a60"
+   },
+   {
+    "share": 0.36,
+    "cover": "awning",
+    "color": "#4a4246",
+    "stripe": "#8d8488",
+    "front": "#5a4e4c"
+   }
+  ],
+  "signs": [
+   {
+    "text": "Sonora Thai Cuisine",
+    "ink": "#2f3a5a",
+    "board": "#d0644a",
+    "at": 0.45,
+    "place": "cover",
+    "width": 0.34
+   }
+  ]
+ },
+ {
+  "id": "b44ed7b2-71ef-4e42-aed1-3974aa5f0e06",
+  "edge": 1,
+  "wall": "#e4dfd3",
+  "material": "wood",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "flat",
+    "color": "#cfc8b8",
+    "stripe": null,
+    "front": "#eae5da"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "80ae40f4-de88-4bca-8ff6-71b388bb1294",
+  "edge": 1,
+  "wall": "#e6e1d6",
+  "material": "wood",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": false,
+  "upper": [
+   "rect",
+   "rect",
+   "rect"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "balcony",
+    "color": "#efeade",
+    "stripe": null,
+    "front": "#dcd6c8"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "095a4e5f-02ea-459d-a58c-6bcc4dff5fba",
+  "edge": 1,
+  "wall": "#e9dfcc",
+  "material": "wood",
+  "trim": "#e6ddcf",
+  "top": "flat",
+  "cornice": false,
+  "upper": [
+   "rect",
+   "rect"
+  ],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "balcony",
+    "color": "#f3ecdd",
+    "stripe": null,
+    "front": "#e2d8c4"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "e39a4beb-9fca-41f5-8d02-c02a6cfb7445",
+  "edge": 0,
+  "wall": "#343a42",
+  "material": "stucco",
+  "trim": "#4a525b",
+  "top": "arch",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#2a4a6b",
+    "stripe": null,
+    "front": "#2b3036"
+   }
+  ],
+  "signs": []
+ },
+ {
+  "id": "8eb407b0-4e62-4fd7-b3fb-a65663d61f06",
+  "edge": 1,
+  "wall": "#e6e6e0",
+  "material": "stucco",
+  "trim": "#ffffff",
+  "top": "arch",
+  "cornice": false,
+  "upper": [],
+  "bays": [
+   {
+    "share": 1,
+    "cover": "awning",
+    "color": "#5a6164",
+    "stripe": null,
+    "front": "#4a4f52"
+   }
+  ],
+  "signs": [
+   {
+    "text": "CHRISTIAN SCIENCE READING ROOM",
+    "ink": "#f2f2ee",
+    "board": "#5a6164",
+    "at": 0.5,
+    "place": "cover",
+    "width": 0.9
+   }
+  ]
+ }
+]

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Get Out of Dodge</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="street"></div>
+    <div id="stats"></div>
+    <div id="hud" hidden>
+      <div id="top"><span id="phase"></span><strong id="clock"></strong><span id="left"></span></div>
+      <div id="seen"></div>
+      <div id="parts"></div>
+      <div id="aim"><i></i><i></i><i></i><i></i></div>
+      <div id="scope" hidden></div>
+      <div id="low" hidden></div>
+      <div id="prompt" hidden></div>
+      <div id="offer" hidden></div>
+      <div id="notice"></div>
+      <div id="round"></div>
+      <div id="body">
+        <div class="bar" role="img" aria-label="Health"><i id="health"></i></div>
+        <div class="bar thin" role="img" aria-label="Stamina"><i id="stamina"></i></div>
+      </div>
+      <div id="perks"></div>
+      <div id="kit"><span id="boards"></span><span id="other"></span><span id="arm"></span><div id="ammo"><strong id="loaded"></strong><span id="spare"></span></div><i id="pips"></i><div><strong id="money"></strong></div></div>
+    </div>
+    <div id="hurt"></div>
+    <canvas id="map" hidden></canvas>
+    <dialog id="over">
+      <h1>Busted</h1>
+      <dl>
+        <dt>Round</dt><dd id="over-round"></dd>
+        <dt>Cops down</dt><dd id="over-downed"></dd>
+        <dt>Money</dt><dd id="over-money"></dd>
+      </dl>
+      <div class="choices"><button id="again">Play again</button><button id="elsewhere" class="quiet">Map</button></div>
+    </dialog>
+    <dialog id="away">
+      <h1 id="away-from"></h1>
+      <dl>
+        <dt>Round</dt><dd id="away-round"></dd>
+        <dt>Cops down</dt><dd id="away-downed"></dd>
+        <dt>Money</dt><dd id="away-money"></dd>
+        <dt>Gun</dt><dd id="away-gun"></dd>
+      </dl>
+      <button id="onward">Pick the next town</button>
+    </dialog>
+    <dialog id="start">
+      <h1 id="start-name"></h1>
+      <fieldset>
+        <legend>Time</legend>
+        <label><input type="radio" name="time" value="day" checked />Day</label>
+        <label><input type="radio" name="time" value="night" />Night</label>
+      </fieldset>
+      <fieldset>
+        <legend>View</legend>
+        <label><input type="radio" name="view" value="third" checked />Over the shoulder</label>
+        <label><input type="radio" name="view" value="first" />First person</label>
+      </fieldset>
+      <dl class="keys"></dl>
+      <div class="choices"><button id="go">Start</button><button id="back" class="quiet">Map</button></div>
+    </dialog>
+    <dialog id="pause">
+      <h1>Paused</h1>
+      <dl class="keys"></dl>
+      <div class="choices"><button id="resume">Resume</button><button id="leave" class="quiet">Map</button></div>
+    </dialog>
+    <div id="atlas" hidden>
+      <div id="chart"></div>
+      <h1>Get Out of Dodge</h1>
+      <ul id="legend">
+        <li><i class="town"></i>Built</li>
+        <li><i></i>Street photos</li>
+        <li><i class="off"></i>No 3D scan</li>
+      </ul>
+      <section id="spot" class="card" hidden>
+        <h2 id="spot-name"></h2>
+        <dl>
+          <dt>Buildings</dt><dd id="has-buildings"></dd>
+          <dt>Street photos</dt><dd id="has-photos"></dd>
+          <dt>3D scan</dt><dd id="has-scan"></dd>
+        </dl>
+        <button id="drop">Drop in</button>
+      </section>
+      <section id="making" class="card" hidden>
+        <h2 id="making-name"></h2>
+        <p><span id="making-step"></span><span id="making-share"></span></p>
+        <div class="track"><div id="making-bar"></div></div>
+        <button id="stop">Stop</button>
+      </section>
+    </div>
+    <div id="loading"><strong id="loading-name"></strong><div class="track"><i id="loading-bar"></i></div></div>
+    <script type="module" src="/src/open.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,213 @@
+import argparse
+import io
+import json
+import os
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import duckdb
+import laspy
+import numpy as np
+import rasterio
+import shapely
+from pyproj import Transformer
+from shapely import wkb
+
+from endpoints import SCAN_INDEX, SCANS
+
+ROOT = Path(__file__).parent.parent
+SPACING = 0.6
+CELL = 0.5
+NOISE = (7, 18)
+ATTEMPTS = 4
+STORE = "points"
+
+
+def fetch(url):
+    for attempt in range(ATTEMPTS):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "town-builder"})
+            with urllib.request.urlopen(request, timeout=60) as reply:
+                return reply.read()
+        except OSError as error:
+            problem = error
+        time.sleep(2**attempt)
+    raise problem
+
+
+def find_project(folder):
+    with rasterio.open(folder / "elevation.tif") as source:
+        box, crs = source.bounds, source.crs
+    to_world = Transformer.from_crs(crs, 4326, always_xy=True)
+    spot = shapely.Point(to_world.transform((box.left + box.right) / 2, (box.bottom + box.top) / 2))
+    covering = []
+    for scan in json.loads(fetch(SCAN_INDEX))["features"]:
+        outline = shapely.geometry.shape(scan["geometry"])
+        if outline.contains(spot):
+            covering.append((scan["properties"]["count"] / outline.area, scan["properties"]["name"]))
+    if not covering:
+        raise SystemExit("no public laser scan covers this place")
+    return max(covering)[1]
+
+
+class Scan:
+    def __init__(self, project, store):
+        self.root = f"{SCANS}/{project}"
+        self.store = store
+        store.mkdir(exist_ok=True)
+        self.info = json.loads(self.pull("ept.json"))
+        self.cube = self.info["bounds"]
+        self.width = self.cube[3] - self.cube[0]
+
+    def pull(self, path):
+        kept = self.store / path.replace("/", "_")
+        if kept.exists():
+            return kept.read_bytes()
+        data = fetch(f"{self.root}/{path}")
+        partial = kept.with_name(f"{kept.name}.{os.getpid()}.{threading.get_ident()}")
+        partial.write_bytes(data)
+        partial.replace(kept)
+        return data
+
+    def box(self, key):
+        depth, x, y, _ = map(int, key.split("-"))
+        size = self.width / 2**depth
+        left, bottom = self.cube[0] + x * size, self.cube[1] + y * size
+        return left, bottom, left + size, bottom + size
+
+    def touches(self, key, bounds):
+        left, bottom, right, top = self.box(key)
+        return (
+            left < bounds[2]
+            and right > bounds[0]
+            and bottom < bounds[3]
+            and top > bounds[1]
+        )
+
+    def nodes(self, bounds, scale, spacing=SPACING):
+        found = []
+        pages = ["0-0-0-0"]
+        while pages:
+            page = json.loads(self.pull(f"ept-hierarchy/{pages.pop()}.json"))
+            for key, count in page.items():
+                if not self.touches(key, bounds):
+                    continue
+                depth = int(key.split("-")[0])
+                parent = self.width / self.info["span"] / 2 ** max(0, depth - 1)
+                if parent * scale <= spacing:
+                    continue
+                if count == -1:
+                    pages.append(key)
+                elif count > 0:
+                    found.append(key)
+        return sorted(set(found))
+
+    def points(self, key):
+        cloud = laspy.read(io.BytesIO(self.pull(f"ept-data/{key}.laz")))
+        keep = ~np.isin(np.asarray(cloud.classification), NOISE)
+        return (
+            np.asarray(cloud.x)[keep],
+            np.asarray(cloud.y)[keep],
+            np.asarray(cloud.z)[keep],
+            np.asarray(cloud.classification)[keep],
+        )
+
+
+def measure(folder, project):
+    with rasterio.open(folder / "elevation.tif") as source:
+        ground, bounds, crs = source.read(1), source.bounds, source.crs
+    scan = Scan(project, folder / STORE)
+    code = scan.info["srs"]["horizontal"]
+    to_scan = Transformer.from_crs(crs, int(code), always_xy=True)
+    to_town = Transformer.from_crs(int(code), crs, always_xy=True)
+    window = to_scan.transform_bounds(*bounds)
+    scale = (bounds.right - bounds.left) / (window[2] - window[0])
+    keys = scan.nodes(window, scale)
+    side = int((bounds.right - bounds.left) / CELL)
+    surface = np.full(side * side, -np.inf, "f4")
+    classes = np.zeros(32, int)
+    with ThreadPoolExecutor(8) as pool:
+        for x, y, z, kind in pool.map(scan.points, keys):
+            x, y = to_town.transform(x, y)
+            column = ((x - bounds.left) / CELL).astype(int)
+            row = ((bounds.top - y) / CELL).astype(int)
+            keep = (column >= 0) & (column < side) & (row >= 0) & (row < side)
+            np.maximum.at(surface, row[keep] * side + column[keep], z[keep])
+            classes += np.bincount(np.minimum(kind[keep], 31), minlength=32)
+    surface = surface.reshape(side, side)
+    repeat = round(1 / CELL)
+    height = surface - ground.repeat(repeat, 0).repeat(repeat, 1)
+    height[~np.isfinite(height)] = np.nan
+    return height, bounds, crs, classes, len(keys)
+
+
+def building_heights(folder, height, bounds, crs):
+    db = duckdb.connect()
+    db.execute("LOAD spatial")
+    rows = db.execute(
+        f"SELECT id, ST_AsWKB(geometry) FROM '{folder / 'building.parquet'}'"
+    ).fetchall()
+    to_town = Transformer.from_crs(4326, crs, always_xy=True)
+    result = {}
+    for key, data in rows:
+        shape = shapely.transform(
+            wkb.loads(bytes(data)),
+            lambda xy: np.column_stack(to_town.transform(xy[:, 0], xy[:, 1])),
+        )
+        inner = shape.buffer(-0.7)
+        if inner.is_empty:
+            continue
+        left, bottom, right, top = inner.bounds
+        xs = np.arange(left, right, CELL)
+        ys = np.arange(bottom, top, CELL)
+        x, y = (grid.ravel() for grid in np.meshgrid(xs, ys))
+        within = shapely.contains_xy(inner, x, y)
+        column = ((x[within] - bounds.left) / CELL).astype(int)
+        row = ((bounds.top - y[within]) / CELL).astype(int)
+        valid = (
+            (column >= 0)
+            & (column < height.shape[1])
+            & (row >= 0)
+            & (row < height.shape[0])
+        )
+        values = height[row[valid], column[valid]]
+        values = values[np.isfinite(values) & (values > 1.5)]
+        if len(values) < 12:
+            continue
+        low, middle, high, peak = np.percentile(values, [15, 50, 90, 99])
+        result[key] = {
+            "eave": round(float(low), 2),
+            "middle": round(float(middle), 2),
+            "high": round(float(high), 2),
+            "peak": round(float(peak), 2),
+            "samples": len(values),
+        }
+    return result, len(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("project", nargs="?")
+    args = parser.parse_args()
+    folder = ROOT / "raw" / args.name
+    start = time.time()
+    project = args.project or find_project(folder)
+    (folder / "scan.txt").write_text(project)
+    height, bounds, crs, classes, tiles = measure(folder, project)
+    np.save(folder / "height.npy", height.astype("f2"))
+    result, total = building_heights(folder, height, bounds, crs)
+    (folder / "heights.json").write_text(json.dumps(result))
+    print(
+        f"{tiles} tiles, {classes.sum():,} points, "
+        f"{np.isfinite(height).mean():.0%} of cells filled, "
+        f"{len(result)}/{total} buildings measured in {time.time() - start:.0f}s"
+    )
+    print("classes", {i: int(n) for i, n in enumerate(classes) if n})
+
+
+if __name__ == "__main__":
+    main()

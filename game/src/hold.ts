@@ -1,0 +1,117 @@
+import * as THREE from 'three'
+import type { Model } from './guns'
+import type { Person } from './person'
+
+const UP = new THREE.Vector3(0, 1, 0)
+const REACH = 0.97
+const EASY = 0.9
+const SLIDE = 0.09
+
+const PALM = 0.08
+const BEHIND = 0.95
+const WRIST = 0.42
+const CUPPED = 0.8
+const GRIPPED = 0.85
+
+export function eased(from: THREE.Vector3, to: THREE.Vector3, most: number) {
+  const angle = from.angleTo(to)
+  if (angle <= most) return to.clone()
+  const axis = from.clone().cross(to).normalize()
+  return from.clone().applyAxisAngle(axis, most)
+}
+
+export interface Away {
+  at: THREE.Vector3
+  along: THREE.Vector3
+  across: THREE.Vector3
+  share: number
+  clasp?: number
+}
+
+export interface Grip {
+  at: THREE.Vector3
+  toward: THREE.Vector3
+  roll?: number
+  slip?: number
+  away?: { L?: Away | null; R?: Away | null }
+  steady?: boolean
+}
+
+export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false }: Grip) {
+  const { body, style, holds, clasp, action } = model
+  body.position.copy(at)
+  body.up.copy(UP)
+  body.lookAt(at.clone().add(toward))
+  if (roll) body.rotateZ(roll)
+  body.updateMatrixWorld(true)
+  const [left, up, ahead] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(body.matrixWorld, axis))
+  const right = left.clone().negate()
+  const mix = (x: number, y: number, z: number) => left.clone().multiplyScalar(x).addScaledVector(up, y).addScaledVector(ahead, z).normalize()
+  const local = (x: number, y: number, z: number) => body.localToWorld(new THREE.Vector3(x, y, z))
+
+  const facing = (way: THREE.Vector3) => mix(way.x, way.y, way.z)
+  const [pull, stack, cup, lift] = [holds.R.along, holds.R.across, holds.L.along, holds.L.across].map(facing)
+  let slid = 0
+  const main = () => local(holds.R.palm.x, holds.R.palm.y, holds.R.palm.z).addScaledVector(pull, -PALM)
+  const second = () => local(holds.L.palm.x, holds.L.palm.y, holds.L.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
+  if (steady) {
+    const back = toward.clone().setY(0).normalize().multiplyScalar(-0.86).addScaledVector(UP, -0.5).normalize()
+    const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => {
+      const gap = person.shoulder(side, new THREE.Vector3()).sub(spot())
+      const along = gap.dot(back)
+      return Math.sqrt(Math.max(0, along * along - gap.lengthSq() + (person.span(side) * BEHIND) ** 2)) - along
+    })
+    person.nudge(back.multiplyScalar(Math.max(0, Math.min(...room))))
+  }
+
+  for (let i = 0; i < 3; i++) {
+    for (const [side, spot] of [['L', second], ['R', main]] as const) {
+      const here = 1 - (away[side]?.share ?? 0)
+      const from = person.shoulder(side, new THREE.Vector3())
+      const target = spot()
+      const over = target.distanceTo(from) - person.span(side) * (side === 'L' && !steady ? EASY : REACH)
+      if (over > 0 && steady) person.nudge(from.sub(target).normalize().multiplyScalar(-over * here))
+      else if (over > 0 && side === 'L' && holds.L.slides) slid = Math.min(SLIDE, slid + over * 1.1)
+      else if (over > 0) body.position.addScaledVector(from.sub(target).normalize(), over * here)
+      body.updateMatrixWorld(true)
+    }
+  }
+  const settle = (side: 'L' | 'R', wrist: THREE.Vector3, along: THREE.Vector3, across: THREE.Vector3, elbow: THREE.Vector3, most = WRIST) => {
+    const palm = wrist.clone().addScaledVector(along, PALM)
+    const hand = along.clone()
+    for (let i = 0; i < 4; i++) {
+      person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
+      hand.copy(eased(person.forearm(side), along, most))
+    }
+    person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
+    person.orient(side, hand, across.clone().addScaledVector(hand, -across.dot(hand)).normalize())
+  }
+  const mixed = (side: 'L' | 'R', wrist: THREE.Vector3, along: THREE.Vector3, across: THREE.Vector3) => {
+    const gone = away[side]
+    if (!gone?.share) return [wrist, along, across] as const
+    const lead = along.clone().lerp(gone.along, gone.share).normalize()
+    const spot = wrist.clone().addScaledVector(along, PALM).lerp(gone.at, gone.share)
+    return [spot.addScaledVector(lead, -PALM), lead, across.clone().lerp(gone.across, gone.share).normalize()] as const
+  }
+  const free = away.R?.share ?? 0
+  settle('R', ...mixed('R', main(), pull, stack), right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15), GRIPPED)
+  if (free < 1) {
+    person.wrap('R', body, holds.R, !free)
+    if (free) person.open('R', free, 0.8)
+  } else person.curl('R', 0.8, 0.75)
+  const { left: side, ahead: front } = person.chest()
+  const gone = away.L?.share ?? 0
+  settle('L', ...mixed('L', second(), cup, lift), side.clone().multiplyScalar(0.3 + 0.3 * gone).addScaledVector(UP, -1).addScaledVector(front, -0.45 * gone), CUPPED + (WRIST - CUPPED) * gone)
+  const tight = clasp ? away[clasp.side]?.clasp ?? 0 : 0
+  if (clasp && tight > 0) {
+    const turned = new THREE.Matrix4().makeRotationX(style === 'break' && action ? action.rotation.x : 0)
+    const spot = body.worldToLocal(person.palm(clasp.side)).add(clasp.off.clone().applyMatrix4(turned))
+    person.wrap(clasp.side, { matrixWorld: body.matrixWorld.clone().multiply(turned.setPosition(spot)) }, clasp.hold, tight === 1)
+    if (tight < 1) person.open(clasp.side, 1 - tight, 0.72)
+  }
+  if (tight > 0 && clasp?.side === 'L') return
+  if (gone < 1) {
+    person.wrap('L', body, holds.L, !gone)
+    if (gone) person.open('L', gone, 0.7)
+  } else person.curl('L', 0.8)
+}

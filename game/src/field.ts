@@ -1,0 +1,127 @@
+import type { Point } from './town'
+
+export const WALL = 1
+export const CAR = 2
+export const BARRIER = 4
+const DETOUR = 30
+const THICK = 0.55
+const REACH = 140
+const WIDE = REACH * 2 + 1
+const FAR = 65535
+const AHEAD = 10
+
+export class Field {
+  readonly cells: Uint8Array
+  readonly side: number
+  private half: number
+  private steps = new Uint16Array(WIDE * WIDE).fill(FAR)
+  private queue = new Int32Array(WIDE * WIDE)
+  private corner: Point = [0, 0]
+  private ready = false
+
+  constructor(size: number, walls: Point[][], cars: Point[][]) {
+    this.side = Math.ceil(size)
+    this.half = size / 2
+    this.cells = new Uint8Array(this.side * this.side)
+    for (const points of walls) this.trace(points, WALL)
+    for (const points of cars) this.trace(points, CAR)
+  }
+
+  bar(a: Point, b: Point, up: boolean) {
+    if (up) this.trace([a, b], BARRIER)
+    else this.trace([a, b], BARRIER, true)
+    this.ready = false
+  }
+
+  private trace(points: Point[], mark: number, clear = false) {
+    points.forEach((a, i) => {
+      const b = points[(i + 1) % points.length]
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
+      const length = dx * dx + dz * dz
+      const [x0, x1] = [Math.min(a[0], b[0]) - THICK, Math.max(a[0], b[0]) + THICK].map((x) => Math.floor(x + this.half))
+      const [z0, z1] = [Math.min(a[1], b[1]) - THICK, Math.max(a[1], b[1]) + THICK].map((z) => Math.floor(z + this.half))
+      for (let r = Math.max(0, z0); r <= Math.min(this.side - 1, z1); r++) {
+        for (let c = Math.max(0, x0); c <= Math.min(this.side - 1, x1); c++) {
+          const [x, z] = [c + 0.5 - this.half, r + 0.5 - this.half]
+          const t = length ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / length)) : 0
+          if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < THICK) this.cells[r * this.side + c] = clear ? this.cells[r * this.side + c] & ~mark : this.cells[r * this.side + c] | mark
+        }
+      }
+    })
+  }
+
+  solid(x: number, z: number, mark = WALL | CAR) {
+    const [c, r] = [Math.floor(x + this.half), Math.floor(z + this.half)]
+    if (c < 0 || r < 0 || c >= this.side || r >= this.side) return true
+    return (this.cells[r * this.side + c] & mark) !== 0
+  }
+
+  clear(ax: number, az: number, bx: number, bz: number, mark = WALL, skip = 0.5) {
+    const long = Math.hypot(bx - ax, bz - az)
+    for (let step = skip; step < long - skip; step += 0.5) {
+      const t = step / long
+      if (this.solid(ax + (bx - ax) * t, az + (bz - az) * t, mark)) return false
+    }
+    return true
+  }
+
+  toward(x: number, z: number) {
+    const { steps, queue } = this
+    const [c0, r0] = [Math.floor(x + this.half) - REACH, Math.floor(z + this.half) - REACH]
+    if (this.ready && this.corner[0] === c0 && this.corner[1] === r0) return
+    this.ready = true
+    this.corner = [c0, r0]
+    steps.fill(FAR)
+    let [head, tail] = [0, 0]
+    const middle = REACH * WIDE + REACH
+    steps[middle] = 0
+    queue[tail++] = middle
+    const late: number[] = []
+    let slow = 0
+    while (head < tail || slow < late.length) {
+      const at = slow < late.length && (head >= tail || steps[late[slow]] <= steps[queue[head]]) ? late[slow++] : queue[head++]
+      const [c, r] = [at % WIDE, Math.floor(at / WIDE)]
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [nc, nr] = [c + dc, r + dr]
+        if (nc < 0 || nr < 0 || nc >= WIDE || nr >= WIDE) continue
+        const next = nr * WIDE + nc
+        if (steps[next] !== FAR) continue
+        const [gc, gr] = [nc + c0, nr + r0]
+        if (gc < 0 || gr < 0 || gc >= this.side || gr >= this.side || this.cells[gr * this.side + gc] & (WALL | CAR)) continue
+        const barred = this.cells[gr * this.side + gc] & BARRIER && !(this.cells[(r + r0) * this.side + c + c0] & BARRIER)
+        steps[next] = steps[at] + (barred ? DETOUR : 1)
+        if (barred) late.push(next)
+        else queue[tail++] = next
+      }
+    }
+  }
+
+  distance(x: number, z: number) {
+    const [c, r] = [Math.floor(x + this.half) - this.corner[0], Math.floor(z + this.half) - this.corner[1]]
+    if (c < 0 || r < 0 || c >= WIDE || r >= WIDE) return Infinity
+    const steps = this.steps[r * WIDE + c]
+    return steps === FAR ? Infinity : steps
+  }
+
+  next(x: number, z: number): Point | null {
+    let [cx, cz] = [Math.floor(x + this.half) + 0.5 - this.half, Math.floor(z + this.half) + 0.5 - this.half]
+    let here = this.distance(cx, cz)
+    let goal: Point | null = null
+    for (let i = 0; i < AHEAD; i++) {
+      let best: Point | null = null
+      for (let dc = -1; dc <= 1; dc++) {
+        for (let dr = -1; dr <= 1; dr++) {
+          const away = this.distance(cx + dc, cz + dr)
+          if (away >= here) continue
+          if (dc && dr && (this.solid(cx + dc, cz) || this.solid(cx, cz + dr))) continue
+          best = [cx + dc, cz + dr]
+          here = away
+        }
+      }
+      if (!best || (goal && !this.clear(x, z, best[0], best[1], WALL | CAR))) break
+      goal = best
+      ;[cx, cz] = best
+    }
+    return goal
+  }
+}

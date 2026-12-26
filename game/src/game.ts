@@ -1,0 +1,1301 @@
+import * as THREE from 'three'
+import { Cop, type Kind, type Target } from './cops'
+import type { Shop } from './doors'
+import type { Field } from './field'
+import { Barriers } from './barriers'
+import { BLOWS, BOX, GUNS, Pockets, REWARD, SHOTS, type Good, type Gun, type Melee, type Thrown } from './goods'
+import { LOOT, LootPile, type Loot } from './loot'
+import { LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
+import { eased, hold, type Away } from './hold'
+import { between, level, Reload, type Beat, type Spot } from './reload'
+import { MysteryBox } from './box'
+import { BRASS, COPPER } from './arsenal/smith'
+import { Effects, type Brass } from './effects'
+import { Throws } from './thrown'
+import type { Person } from './person'
+import { Getaway } from './getaway'
+import { HOLD, PARTS, type Pack } from './trip'
+import type { Player, Walls } from './player'
+import { Rounds, wave } from './rounds'
+import { sounds } from './sound'
+import type { Ground, Point, Road } from './town'
+
+const DOOR = 3.5
+const POOL = 28
+const SWAT = 4
+const WATCHERS = 2
+const HEARD = 60
+const CROWD = 4
+const FORGET = 6
+const TIP = 22
+const [NEAREST, FARTHEST] = [28, 80]
+const LOST = 100
+const CALM = 4.5
+const SWING = 0.55
+const POWER = 30
+const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
+const POWERS: Loot[] = ['maxammo', 'instant', 'double', 'clear']
+
+export interface World {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  player: Player
+  person: Person
+  ground: Ground
+  walls: Walls
+  field: Field
+  shops: Shop[]
+  roads: Road[]
+  stations: Point[]
+  trees: Point[]
+  size: number
+}
+
+function blades(): Record<Melee, THREE.Object3D> {
+  const wood = new THREE.MeshStandardMaterial({ color: '#a5773f', roughness: 0.6 })
+  const red = new THREE.MeshStandardMaterial({ color: '#8c2119', roughness: 0.5, metalness: 0.3 })
+  const long = (radius: number, thin: number, length: number, material: THREE.Material) => new THREE.Mesh(new THREE.CylinderGeometry(radius, thin, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2 - 0.08), material)
+  return {
+    knife: modelKnife(),
+    bat: new THREE.Group().add(long(0.033, 0.014, 0.84, wood)),
+    crowbar: new THREE.Group().add(long(0.013, 0.013, 0.7, red), new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 0.025).translate(0, 0.035, 0.62), red)),
+  }
+}
+
+function flare() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const pen = canvas.getContext('2d')!
+  pen.globalCompositeOperation = 'lighter'
+  const puff = (x: number, y: number, size: number, color: string, strength: number) => {
+    const soft = pen.createRadialGradient(x, y, 0, x, y, size)
+    soft.addColorStop(0, `rgba(${color}, ${strength})`)
+    soft.addColorStop(0.45, `rgba(${color}, ${strength * 0.35})`)
+    soft.addColorStop(1, `rgba(${color}, 0)`)
+    pen.fillStyle = soft
+    pen.fillRect(x - size, y - size, size * 2, size * 2)
+  }
+  puff(128, 128, 126, '255, 120, 40', 0.32)
+  for (let i = 0; i < 70; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const tongue = 0.55 + 0.45 * Math.cos(angle * 3 + 0.7) * Math.cos(angle * 2)
+    const far = Math.random() * 78 * tongue
+    puff(128 + Math.cos(angle) * far, 128 + Math.sin(angle) * far, 30 - far * 0.2, '255, 158, 70', 0.13)
+  }
+  puff(128, 128, 48, '255, 240, 205', 1)
+  return new THREE.CanvasTexture(canvas)
+}
+
+const CUT = [
+  { at: 0, out: 0, across: 0, high: 0 },
+  { at: 0.2, out: -0.25, across: -0.55, high: 0.75 },
+  { at: 0.42, out: 1, across: 0.3, high: 0.35 },
+  { at: 0.6, out: 0.65, across: 1, high: -0.45 },
+  { at: 1, out: 0, across: 0, high: 0 },
+]
+
+function path(share: number) {
+  const next = Math.max(1, CUT.findIndex(({ at }) => at >= share))
+  const [from, to] = [CUT[next - 1], CUT[next]]
+  const part = (share - from.at) / (to.at - from.at)
+  const ease = part * part * (3 - 2 * part)
+  const mix = (key: 'out' | 'across' | 'high') => from[key] + (to[key] - from[key]) * ease
+  return { out: mix('out'), across: mix('across'), high: mix('high') }
+}
+
+const BOLTED = {
+  right: [[0, 'home'], [0.18, 'home'], [0.33, 'pull'], [0.37, 'pull'], [0.52, 'back'], [0.57, 'back'], [0.73, 'pull'], [0.77, 'pull'], [0.98, 'home']] as [number, Spot][],
+  travel: [[0, 0], [0.37, 0], [0.52, 1], [0.57, 1], [0.73, 0]] as [number, number][],
+}
+
+const LEVERED = {
+  right: [[0, 'home'], [0.14, 'home'], [0.2, 'pull'], [0.78, 'pull'], [0.86, 'home']] as [number, Spot][],
+  travel: [[0, 0], [0.2, 0], [0.44, 1], [0.52, 1], [0.76, 0]] as [number, number][],
+}
+const LEVER = 1.02
+const SPIN = Math.PI / 3
+
+const casing = (gun: Gun): Brass => {
+  const { voice, pellets } = SHOTS[gun]
+  return pellets > 1 ? 'shell' : voice === 'cannon' ? 'big' : voice === 'thump' ? 'grenade' : voice === 'rifle' || voice === 'sharp' ? 'rifle' : 'pistol'
+}
+
+const BLAST = 7
+const THROW = 0.95
+const PIN = 0.2
+const RELEASE = 0.58
+const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, left: number, up: number]][] = [
+  [0, [0.34, -0.14, -0.2], [0.36, 0.09, -0.15]],
+  [0.27, [0.34, -0.14, -0.16], [0.36, 0.08, -0.12]],
+  [0.46, [-0.06, 0.16, 0.24], [0.2, 0.27, 0.02]],
+  [0.6, [0.5, -0.02, 0.22], [0.58, 0.1, 0.08]],
+  [0.74, [0.42, -0.12, -0.2], [0.46, 0, -0.3]],
+  [THROW, [0.34, -0.12, -0.24], [0.36, 0.04, -0.4]],
+]
+const DAZZLE = 13
+const HIDDEN_FROM = 7
+
+const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
+const X = new THREE.Vector3(1, 0, 0)
+const SETTLE = 15
+
+function facing({ along, across }: { along: THREE.Vector3; across: THREE.Vector3 }) {
+  const third = along.clone().cross(across).normalize()
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().normalize(), third.clone().cross(along).normalize(), third))
+}
+
+export class Game {
+  readonly rounds = new Rounds()
+  readonly pockets = new Pockets()
+  readonly cops: Cop[]
+  readonly loot: LootPile
+  readonly barriers: Barriers
+  readonly powers = { instant: 0, double: 0 }
+  downed = 0
+  near: Shop | null = null
+  pick = 0
+  notice = { text: '', left: 0 }
+  gains: number[] = []
+  unseen = FORGET
+  hurt = 0
+  struck = 0
+  loading: Reload | null = null
+  locked = false
+  private known: Point = [0, 0]
+  private calm = 0
+  private safe = 0
+  private swing = 0
+  private searched = 0
+  private powered = 0
+  private wait = 0
+  private think = 0
+  private firing = false
+  private blades = blades()
+  readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
+  private ready = 0
+  private eager = 0
+  private jolt = 0
+  private lapse = 0
+  private since = 9
+  private queue = 0
+  private spent = true
+  private rush = 0
+  private raise = 1
+  private drawn: Gun | null = null
+  private throwing = 0
+  private gripped: Thrown | null = null
+  private hand = { frag: modelThrown('frag'), flash: modelThrown('flash') }
+  readonly box: MysteryBox
+  readonly getaway: Getaway
+  onAway: (pack: Pack) => void = () => undefined
+  private arrived = 0
+  readonly effects: Effects
+  private throws: Throws
+  onOutfit: () => void = () => undefined
+  private burst = new THREE.Sprite(new THREE.SpriteMaterial({ map: flare(), blending: THREE.AdditiveBlending, depthWrite: false, color: '#ffd9a0' }))
+  private street: Point[]
+  private tracers: { line: THREE.Line; left: number }[] = []
+  private flash = new THREE.PointLight('#ffd08a', 0, 14)
+  private ray = new THREE.Vector3()
+  private side = new THREE.Vector3()
+
+  constructor(private world: World) {
+    const { person, scene, player, roads } = world
+    this.cops = person.officers(POOL, SWAT).map((officer) => new Cop(officer))
+    for (const { person: officer, shield, sign, guns } of this.cops) scene.add(officer.body, shield, sign, guns.glock.model.body, guns.mp5.model.body)
+    for (const item of Object.values(this.blades)) {
+      person.wield(item)
+      item.visible = false
+    }
+    for (const { body } of Object.values(this.guns)) scene.add(body)
+    for (const item of Object.values(this.hand)) scene.add(Object.assign(item, { visible: false }))
+    this.burst.visible = false
+    scene.add(this.flash, this.burst)
+    this.effects = new Effects(scene, world.ground)
+    this.throws = new Throws(scene, world.ground, world.field)
+    this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z])
+    this.loot = new LootPile(scene, world.ground)
+    this.getaway = new Getaway(scene, world.ground, world.walls, world.field, roads, world.size)
+    this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
+    this.known = [player.position.x, player.position.z]
+    this.street = roads.flatMap(({ points }) =>
+      points.slice(1).flatMap((b, i) => {
+        const a = points[i]
+        const count = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12))
+        return Array.from({ length: count }, (_, k): Point => [a[0] + ((b[0] - a[0]) * k) / count, a[1] + ((b[1] - a[1]) * k) / count])
+      }),
+    )
+    this.supply()
+  }
+
+  get runner() {
+    return this.world.player
+  }
+
+  get standing() {
+    return this.cops.filter((cop) => cop.standing && !cop.post).length
+  }
+
+  get watched() {
+    return this.cops.some((cop) => cop.standing && cop.post)
+  }
+
+  get driving() {
+    return this.getaway.stage === 'driving'
+  }
+
+  private get mark() {
+    const { x, z } = this.world.player.position
+    const [dx, dz] = [-Math.sin(this.world.player.yaw), -Math.cos(this.world.player.yaw)]
+    const { reach } = BLOWS[this.pockets.melee]
+    return this.cops.find((cop) => {
+      const [ox, oz] = [cop.position.x - x, cop.position.z - z]
+      const away = Math.hypot(ox, oz)
+      return cop.unaware && away < reach && ox * dx + oz * dz > away * 0.4 && cop.behind(this.world.player.position)
+    })
+  }
+
+  pack(night: boolean): Pack {
+    const { money, melee, held, loaded, spare, tuned, perks } = this.pockets
+    return { round: this.rounds.round, downed: this.downed, money, melee, gun: held, loaded: held ? loaded[held] : 0, spare: held ? spare[held] : 0, tuned: held !== null && tuned.has(held), perks: [...perks], first: this.world.player.first, night }
+  }
+
+  unpack({ round, downed, money, melee, gun, loaded, spare, tuned, perks, first }: Pack) {
+    const { pockets } = this
+    this.rounds.round = this.arrived = round
+    this.downed = downed
+    Object.assign(pockets, { money, melee, perks: new Set(perks) })
+    pockets.health = pockets.most
+    this.world.player.first = first
+    if (!gun) return
+    pockets.take(gun)
+    pockets.loaded[gun] = loaded
+    pockets.spare[gun] = spare
+    if (tuned) pockets.tuned.add(gun)
+  }
+
+  get stopped() {
+    return this.rounds.phase === 'over' || this.getaway.stage === 'gone'
+  }
+
+  get hidden() {
+    return this.unseen >= FORGET
+  }
+
+  trigger(down: boolean) {
+    this.firing = down && !this.stopped
+  }
+
+  get open() {
+    const { player } = this.world
+    const { held } = this.pockets
+    if (!held) return 6
+    const { spread } = SHOTS[held]
+    return 4 + spread * 260 * this.steady + (player.moving ? 8 : 0) + this.jolt * 14
+  }
+
+  private get steady() {
+    const { player } = this.world
+    return (1 - player.zoom * 0.93) * (player.low ? 0.6 : 1)
+  }
+
+  get good(): Good | null {
+    return this.near?.goods[this.pick] ?? null
+  }
+
+  get broken() {
+    const { x, z } = this.world.player.position
+    return this.barriers.near(x, z)
+  }
+
+  get scoped() {
+    const { held } = this.pockets
+    return Boolean(held && SHOTS[held].scope) && this.world.player.zoom > 0.93 && !this.loading
+  }
+
+  private get boxed() {
+    const { x, z } = this.world.player.position
+    return !this.near && this.box.near(x, z)
+  }
+
+  get prompt() {
+    if (this.driving || this.stopped) return ''
+    const { x, z } = this.world.player.position
+    const { stage, missing, left } = this.getaway
+    if (this.getaway.beside(x, z)) {
+      if (stage === 'warming') return `Engine  ${Math.ceil(left)}`
+      if (stage === 'ready') return 'E  Drive'
+      return missing.length ? `Needs ${missing.map(({ part }) => PARTS[part].label.toLowerCase()).join(', ')}` : 'E  Start car'
+    }
+    if (this.mark) return 'V  Takedown'
+    if (this.near) return ''
+    if (this.boxed && this.box.state === 'shut') return `E  Mystery box · $${BOX}`
+    if (this.boxed && this.box.state === 'offer') return `E  Take ${SHOTS[this.box.prize].label}`
+    return this.broken ? 'E  Rebuild · $10' : ''
+  }
+
+  toss(kind: Thrown) {
+    const { pockets } = this
+    if (this.stopped || this.driving || this.throwing > 0 || !pockets.thrown[kind]) return
+    pockets.thrown[kind]--
+    this.throwing = THROW
+    this.gripped = kind
+    this.stow()
+    this.world.player.face()
+  }
+
+  private release(kind: Thrown) {
+    const { camera, person } = this.world
+    this.gripped = null
+    camera.getWorldDirection(this.ray)
+    this.throws.toss(kind, person.palm('L'), this.ray)
+    sounds.swing()
+  }
+
+  private ruin(at: THREE.Vector3, range: number, most: number) {
+    const { player, field } = this.world
+    const away = player.position.distanceTo(at)
+    player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
+    this.effects.blast(at)
+    this.effects.scorch(at)
+    this.rouse(at, HEARD * 1.5)
+    sounds.blast()
+    this.flash.position.copy(at).setY(at.y + 1)
+    this.flash.intensity = 260
+    for (const cop of this.cops) {
+      const gap = cop.position.distanceTo(at)
+      if (!cop.standing || gap > range || !field.clear(at.x, at.z, cop.position.x, cop.position.z)) continue
+      const near = 1 - gap / range
+      const push = cop.position.clone().sub(at).setY(0).normalize().multiplyScalar(2 + near * 6).setY(2.5 + near * 4)
+      this.wound(cop, most * (0.25 + 0.75 * near), REWARD.kill, push)
+    }
+    if (away < range * 0.7 && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take(60 * (1 - away / (range * 0.7)))
+  }
+
+  private explode(kind: Thrown, at: THREE.Vector3) {
+    const { player, field } = this.world
+    if (kind === 'frag') return this.ruin(at, BLAST, 1150)
+    const reached = (spot: THREE.Vector3, range: number) => spot.distanceTo(at) < range && field.clear(at.x, at.z, spot.x, spot.z)
+    player.shake = Math.max(player.shake, 5 * Math.max(0, 1 - player.position.distanceTo(at) / 30))
+    this.effects.dazzle(at)
+    sounds.flash()
+    for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
+  }
+
+  private guard() {
+    const { ground, field, walls } = this.world
+    const { health } = wave(Math.max(1, this.rounds.round))
+    for (const { at } of this.getaway.parts) {
+      let sent = 0
+      for (let i = 0; i < 40 && sent < WATCHERS; i++) {
+        const cop = this.cops.slice(0, POOL - SWAT).find(({ active }) => !active)
+        const [turn, long] = [Math.random() * Math.PI * 2, 2 + Math.random() * 4]
+        const post: Point = [at[0] + Math.sin(turn) * long, at[1] + Math.cos(turn) * long]
+        if (!cop || field.solid(...post) || !walls.clear(...post, 0.5) || !field.clear(...at, ...post, 3, 0)) continue
+        cop.arrive(post[0], ground.at(...post) + 0.16, post[1], health, 3.6, false, 'patrol', post)
+        cop.person.body.rotation.y = Math.random() * 6
+        sent++
+      }
+    }
+  }
+
+  private rouse(at: THREE.Vector3, range: number) {
+    for (const cop of this.cops) if (cop.standing && cop.post && cop.position.distanceTo(at) < range) cop.alert()
+  }
+
+  private road() {
+    const { getaway } = this
+    if (getaway.stage === 'ready') {
+      getaway.enter()
+      this.world.player.yaw = getaway.turn + Math.PI
+      this.stow()
+      for (const { body } of Object.values(this.guns)) body.visible = false
+      this.firing = false
+      this.queue = 0
+      sounds.engine(0)
+      return
+    }
+    if (getaway.stage !== 'parts' || getaway.missing.length) return sounds.empty()
+    getaway.start()
+    sounds.crank()
+    if (this.rounds.phase === 'prep') this.begin()
+    else sounds.siren()
+    this.known = [this.world.player.position.x, this.world.player.position.z]
+    this.unseen = 0
+  }
+
+  private ride(delta: number) {
+    const { getaway } = this
+    const { player } = this.world
+    this.firing = false
+    const crash = getaway.drive(delta, player.keys)
+    if (crash > 3) {
+      sounds.thud()
+      player.shake = 1
+    }
+    sounds.engine(Math.abs(getaway.speed) / 23)
+    player.position.copy(getaway.at)
+    player.moving = Math.abs(getaway.speed) > 5
+    if (Math.abs(getaway.speed) > 3) {
+      const [fx, fz] = [Math.sin(getaway.turn), Math.cos(getaway.turn)].map((part) => part * Math.sign(getaway.speed))
+      for (const cop of this.cops) {
+        if (!cop.standing || !getaway.runs(cop.position.x, cop.position.z)) continue
+        const fast = Math.abs(getaway.speed)
+        sounds.thud()
+        this.wound(cop, fast * 110, REWARD.kill, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
+        getaway.speed *= 0.94
+      }
+    }
+    if (getaway.stage !== 'gone') return
+    sounds.engine(null)
+    player.keys.clear()
+    player.frozen = true
+    this.onAway(this.pack(false))
+  }
+
+  use() {
+    if (this.driving) return
+    if (this.getaway.beside(this.world.player.position.x, this.world.player.position.z)) return this.road()
+    if (this.good) {
+      if (this.pockets.buy(this.good)) {
+        this.stow()
+      this.queue = 0
+        this.since = 9
+        if (this.good.disguise) this.vanish()
+        sounds.buy()
+      } else sounds.empty()
+      return
+    }
+    if (this.boxed) {
+      if (this.box.state === 'offer') {
+        this.pockets.take(this.box.take())
+        this.stow()
+      this.queue = 0
+        sounds.buy()
+      } else if (this.box.state === 'shut') {
+        const prize = this.pockets.mystery()
+        if (!prize) return sounds.empty()
+        this.box.spin(prize)
+        sounds.rise()
+      }
+      return
+    }
+    const barrier = this.broken
+    if (!barrier) return
+    this.barriers.mend(barrier)
+    this.earn(REWARD.hit)
+    sounds.thud()
+  }
+
+  private vanish() {
+    this.unseen = FORGET
+    for (const cop of this.cops) cop.sees = false
+    this.onOutfit()
+  }
+
+  build() {
+    const { player } = this.world
+    if (this.driving) return
+    if (!this.pockets.boards || !this.barriers.place(player.position.x, player.position.z, player.yaw)) return
+    this.pockets.boards--
+    this.think = 0
+    sounds.thud()
+  }
+
+  next(step: number) {
+    if (this.near && this.near.goods.length > 1) {
+      this.pick = (this.pick + step + this.near.goods.length) % this.near.goods.length
+      return
+    }
+    const { guns, held } = this.pockets
+    if (guns.length && held) this.hold((guns.indexOf(held) + step + guns.length) % guns.length)
+  }
+
+  skip() {
+    const goods = this.near?.goods ?? []
+    const kind = ({ gun }: Good) => (gun ? SHOTS[gun].rack : 'Gear')
+    const next = goods.findIndex((good, i) => i > this.pick && kind(good) !== kind(goods[this.pick]))
+    if (goods.length) this.pick = Math.max(0, next)
+  }
+
+  hold(slot: number) {
+    const gun = this.pockets.guns[slot]
+    if (!gun || gun === this.pockets.held) return
+    this.pockets.held = gun
+    this.stow()
+    this.queue = 0
+    this.since = 9
+    this.ready = this.eager = 0
+    this.wait = 0.35
+  }
+
+  reload() {
+    const { pockets } = this
+    const gun = pockets.held
+    if (this.driving || !gun || this.loading || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === SHOTS[gun].clip) return
+    const { feed: usual, strip, reload: time, racks, clip } = SHOTS[gun]
+    this.queue = 0
+    const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
+    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time, racks, count, empty: !pockets.loaded[gun] })
+  }
+
+  private stow() {
+    const { held, loaded } = this.pockets
+    this.loading = null
+    this.locked = held !== null && !loaded[held] && this.locks(held)
+    for (const { mag, lid, round, strip } of Object.values(this.guns)) {
+      if (mag) {
+        mag.position.set(0, 0, 0)
+        mag.visible = true
+      }
+      if (lid) lid.rotation.x = 0
+      if (round) round.visible = false
+      if (strip) strip.visible = false
+    }
+  }
+
+  private locks(gun: Gun) {
+    return this.guns[gun].style === 'slide' || gun === 'm4' || SHOTS[gun].feed === 'clip'
+  }
+
+  private load(gun: Gun, beat: Beat) {
+    const { player } = this.world
+    const { body, mag, port } = this.guns[gun]
+    const { clip, feed } = SHOTS[gun]
+    if (beat === 'in') this.pockets.reload(gun)
+    if (beat === 'load') this.pockets.reload(gun, 1)
+    if (beat === 'close') this.locked = false
+    if (beat === 'drop' && mag && feed !== 'clip') this.effects.discard(mag, new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(player.feel.pace * 0.7).setY(-0.6))
+    if (beat === 'eject') {
+      const used = clip - this.pockets.loaded[gun]
+      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' ? -0.9 : 0.6, -0.5).transformDirection(body.matrixWorld), casing(gun))
+    }
+    player.feel.knock({ in: 1, load: 0.4, open: 0.45, close: 0.7, out: 0.3, lift: 0.3 }[beat as string] ?? 0)
+    sounds.load(beat, gun)
+  }
+
+  private earn(amount: number) {
+    const paid = amount * (this.powers.double > 0 ? 2 : 1)
+    this.pockets.money += paid
+    this.gains.push(paid)
+  }
+
+  private say(text: string) {
+    this.notice = { text, left: 2.5 }
+  }
+
+  private supply() {
+    const { x, z } = this.world.player.position
+    this.loot.clearSupplies()
+    const near = this.street
+      .filter(([sx, sz]) => Math.hypot(sx - x, sz - z) > 15 && Math.hypot(sx - x, sz - z) < 75 && !this.world.field.solid(sx, sz))
+      .sort(() => Math.random() - 0.5)
+    const spots: Point[] = []
+    for (const spot of near) {
+      if (spots.length === SUPPLIES.length) break
+      if (spots.every((other) => Math.hypot(other[0] - spot[0], other[1] - spot[1]) > 14)) spots.push(spot)
+    }
+    spots.forEach((spot, i) => this.loot.drop(SUPPLIES[i], spot))
+  }
+
+  private gather(kind: Loot) {
+    const { pockets, powers } = this
+    if (kind === 'cash') this.earn(100)
+    if (kind === 'boards') this.pockets.boards++
+    if (kind === 'ammo') for (const gun of pockets.guns) pockets.spare[gun] = Math.min(SHOTS[gun].spare, pockets.spare[gun] + Math.max(6, SHOTS[gun].clip * 2))
+    if (kind === 'maxammo') pockets.refill()
+    if (kind === 'instant' || kind === 'double') powers[kind] = POWER
+    if (kind === 'clear') {
+      for (const cop of this.cops) if (cop.standing && !cop.post) cop.hurt(Infinity)
+      this.earn(400)
+    }
+    if (LOOT[kind].power) sounds.pickup()
+    else sounds.buy()
+    this.say(LOOT[kind].label)
+  }
+
+  begin() {
+    if (this.rounds.phase !== 'prep' || this.stopped) return
+    this.rounds.begin()
+    this.start()
+  }
+
+  private start() {
+    const { player } = this.world
+    this.known = [player.position.x, player.position.z]
+    this.unseen = 0
+    this.think = 0
+    player.stamina = 1
+    this.powered = 0
+    this.loot.clearSupplies()
+    sounds.siren()
+  }
+
+  update(delta: number) {
+    this.lapse = delta
+    const { player, field, person } = this.world
+    this.hurt = Math.max(0, this.hurt - delta * 2)
+    this.struck = Math.max(0, this.struck - delta)
+    if (this.stopped) return
+    player.chased = this.rounds.phase === 'round' || this.standing > 0
+    player.wind = this.pockets.perks.has('wind') ? 2 : 1
+    const near = this.driving ? null : this.shopNear()
+    if (near !== this.near) this.pick = 0
+    this.near = near
+    this.safe = Math.max(0, this.safe - delta)
+    this.swing = Math.max(0, this.swing - delta)
+    const before = THROW - this.throwing
+    this.throwing = Math.max(0, this.throwing - delta)
+    if (this.throwing > 0 && before < PIN && THROW - this.throwing >= PIN) sounds.pin()
+    if (this.gripped && THROW - this.throwing >= RELEASE) this.release(this.gripped)
+    this.since += delta
+    this.notice.left -= delta
+    if (this.rounds.phase === 'round') this.pockets.disguise = Math.max(0, this.pockets.disguise - delta)
+    const heard = this.box.update(delta, [player.position.x, player.position.z])
+    if (heard === 'tick' && this.box.near(player.position.x, player.position.z)) sounds.tick()
+    if (heard === 'offer') sounds.pickup()
+    for (const { kind, at } of this.throws.update(delta)) this.explode(kind, at)
+    const touches = (at: THREE.Vector3) => this.cops.some((cop) => cop.standing && Math.hypot(cop.position.x - at.x, cop.position.z - at.z) < 0.45 && at.y > cop.position.y && at.y < cop.position.y + 1.9)
+    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => this.effects.trail(spot, kind !== 'm79'))) this.ruin(at, SHOTS[gun].launch!.reach, SHOTS[gun].damage * (this.pockets.tuned.has(gun) ? 2 : 1))
+    this.effects.update(delta)
+    this.powers.instant = Math.max(0, this.powers.instant - delta)
+    this.powers.double = Math.max(0, this.powers.double - delta)
+    this.calm += delta
+    if (this.calm > CALM && this.pockets.health < this.pockets.most / 2) this.pockets.health = Math.min(this.pockets.most / 2, this.pockets.health + delta * 20)
+    for (const kind of this.loot.update(delta, player.position.x, player.position.z)) this.gather(kind)
+    if (this.getaway.stage === 'warming') this.rounds.waiting = Math.max(this.rounds.waiting, CROWD)
+    if (this.getaway.update(delta)) {
+      this.rounds.waiting = Math.min(this.rounds.waiting, CROWD)
+      this.say('Car ready')
+      sounds.rise()
+    }
+    for (const label of this.driving ? [] : this.getaway.collect(delta, player.position.x, player.position.z)) {
+      this.say(label)
+      sounds.pickup()
+    }
+    const event = this.rounds.update(delta, this.standing)
+    if (event === 'began') this.start()
+    if (event === 'send' && !this.send()) this.rounds.waiting++
+    if (event === 'survived') this.rest()
+
+    this.think -= delta
+    const target: Target = { position: player.position, sprinting: player.moving, sight: (this.pockets.disguise > 0 ? HIDDEN_FROM : 70) * (player.low ? 0.5 : 1), low: player.low, noise: this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
+    const hunted = this.rounds.phase === 'round' || this.standing > 0
+    if (this.think <= 0 && (hunted || this.watched)) {
+      this.think = 0.25
+      for (const cop of this.cops) {
+        if (!cop.standing) continue
+        const posted = cop.post !== null
+        cop.look(target, field)
+        if (!posted || cop.post) continue
+        this.known = [player.position.x, player.position.z]
+        this.unseen = 0
+        sounds.spot()
+        this.rouse(cop.position, 9)
+      }
+      if (this.cops.some((cop) => cop.standing && cop.sees)) this.unseen = 0
+      for (const cop of this.cops) {
+        if (this.rounds.phase !== 'round' || !cop.standing || cop.post || Math.hypot(cop.position.x - player.position.x, cop.position.z - player.position.z) < LOST) continue
+        cop.leave()
+        this.rounds.waiting++
+      }
+      if (this.searched > TIP && !this.pockets.disguise) this.searched = this.unseen = 0
+      if (this.unseen < 1.5) this.known = [player.position.x, player.position.z]
+      field.toward(...this.known)
+    }
+    if (hunted) {
+      this.unseen = Math.min(FORGET, this.unseen + delta)
+      this.searched = this.hidden ? this.searched + delta : 0
+    }
+    for (const cop of this.cops) {
+      if (!cop.active) continue
+      const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
+      if (!blow) continue
+      if (blow.board) {
+        this.barriers.strike(blow.board)
+        sounds.thud()
+        continue
+      }
+      if (blow.shot) {
+        sounds.cop()
+        const tip = cop.muzzle
+        const end = player.position.clone().add(new THREE.Vector3(blow.hit ? 0 : Math.random() * 2 - 1, 1.2, blow.hit ? 0 : Math.random() * 2 - 1))
+        this.trace(tip, end)
+        this.effects.spit(tip, end.clone().sub(tip).normalize())
+      }
+      if (blow.hit) this.take(blow.damage * (this.driving ? 0.35 : 1))
+    }
+    if (this.driving) {
+      this.ride(delta)
+      this.fade(delta)
+      return
+    }
+
+    const { held } = this.pockets
+    if (this.loading && held) {
+      for (const beat of this.loading.update(delta * (this.pockets.perks.has('quick') ? 2 : 1))) this.load(held, beat)
+      if (this.loading.done) this.stow()
+    }
+    this.wait -= delta
+    if ((this.firing || this.queue > 0) && this.wait <= 0) this.attack()
+    this.cycle()
+    const { player: runner } = this.world
+    runner.lens = (held && SHOTS[held].scope) || (held ? 42 : 60)
+    const up = runner.aiming > 0 && !this.loading && !runner.moving
+    this.eager += (Number(up) - this.eager) * Math.min(1, delta * (up ? 19 : 13))
+    this.ready += (this.eager - this.ready) * Math.min(1, delta * (up ? 19 : 13))
+    this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
+    if (this.drawn !== held) this.raise = 0
+    this.drawn = held
+    this.raise = Math.min(1, this.raise + delta / 0.38)
+    runner.armed = held !== null && this.swing <= 0
+    runner.slash = this.swing > 0 ? path(1 - this.swing / SWING).across : 0
+    this.pose(person)
+    this.fade(delta)
+  }
+
+  private shopNear() {
+    const { x, z } = this.world.player.position
+    let best: Shop | null = null
+    let distance = DOOR
+    for (const shop of this.world.shops) {
+      const away = Math.hypot(shop.door[0] - x, shop.door[1] - z)
+      if (away < distance) {
+        distance = away
+        best = shop
+      }
+    }
+    return best
+  }
+
+  private rest() {
+    this.world.player.stamina = 1
+    this.unseen = FORGET
+    this.supply()
+    sounds.rise()
+    const { x, z } = this.world.player.position
+    if (this.getaway.stage !== 'none' || this.rounds.round - this.arrived < HOLD || !this.getaway.appear(this.world.shops, [x, z])) return
+    this.guard()
+    this.say('Getaway car')
+  }
+
+  private send() {
+    const { field, ground, player, stations } = this.world
+    const { health, speed, armed, shield, swat } = wave(this.rounds.round)
+    const luck = Math.random()
+    const free = (cops: Cop[]) => cops.find(({ active }) => !active)
+    const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT)) : undefined
+    const cop = heavy ?? free(this.cops.slice(0, POOL - SWAT))
+    const kind: Kind = heavy ? 'swat' : luck < swat + shield ? 'shield' : 'patrol'
+    if (!cop) return false
+    const { x, z } = player.position
+    const fair = ([sx, sz]: Point) => {
+      const away = Math.hypot(sx - x, sz - z)
+      return away > NEAREST && away < FARTHEST && !field.solid(sx, sz) && field.distance(sx, sz) < Infinity
+    }
+    const near = this.street.filter(fair)
+    if (!near.length) return false
+    const shuffled = near.map((spot) => ({ spot, order: Math.random() })).sort((a, b) => a.order - b.order)
+    const station = stations.filter(fair)
+    const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
+    const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
+    cop.arrive(sx, ground.at(sx, sz) + 0.16, sz, health * (kind === 'swat' ? 1.7 : 1), speed * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
+    return true
+  }
+
+  private take(damage: number) {
+    if (this.safe > 0) return
+    this.calm = 0
+    this.pockets.health = Math.max(0, this.pockets.health - damage * (this.pockets.perks.has('numb') ? 0.67 : 1))
+    this.hurt = 1
+    sounds.hurt()
+    if (this.pockets.health > 0) return
+    if (this.pockets.rise()) {
+      this.safe = 3
+      for (const cop of this.cops) if (cop.standing) cop.stagger(3)
+      this.say('Revived')
+      sounds.rise()
+      return
+    }
+    this.rounds.end()
+    this.firing = false
+    this.world.player.keys.clear()
+    this.world.player.frozen = true
+  }
+
+  punch() {
+    if (this.stopped || this.driving || this.swing > 0) return
+    const { player } = this.world
+    const { melee } = this.pockets
+    const quiet = this.mark
+    this.stow()
+    this.queue = 0
+    this.swing = SWING
+    this.pockets.disguise = 0
+    player.face()
+    sounds.swing()
+    const facing = [-Math.sin(player.yaw), -Math.cos(player.yaw)]
+    const hit = this.cops
+      .filter((cop) => cop.standing)
+      .map((cop) => ({ cop, dx: cop.position.x - player.position.x, dz: cop.position.z - player.position.z }))
+      .map(({ cop, dx, dz }) => ({ cop, away: Math.hypot(dx, dz), ahead: dx * facing[0] + dz * facing[1] }))
+      .filter(({ away, ahead }) => away < BLOWS[melee].reach && ahead > away * 0.4)
+      .sort((a, b) => Number(b.cop === quiet) - Number(a.cop === quiet) || a.away - b.away)[0]
+    if (!hit) return
+    sounds.thud()
+    this.effects.hit(hit.cop.position.clone().setY(hit.cop.position.y + 1.25))
+    player.shake = 1.2
+    if (hit.cop !== quiet && hit.cop.stops(new THREE.Vector3(facing[0], 0, facing[1]), 1.2, BLOWS[melee].damage)) {
+      sounds.clang()
+      return
+    }
+    if (hit.cop === quiet) this.say('Takedown')
+    this.wound(hit.cop, hit.cop === quiet ? Infinity : BLOWS[melee].damage, REWARD.melee, this.ray.clone().setY(0).normalize().multiplyScalar(0.7), hit.cop.position.clone().setY(hit.cop.position.y + 1.25))
+  }
+
+  private attack() {
+    const { pockets } = this
+    const { player, camera, scene } = this.world
+    const gun = pockets.held
+    if (!gun) {
+      this.firing = false
+      this.punch()
+      return
+    }
+    const shot = SHOTS[gun]
+    if (this.loading && pockets.loaded[gun]) this.loading.finish()
+    if (this.loading || this.swing > 0 || this.throwing > 0) return
+    player.face()
+    if (!shot.auto) this.firing = false
+    if (!pockets.loaded[gun]) {
+      this.queue = 0
+      this.wait = 0.25
+      sounds.empty()
+      this.reload()
+      return
+    }
+    if (shot.burst) this.queue = this.queue > 0 ? this.queue - 1 : shot.burst - 1
+    this.wait = Math.max(this.wait, -0.02) + (this.queue > 0 ? 0.055 : shot.wait) * (pockets.perks.has('rapid') ? 0.67 : 1)
+    pockets.loaded[gun]--
+    pockets.disguise = 0
+    sounds.shot(gun)
+    this.unseen = Math.min(this.unseen, 1)
+    this.rouse(player.position, HEARD)
+    this.known = [player.position.x, player.position.z]
+    camera.updateMatrixWorld()
+    this.ready = this.eager = 1
+    this.since = 0
+    this.spent = false
+    this.pose(this.world.person)
+    const model = this.guns[gun]
+    model.body.updateMatrixWorld(true)
+    const muzzle = model.body.localToWorld(model.muzzle.clone())
+    camera.getWorldDirection(this.ray)
+    this.effects.muzzle(muzzle, this.ray, shot.kick > 0.025)
+    this.flash.position.copy(muzzle)
+    this.flash.intensity = Math.min(34, (model.long ? 20 : 6) + shot.kick * 160)
+    this.burst.position.copy(muzzle).addScaledVector(this.ray, 0.05)
+    this.burst.material.rotation = Math.random() * 6
+    this.burst.scale.setScalar((model.long ? 0.34 : 0.24) + shot.kick * 3)
+    this.burst.scale.multiplyScalar((1 - player.zoom * 0.45) * (0.8 + Math.random() * 0.5))
+    let rang = false
+    const hits = new Map<Cop, { damage: number; head: boolean; spot: THREE.Vector3 }>()
+    if (shot.launch) this.launch(gun, muzzle, shot.launch)
+    for (let i = 0; i < (shot.launch ? 0 : shot.pellets); i++) {
+      camera.getWorldDirection(this.ray)
+      this.side.randomDirection().multiplyScalar(shot.spread * Math.random() * (shot.pellets > 1 ? 1 - player.zoom * 0.35 : this.steady))
+      this.ray.add(this.side).normalize()
+      const passed = new Set<Cop>()
+      let end = 0
+      for (let k = 0; k < (shot.pierce ?? 1); k++) {
+        const { cop, away, head, wall } = this.along(camera.position, this.ray, shot.reach, passed)
+        end = away
+        const at = camera.position.clone().addScaledVector(this.ray, away)
+        if (wall) this.effects.impact(at.addScaledVector(this.ray, -0.12))
+        if (!cop) break
+        passed.add(cop)
+        const force = shot.damage * (pockets.tuned.has(gun) ? 2 : 1)
+        if (cop.stops(this.ray, at.y - cop.position.y, force) && (shot.pierce ?? 1) < 5) {
+          this.effects.impact(at.addScaledVector(this.ray, -0.5))
+          if (!rang) sounds.clang()
+          rang = true
+          break
+        }
+        this.effects.hit(at)
+        const hit = hits.get(cop) ?? { damage: 0, head: false, spot: at.clone() }
+        hits.set(cop, { damage: hit.damage + shot.damage * (head ? 2.5 : 1) * (pockets.tuned.has(gun) ? 2 : 1), head: hit.head || head, spot: head && !hit.head ? at.clone() : hit.spot })
+      }
+      if (i % 3 === 0) this.trace(muzzle, camera.position.clone().addScaledVector(this.ray, end))
+    }
+    camera.getWorldDirection(this.ray)
+    for (const [cop, { damage, head, spot }] of hits) this.wound(cop, damage, head ? REWARD.head : REWARD.kill, this.ray.clone().setY(0).normalize().multiplyScalar(Math.min(4.5, 0.4 + damage / 260)).setY(shot.pellets > 1 && damage > 250 ? 1.6 : 0), spot)
+    this.jolt = 1
+    player.feel.fire(shot.kick, model.long)
+    player.pitch = Math.max(-0.6, player.pitch - shot.kick * 0.3)
+    player.yaw += (Math.random() - 0.5) * shot.kick * 0.5
+    player.shake = Math.max(player.shake, shot.kick * 7)
+    if (!pockets.loaded[gun]) {
+      this.queue = 0
+      this.locked = this.locks(gun)
+      if (shot.feed === 'clip') sounds.ping()
+    }
+    scene.updateMatrixWorld()
+  }
+
+  private launch(gun: Gun, muzzle: THREE.Vector3, { speed, drop, reach }: { speed: number; drop: number; reach: number }) {
+    const { camera } = this.world
+    const { body } = this.guns[gun]
+    const { away } = this.along(camera.position, this.ray, 120, new Set())
+    const aim = camera.position.clone().addScaledVector(this.ray, Math.max(away, reach)).sub(muzzle)
+    aim.y += (drop * (aim.length() / speed) ** 2) / 2
+    this.throws.launch(gun, muzzle, aim.normalize(), speed, drop)
+    if (SHOTS[gun].voice !== 'rocket') return
+    const rear = new THREE.Vector3(0, 0, -1).transformDirection(body.matrixWorld)
+    this.effects.backblast(body.localToWorld(new THREE.Vector3(0, 0.086, gun === 'rpg7' ? -0.46 : -0.7)), rear)
+  }
+
+  private get worked() {
+    const { held, perks } = this.pockets
+    return held ? this.since / Math.min(1, SHOTS[held].wait * (perks.has('rapid') ? 0.62 : 0.92)) : 9
+  }
+
+  private get travel() {
+    const { held } = this.pockets
+    if (!held) return 0
+    const { style } = this.guns[held]
+    if (this.locked) return 1
+    if (this.loading) return level(this.loading.plan.travel, this.loading.clock)
+    if (style === 'slide' || style === 'gas') return Math.max(0, 1 - this.since / 0.075)
+    if (style === 'break' || style === 'revolver' || style === 'tube') return 0
+    if (style === 'lever') return level(LEVERED.travel, this.worked)
+    if (style === 'bolt') return level(BOLTED.travel, this.worked)
+    const share = (this.since - 0.22) / Math.min(0.62, SHOTS[held].wait * 0.62)
+    return share > 0 && share < 1 ? Math.sin(share * Math.PI) ** 0.7 : 0
+  }
+
+  private away(person: Person, side: 'L' | 'R', model: Model, ahead: THREE.Vector3, left: THREE.Vector3): Away | null {
+    const track = this.loading ? this.loading.plan[side === 'L' ? 'left' : 'right'] : side === 'R' && model.style === 'bolt' ? BOLTED.right : side === 'R' && model.style === 'lever' ? LEVERED.right : null
+    if (!track) return null
+    const { from, to, share } = between(track, this.loading ? this.loading.clock : this.worked)
+    if (from === 'home' && to === 'home') return null
+    const { camera, player } = this.world
+    const { body, poses, action, lid } = model
+    const reach = (spot: Spot, other: Spot) => {
+      const found = poses[spot] ?? poses[other] ?? poses.pulled ?? poses.under ?? poses.port ?? poses.breech
+      if (!found) return null
+      const { at, along, across, rides } = found
+      const frame = rides === 'action' && action ? action : rides === 'lid' && lid ? lid : body
+      const local = at.clone()
+      if (rides === 'action' && action) local.sub(action.userData.rest as THREE.Vector3)
+      if (rides === 'lid' && lid) local.sub(lid.position)
+      const world = { at: frame.localToWorld(local), along: along.clone().transformDirection(frame.matrixWorld), across: across.clone().transformDirection(frame.matrixWorld) }
+      if (spot !== 'pouch') return world
+      const out = side === 'L' ? 1 : -1
+      world.at.copy(person.shoulder(side, new THREE.Vector3())).addScaledVector(ahead, 0.16).addScaledVector(left, out * 0.05).setY(world.at.y - 0.02)
+      world.at.y = person.shoulder(side, new THREE.Vector3()).y - 0.44
+      if (player.eyes > 0) world.at.lerp(camera.position.clone().addScaledVector(this.ray, 0.3).addScaledVector(left, out * 0.2).add(new THREE.Vector3(0, -0.5, 0)), player.eyes)
+      return world
+    }
+    const [a, b] = [reach(from === 'home' ? to : from, to), reach(to === 'home' ? from : to, from)]
+    if (!a || !b) return null
+    const carrying = this.loading?.side === side ? this.loading.carrying : null
+    const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : share) : GRABS.has(from) ? 1 - share : 0
+    const turn = facing(a).slerp(facing(b), share)
+    return { clasp, at: a.at.lerp(b.at, share), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+  }
+
+  private carry(person: Person, gun: Gun) {
+    const { body, mag, round, strip, poses, action, style, clasp } = this.guns[gun]
+    const carrying = this.loading?.carrying ?? null
+    const { feed } = this.loading?.job ?? SHOTS[gun]
+    const side = this.loading?.side ?? 'L'
+    if (mag) {
+      const shown = style === 'tube' || feed === 'clip' ? carrying === 'mag' || (this.pockets.loaded[gun] > 0 && carrying !== 'nothing') : carrying !== 'nothing'
+      mag.visible = shown
+      mag.position.set(0, 0, 0)
+      if (carrying === 'mag' && poses.mag) mag.position.copy(body.worldToLocal(person.palm(side))).sub(poses.mag.at)
+    }
+    for (const item of [round, strip]) {
+      if (!item) continue
+      const lean = feed === 'break' && action ? action.rotation.x : 0
+      item.visible = carrying === 'round' && item === (feed === 'strip' ? strip : round)
+      if (!item.visible) continue
+      const off = { top: [0.03, -0.008, 0.045], strip: [0.026, -0.02, 0.03], break: [-0.02, 0, 0.055], cylinder: [-0.03, 0.006, 0.02] }[feed as string] ?? [-0.012, 0.034, 0.03]
+      item.position.copy(body.worldToLocal(person.palm(side))).add(clasp ? clasp.off.clone().applyAxisAngle(X, lean) : new THREE.Vector3(...off))
+      item.rotation.x = lean
+    }
+  }
+
+  private cycle() {
+    const { held, loaded } = this.pockets
+    if (!held) return
+    const { style, body, port } = this.guns[held]
+    const hand = style === 'bolt' || style === 'pump' || style === 'lever'
+    if (!loaded[held] && this.since > (hand ? 0.95 : style === 'tube' ? 0.6 : 0.24) && this.wait <= 0.2) this.reload()
+    if (this.spent) return
+    if (hand && this.since < (style === 'lever' ? 0.24 : 0.42)) return
+    this.spent = true
+    if (style === 'break' || style === 'revolver' || style === 'tube') return
+    if (hand) sounds.rack(style)
+    body.updateMatrixWorld(true)
+    const away = new THREE.Vector3(-1, 0.25, -0.2).transformDirection(body.matrixWorld)
+    this.effects.eject(body.localToWorld(port.clone()), away, casing(held))
+  }
+
+  private along(from: THREE.Vector3, ray: THREE.Vector3, reach: number, passed: Set<Cop>) {
+    const { field, ground, player } = this.world
+    const flat = Math.hypot(ray.x, ray.z) || 0.001
+    const past = player.position.distanceTo(from) * 0.7
+    const shut = (t: number) => field.solid(from.x + ray.x * t, from.z + ray.z * t, 1) || ground.at(from.x + ray.x * t, from.z + ray.z * t) + 0.14 > from.y + ray.y * t
+    let stop = reach + past
+    let wall = false
+    for (let t = past; t < stop; t += 0.5) {
+      if (!shut(t)) continue
+      wall = true
+      stop = t
+      for (let back = 0.4; back > 0; back -= 0.1) if (shut(t - back)) { stop = t - back; break }
+      break
+    }
+    let found: { cop: Cop | null; away: number; head: boolean; wall: boolean } = { cop: null, away: stop, head: false, wall }
+    for (const cop of this.cops) {
+      if (!cop.standing || passed.has(cop)) continue
+      const [dx, dz] = [cop.position.x - from.x, cop.position.z - from.z]
+      const t = (dx * ray.x + dz * ray.z) / (flat * flat)
+      if (t < past || t > found.away) continue
+      if (Math.hypot(from.x + ray.x * t - cop.position.x, from.z + ray.z * t - cop.position.z) > 0.38) continue
+      const high = from.y + ray.y * t - cop.position.y
+      if (high < 0 || high > 1.9) continue
+      found = { cop, away: t, head: high > 1.52, wall: false }
+    }
+    return found
+  }
+
+  private wound(cop: Cop, damage: number, reward: number, push?: THREE.Vector3, spot?: THREE.Vector3) {
+    this.struck = 0.12
+    if (cop.health <= 0) return
+    cop.sees = true
+    if (cop.post) cop.alert()
+    if (!cop.hurt(this.powers.instant > 0 ? Infinity : damage, push, spot)) {
+      this.earn(REWARD.hit)
+      return
+    }
+    this.downed++
+    this.earn(reward)
+    if (this.powered >= 4 || Math.random() > 0.05) return
+    this.powered++
+    this.loot.drop(POWERS[Math.floor(Math.random() * POWERS.length)], [cop.position.x, cop.position.z])
+  }
+
+  private trace(from: THREE.Vector3, to: THREE.Vector3) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: '#ffe2a8', transparent: true, opacity: 0.7 }))
+    this.world.scene.add(line)
+    this.tracers.push({ line, left: 0.07 })
+  }
+
+  private fade(delta: number) {
+    this.flash.intensity = Math.max(0, this.flash.intensity - delta * (this.flash.intensity > 40 ? 900 : 400))
+    this.burst.visible = !this.scoped && this.since < 0.045 && this.flash.intensity > 0
+    this.jolt = Math.max(0, this.jolt - delta * 9)
+    this.tracers = this.tracers.filter((tracer) => {
+      tracer.left -= delta
+      if (tracer.left > 0) return true
+      this.world.scene.remove(tracer.line)
+      tracer.line.geometry.dispose()
+      ;(tracer.line.material as THREE.Material).dispose()
+      return false
+    })
+  }
+
+  private pose(person: Person) {
+    const { player, camera } = this.world
+    const { held, melee } = this.pockets
+    const seen = player.body.visible
+    const swinging = this.swing > 0 || !held
+    for (const [name, item] of Object.entries(this.blades)) item.visible = swinging && name === melee
+    for (const [name, { body }] of Object.entries(this.guns)) body.visible = !swinging && name === held && seen && !this.scoped
+    camera.getWorldDirection(this.ray)
+    player.body.updateWorldMatrix(true, true)
+    const up = new THREE.Vector3(0, 1, 0)
+    const ahead = player.armed && !player.moving ? this.ray.clone().setY(0).normalize() : new THREE.Vector3(Math.sin(player.body.rotation.y), 0, Math.cos(player.body.rotation.y))
+    const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
+    const base = person.shoulder('R', new THREE.Vector3())
+    const eyes = player.eyes
+    if (seen && eyes < 0.4) this.sling(person)
+    if (swinging) {
+      const share = this.swing > 0 ? 1 - this.swing / SWING : 0
+      const slash = path(share)
+      const guard = player.guard
+      const calm = base.clone().addScaledVector(ahead, 0.2).addScaledVector(left, 0.02).addScaledVector(up, -0.36)
+      const raised = base.clone().addScaledVector(ahead, 0.27).addScaledVector(left, 0.07).addScaledVector(up, -0.17)
+      const at = calm.lerp(raised, guard)
+      at.addScaledVector(ahead, slash.out * 0.3).addScaledVector(left, slash.across * 0.34).addScaledVector(up, slash.high * 0.26)
+      const { stride, breathing, pace } = player.feel
+      const gait = Math.min(1, pace / 6)
+      at.addScaledVector(ahead, stride.side * 0.1 * gait * (1 - guard)).addScaledVector(up, stride.lift * 0.03 * gait + breathing.lift * 0.004)
+      if (eyes > 0.01) {
+        const near = camera.position.clone().addScaledVector(this.ray, 0.44 + slash.out * 0.16).addScaledVector(left, -0.2 + slash.across * 0.3 + stride.side * 0.012 * gait).addScaledVector(up, -0.19 + slash.high * 0.16 + stride.lift * 0.014 * gait + breathing.lift * 0.003)
+        at.lerp(near, eyes)
+      }
+      const far = at.distanceTo(base) - person.span('R') * 0.97
+      if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
+      person.grasp('R', at, left.clone().multiplyScalar(-0.7).addScaledVector(up, -1).addScaledVector(ahead, -0.3))
+      const tip = 0.62 - slash.high * 0.8 + slash.out * 0.6
+      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5).normalize()
+      const along = eased(person.forearm('R'), wanted, 0.62)
+      const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, slash.across * 0.45)
+      person.orient('R', along, blade.addScaledVector(along, -blade.dot(along)).normalize())
+      person.curl('R', 1.25)
+      if (guard > 0.05) {
+        const other = person.shoulder('L', new THREE.Vector3())
+        const cover = person.bone('LHand').getWorldPosition(new THREE.Vector3()).lerp(other.addScaledVector(ahead, 0.3 - slash.out * 0.16).addScaledVector(left, -0.06).addScaledVector(up, -0.02 - slash.out * 0.1), guard)
+        person.grasp('L', cover, left.clone().multiplyScalar(0.7).addScaledVector(up, -1))
+        person.curl('L', 0.55 * guard)
+      }
+      if (this.throwing > 0) {
+        const { at: spot, along: point, across: thumb, share } = this.lob(person, ahead, left)
+        const hand = person.bone('LHand')
+        const wrist = hand.getWorldPosition(new THREE.Vector3())
+        person.grasp('L', wrist.lerp(spot.addScaledVector(point, -0.08), share), left.clone().multiplyScalar(0.7).addScaledVector(up, -1))
+        const loose = hand.quaternion.clone()
+        const lean = eased(person.forearm('L'), point, 0.5)
+        person.orient('L', lean, thumb.addScaledVector(lean, -thumb.dot(lean)).normalize())
+        hand.quaternion.copy(loose.slerp(hand.quaternion, share))
+        hand.updateWorldMatrix(false, true)
+        person.curl('L', 0.55 * guard + (0.9 - 0.55 * guard) * share)
+      }
+      this.clutch(person)
+      return
+    }
+    const model = this.guns[held]
+    const { long, style, sight, tilt, eye } = model
+    const travel = this.travel
+    this.work(held, travel)
+    const busy = this.loading?.busy ?? 0
+    const shown = ['mag', 'shell', 'belt'].includes(this.loading?.job.feed ?? '') ? eyes : 0
+    const low = this.loading?.job.feed === 'belt' ? 0.05 : this.loading?.job.feed === 'shell' ? -0.035 : 0
+    const bare = (this.loading?.bare ?? 0) * shown
+    const flat = ['top', 'strip', 'clip'].includes(this.loading?.job.feed ?? '')
+    const { feel } = player
+    const { side: stepSide, lift: stepLift } = feel.stride
+    const { side: airSide, lift: airLift } = feel.breathing
+    const gait = Math.min(1, feel.pace / 6)
+    const hush = 1 - player.zoom * 0.85
+    const draw = 1 - (1 - (1 - this.raise) ** 3)
+    const pocket = base.clone().addScaledVector(ahead, 0.1).addScaledVector(left, 0.02)
+    const right = new THREE.Vector3().crossVectors(this.ray, up).normalize()
+    const over = new THREE.Vector3().crossVectors(right, this.ray)
+    const { butt } = model
+    const calm = this.ray.clone().addScaledVector(up, long ? -0.42 : -0.3).addScaledVector(right, long ? -0.3 : -0.12).normalize()
+    const port = ahead.clone().multiplyScalar(0.5).addScaledVector(left, 0.75).addScaledVector(up, long ? 0.42 : 0.1).normalize()
+    if (busy && tilt) calm.lerp(ahead.clone().multiplyScalar(tilt > 0 ? 0.42 : 0.36).addScaledVector(left, tilt > 0 ? 0.12 : -0.92).addScaledVector(up, tilt > 0 ? 0.9 : 0.1).normalize(), busy).normalize()
+    else if (busy) calm.lerp(ahead.clone().addScaledVector(left, flat ? 0.05 : 0.3).addScaledVector(up, flat ? -0.1 : 0.2).normalize(), busy).normalize()
+    const toward = calm.lerp(this.ray, this.ready).lerp(port, this.rush).normalize()
+    toward.addScaledVector(up, -draw * 0.9).normalize()
+    const chin = person.bone('Head').getWorldPosition(new THREE.Vector3())
+    const shouldered = pocket.clone().addScaledVector(toward, butt).addScaledVector(up, long ? 0.045 * this.ready : 0)
+    const pushed = chin.clone().addScaledVector(this.ray, 0.53).addScaledVector(up, -0.05 - sight).addScaledVector(right, 0.02)
+    const tucked = base.clone().addScaledVector(ahead, 0.36).addScaledVector(left, 0.13).addScaledVector(up, -0.25)
+    const at = long ? shouldered : tucked.lerp(pushed, this.ready)
+    const across = base.clone().addScaledVector(ahead, 0.24).addScaledVector(left, 0.06).addScaledVector(up, -0.27)
+    if (tilt) at.lerp(base.clone().addScaledVector(ahead, tilt > 0 ? 0.36 : 0.44).addScaledVector(left, tilt > 0 ? 0.12 : 0.02).addScaledVector(up, tilt > 0 ? -0.36 : -0.32), busy)
+    at.lerp(across, this.rush)
+    at.addScaledVector(right, stepSide * 0.014 * gait * hush + airSide * 0.002).addScaledVector(over, stepLift * 0.016 * gait * hush + airLift * 0.0025 - draw * 0.14)
+    if (eyes > 0.01) {
+      const zoom = player.zoom * (1 - busy)
+      const mix = (hip: number, sights: number) => hip + (sights - hip) * zoom
+      const near = camera.position.clone()
+        .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - this.rush * 0.06 + busy * (long ? 0.05 : 0.04))
+        .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - this.rush * 0.03)
+        .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - this.rush * 0.05 + feel.dip * 0.25)
+      if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? -0.06 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? -0.02 : 0.32)).addScaledVector(over, busy * (tilt > 0 ? -0.24 : -0.1))
+      at.lerp(near, eyes)
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : 0)).addScaledVector(over, busy * (tilt > 0 ? 0.55 : tilt < 0 ? -0.2 : 0)).addScaledVector(right, busy * (tilt < 0 ? 1.3 : 0)).addScaledVector(right, -busy * 0.3 - this.rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - this.rush * 0.12).normalize()
+      toward.lerp(facing, eyes).normalize()
+    }
+    const loose = 1 - player.zoom * 0.7
+    toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
+    at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
+    model.body.updateMatrixWorld(true)
+    const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left), R: this.away(person, 'R', model, ahead, left) }
+    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })
+    person.settle(SETTLE * this.lapse)
+    this.carry(person, held)
+    this.clutch(person)
+  }
+
+  private work(gun: Gun, travel: number) {
+    const { style, action, bolt, drum, trigger, hammer, lid, stroke } = this.guns[gun]
+    const { since, loading } = this
+    if (action) {
+      action.position.copy(action.userData.rest as THREE.Vector3)
+      action.rotation.set(0, 0, 0)
+      if (style === 'break') action.rotation.x = travel * 0.62
+      else if (style === 'revolver') action.rotation.z = -travel * OPEN
+      else if (style === 'lever') action.rotation.x = -travel * LEVER
+      else if (!bolt || loading) action.position.z -= travel * stroke
+      if (style === 'bolt') action.rotation.z = -1.1 * Math.min(1, travel * 5)
+    }
+    if (bolt) bolt.position.z = -travel * stroke
+    if (drum) {
+      const turned = Math.min(1, since / 0.09)
+      const when = (beat: string) => loading?.plan.beats.find(([, name]) => name === beat)?.[0] ?? Infinity
+      const bare = loading !== null && loading.clock > when('eject') && loading.clock < when('in')
+      for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER)) part.visible = !bare
+      drum.rotation.z = (SHOTS[gun].clip - this.pockets.loaded[gun] - 1 + turned * turned * (3 - 2 * turned)) * SPIN
+    }
+    if (trigger) trigger.rotation.x = 0.26 * Math.max(0, Math.min(1, 1.5 - since / 0.1), Number(this.firing && !loading))
+    if (hammer) {
+      const cocked = style === 'slide' ? since / 0.05 : style === 'tube' ? Number(this.pockets.loaded[gun] > 0) : style === 'revolver' ? (since - 0.1) / 0.16 : travel > 0.5 ? 9 : (since - 0.3) / 0.1
+      hammer.rotation.x = 0.75 * (1 - Math.max(0, Math.min(1, cocked)))
+    }
+    if (lid) lid.rotation.x = loading ? -level(loading.plan.lid, loading.clock) * LIFT : 0
+  }
+
+  private sling(person: Person) {
+    const { ahead, left } = person.chest()
+    const spare = this.pockets.guns.find((gun) => gun !== this.pockets.held)
+    if (!spare) return
+    const { body, long } = this.guns[spare]
+    const middle = person.shoulder('R', new THREE.Vector3()).lerp(person.shoulder('L', new THREE.Vector3()), 0.5)
+    const down = new THREE.Vector3(0, -1, 0).addScaledVector(left, long ? 0.55 : 0.1).normalize()
+    body.visible = true
+    body.position.copy(middle).addScaledVector(ahead, long ? -0.17 : -0.13).addScaledVector(left, long ? -0.05 : -0.14).add(new THREE.Vector3(0, long ? -0.12 : -0.42, 0))
+    body.up.copy(left).addScaledVector(down, -left.dot(down))
+    body.lookAt(body.position.clone().add(down))
+  }
+
+  private lob(person: Person, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const { camera, player } = this.world
+    const now = THROW - this.throwing
+    const next = Math.max(1, LOB.findIndex(([time]) => time > now))
+    const [[start, ...from], [end, ...to]] = [LOB[next - 1], LOB[next]]
+    const ease = (part: number) => part * part * (3 - 2 * part)
+    const share = ease(Math.min(1, (now - start) / (end - start)))
+    const [body, eye] = [0, 1].map((view) => from[view].map((value, axis) => value + (to[view][axis] - value) * share))
+    const up = new THREE.Vector3(0, 1, 0)
+    const at = person.shoulder('L', new THREE.Vector3()).addScaledVector(ahead, body[0]).addScaledVector(left, body[1]).addScaledVector(up, body[2])
+    if (player.eyes > 0) {
+      const look = camera.getWorldDirection(new THREE.Vector3())
+      const side = new THREE.Vector3().crossVectors(up, look).normalize()
+      const over = new THREE.Vector3().crossVectors(look, side)
+      at.lerp(camera.position.clone().addScaledVector(look, eye[0]).addScaledVector(side, eye[1]).addScaledVector(over, eye[2]), player.eyes)
+    }
+    const cocked = Math.max(0, 1 - Math.abs(now - 0.46) / 0.16)
+    const along = ahead.clone().multiplyScalar(0.75 - cocked * 0.6).addScaledVector(up, 0.55 + cocked * 0.5).addScaledVector(left, -0.45).normalize()
+    const across = up.clone().addScaledVector(ahead, -0.5 - cocked)
+    across.addScaledVector(along, -across.dot(along)).normalize()
+    return { at, along, across, share: ease(Math.min(1, now / 0.18)) * ease(Math.min(1, this.throwing / 0.2)) }
+  }
+
+  private clutch(person: Person) {
+    for (const [kind, item] of Object.entries(this.hand)) {
+      item.visible = kind === this.gripped
+      if (!item.visible) continue
+      const { ahead, left } = person.chest()
+      const { along, across } = this.lob(person, ahead, left)
+      item.position.copy(person.palm('L')).addScaledVector(along.clone().cross(across), 0.034)
+      item.up.copy(across)
+      item.lookAt(item.position.clone().add(along))
+    }
+  }
+}

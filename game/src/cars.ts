@@ -1,0 +1,349 @@
+import * as THREE from 'three'
+import { Herd } from './herd'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Ground, Point } from './town'
+
+type Key = [z: number, half: number, bottom: number, belt: number, roof: number]
+interface Spot {
+  x: number
+  z: number
+  angle: number
+  pick: number
+}
+
+const PAINTS = ['#e4e4e0', '#dcdcd8', '#c4c6c6', '#a9adb0', '#8e9396', '#70767a', '#4b5054', '#2b2d30', '#17181a', '#141517', '#101113', '#6e1a1d', '#7c1f1f', '#1d3050', '#2f4257', '#22384a', '#7d7563', '#34413a', '#a39c8b', '#3c5a6e']
+const RING = 11
+const STEP = 0.06
+const ROUGH = 0.24
+const NEAR = 80
+const SECTOR = 400
+const GLASS = '#0d1418'
+const RUBBER = '#131416'
+const DARK = '#1d1f22'
+const RIM = '#9a9da1'
+const LAMP = '#b4bfc7'
+const TAIL = '#8f1212'
+const PLATE = '#d8d8d0'
+const UNDER = 0.06
+
+interface Design {
+  share: number
+  half: number
+  keys: Key[]
+  pillars: number[]
+  axles: [number, number]
+  wheel: number
+  doors: number[]
+  bed?: [number, number]
+}
+
+const DESIGNS: Design[] = [
+  {
+    share: 0.34,
+    half: 0.91,
+    keys: [[-2.38, 0.62, 0.5, 0.82, 0.82], [-2.3, 0.84, 0.34, 0.95, 0.95], [-1.7, 0.9, 0.22, 1.0, 1.0], [-1.45, 0.9, 0.2, 1.0, 1.02], [-0.75, 0.91, 0.2, 0.98, 1.42], [-0.1, 0.91, 0.2, 0.96, 1.46], [0.45, 0.91, 0.2, 0.95, 1.42], [1.15, 0.9, 0.2, 0.93, 0.95], [1.9, 0.88, 0.22, 0.86, 0.86], [2.3, 0.82, 0.32, 0.78, 0.78], [2.4, 0.6, 0.46, 0.66, 0.66]],
+    pillars: [-1.02, -0.12, 0.62],
+    axles: [-1.4, 1.42],
+    wheel: 0.33,
+    doors: [-0.98, -0.1, 0.78],
+  },
+  {
+    share: 0.3,
+    half: 0.94,
+    keys: [[-2.32, 0.7, 0.56, 1.0, 1.0], [-2.26, 0.88, 0.4, 1.1, 1.1], [-2.18, 0.92, 0.3, 1.1, 1.34], [-1.9, 0.94, 0.28, 1.08, 1.66], [-0.4, 0.94, 0.28, 1.06, 1.7], [0.4, 0.94, 0.28, 1.05, 1.66], [1.1, 0.93, 0.28, 1.04, 1.07], [1.8, 0.91, 0.3, 1.0, 1.0], [2.24, 0.85, 0.38, 0.94, 0.94], [2.34, 0.64, 0.52, 0.8, 0.8]],
+    pillars: [-1.66, -0.9, -0.05, 0.6],
+    axles: [-1.42, 1.44],
+    wheel: 0.37,
+    doors: [-0.94, -0.03, 0.82],
+  },
+  {
+    share: 0.18,
+    half: 0.98,
+    keys: [[-2.82, 0.88, 0.6, 1.12, 1.12], [-2.74, 0.97, 0.46, 1.16, 1.16], [-0.72, 0.97, 0.4, 1.16, 1.16], [-0.66, 0.97, 0.4, 1.14, 1.74], [-0.1, 0.97, 0.4, 1.13, 1.82], [0.6, 0.97, 0.4, 1.12, 1.78], [1.25, 0.96, 0.4, 1.12, 1.16], [2.1, 0.95, 0.42, 1.1, 1.1], [2.68, 0.9, 0.48, 1.04, 1.04], [2.8, 0.72, 0.6, 0.9, 0.9]],
+    pillars: [-0.6, 0.0, 0.72],
+    axles: [-1.8, 1.82],
+    wheel: 0.41,
+    doors: [0.02, 0.9],
+    bed: [-2.66, -0.78],
+  },
+  {
+    share: 0.18,
+    half: 0.87,
+    keys: [[-2.02, 0.64, 0.5, 0.9, 0.9], [-1.96, 0.82, 0.34, 1.0, 1.0], [-1.9, 0.86, 0.24, 1.0, 1.2], [-1.55, 0.87, 0.22, 0.99, 1.46], [-0.3, 0.87, 0.2, 0.97, 1.5], [0.4, 0.87, 0.2, 0.96, 1.46], [1.05, 0.86, 0.2, 0.94, 0.97], [1.62, 0.84, 0.22, 0.88, 0.88], [1.98, 0.78, 0.32, 0.8, 0.8], [2.06, 0.58, 0.46, 0.68, 0.68]],
+    pillars: [-1.4, -0.2, 0.55],
+    axles: [-1.24, 1.26],
+    wheel: 0.32,
+    doors: [-0.18, 0.74],
+  },
+]
+
+function stations(design: Design, step: number) {
+  const keys = design.keys.map((key) => [...key] as Key)
+  for (const [end, inner] of [[0, 1], [keys.length - 1, keys.length - 2]]) {
+    keys[end][1] = Math.max(keys[end][1], design.half * 0.84)
+    keys[end][2] = keys[inner][2] + 0.05
+  }
+  const [from, to] = [keys[0][0], keys[keys.length - 1][0]]
+  const count = Math.round((to - from) / step)
+  let rows: Key[] = []
+  for (let i = 0; i <= count; i++) {
+    const z = from + ((to - from) * i) / count
+    const found = keys.findIndex((key) => key[0] >= z)
+    const next = found < 1 ? (found ? keys.length - 1 : 1) : found
+    const [a, b] = [keys[next - 1], keys[next]]
+    const t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])))
+    rows.push(a.map((value, k) => value + (b[k] - value) * t) as Key)
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    rows = rows.map((row, i) => {
+      const [before, after] = [rows[Math.max(0, i - 1)], rows[Math.min(count, i + 1)]]
+      return row.map((value, k) => (k ? (before[k] + value * 2 + after[k]) / 4 : value)) as Key
+    })
+  }
+  return rows.map((row) => (row[4] = Math.max(row[4], row[3]), row))
+}
+
+function ring([z, half, bottom, belt, roof]: Key, design: Design) {
+  const tall = roof - belt
+  const open = Math.min(1, tall / 0.12)
+  const edge = half * 0.92 - tall * 0.2
+  const crown = 0.035
+  const points: [number, number][] = [
+    [0, bottom],
+    [half * 0.8, bottom],
+    [half * 0.975, bottom + 0.07],
+    [half, bottom + (belt - bottom) * 0.55],
+    [half * 0.985, belt - 0.05],
+    [half * 0.95, belt],
+    [half * 0.92, belt + 0.025 * open],
+    [edge + 0.015, belt + Math.max(0, tall - 0.07)],
+    [edge - 0.07, roof - 0.012 * open],
+    [edge * 0.5, roof + crown * 0.8],
+    [0, roof + crown],
+  ]
+  for (const axle of design.axles) {
+    const reach = design.wheel + 0.075
+    const gap = Math.abs(z - axle)
+    if (gap >= reach) continue
+    const arch = design.wheel + Math.sqrt(reach * reach - gap * gap)
+    points[1][1] = points[2][1] = Math.max(points[2][1], arch)
+    points[3][1] = Math.min(belt - 0.08, Math.max(points[3][1], arch + 0.04))
+  }
+  return points
+}
+
+function shell(design: Design, step: number) {
+  const rows = stations(design, step)
+  const full = Math.max(...rows.map((row) => row[4] - row[3]))
+  const paint = { points: [] as number[], colors: [] as number[] }
+  const glass = { points: [] as number[] }
+  const rings = rows.map((row) => ring(row, design))
+  const corner = (i: number, k: number, side: number) => [rings[i][k][0] * side, rings[i][k][1], rows[i][0]]
+  for (let i = 1; i < rows.length; i++) {
+    const z = (rows[i][0] + rows[i - 1][0]) / 2
+    const tall = (rows[i][4] - rows[i][3] + rows[i - 1][4] - rows[i - 1][3]) / 2
+    const sloped = tall > 0.14 && tall < full - 0.035
+    const pillar = design.pillars.some((at) => Math.abs(z - at) < 0.055)
+    for (let k = 0; k < RING - 1; k++) {
+      const clear = tall > 0.14 && ((k === 6 && !pillar) || (k >= 8 && sloped))
+      for (const side of [1, -1]) {
+        const [a, b, c, d] = [corner(i - 1, k, side), corner(i - 1, k + 1, side), corner(i, k + 1, side), corner(i, k, side)]
+        const faces = side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]
+        if (clear) glass.points.push(...faces.flat())
+        else {
+          paint.points.push(...faces.flat())
+          const shade = k < 2 ? UNDER : k === 5 && tall > 0.14 ? 0.12 : 1
+          for (let n = 0; n < 18; n++) paint.colors.push(shade)
+        }
+      }
+    }
+  }
+  for (const [i, flip] of [[0, 1], [rows.length - 1, -1]] as const) {
+    for (let k = 0; k < RING - 1; k++) {
+      for (const side of [1, -1]) {
+        const [a, b] = [corner(i, k, side), corner(i, k + 1, side)]
+        const middle = [0, (rings[i][0][1] + rings[i][RING - 1][1]) / 2, rows[i][0]]
+        paint.points.push(...(side * flip > 0 ? [middle, b, a] : [middle, a, b]).flat())
+        for (let n = 0; n < 9; n++) paint.colors.push(1)
+      }
+    }
+  }
+  const body = new THREE.BufferGeometry()
+  body.setAttribute('position', new THREE.Float32BufferAttribute(paint.points, 3))
+  body.setAttribute('color', new THREE.Float32BufferAttribute(paint.colors, 3))
+  const windows = new THREE.BufferGeometry()
+  windows.setAttribute('position', new THREE.Float32BufferAttribute(glass.points, 3))
+  return { body: smooth(body), windows: smooth(windows), rows }
+}
+
+function smooth(geometry: THREE.BufferGeometry) {
+  const points = geometry.getAttribute('position')
+  const sums = new Map<string, THREE.Vector3>()
+  const key = (i: number) => `${Math.round(points.getX(i) * 500)},${Math.round(points.getY(i) * 500)},${Math.round(points.getZ(i) * 500)}`
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  for (let i = 0; i < points.count; i += 3) {
+    a.fromBufferAttribute(points, i)
+    b.fromBufferAttribute(points, i + 1).sub(a)
+    c.fromBufferAttribute(points, i + 2).sub(a)
+    const face = b.cross(c)
+    for (let n = 0; n < 3; n++) {
+      const spot = key(i + n)
+      if (!sums.has(spot)) sums.set(spot, new THREE.Vector3())
+      sums.get(spot)!.add(face)
+    }
+  }
+  const normals = new Float32Array(points.count * 3)
+  for (let i = 0; i < points.count; i++) sums.get(key(i))!.clone().normalize().toArray(normals, i * 3)
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  return geometry
+}
+
+function tinted(geometry: THREE.BufferGeometry, color: string) {
+  const plain = geometry.index ? geometry.toNonIndexed() : geometry
+  const { r, g, b } = new THREE.Color(color)
+  const count = plain.getAttribute('position').count
+  plain.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3))
+  plain.deleteAttribute('uv')
+  return plain
+}
+
+function box(x: number, y: number, z: number, wide: number, tall: number, long: number, color: string) {
+  return tinted(new THREE.BoxGeometry(wide, tall, long).translate(x, y, z), color)
+}
+
+function wheels(design: Design, close: boolean) {
+  const { half, wheel } = design
+  const parts: THREE.BufferGeometry[] = []
+  for (const z of design.axles) {
+    for (const side of [-1, 1]) {
+      if (!close) {
+        const round = (radius: number, wide: number, out: number) => new THREE.CylinderGeometry(radius, radius, wide, 10).rotateZ(Math.PI / 2).translate(side * (half - 0.13 + out), wheel, z)
+        parts.push(tinted(round(wheel, 0.22, 0), RUBBER), tinted(round(wheel * 0.55, 0.03, 0.11), RIM))
+        continue
+      }
+      const at = side * (half - 0.13)
+      const turned = (geometry: THREE.BufferGeometry, out: number) => geometry.rotateZ((-side * Math.PI) / 2).translate(at + side * out, wheel, z)
+      const tire = new THREE.LatheGeometry(
+        [[wheel * 0.62, -0.11], [wheel * 0.93, -0.11], [wheel, -0.07], [wheel, 0.07], [wheel * 0.93, 0.11], [wheel * 0.62, 0.11]].map(([r, y]) => new THREE.Vector2(r, y)),
+        22,
+      )
+      parts.push(tinted(turned(tire, 0), RUBBER))
+      parts.push(tinted(turned(new THREE.CylinderGeometry(wheel * 0.63, wheel * 0.63, 0.04, 20), 0.075), DARK))
+      for (let spoke = 0; spoke < 5; spoke++) {
+        const arm = new THREE.BoxGeometry(wheel * 0.17, 0.03, wheel * 0.6).translate(0, 0, wheel * 0.31).rotateY((spoke / 5) * Math.PI * 2)
+        parts.push(tinted(turned(arm, 0.092), RIM))
+      }
+      parts.push(tinted(turned(new THREE.CylinderGeometry(wheel * 0.17, wheel * 0.17, 0.04, 12), 0.095), RIM))
+      parts.push(tinted(turned(new THREE.TorusGeometry(wheel * 0.61, 0.018, 6, 22).rotateX(Math.PI / 2), 0.094), RIM))
+    }
+  }
+  return parts
+}
+
+function build(design: Design, close: boolean) {
+  const { half } = design
+  const { body, windows, rows } = shell(design, close ? STEP : ROUGH)
+  const row = (z: number) => rows.reduce((best, next) => (Math.abs(next[0] - z) < Math.abs(best[0] - z) ? next : best))
+  const [back, front] = [rows[0][0], rows[rows.length - 1][0]]
+  const trim = wheels(design, close)
+  const nose = row(front - 0.16)
+  const tail = row(back + 0.16)
+  trim.push(box(0, nose[3] - 0.2, front - 0.07, nose[1] * 0.86, 0.13, 0.17, DARK))
+  trim.push(box(0, nose[2] + 0.1, front - 0.07, nose[1] * 1.3, 0.1, 0.17, DARK))
+  trim.push(box(0, tail[2] + 0.18, back + 0.04, 0.31, 0.15, 0.1, PLATE))
+  for (const side of [-1, 1]) {
+    trim.push(box(side * (nose[1] - 0.21), nose[3] - 0.17, front - 0.12, 0.4, 0.12, 0.27, LAMP))
+    trim.push(box(side * (tail[1] - 0.17), tail[3] - 0.19, back + 0.12, 0.32, 0.15, 0.27, TAIL))
+    const cowl = row(design.pillars[design.pillars.length - 1] + 0.32)
+    trim.push(box(side * (cowl[1] + 0.07), cowl[3] + 0.07, cowl[0], 0.16, 0.11, 0.08, DARK))
+    for (const z of design.doors) {
+      const at = row(z)
+      trim.push(box(side * (at[1] * 0.995), (at[2] + at[3]) / 2 + 0.05, z, 0.012, at[3] - at[2] - 0.22, 0.012, DARK))
+      trim.push(box(side * (at[1] * 0.99 + 0.012), at[3] - 0.13, z - 0.2, 0.02, 0.028, 0.15, DARK))
+    }
+  }
+  if (design.bed) {
+    const [from, to] = design.bed
+    trim.push(box(0, row(from)[3] + 0.02, (from + to) / 2, half * 1.78, 0.05, to - from, DARK))
+  }
+  const well = design.axles.map((z) => box(0, design.wheel + 0.12, z, half * 1.6, design.wheel * 1.5, design.wheel * 2.1, '#070708'))
+  trim.push(...well)
+  return { paint: body, glass: windows, trim: mergeGeometries(trim.map((part) => (part.index ? part.toNonIndexed() : part))), long: front - back, reach: design.axles[1] }
+}
+
+function materials() {
+  return {
+    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 0.9 }),
+    glass: new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.3 }),
+    trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }),
+  }
+}
+
+export function getawayCar() {
+  const parts = build(DESIGNS[0], true)
+  const { paint, glass, trim } = materials()
+  paint.color.set('#c21f16')
+  const body = new THREE.Group()
+  for (const [geometry, material] of [[parts.paint, paint], [parts.glass, glass], [parts.trim, trim]] as const) {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.castShadow = mesh.receiveShadow = true
+    body.add(mesh)
+  }
+  return body
+}
+
+export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
+  const { paint, glass, trim } = materials()
+  const dummy = new THREE.Object3D()
+  dummy.rotation.order = 'YXZ'
+  const color = new THREE.Color()
+  const footprints: { points: Point[] }[] = []
+  const herds: Herd[] = []
+  let from = 0
+  for (const design of DESIGNS) {
+    const mine = spots.filter(({ pick }) => {
+      const kind = (pick * 7919) % 1
+      return kind >= from && kind < from + design.share
+    })
+    from += design.share
+    if (!mine.length) continue
+    const parts = build(design, true)
+    const rough = build(design, false)
+    const places = new Float32Array(mine.length * 2)
+    const matrices = new Float32Array(mine.length * 16)
+    const colors = new Float32Array(mine.length * 3)
+    mine.forEach(({ x, z, angle, pick }, i) => {
+      const reach = parts.reach
+      const ahead = ground.at(x + Math.sin(angle) * reach, z + Math.cos(angle) * reach)
+      const behind = ground.at(x - Math.sin(angle) * reach, z - Math.cos(angle) * reach)
+      dummy.position.set(x, (ahead + behind) / 2 + 0.11, z)
+      dummy.rotation.set(-Math.atan2(ahead - behind, reach * 2), angle, 0)
+      dummy.updateMatrix()
+      dummy.matrix.toArray(matrices, i * 16)
+      color.set(PAINTS[Math.floor(pick * 997) % PAINTS.length]).toArray(colors, i * 3)
+      places.set([x, z], i * 2)
+      const corner = (s: number, t: number): Point => [
+        x + (Math.sin(angle) * s * parts.long) / 2 + Math.cos(angle) * t * design.half,
+        z + (Math.cos(angle) * s * parts.long) / 2 - Math.sin(angle) * t * design.half,
+      ]
+      footprints.push({ points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)] })
+    })
+    herds.push(
+      new Herd(
+        scene,
+        places,
+        [
+          { near: parts.paint, far: rough.paint, material: paint, matrices, colors },
+          { near: parts.glass, far: rough.glass, material: glass, matrices },
+          { near: parts.trim, far: rough.trim, material: trim, matrices },
+        ],
+        NEAR,
+        SECTOR,
+      ),
+    )
+  }
+  const update = (x: number, z: number) => {
+    for (const herd of herds) herd.update(x, z)
+  }
+  return { footprints, update }
+}

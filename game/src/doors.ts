@@ -1,0 +1,88 @@
+import type { Field } from './field'
+import { tradeOf, type Good, type Trade } from './goods'
+import { nearestOnSegment, nearestRoad, NearRoads, type Building, type Place, type Point, type TownData } from './town'
+
+export interface Shop {
+  name: string
+  trade: Trade
+  door: Point
+  out: Point
+  goods: Good[]
+  stand?: boolean
+}
+
+function center(points: Point[]): Point {
+  return [points.reduce((sum, [x]) => sum + x, 0) / points.length, points.reduce((sum, [, z]) => sum + z, 0) / points.length]
+}
+
+function area(points: Point[]) {
+  return Math.abs(points.reduce((sum, [x, z], i) => sum + x * points[(i + 1) % points.length][1] - points[(i + 1) % points.length][0] * z, 0)) / 2
+}
+
+const STANDS: { trade: Trade; name: string; beaten: Trade[] }[] = [
+  { trade: 'garage', name: 'Garage sale', beaten: ['garage', 'tools', 'furniture', 'guns', 'pawn', 'sport'] },
+  { trade: 'stand', name: 'Lemonade stand', beaten: ['stand', 'meals', 'food', 'coffee', 'medicine'] },
+]
+const EMPTY = 130
+const [SMALL, LARGE] = [50, 380]
+
+function doorway(building: Building, x: number, z: number, step: number, streets: NearRoads, field: Field) {
+  let best: { score: number; door: Point; out: Point; road: number } | null = null
+  building.points.forEach((a, i) => {
+    const b = building.points[(i + 1) % building.points.length]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (long < 1.5) return
+    const hit = nearestOnSegment(x, z, a, b)
+    const out: Point = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long]
+    const door: Point = [hit.x + out[0] * step, hit.z + out[1] * step]
+    if (field.solid(...door)) return
+    const road = streets.nearest(...door).distance
+    const score = road + hit.distance * 0.5
+    if (!best || score < best.score) best = { score, door, out, road }
+  })
+  return best as { score: number; door: Point; out: Point; road: number } | null
+}
+
+export function findShops(data: TownData, matches: Map<Building, Place[]>, field: Field) {
+  const streets = new NearRoads(data.roads.filter((road) => road.width >= 5), 60)
+  const shops: Shop[] = []
+  for (const [building, places] of matches) {
+    for (const place of places) {
+      const trade = tradeOf(place.kind, place.what)
+      const spot = trade && doorway(building, ...place.at, 1.6, streets, field)
+      if (trade && spot) shops.push({ name: place.name, trade, door: spot.door, out: spot.out, goods: [] })
+    }
+  }
+  return [...shops, ...findStands(data, matches, field, streets, shops)]
+}
+
+function findStands(data: TownData, matches: Map<Building, Place[]>, field: Field, streets: NearRoads, shops: Shop[]) {
+  const homes = data.buildings
+    .filter((building) => !matches.has(building))
+    .map((building) => ({ building, middle: center(building.points), area: area(building.points) }))
+    .filter((home) => home.area > SMALL && home.area < LARGE)
+    .sort((a, b) => a.building.seed - b.building.seed)
+  const stands: Shop[] = []
+  const taken = new Set<Building>()
+  for (const { trade, name, beaten } of STANDS) {
+    const rivals = shops.filter((shop) => beaten.includes(shop.trade)).map(({ door }) => door)
+    for (const { building, middle } of homes) {
+      if (taken.has(building) || rivals.some(([x, z]) => Math.hypot(x - middle[0], z - middle[1]) < EMPTY)) continue
+      const spot = doorway(building, ...middle, 3.6, streets, field)
+      if (!spot || spot.road > 22 || spot.road < 5) continue
+      taken.add(building)
+      rivals.push(spot.door)
+      stands.push({ name, trade, door: spot.door, out: spot.out, goods: [], stand: true })
+    }
+  }
+  return stands
+}
+
+export function stationSpots(data: TownData) {
+  return data.places
+    .filter(({ kind }) => kind === 'police_station')
+    .map(({ at }): Point => {
+      const { x, z } = nearestRoad(data.roads, ...at)
+      return [x, z]
+    })
+}

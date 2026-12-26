@@ -1,0 +1,259 @@
+import * as THREE from 'three'
+import { Feel } from './feel'
+import type { Person } from './person'
+import { nearestOnSegment, type Ground, type Point } from './town'
+
+const RADIUS = 0.45
+const CELL = 12
+const WALK = 5
+const SPRINT = 9
+const CHASED = 8
+const CREEP = 2.4
+const WIDE = 60
+const SHOULDER = 0.6
+const EYE = 0.13
+const GRAVITY = 22
+
+export class Walls {
+  private cells = new Map<string, [Point, Point][]>()
+
+  constructor(buildings: { points: Point[] }[]) {
+    for (const { points } of buildings) {
+      points.forEach((a, i) => {
+        const b = points[(i + 1) % points.length]
+        const x1 = Math.floor((Math.max(a[0], b[0]) + 1) / CELL)
+        const z1 = Math.floor((Math.max(a[1], b[1]) + 1) / CELL)
+        for (let x = Math.floor((Math.min(a[0], b[0]) - 1) / CELL); x <= x1; x++) {
+          for (let z = Math.floor((Math.min(a[1], b[1]) - 1) / CELL); z <= z1; z++) {
+            const key = `${x},${z}`
+            if (!this.cells.has(key)) this.cells.set(key, [])
+            this.cells.get(key)!.push([a, b])
+          }
+        }
+      })
+    }
+  }
+
+  private loose: [Point, Point][] = []
+
+  add(a: Point, b: Point) {
+    const edge: [Point, Point] = [a, b]
+    this.loose.push(edge)
+    return () => {
+      this.loose = this.loose.filter((other) => other !== edge)
+    }
+  }
+
+  private near(x: number, z: number) {
+    return this.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []
+  }
+
+  push(position: THREE.Vector3, radius: number) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [a, b] of [...this.near(position.x, position.z), ...this.loose]) {
+        const hit = nearestOnSegment(position.x, position.z, a, b)
+        if (hit.distance >= radius || hit.distance === 0) continue
+        const scale = radius / hit.distance
+        position.x = hit.x + (position.x - hit.x) * scale
+        position.z = hit.z + (position.z - hit.z) * scale
+      }
+    }
+  }
+
+  clear(x: number, z: number, radius: number) {
+    return this.near(x, z).every(([a, b]) => nearestOnSegment(x, z, a, b).distance > radius)
+  }
+}
+
+export class Player {
+  readonly body = new THREE.Group()
+  private person: Person
+  readonly position = new THREE.Vector3()
+  yaw = 0
+  pitch = 0.18
+  readonly keys = new Set<string>()
+  chased = false
+  stamina = 1
+  wind = 1
+  frozen = false
+  moving = false
+  aiming = 0
+  low = false
+  sighting = false
+  zoom = 0
+  lens = 34
+  squat = 0
+  eyes = 0
+  first = false
+  readonly feel = new Feel()
+  armed = false
+  guard = 0
+  slash = 0
+  shake = 0
+  private held = 0
+  private wide = 1
+  private turning = false
+  private lift = 0
+  private ground: Ground
+  private walls: Walls
+  private limit: number
+
+  constructor(ground: Ground, walls: Walls, size: number, canvas: HTMLCanvasElement, person: Person) {
+    this.person = person
+    this.body.add(person.body)
+    this.ground = ground
+    this.walls = walls
+    this.limit = size / 2 - 5
+    this.listen(canvas)
+  }
+
+  private listen(canvas: HTMLCanvasElement) {
+    addEventListener('keydown', (event) => {
+      if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault()
+      if (event.code === 'KeyC' && !event.repeat && !this.frozen) this.low = !this.low
+      this.keys.add(event.code)
+      if (event.code === 'KeyX' && !event.repeat) this.first = !this.first
+    })
+    addEventListener('keyup', (event) => this.keys.delete(event.code))
+    addEventListener('blur', () => this.keys.clear())
+    canvas.addEventListener('click', () => {
+      if (this.frozen) return
+      Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+    })
+    addEventListener('contextmenu', (event) => event.preventDefault())
+    addEventListener('mousedown', (event) => {
+      if (event.button === 2 && !this.frozen) this.sighting = true
+    })
+    addEventListener('mouseup', (event) => {
+      if (event.button === 2) this.sighting = false
+    })
+    addEventListener('mousemove', (event) => {
+      if (this.frozen || (document.pointerLockElement !== canvas && !event.buttons)) return
+      const fine = 1 - this.zoom * (1 - this.lens / WIDE)
+      this.yaw -= event.movementX * 0.0025 * fine
+      this.pitch = Math.min(1.2, Math.max(-0.35, this.pitch + event.movementY * 0.002 * fine))
+    })
+  }
+
+  private axis(plus: string[], minus: string[]) {
+    const held = (codes: string[]) => (codes.some((code) => this.keys.has(code)) ? 1 : 0)
+    return held(plus) - held(minus)
+  }
+
+  update(delta: number) {
+    this.yaw += this.axis(['ArrowLeft'], ['ArrowRight']) * delta * 2
+    const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'])
+    const right = this.axis(['KeyD'], ['KeyA'])
+    const amount = Math.hypot(ahead, right)
+    const pushing = amount > 0 && !this.sighting && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && this.stamina > 0
+    if (pushing || this.keys.has('Space')) this.low = false
+    this.squat += (Number(this.low) - this.squat) * Math.min(1, delta * 12)
+    this.zoom += (Number(this.sighting) - this.zoom) * Math.min(1, delta * 14)
+    this.eyes += (Number(this.sighting || this.first) - this.eyes) * Math.min(1, delta * 14)
+    this.shake *= Math.exp(-delta * 5)
+    if (this.sighting || this.first) this.face()
+    const locked = !pushing && (this.armed || this.aiming > 0)
+    const aim = this.yaw + Math.PI
+    let heading = this.body.rotation.y
+    let backward = false
+    const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
+    const speed = this.low || this.sighting ? CREEP : pushing ? (this.chased ? CHASED : SPRINT) : WALK
+    this.stamina = pushing && this.chased ? this.stamina - delta / (7 * this.wind) : Math.min(1, this.stamina + delta / 9)
+    if (this.stamina <= 0) this.stamina = -0.25
+    this.moving = pushing
+    this.aiming = Math.max(0, this.aiming - delta)
+    if (amount) {
+      const dx = (-Math.sin(this.yaw) * ahead + Math.cos(this.yaw) * right) / amount
+      const dz = (-Math.cos(this.yaw) * ahead - Math.sin(this.yaw) * right) / amount
+      const steps = Math.ceil((speed * delta) / 0.25)
+      for (let i = 0; i < steps; i++) {
+        this.position.x += (dx * speed * delta) / steps
+        this.position.z += (dz * speed * delta) / steps
+        this.walls.push(this.position, RADIUS)
+      }
+      heading = Math.atan2(dx, dz)
+      if (locked) {
+        const off = wrap(heading - aim)
+        backward = Math.abs(off) > 1.75
+        heading = aim + wrap(backward ? off + Math.PI : off) * 0.85
+      }
+      this.turning = false
+    } else if (locked) {
+      const off = Math.abs(wrap(aim - heading))
+      if (off > 0.8) this.turning = true
+      if (off < 0.08) this.turning = false
+      if (this.turning) heading = aim
+    }
+    const stepping = !amount && this.turning
+    this.body.rotation.y += wrap(heading - this.body.rotation.y) * Math.min(1, delta * (stepping ? 7 : 11))
+    this.position.x = Math.min(this.limit, Math.max(-this.limit, this.position.x))
+    this.position.z = Math.min(this.limit, Math.max(-this.limit, this.position.z))
+    const floor = this.ground.at(this.position.x, this.position.z) + 0.16
+    const grounded = this.position.y <= floor + 0.35 && this.lift <= 0
+    if (grounded) {
+      this.position.y = floor
+      this.lift = this.keys.has('Space') ? 8 : 0
+    } else this.lift -= GRAVITY * delta
+    this.position.y = Math.max(floor, this.position.y + this.lift * delta)
+    const pace = amount ? speed : stepping ? 1 : 0
+    this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift })
+    this.person.update(delta, !pace ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', pace ? pace * (backward ? -1 : 1) : undefined)
+    this.held += (Number(locked && this.armed) - this.held) * Math.min(1, delta * 10)
+    this.guard += (Number(!this.armed && this.aiming > 0 && !pushing) - this.guard) * Math.min(1, delta * 11)
+    this.wide += (Number(!pace) - this.wide) * Math.min(1, delta * 9)
+    this.body.position.copy(this.position)
+    const { shove, dip, lean, breathing } = this.feel
+    this.person.stand({
+      aim: locked ? aim : this.body.rotation.y,
+      pitch: locked ? Math.min(0.9, Math.max(-0.7, this.pitch)) : 0.05,
+      armed: this.held,
+      guard: this.guard,
+      slash: this.slash,
+      sighted: this.held * Number(this.aiming > 0),
+      squat: this.squat,
+      wide: this.wide,
+      shove,
+      dip: -dip,
+      lean,
+      breath: breathing.lift,
+    })
+  }
+
+  face() {
+    this.aiming = 0.8
+  }
+
+  aim(camera: THREE.PerspectiveCamera) {
+    const wobble = this.shake * 0.02
+    const pitch = this.pitch - this.feel.view + (Math.random() - 0.5) * wobble
+    const flat = Math.cos(pitch)
+    const head = this.position.y + 1.7 - this.squat * 0.55
+    const [px, pz] = [this.position.x + Math.cos(this.yaw) * SHOULDER, this.position.z - Math.sin(this.yaw) * SHOULDER]
+    const beside = this.walls.clear(px, pz, 0.25)
+    const [sx, sz] = beside ? [px, pz] : [this.position.x, this.position.z]
+    let reach = 0.8
+    for (; reach < 2; reach += 0.2) {
+      if (!this.walls.clear(sx + Math.sin(this.yaw) * flat * reach, sz + Math.cos(this.yaw) * flat * reach, 0.3)) break
+    }
+    const x = sx + Math.sin(this.yaw) * flat * reach
+    const z = sz + Math.cos(this.yaw) * flat * reach
+    const y = Math.max(this.ground.at(x, z) + 0.4, head + Math.sin(pitch) * reach)
+    const base = WIDE + 8 * this.eyes
+    const fov = base + (this.lens - base) * this.zoom
+    const near = this.eyes > 0.5 ? 0.035 : 0.1
+    if (Math.abs(camera.fov - fov) > 0.05 || camera.near !== near) {
+      camera.fov = fov
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    this.person.veil(this.eyes > 0.4)
+    const ease = this.eyes * this.eyes * (3 - 2 * this.eyes)
+    const mix = (from: number, to: number) => from + (to - from) * ease
+    const { stride, pace, dip } = this.feel
+    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 + dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
+    camera.position.set(mix(x, ex), mix(y, ey), mix(z, ez))
+    const { position: at } = camera
+    camera.lookAt(at.x - Math.sin(this.yaw) * flat, at.y - Math.sin(pitch), at.z - Math.cos(this.yaw) * flat)
+    camera.rotateZ((Math.random() - 0.5) * wobble)
+  }
+}

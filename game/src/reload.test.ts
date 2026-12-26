@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { SHOTS, GUNS, Pockets } from './goods.ts'
+import { level, planned, Reload, type Beat, type Job } from './reload.ts'
+
+const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
+const run = (reload: Reload, until = Infinity) => {
+  const heard: Beat[] = []
+  while (!reload.done && reload.clock < until) heard.push(...reload.update(1 / 60))
+  return heard
+}
+const every = (check: (over: Partial<Job>) => void) => {
+  for (const feed of ['mag', 'belt', 'shell', 'top', 'strip', 'break', 'cylinder', 'clip', 'front', 'rear'] as const) for (const empty of [true, false]) for (const racks of ['L', 'R'] as const) check({ feed, empty, racks, count: feed === 'break' ? 1 : 4 })
+}
+
+test('every track runs forward in time and both hands end back on the gun', () => {
+  every((over) => {
+    const { long, left, right, travel, lid, beats } = planned(job(over))
+    for (const track of [left, right, travel, lid, beats]) for (let i = 1; i < track.length; i++) assert.ok(track[i][0] >= track[i - 1][0], JSON.stringify([over, track]))
+    assert.equal(left[left.length - 1][1], 'home')
+    assert.equal(right[right.length - 1][1], 'home')
+    assert.equal(level(travel, long), 0)
+    assert.equal(level(lid, long), 0)
+    assert.ok(beats[beats.length - 1][0] < long)
+  })
+})
+
+test('an old magazine leaves before a fresh one goes in', () => {
+  assert.deepEqual(run(new Reload(job())), ['out', 'drop', 'fresh', 'in'])
+})
+
+test('an empty gun takes longer because it has to be racked', () => {
+  const [full, dry] = [new Reload(job()), new Reload(job({ empty: true }))]
+  assert.ok(dry.plan.long > full.plan.long + 0.3)
+  assert.deepEqual(run(dry).slice(-2), ['open', 'close'])
+})
+
+test('a shotgun loads one shell at a time', () => {
+  assert.equal(run(new Reload(job({ feed: 'shell', time: 0.5, count: 4 }))).filter((beat) => beat === 'load').length, 4)
+})
+
+test('stopping a shell reload keeps the shells already in and finishes the one in hand', () => {
+  const reload = new Reload(job({ feed: 'shell', time: 0.5, count: 6 }))
+  const before = run(reload, 0.12 + 0.5 * 2 + 0.3)
+  reload.finish()
+  const after = run(reload)
+  assert.equal([...before, ...after].filter((beat) => beat === 'load').length, 3)
+})
+
+test('stopping before a shell is picked up loads no more', () => {
+  const reload = new Reload(job({ feed: 'shell', time: 0.5, count: 6 }))
+  const before = run(reload, 0.12 + 0.5 + 0.05)
+  reload.finish()
+  assert.equal([...before, ...run(reload)].filter((beat) => beat === 'load').length, 1)
+})
+
+test('single rounds move from the pocket to the gun one by one', () => {
+  const pockets = new Pockets()
+  pockets.loaded.trench = 4
+  pockets.spare.trench = 1
+  assert.equal(pockets.reload('trench', 1), 1)
+  assert.equal(pockets.reload('trench', 1), 0)
+  assert.deepEqual([pockets.loaded.trench, pockets.spare.trench], [5, 0])
+})
+
+test('spare ammo is always whole magazines', () => {
+  for (const gun of GUNS) assert.equal(SHOTS[gun].spare % SHOTS[gun].clip, 0, gun)
+})
+
+test('every gun puts its whole load in exactly once', () => {
+  for (const gun of GUNS) {
+    const { feed, clip, reload, racks, strip } = SHOTS[gun]
+    const heard = run(new Reload({ feed: strip ? 'strip' : feed, time: reload, count: clip, empty: true, racks }))
+    const single = feed === 'shell' || (feed === 'top' && !strip)
+    assert.equal(heard.filter((beat) => beat === (single ? 'load' : 'in')).length, single ? clip : 1, gun)
+  }
+})

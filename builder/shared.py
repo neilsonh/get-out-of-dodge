@@ -1,0 +1,124 @@
+import io
+import json
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from endpoints import PEOPLE, SURFACE_FILES, SURFACE_INFO
+from skin import prepare
+
+TARGET = Path(__file__).parent.parent / "towns" / "shared"
+AGENT = {"User-Agent": "game-asset-fetch/1.0"}
+LEVEL = 0.35
+SURFACES = {
+    "brick": "red_brick",
+    "painted": "painted_brick",
+    "stone": "large_sandstone_blocks_01",
+    "stucco": "plastered_wall",
+    "wood": "weathered_plank_siding",
+    "metal": "corrugated_iron_02",
+    "asphalt": "asphalt_04",
+    "concrete": "brushed_concrete",
+    "shingle": "grey_roof_tiles",
+    "flat": "bitumen",
+    "earth": "forrest_ground_01",
+    "grass": "leafy_grass",
+}
+MODELS = ["fire_hydrant", "metal_trash_can", "utility_box_01", "painted_wooden_bench"]
+PERSON = "Avatars/Adults/Male_Adult_09"
+PARTS = ["head", "body"]
+MOVES = {
+    "idle": "all_animations_max_motextr_static/m_idle_breathe_01.max.fbx",
+    "walk": "all_animations_max_motextr_xy/m_walk_neutral.max.fbx",
+    "run": "all_animations_max_motextr_xy/m_run_neutral.max.fbx",
+    "sprint": "all_animations_max_motextr_xy/m_run_fast_01.max.fbx",
+}
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers=AGENT)
+    with urllib.request.urlopen(request, timeout=120) as reply:
+        return reply.read()
+
+
+def to_linear(image):
+    value = np.asarray(image.convert("RGB")).astype("float32") / 255
+    return np.where(value <= 0.04045, value / 12.92, ((value + 0.055) / 1.055) ** 2.4)
+
+
+def neutral(image):
+    linear = to_linear(image)
+    level = np.clip(linear / linear.mean(axis=(0, 1)) * LEVEL, 0, 1)
+    coded = np.where(level <= 0.0031308, level * 12.92, 1.055 * level ** (1 / 2.4) - 0.055)
+    return Image.fromarray((coded * 255).round().astype("uint8"))
+
+
+def save_surface(entry):
+    name, source = entry
+    files = json.loads(fetch(f"{SURFACE_FILES}/{source}"))
+    size = json.loads(fetch(f"{SURFACE_INFO}/{source}"))["dimensions"]
+    folder = TARGET / "surfaces"
+    folder.mkdir(parents=True, exist_ok=True)
+    color = Image.open(io.BytesIO(fetch(files["Diffuse"]["1k"]["jpg"]["url"])))
+    normal = Image.open(io.BytesIO(fetch(files["nor_gl"]["1k"]["jpg"]["url"])))
+    neutral(color).save(folder / f"{name}.webp", quality=84)
+    normal.convert("RGB").save(folder / f"{name}-normal.webp", quality=88)
+    return name, round(size[0] / 1000, 2)
+
+
+def save_model(name):
+    files = json.loads(fetch(f"{SURFACE_FILES}/{name}"))["gltf"]["1k"]["gltf"]
+    folder = TARGET / "models" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.gltf").write_bytes(fetch(files["url"]))
+    for path, item in files["include"].items():
+        file = (folder / path).resolve()
+        if not file.is_relative_to(folder.resolve()):
+            raise ValueError(path)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(fetch(item["url"]))
+
+
+def save_person():
+    folder = TARGET / "people"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = PERSON.split("/")[-1]
+    (folder / "player.fbx").write_bytes(fetch(f"{PEOPLE}/{PERSON}/Export/{name}.fbx"))
+    for move, path in MOVES.items():
+        (folder / f"{move}.fbx").write_bytes(fetch(f"{PEOPLE}/Animations/{path}"))
+
+
+def skin(name):
+    return Image.open(io.BytesIO(fetch(f"{PEOPLE}/{PERSON}/Textures/m017_{name}.tga")))
+
+
+def save_part(part):
+    folder = TARGET / "people"
+    color, normal, detail = prepare(skin(f"{part}_color"), skin(f"{part}_normal"), skin(f"{part}_specular"), part == "head")
+    for name, image in {"color": color, "normal": normal, "detail": detail}.items():
+        image.save(folder / f"m017_{part}_{name}.webp", quality=94)
+
+
+def save_hair():
+    skin("opacity_color").save(TARGET / "people" / "m017_opacity_color.webp", quality=94)
+
+
+def main():
+    with ThreadPoolExecutor(6) as pool:
+        sizes = pool.map(save_surface, SURFACES.items())
+        models = pool.map(save_model, MODELS)
+        person = pool.submit(save_person)
+        skins = pool.map(save_part, PARTS)
+        hair = pool.submit(save_hair)
+        (TARGET / "surfaces" / "sizes.json").write_text(json.dumps(dict(sizes)))
+        list(models)
+        person.result()
+        list(skins)
+        hair.result()
+
+
+if __name__ == "__main__":
+    main()

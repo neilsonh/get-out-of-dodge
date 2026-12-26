@@ -1,0 +1,355 @@
+import argparse
+import json
+import random
+import zlib
+from pathlib import Path
+
+import duckdb
+import numpy as np
+import rasterio
+import shapely
+from pyproj import Transformer
+from rasterio.features import rasterize
+from shapely import wkb
+
+from grade import grade
+from outline import trace
+from roofs import scanned_roof
+from widths import measure
+
+ROOT = Path(__file__).parent.parent
+GRID = 2
+TREE_GAP = 3
+MAX_RISE = 6
+ROAD_WIDTHS = {
+    "motorway": 15,
+    "trunk": 13,
+    "primary": 11,
+    "secondary": 10,
+    "tertiary": 8.5,
+    "residential": 7,
+    "unclassified": 7,
+    "living_street": 6,
+    "service": 4.5,
+    "unknown": 5,
+    "track": 3,
+    "footway": 1.8,
+    "path": 1.6,
+    "steps": 1.8,
+    "cycleway": 2.5,
+}
+CURBED = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
+MARKED = {"crosswalk", "sidewalk"}
+GREEN = 0.12
+LOW = 2
+
+
+def buried(levels):
+    return bool(levels) and all(rule["value"] < 0 and not rule["between"] for rule in levels)
+
+
+def read_layer(folder, layer, columns):
+    db = duckdb.connect()
+    db.execute("LOAD spatial")
+    rows = db.execute(
+        f"SELECT ST_AsWKB(geometry), {columns} FROM '{folder / layer}.parquet'"
+    ).fetchall()
+    return [(wkb.loads(bytes(row[0])), *row[1:]) for row in rows]
+
+
+def parts(shape, kind):
+    pieces = shape.geoms if hasattr(shape, "geoms") else [shape]
+    return [piece for piece in pieces if piece.geom_type == kind and not piece.is_empty]
+
+
+class Town:
+    def __init__(self, folder):
+        self.folder = folder
+        with rasterio.open(folder / "elevation.tif") as source:
+            self.ground = source.read(1)
+            self.transform = source.transform
+            self.bounds = source.bounds
+            self.crs = source.crs
+        with rasterio.open(folder / "aerial.tif") as source:
+            self.aerial = source.read()
+            self.aerial_transform = source.transform
+        measured = folder / "heights.json"
+        self.measured = json.loads(measured.read_text()) if measured.exists() else {}
+        scan = folder / "height.npy"
+        self.scan = np.load(scan) if scan.exists() else None
+        self.size = round(self.bounds.right - self.bounds.left)
+        self.x = (self.bounds.left + self.bounds.right) / 2
+        self.y = (self.bounds.bottom + self.bounds.top) / 2
+        self.to_utm = Transformer.from_crs(4326, self.crs, always_xy=True)
+        self.box = shapely.box(*self.bounds)
+
+    def project(self, shape):
+        return shapely.transform(
+            shape, lambda xy: np.column_stack(self.to_utm.transform(xy[:, 0], xy[:, 1]))
+        )
+
+    def local(self, coords):
+        return [[round(x - self.x, 2), round(self.y - y, 2)] for x, y, *_ in coords]
+
+    def heights(self, coords):
+        points = np.asarray(coords)
+        columns = np.clip((points[:, 0] - self.bounds.left).astype(int), 0, self.size - 1)
+        rows = np.clip((self.bounds.top - points[:, 1]).astype(int), 0, self.size - 1)
+        return self.ground[rows, columns]
+
+    def roof_color(self, polygon):
+        inner = polygon.buffer(-1)
+        shape = polygon if inner.is_empty else inner
+        left, bottom, right, top = shape.bounds
+        step = 0.5
+        c0 = max(0, int((left - self.bounds.left) / step))
+        c1 = int((right - self.bounds.left) / step) + 1
+        r0 = max(0, int((self.bounds.top - top) / step))
+        r1 = int((self.bounds.top - bottom) / step) + 1
+        window = self.aerial[:3, r0:r1, c0:c1]
+        if window.size == 0:
+            return "#777777"
+        origin = self.aerial_transform * rasterio.Affine.translation(c0, r0)
+        mask = rasterize([shape], window.shape[1:], transform=origin, all_touched=True)
+        pixels = window[:, mask == 1]
+        if pixels.size == 0:
+            return "#777777"
+        return "#%02x%02x%02x" % tuple(int(v) for v in np.median(pixels, axis=1))
+
+    def shape_height(self, key, mapped, area, gabled):
+        fallback = mapped or (4 if area < 380 else 6)
+        scan = self.measured.get(key)
+        under_trees = scan and mapped and scan["middle"] > mapped + TREE_GAP
+        if not scan or under_trees:
+            wall = max(2.7, fallback * 0.75) if gabled else max(3, fallback)
+            return wall, wall + 1.6
+        if not gabled:
+            return max(2.7, scan["middle"]), None
+        wall = max(2.5, scan["eave"])
+        return wall, max(wall + 0.8, min(scan["high"], wall + MAX_RISE))
+
+    def shell(self, key, mapped, polygon):
+        scan = self.measured.get(key)
+        if self.scan is None or not scan:
+            return None
+        if mapped and scan["middle"] > mapped + TREE_GAP:
+            return None
+        found = scanned_roof(self.scan, self.bounds, polygon, max(2.5, scan["eave"]))
+        if not found:
+            return None
+        points, heights, faces, edge = found
+        return {
+            "points": self.local(points),
+            "heights": [round(float(h), 2) for h in heights],
+            "faces": faces.ravel().tolist(),
+            "rim": [round(float(h), 2) for h in heights[:edge]],
+        }
+
+    def buildings(self):
+        found = []
+        for shape, key, height, name in read_layer(
+            self.folder, "building", "id, height, names.primary"
+        ):
+            for polygon in parts(self.project(shape), "Polygon"):
+                if self.box.contains(polygon) and polygon.area >= 12:
+                    polygon = shapely.orient_polygons(polygon.simplify(0.2))
+                    found.append((polygon, key, height, name))
+        mapped = [item[0] for item in found]
+        index = near = shapely.STRtree(mapped)
+        if self.scan is not None:
+            found = [
+                (
+                    trace(
+                        self.scan,
+                        self.bounds,
+                        polygon,
+                        [mapped[other] for other in near.query(polygon.buffer(3)) if other != spot],
+                    ),
+                    *rest,
+                )
+                for spot, (polygon, *rest) in enumerate(found)
+            ]
+        result = []
+        for (polygon, key, height, name), drawn in zip(found, mapped):
+            ring = list(polygon.exterior.coords)[:-1]
+            around = self.heights(ring)
+            rectangle = polygon.minimum_rotated_rectangle
+            neighbors = (
+                len(index.query(drawn, predicate="dwithin", distance=0.6)) - 1
+            )
+            gabled = (
+                neighbors == 0
+                and polygon.area < 380
+                and polygon.area / rectangle.area > 0.8
+            )
+            wall, ridge = self.shape_height(key, height, polygon.area, gabled)
+            in_row = neighbors >= 2
+            shell = (
+                None if gabled or in_row else self.shell(key, height, polygon)
+            )
+            if shell:
+                wall = min(shell["rim"])
+            result.append(
+                {
+                    "id": key,
+                    "points": self.local(ring),
+                    "shell": shell,
+                    "low": round(float(around.min()), 2),
+                    "floor": round(float(np.median(around)), 2),
+                    "height": round(wall, 2),
+                    "ridge": round(ridge, 2) if ridge else None,
+                    "roof": self.roof_color(polygon),
+                    "gable": self.local(list(rectangle.exterior.coords)[:4])
+                    if gabled
+                    else None,
+                    "name": name,
+                    "seed": zlib.crc32(key.encode()) % 100000,
+                }
+            )
+        return result
+
+    def lawn(self, x, y):
+        column, row = int((x - self.bounds.left) * 2), int((self.bounds.top - y) * 2)
+        _, high, wide = self.aerial.shape
+        if not (0 <= row < high and 0 <= column < wide):
+            return False
+        red, infrared = float(self.aerial[0, row, column]), float(self.aerial[3, row, column])
+        if (infrared - red) / max(infrared + red, 1) <= GREEN:
+            return False
+        return self.scan is None or not self.scan[row, column] >= LOW
+
+    def roads(self):
+        found = [
+            (line, name, kind, use if use in MARKED else None)
+            for shape, name, kind, use, levels in read_layer(
+                self.folder, "segment", "names.primary, class, subclass, level_rules"
+            )
+            if not buried(levels)
+            for line in parts(self.project(shape).intersection(self.box), "LineString")
+        ]
+        curbed = [(line, (name, kind)) for line, name, kind, _ in found if kind in CURBED]
+        sidewalks = [line for line, _, _, use in found if use == "sidewalk"]
+        widths = iter(measure(curbed, sidewalks, self.lawn))
+        result = []
+        for line, name, kind, use in found:
+            width = next(widths) if kind in CURBED else None
+            result.append(
+                {
+                    "points": self.local(line.coords),
+                    "name": name,
+                    "kind": kind,
+                    "use": use,
+                    "width": width or ROAD_WIDTHS.get(kind, 5),
+                }
+            )
+        return result
+
+    def places(self):
+        result = []
+        for shape, name, kind, what in read_layer(
+            self.folder, "place", "names.primary, basic_category, taxonomy.primary"
+        ):
+            point = self.project(shape)
+            if name and self.box.contains(point):
+                result.append(
+                    {"at": self.local(point.coords)[0], "name": name, "kind": kind, "what": what}
+                )
+        return result
+
+    def trees(self, buildings, roads):
+        red, _, _, infrared = self.aerial.astype(np.float32)
+        green = (infrared - red) / np.maximum(infrared + red, 1)
+        canopy = (green > 0.12) & (red < 125)
+        blocked = [shapely.Polygon(b["points"]).buffer(1.5) for b in buildings]
+        blocked += [
+            shapely.LineString(r["points"]).buffer(r["width"] / 2 + 1) for r in roads
+        ]
+        tree = shapely.STRtree(blocked)
+        rng = random.Random(1)
+        cell = 16
+        result = []
+        for row in range(0, canopy.shape[0] - cell, cell):
+            for column in range(0, canopy.shape[1] - cell, cell):
+                cover = canopy[row : row + cell, column : column + cell].mean()
+                if cover < 0.55:
+                    continue
+                x = (column + rng.uniform(2, cell - 2)) / 2 - self.size / 2
+                z = (row + rng.uniform(2, cell - 2)) / 2 - self.size / 2
+                if len(tree.query(shapely.Point(x, z), predicate="intersects")):
+                    continue
+                result.append(
+                    [round(x, 1), round(z, 1), round(rng.uniform(6, 9) + 4 * cover, 1)]
+                )
+        return result
+
+    def terrain(self, buildings, roads):
+        steps = np.arange(0, self.size + 1, GRID)
+        index = np.clip(steps, 0, self.size - 1)
+        ground = self.ground[np.ix_(index, index)].astype("<f4")
+        side = len(steps)
+        corner = -self.size / 2 - GRID / 2
+        built = rasterize(
+            [shapely.Polygon([(x, -z) for x, z in b["points"]]).buffer(1) for b in buildings] or [shapely.Point(0, 0)],
+            (side, side),
+            transform=rasterio.transform.from_origin(corner, -corner, GRID, GRID),
+        )
+        driven = [
+            (shapely.LineString([(x, -z) for x, z in road["points"]]), road["width"])
+            for road in roads
+            if road["kind"] in CURBED | {"service"}
+        ]
+        return ground, grade(ground, GRID, driven, built == 1), side
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    args = parser.parse_args()
+    town = Town(ROOT / "raw" / args.name)
+    target = ROOT / "towns" / args.name
+    target.mkdir(parents=True, exist_ok=True)
+    buildings = town.buildings()
+    roads = town.roads()
+    trees = town.trees(buildings, roads)
+    places = town.places()
+    measured, terrain, side = town.terrain(buildings, roads)
+    (town.folder / "ground.bin").write_bytes(measured.tobytes())
+    (target / "terrain.bin").write_bytes(terrain.tobytes())
+    with rasterio.open(
+        target / "ground.jpg",
+        "w",
+        driver="JPEG",
+        width=town.aerial.shape[2],
+        height=town.aerial.shape[1],
+        count=3,
+        dtype="uint8",
+        quality=82,
+    ) as image:
+        image.write(town.aerial[:3])
+    (target / "town.json").write_text(
+        json.dumps(
+            {
+                "name": args.name,
+                "size": town.size,
+                "grid": GRID,
+                "side": side,
+                "buildings": buildings,
+                "roads": roads,
+                "places": places,
+                "trees": trees,
+            },
+            separators=(",", ":"),
+        )
+    )
+    fronts = ROOT / "builder" / "fronts" / f"{args.name}.json"
+    (target / "hand.json").write_text(
+        fronts.read_text() if fronts.exists() else "[]"
+    )
+    print(
+        f"{len(buildings)} buildings, {len(roads)} roads, "
+        f"{len(places)} places, {len(trees)} trees"
+    )
+
+
+if __name__ == "__main__":
+    main()
