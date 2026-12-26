@@ -36,6 +36,11 @@ COARSE = 4
 SOFT = 0.305
 LEAFY = 0.5
 BLOCKED = 0.3
+GROUND = (0, 1)
+PAVED = 0.35
+DIM = 75
+LIT = 85
+MOST_LIFT = 0.5
 STEADY = 5
 LEANING = 45
 STRONG = 75
@@ -114,6 +119,19 @@ def usable(sharp, leafy, blocked):
     return sharp >= SOFT and leafy <= LEAFY and blocked <= BLOCKED
 
 
+def lifted(picture, solid):
+    pixels = np.asarray(picture, "f4")
+    light = pixels.mean(axis=2)
+    if solid.sum() < FEWEST:
+        return picture
+    middle = max(float(np.median(light[solid])), 1)
+    if middle >= DIM:
+        return picture
+    power = max(np.log(LIT / 255) / np.log(middle / 255), MOST_LIFT)
+    gain = (np.maximum(light, 1) / 255) ** (power - 1)
+    return Image.fromarray((pixels * gain[..., None]).clip(0, 255).astype("uint8"))
+
+
 def level_share(picture, shown):
     gray = ndimage.gaussian_filter(np.asarray(picture.convert("L"), "f4"), 1.5)
     across, down = ndimage.sobel(gray, 1), ndimage.sobel(gray, 0)
@@ -177,7 +195,8 @@ class Cleaner:
         below = min(round(margin * DENSITY), picture.height // 2)
         wall = picture.crop((0, below, picture.width, picture.height))
         built = ((kinds == BUILDING) & seen)[below:].mean()
-        good = usable(sharp, leafy, moving) and faces(level_share(wall, seen[below:]), built, fit)
+        paved = (np.isin(kinds, GROUND) & seen)[below:].sum() / max(seen[below:].sum(), 1)
+        good = usable(sharp, leafy, moving) and faces(level_share(wall, seen[below:]), built, fit) and (fit is not None or paved <= PAVED)
         return solid.sum() / whole, solid, mask, kinds == SKY, kinds == GREEN, ((kinds == BUILDING) & seen).sum() / whole, good
 
     def erase(self, picture, mask):
@@ -317,15 +336,15 @@ def tidy(target, cleaner, depth, started):
         for entry in views:
             entry["clean"] = True
             entry.pop("relief", None)
-        shown, masks, skies, greens, fit = {}, {}, {}, {}, []
+        shown, masks, skies, greens, solids, fit = {}, {}, {}, {}, {}, []
         for number in tried(whole, worth):
             if fit and number not in whole:
                 break
             share, solid, mask, sky, green, built, good = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
             if good and share >= SHOWN and (number in whole or built >= SHOWN):
                 fit.append(number)
-            shown[number], masks[number], skies[number], greens[number] = share, mask, sky, green
-            tone = wall_tone(pictures[number], solid) if share >= TONED else None
+            shown[number], masks[number], skies[number], greens[number], solids[number] = share, mask, sky, green, solid
+            tone = wall_tone(lifted(pictures[number], solid), solid) if share >= TONED else None
             if tone and solid.sum() > tones.get(str(building), {}).get("size", 0):
                 tones[str(building)] = {"color": tone, "size": int(solid.sum())}
             if good and share >= PLENTY and mask.mean() < CLEAR:
@@ -343,7 +362,7 @@ def tidy(target, cleaner, depth, started):
             if whole_wall:
                 full[best], pictures[best] = whole_wall, whole_wall.convert("RGB")
                 joined += 1
-                _, _, masks[best], skies[best], greens[best], _, _ = cleaner.read(pictures[best], views[best]["margin"], None)
+                _, solids[best], masks[best], skies[best], greens[best], _, _ = cleaner.read(pictures[best], views[best]["margin"], None)
         swapped += best != 0
         lead(target, views, best)
         share = masks[best].mean()
@@ -351,6 +370,7 @@ def tidy(target, cleaner, depth, started):
         wiped = CLEAR <= share <= MOST
         erased += wiped
         colors = cleaner.erase(pictures[best], masks[best]) if wiped else pictures[best]
+        colors = lifted(colors, solids[best])
         clear = open_sky(np.asarray(full[best].getchannel("A")) < HALF, skies[best])
         clear |= treetops(clear, greens[best], round(views[best]["margin"] * DENSITY))
         if hollow(clear):

@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -212,3 +212,16 @@ def test_a_good_photo_of_part_of_a_wall_beats_none(tmp_path):
     left = rejected(tmp_path, 0.9)
     assert left[0]["photo"] == "1"
     assert all((tmp_path / f"7-2-{entry['view']}.webp").exists() for entry in left)
+
+
+def test_a_dim_wall_is_lifted_and_keeps_its_color():
+    solid = np.ones((60, 60), bool)
+    dim = np.full((60, 60, 3), (50, 25, 20), "uint8")
+    bright = np.asarray(lifted(Image.fromarray(dim), solid), "f4")[30, 30]
+    assert 78 < bright.mean() < 92
+    assert abs(bright[0] / bright[1] - 2) < 0.1
+
+
+def test_a_well_lit_wall_is_left_alone():
+    picture = Image.fromarray(np.full((60, 60, 3), 110, "uint8"))
+    assert lifted(picture, np.ones((60, 60), bool)) is picture
