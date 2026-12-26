@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { streetFronts } from './alleys.ts'
+import { alleyEdges, alleyOpenings, streetFronts } from './alleys.ts'
 import type { Building } from './town'
 
 const block = (x: number, z: number, wide: number, deep: number) => ({ points: [[x, z], [x, z + deep], [x + wide, z + deep], [x + wide, z]] }) as unknown as Building
@@ -27,4 +27,19 @@ test('a narrow corner shop fronts the street, not the alley beside it', () => {
 test('a corner wall that only looks onto the street is used before an alley wall', () => {
   const shop = block(0, 0, 20, 30)
   assert.deepEqual(streetFronts(shop, [{ edge: 2 }], [block(26, 0, 20, 30)], [{ edge: 0 }]), [{ edge: 0 }])
+})
+
+test('only a wall with a gap in front of it is an alley, not one that touches its neighbor', () => {
+  const shop = block(0, 0, 20, 30)
+  assert.deepEqual([...alleyEdges(shop, [shop, block(20.1, 0, 20, 30), block(-26, 0, 20, 30)])], [0])
+})
+
+test('alley openings stay inside the wall', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const [length, height] = [5 + (seed % 40), 3 + (seed % 9)]
+    for (const { u, wide, top } of alleyOpenings(seed, length, height)) {
+      assert.ok(u - wide / 2 > 0 && u + wide / 2 < length)
+      assert.ok(top < height)
+    }
+  }
 })

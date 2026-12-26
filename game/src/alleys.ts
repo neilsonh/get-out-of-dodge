@@ -1,4 +1,5 @@
 import { inside } from './inside.ts'
+import { pick, roll, stories, type Opening } from './houses.ts'
 import type { Building } from './town'
 
 const TIGHT = 9
@@ -33,4 +34,35 @@ export function streetFronts<T extends { edge: number }>(building: Building, fro
   const wide = fronts.filter(({ edge }) => span(building, edge) >= WIDE)
   const open = (some: T[]) => some.filter(({ edge }) => opposite(building, edge, near) === Infinity)
   return [open(wide), open(fronts), open(spare), wide].find((some) => some.length) ?? []
+}
+
+const BRICKS = ['#8a5140', '#7c4a3b', '#96634d', '#8b5d4a']
+const STONES = ['#8f8778', '#7f776a', '#9b907d']
+
+export function alleyWall(seed: number) {
+  const brick = roll(seed, 80) < 0.6
+  return { skin: brick ? ('brick' as const) : ('stone' as const), color: pick(brick ? BRICKS : STONES, seed, 81) }
+}
+
+export function alleyEdges(building: Building, others: Building[]) {
+  const [x, z] = building.points[0]
+  const near = others.filter((other) => other !== building && Math.abs(other.points[0][0] - x) < 120 && Math.abs(other.points[0][1] - z) < 120)
+  return new Set(building.points.flatMap((_, edge) => {
+    const gap = opposite(building, edge, near)
+    return span(building, edge) >= WIDE && gap > 1.5 && gap <= TIGHT ? [edge] : []
+  }))
+}
+
+export function alleyOpenings(seed: number, length: number, height: number): Opening[] {
+  const count = Math.floor(length / 5.5)
+  const back = count > 1 ? Math.floor(roll(seed, 82) * count) : -1
+  return Array.from({ length: count }, (_, i) => i).flatMap((i): Opening[] => {
+    const u = ((i + 0.5) * length) / count
+    return Array.from({ length: stories(height) }, (_, row): Opening | null => {
+      if (!row && i === back) return { kind: 'door', u, wide: 1.05, bottom: 0, top: 2.15, shutters: false }
+      const bottom = 1.5 + row * 3.1
+      if (bottom + 1.25 > height - 0.3 || roll(seed, 90 + i * 7 + row) < (row ? 0.15 : 0.45)) return null
+      return { kind: 'window', u, wide: 0.85, bottom, top: bottom + 1.25, shutters: false }
+    }).filter((one) => one !== null)
+  })
 }
