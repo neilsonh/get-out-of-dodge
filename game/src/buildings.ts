@@ -17,6 +17,9 @@ const ROW_SKINS: Surface[] = ['stucco', 'stucco', 'wood', 'brick']
 const NEIGHBORS = 35
 const SKINS: Surface[] = ['wood', 'wood', 'wood', 'stucco', 'stucco', 'painted']
 const CELL = 30
+const ACCENTS = ['#7d2f28', '#2b3f5c', '#34503f', '#54575a', '#8a7a62', '#3d3a38']
+const EXITS = ['#5d6265', '#7a7f80', '#4a3a30', '#8c8778', '#39434a']
+const CHROME = new THREE.Color('#a9adb0')
 
 class Yards {
   private cells = new Map<string, Building[]>()
@@ -154,6 +157,43 @@ function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, 
   for (const { name, at } of plan.tenants) board(name, at, high + 0.35 + tall / 2, Math.min(each - 1, tall * 6.5), tall, 0.12)
 }
 
+function dressWall(layers: Layers, building: Building, frame: Frame, count: number, tint: THREE.Color, warehouse: boolean, entry: boolean, yards: Yards) {
+  const spot = building.points[0]
+  const [trim, glass] = [layers.trim.at(...spot), layers.glass.at(...spot)]
+  const { length } = frame
+  const { height, seed } = building
+  const bay = length / count
+  const dark = shade(tint, 0.62)
+  const metal = shade(tint, 0.8)
+  const accent = pick(ACCENTS, seed, 70)
+  const banded = roll(seed, 71) < 0.55 && height > 4
+  const lit = warehouse && height > 5 && roll(seed, 72) < 0.6
+  const base = lit ? height - 2.1 : 0
+  if (banded) frame.box(trim, 0, length, height - 0.75, height - 0.3, 0, 0.05, new THREE.Color(accent))
+  for (let up = 3; up < height - 1; up += 3) frame.face(trim, 0, length, up - 0.015, up + 0.015, 0.012, dark)
+  for (let i = 0; i < count; i++) {
+    const [from, middle] = [i * bay, (i + 0.5) * bay]
+    if (!yards.open(building, frame, middle)) continue
+    if (i % 2) {
+      frame.box(trim, from + 0.42, from + 0.54, 0.15, height - 0.1, 0, 0.12, metal)
+      frame.box(trim, from + 0.36, from + 0.6, height - 0.35, height - 0.05, 0, 0.18, metal)
+    }
+    if (lit) {
+      const [left, right] = [middle - bay * 0.3, middle + bay * 0.3]
+      frame.upstairs(glass, left, right, base, base + 1.1, 0.02, PANE)
+      frame.box(trim, left - 0.07, right + 0.07, base - 0.1, base, 0, 0.1, metal)
+      frame.box(trim, left - 0.07, right + 0.07, base + 1.1, base + 1.18, 0, 0.08, metal)
+      for (let k = 0; k <= 4; k++) frame.box(trim, left + ((right - left) * k) / 4 - 0.03, left + ((right - left) * k) / 4 + 0.03, base, base + 1.1, 0, 0.06, metal)
+    }
+    if (entry || i % 3 !== seed % 3) continue
+    const at = middle + (roll(seed, 73 + i) - 0.5) * bay * 0.4
+    frame.box(trim, at - 0.58, at + 0.58, 0, 2.24, 0, 0.09, dark)
+    frame.face(trim, at - 0.48, at + 0.48, 0.02, 2.14, 0.1, new THREE.Color(pick(EXITS, seed, 74)))
+    frame.box(trim, at + 0.32, at + 0.42, 0.98, 1.04, 0.1, 0.16, CHROME)
+    frame.box(trim, at - 0.17, at + 0.17, 2.55, 2.75, 0, 0.2, new THREE.Color('#3a3c3e'))
+  }
+}
+
 function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, tint: THREE.Color, entry: boolean, area: number, yards: Yards, from: number) {
   const spot = building.points[0]
   const [wall, trim, pane] = [layers.stucco.at(...spot), layers.trim.at(...spot), layers.pane.at(...spot)]
@@ -167,6 +207,7 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
       if (yards.open(building, frame, at + 0.17)) frame.box(wall, at, at + 0.35, -1, height, 0, 0.13, shade(tint, 0.9))
     }
     frame.box(wall, 0, length, 0, 0.75, 0, 0.06, shade(tint, 0.72))
+    if (count) dressWall(layers, building, frame, count, tint, plan.style === 'warehouse', entry, yards)
     if (plan.style === 'warehouse' && entry && height > 3.6) {
       for (let i = 0; i < Math.min(count, 5); i++) addGarage(frame, trim, layers.concrete.at(...spot), { kind: 'garage', u: ((i + 0.5) * length) / count, wide: 3.4, bottom: 0, top: 3.1, shutters: false }, new THREE.Color('#cfccc4'))
     }

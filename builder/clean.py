@@ -72,8 +72,14 @@ BLOCK = 8
 HALF = 128
 
 
+def skyish(pixels):
+    red, green, blue = np.asarray(pixels, "f4").T
+    return (blue >= 150) & (blue - red >= 45) & (blue >= green) & (green - red >= 0.3 * (blue - red))
+
+
 def wall_tone(picture, solid):
     pixels = np.asarray(picture, "f4")[::THIN, ::THIN][solid[::THIN, ::THIN]]
+    pixels = pixels[~skyish(pixels)]
     if len(pixels) < FEWEST:
         return None
     glare = pixels.min(axis=1) >= GLARE

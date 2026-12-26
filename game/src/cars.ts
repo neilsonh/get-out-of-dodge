@@ -292,13 +292,17 @@ function cabin(design: Design, rows: Key[], close: boolean) {
   }
   const cloth = CLOTHS[DESIGNS.indexOf(design) % CLOTHS.length]
   const front = design.pillars[design.pillars.length - 1] - 0.72
+  const over = (z: number) => rows.reduce((best, next) => (Math.abs(next[0] - z) < Math.abs(best[0] - z) ? next : best))
+  const room = (z: number) => over(z)[4] - over(z)[3]
   const seat = (x: number, z: number, across: number) => {
     const back = new THREE.BoxGeometry(across, 0.62, 0.13).rotateX(-0.22).translate(x, belt + 0.02, z)
     parts.push(tinted(back, cloth))
+    if (room(z - 0.16) < 0.54) return
     for (const at of across > 0.7 ? [-0.36, 0.36] : [0]) parts.push(tinted(new THREE.BoxGeometry(0.25, 0.17, 0.09).rotateX(-0.15).translate(x + at, belt + 0.4, z - 0.09), cloth))
   }
   for (const side of [-1, 1]) seat(side * 0.37, front, 0.5)
-  if (front - 0.75 > from + 0.1) seat(0, front - 0.82, wide * 0.8)
+  const bench = Math.max(front - 0.82, (open.find((row) => row[4] - row[3] > 0.42)?.[0] ?? front) + 0.12)
+  if (front - bench > 0.55) seat(0, bench, wide * 0.8)
   const dash = design.pillars[design.pillars.length - 1] + 0.2
   parts.push(box(0, belt - 0.07, dash, wide * 0.95, 0.16, 0.42, '#202124'))
   parts.push(tinted(new THREE.TorusGeometry(0.17, 0.016, 6, 18).rotateX(-0.4).translate(0.37, belt + 0.02, dash - 0.32), '#101113'))

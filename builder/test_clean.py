@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -225,3 +225,16 @@ def test_a_dim_wall_is_lifted_and_keeps_its_color():
 def test_a_well_lit_wall_is_left_alone():
     picture = Image.fromarray(np.full((60, 60, 3), 110, "uint8"))
     assert lifted(picture, np.ones((60, 60), bool)) is picture
+
+
+def test_sky_in_a_photo_never_becomes_the_color_of_the_wall():
+    picture = np.full((200, 200, 3), (76, 163, 255), "uint8")
+    solid = np.ones((200, 200), bool)
+    assert wall_tone(Image.fromarray(picture), solid) is None
+    picture[120:] = (150, 90, 70)
+    tone = wall_tone(Image.fromarray(picture), solid)
+    assert tone == "#965a46"
+
+
+def test_painted_and_shaded_walls_are_not_taken_for_sky():
+    assert not skyish([(65, 86, 116), (150, 60, 50), (120, 130, 140), (200, 200, 210), (110, 121, 183)]).any()
