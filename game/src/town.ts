@@ -14,6 +14,11 @@ export interface Bay {
   stripe: string | null
   front: string
   fascia?: string
+  base?: string
+  sill?: number
+  door?: number
+  transom?: boolean
+  pane?: number
   wall?: string
   finish?: string
   extra?: number

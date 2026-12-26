@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
+import { blanks, guessFront, usual, type Blank } from './guess'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
-import { addPorches, buildFront, Frame, guessFront, SHOP, skinOf, type Layers } from './kit'
+import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
 import { roomGlass, SURFACES, type Materials, type Surface } from './materials'
 import { Chunks, type Batch, type Vec } from './mesh'
 import { inside, NearRoads, type Building, type Front, type Ground, type Paint, type PaintSheet, type Place, type Point, type Shape, type Shell, type TownData } from './town'
@@ -46,7 +47,7 @@ class Yards {
 function addWindow(frame: Frame, trim: Batch, pane: Batch, one: Opening, house: House, color: THREE.Color) {
   const { u, wide, bottom, top } = one
   const [left, right] = [u - wide / 2, u + wide / 2]
-  frame.pane(pane, left, right, bottom, top, 0.03, PANE, 0.55)
+  frame.upstairs(pane, left, right, bottom, top, 0.03, PANE)
   frame.box(trim, left - 0.09, right + 0.09, top, top + 0.1, 0, 0.08, color)
   frame.box(trim, left - 0.12, right + 0.12, bottom - 0.08, bottom, 0, 0.11, color)
   for (const at of [left - 0.09, right]) frame.box(trim, at, at + 0.09, bottom, top, 0, 0.07, color)
@@ -68,7 +69,7 @@ function addDoor(frame: Frame, trim: Batch, pane: Batch, solid: Batch, one: Open
   const [left, right] = [one.u - one.wide / 2, one.u + one.wide / 2]
   frame.box(trim, left - 0.1, right + 0.1, 0, one.top + 0.12, 0, 0.07, color)
   frame.face(trim, left, right, 0, one.top, 0.075, new THREE.Color(house.door))
-  if (!house.shed) frame.pane(pane, left + 0.18, right - 0.18, 1.35, 1.9, 0.08, PANE, 0.55)
+  if (!house.shed) frame.upstairs(pane, left + 0.18, right - 0.18, 1.35, 1.9, 0.08, PANE)
   frame.box(solid, one.u - 0.8, one.u + 0.8, -1.2, -0.02, 0, 1.0, BASE)
   frame.box(solid, one.u - 0.8, one.u + 0.8, -1.2, -0.2, 1.0, 1.3, BASE)
 }
@@ -177,8 +178,11 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     const middle = (left + right) / 2
     if (!open.has(left)) open.set(left, yards.open(building, frame, middle))
     if (!open.get(left)) continue
-    frame.pane(pane, left, right, bottom, top, 0.04, plan.style === 'grid' ? PANE : SHEER, plan.style === 'grid' ? 0.4 : 0.22)
-    if (plan.style !== 'grid') continue
+    if (plan.style !== 'grid') {
+      frame.pane(pane, left, right, bottom, top, 0.04, SHEER, 0.22)
+      continue
+    }
+    frame.upstairs(layers.glass.at(...spot), left, right, bottom, top, 0.04, PANE)
     frame.box(trim, left - 0.08, right + 0.08, bottom - 0.12, bottom, 0, 0.12, shade(tint, 1.15))
     frame.face(trim, middle - 0.03, middle + 0.03, bottom, top, 0.06, shade(tint, 0.55))
   }
@@ -187,13 +191,26 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
   for (const top of rows) frame.box(wall, 0, length, top, top + 0.16, 0, 0.1, shade(tint, 1.1))
 }
 
-function addWalls(layers: Layers, building: Building, tint: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Set<string>, plan: Plan) {
+function fillBlank(frame: Frame, trim: Batch, pane: Batch, { from, to }: Blank, building: Building, house: House, color: THREE.Color, yards: Yards) {
+  const count = Math.max(1, Math.round((to - from) / 2.7))
+  for (let row = 0; row < stories(building.height); row++) {
+    const bottom = 0.95 + row * 3.1
+    const top = Math.min(bottom + 1.75, building.height - 0.6)
+    if (top - bottom < 0.9) return
+    for (let i = 0; i < count; i++) {
+      const u = from + ((i + 0.5) / count) * (to - from)
+      if (yards.open(building, frame, u)) addWindow(frame, trim, pane, { kind: 'window', u, wide: 1.05, bottom, top, shutters: false }, house, color)
+    }
+  }
+}
+
+function addWalls(layers: Layers, building: Building, tint: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, readonly [number, number]>, plan: Plan) {
   const { points, floor, low } = building
   const spot = points[0]
   const wall = layers[skin].at(...spot)
   const solid = layers.concrete.at(...spot)
   const trim = layers.trim.at(...spot)
-  const pane = layers.pane.at(...spot)
+  const pane = layers.glass.at(...spot)
   const flat = !building.gable && !building.shell
   const area = Math.abs(THREE.ShapeUtils.area(points.map(([x, z]) => new THREE.Vector2(x, z))))
   const house = houseStyle({ seed: building.seed, height: building.height, area, slope: floor - low })
@@ -211,7 +228,11 @@ function addWalls(layers: Layers, building: Building, tint: THREE.Color, skin: S
       frame.box(wall, 0, frame.length, building.height, building.height + 0.45, -0.25, 0, tint)
       frame.box(trim, 0, frame.length, building.height + 0.45, building.height + 0.52, -0.29, 0.04, shade(tint, 0.8))
     }
-    if (bare.has(edgeKey(building.id, i))) return
+    const photo = bare.get(edgeKey(building.id, i))
+    if (photo) {
+      for (const part of blanks(photo, frame.length)) fillBlank(frame, trim, pane, part, building, house, tint.clone().lerp(color, 0.4), yards)
+      return
+    }
     if (boards && frame.length > 1.2) for (const at of [0, frame.length - 0.13]) frame.box(trim, at, at + 0.13, 0, building.height, 0, 0.035, color)
     if (plan.style !== 'home' && !(plan.style === 'store' && fronts.size)) {
       if (frame.length > 1.5) addPlain(layers, building, frame, plan, tint, i === door, area, yards, storefront && building.height > SHOP + 2.6 ? SHOP + 0.9 : 0)
@@ -320,7 +341,7 @@ export function middleOf({ points }: Building): Point {
   return [points.reduce((sum, [x]) => sum + x, 0) / points.length, points.reduce((sum, [, z]) => sum + z, 0) / points.length]
 }
 
-function chooseFronts(data: TownData, matches: Map<Building, Place[]>, shops: Set<Building>, colorOf: (building: Building) => string, colors: Map<string, string>, known: Front[]) {
+function chooseFronts(data: TownData, matches: Map<Building, Place[]>, shops: Set<Building>, colorOf: (building: Building) => string, colors: Map<string, string>, known: Front[], measured: Map<string, Shape>) {
   const found = new Map<string, Front[]>()
   const read = new Map(known.map((front) => [edgeKey(front.id, front.edge), front]))
   const streets = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), 45)
@@ -338,7 +359,8 @@ function chooseFronts(data: TownData, matches: Map<Building, Place[]>, shops: Se
       if (facing < 0.85) return
       const first = !found.has(building.id)
       const name = first ? (matches.get(building)?.[0].name ?? null) : null
-      const guess = guessFront(building, edge, colorOf(building), name)
+      const shape = measured.get(edgeKey(building.id, edge))
+      const guess = guessFront(building, edge, colorOf(building), name, shape?.outline.length ? Math.max(building.height, usual(shape.outline) - building.floor) : building.height)
       const seen = read.get(edgeKey(building.id, edge))
       const front = { ...guess, ...seen, wall: colors.get(building.id) ?? seen?.wall ?? guess.wall, upper: seen?.upper.length ? seen.upper : guess.upper }
       found.set(building.id, [...(found.get(building.id) ?? []), front])
@@ -357,7 +379,7 @@ export function addBuildings(
   shapes: Shape[],
   materials: Materials,
   paint: PaintSheet | null,
-  bare: Set<string> = new Set(),
+  bare: Map<string, readonly [number, number]> = new Map(),
 ) {
   const painted = new Map((paint?.walls ?? []).map((wall) => [edgeKey(wall.id, wall.edge), wall]))
   const sheet = paint?.size ?? [1, 1]
@@ -367,8 +389,8 @@ export function addBuildings(
   const measuredFor = (shop: boolean) => data.buildings.filter((building) => shops.has(building) === shop && colors.has(building.id)).map((building) => colors.get(building.id)!)
   const palettes = { shop: townColors(measuredFor(true), SHOP_WALLS), house: townColors(measuredFor(false), HOUSE_WALLS) }
   const colorOf = (building: Building) => colors.get(building.id) ?? pick(shops.has(building) ? palettes.shop : palettes.house, building.seed, 30)
-  const fronts = chooseFronts(data, matches, shops, colorOf, colors, known)
   const measured = new Map(shapes.map((shape) => [edgeKey(shape.id, shape.edge), shape]))
+  const fronts = chooseFronts(data, matches, shops, colorOf, colors, known, measured)
   const seen = new Map<string, Front>()
   for (const front of known) if (!seen.has(front.id)) seen.set(front.id, front)
   const yards = new Yards(data.buildings)

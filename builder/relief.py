@@ -99,6 +99,14 @@ def bay(share, zone, cover, covers, bottom, cell):
     return round(cover["top"] - down * cell, 2)
 
 
+def covered(alpha):
+    low = alpha[int(alpha.shape[0] * 0.45) :] > 127
+    seen = np.flatnonzero(low.mean(axis=0) > 0.3)
+    if not len(seen):
+        return [0.0, 0.0]
+    return [round(int(seen[0]) / DENSITY, 2), round((int(seen[-1]) + 1) / DENSITY, 2)]
+
+
 def raised(rows, columns, sky, cell, bottom, covers):
     blocks = np.zeros((rows, columns))
     for cover in covers:
@@ -138,6 +146,9 @@ def main():
         for cover in shape["covers"] if shape else ():
             cover.pop("bay", None)
             cover.pop("color", None)
+    for view in record:
+        if view["view"] == 0 and "span" not in view:
+            view["span"] = covered(np.asarray(Image.open(folder / "walls" / f"{view['building']}-{view['edge']}-0.webp").convert("RGBA"))[..., 3])
     start = time.time()
     depth = Depth()
     cell = STEP / DENSITY

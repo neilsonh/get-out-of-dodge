@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { lowest } from './guess'
+import { roll } from './houses'
 import { Chunks, type Batch, type Vec } from './mesh'
 import type { Surface } from './materials'
 import type { Bay, Building, Front, Paint, Shape } from './town'
@@ -8,11 +10,6 @@ const REVEAL = 0.18
 const GLASS = new THREE.Color('#2b3a44')
 const WHITE = new THREE.Color('#ffffff')
 const STORY = 3.1
-const PALETTES = {
-  wall: ['#a5604a', '#b98a63', '#d9cbb0', '#c7b79a', '#dcd8cc', '#a9afa6', '#e4ddcf'],
-  cover: ['#4f6b5a', '#6d3a3a', '#4a5a70', '#8a7a62', '#5c5a57'],
-  front: ['#5a4a3e', '#3f4a4a', '#d8d0c0', '#6a3a30'],
-}
 
 export type Layers = Record<Surface | 'glass' | 'pane', Chunks>
 
@@ -24,6 +21,10 @@ export function skinOf(finish: string, color: THREE.Color): Surface {
 
 function shade(color: THREE.Color, amount: number) {
   return color.clone().multiplyScalar(amount)
+}
+
+function curtain(x: number, y: number, z: number) {
+  return 1.01 + Math.floor(roll(Math.round(x * 10) * 7919 + Math.round(z * 10), Math.round(y * 10)) * 64)
 }
 
 export class Frame {
@@ -87,6 +88,12 @@ export class Frame {
     const [x, y, z] = this.at(u0, v0, 0)
     const lit = Math.abs(Math.sin(x * 12.9898 + y * 37.719 + z * 78.233) * 43758.5453) % 1 < share ? 1 : 0
     this.face(batch, u0, u1, v0, v1, d, color, Array(8).fill(lit))
+  }
+
+  upstairs(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color) {
+    const [x, y, z] = this.at(u0, v0, 0)
+    const kind = curtain(x, y, z)
+    this.face(batch, u0, u1, v0, v1, d, color, [kind, 0, kind + 0.98, 0, kind + 0.98, 1, kind, 1])
   }
 
   box(batch: Batch, u0: number, u1: number, v0: number, v1: number, d0: number, d1: number, color: THREE.Color) {
@@ -157,7 +164,35 @@ class Facade {
       }
       start = end
     })
-    if (this.shape) this.covers(this.shape)
+    if (!this.shape) return
+    this.raised(this.shape)
+    this.covers(this.shape)
+  }
+
+  private raised(shape: Shape) {
+    const { frame, plain, glass, trim } = this
+    const { upper, bays } = this.front
+    if (bays.some((bay) => bay.wall)) return
+    const cut = this.windows(0, frame.length, this.height, 0)[0]?.rows ?? 0
+    upper.forEach((style, i) => {
+      if (style === 'bay') return
+      const half = Math.min(1.15, (frame.length / upper.length) * 0.55) / 2
+      const u = ((i + 0.5) / upper.length) * frame.length
+      const roof = lowest(shape.outline, u - half - 0.15, u + half + 0.15) - this.floor
+      for (let row = cut; row < 30; row++) {
+        const bottom = SHOP + 1.15 + row * STORY
+        const top = Math.min(bottom + 1.75, roof - 0.65)
+        if (top - bottom < 1.1) return
+        const [left, right] = [u - half, u + half]
+        frame.upstairs(glass, left, right, bottom, top, 0.02, GLASS)
+        for (const at of [left - 0.08, right]) frame.box(plain, at, at + 0.08, bottom, top, 0, 0.09, trim)
+        frame.box(plain, left - 0.1, right + 0.1, top, top + 0.16, 0, 0.12, trim)
+        frame.box(plain, left - 0.12, right + 0.12, bottom - 0.12, bottom, 0, 0.15, trim)
+        const middle = (bottom + top) / 2
+        frame.box(plain, left, right, middle - 0.03, middle + 0.03, 0, 0.06, trim)
+        frame.box(plain, u - 0.025, u + 0.025, bottom, top, 0, 0.05, trim)
+      }
+    })
   }
 
   private windows(start: number, end: number, height: number, index: number): Hole[] {
@@ -212,7 +247,7 @@ class Facade {
           plain.quad(frame.at(u, hole.bottom, -REVEAL), frame.at(u, hole.bottom, 0), frame.at(u, hole.top, 0), frame.at(u, hole.top, -REVEAL), frame.way(side, 0, 0), shade(wall, 0.8))
         }
         plain.quad(frame.at(left, hole.top, -REVEAL), frame.at(right, hole.top, -REVEAL), frame.at(right, hole.top, 0), frame.at(left, hole.top, 0), [0, -1, 0], shade(wall, 0.7))
-        frame.face(glass, left, right, hole.bottom, hole.top, -REVEAL + 0.02, GLASS)
+        frame.upstairs(glass, left, right, hole.bottom, hole.top, -REVEAL + 0.02, GLASS)
         const middle = (hole.bottom + hole.top) / 2
         frame.box(plain, left, right, middle - 0.03, middle + 0.03, -REVEAL, -REVEAL + 0.07, trim)
         for (const u of [left, hole.u - 0.03, right - 0.06]) frame.box(plain, u, u + 0.06, hole.bottom, hole.top, -REVEAL, -REVEAL + 0.08, trim)
@@ -233,7 +268,7 @@ class Facade {
     for (let i = 0; i < steps; i++) {
       const [a, b] = [(i / steps) * Math.PI, ((i + 1) / steps) * Math.PI]
       const at = (angle: number, r: number, d: number) => frame.at(hole.u + Math.cos(angle) * r, hole.top + Math.sin(angle) * r, d)
-      glass.triangle(at(a, 0, 0.015), at(a, radius, 0.015), at(b, radius, 0.015), frame.way(0, 0, 1), GLASS)
+      glass.triangle(at(a, 0, 0.015), at(a, radius, 0.015), at(b, radius, 0.015), frame.way(0, 0, 1), GLASS, undefined, [1.01, 0, 1.01, 0, 1.01, 0])
       plain.quad(at(a, radius, 0.07), at(a, radius + 0.16, 0.07), at(b, radius + 0.16, 0.07), at(b, radius, 0.07), frame.way(0, 0, 1), trim)
       plain.quad(at(a, radius + 0.16, 0), at(a, radius + 0.16, 0.07), at(b, radius + 0.16, 0.07), at(b, radius + 0.16, 0), frame.way(0, 1, 0), trim)
     }
@@ -242,7 +277,8 @@ class Facade {
   private shop(start: number, end: number, bay: Bay) {
     const { frame, plain, glass } = this
     const color = new THREE.Color(bay.front)
-    const base = shade(color, 0.72)
+    const base = bay.base ? new THREE.Color(bay.base) : shade(color, 0.72)
+    const sill = bay.sill ?? 0.55
     const fascia = new THREE.Color(bay.fascia ?? bay.front)
     const pier = Math.min(0.32, (end - start) * 0.08)
     const wall = new THREE.Color(bay.wall ?? this.front.wall)
@@ -253,18 +289,22 @@ class Facade {
     const width = right - left
     frame.box(plain, left, right, SHOP - 0.38, SHOP, -0.3, 0.07, fascia)
     const door = Math.min(1.15, width * 0.35)
-    const middle = left + width * (width > 5 ? 0.5 : 0.62)
+    const middle = left + Math.min(Math.max(width * (bay.door ?? (width > 5 ? 0.5 : 0.62)), door / 2 + 0.05), width - door / 2 - 0.05)
     const [a, b] = [middle - door / 2, middle + door / 2]
     for (const [u0, u1] of [[left, a], [b, right]]) {
       if (u1 - u0 < 0.2) continue
-      frame.box(plain, u0, u1, -1.2, 0.55, -0.3, 0, base)
-      frame.face(glass, u0, u1, 0.55, SHOP - 0.38, -0.12, GLASS)
-      frame.box(plain, u0, u1, 0.55, 0.63, -0.16, 0.03, color)
-      frame.box(plain, u0, u1, 2.12, 2.19, -0.14, -0.04, color)
-      const panes = Math.max(1, Math.round((u1 - u0) / 1.5))
+      frame.box(plain, u0, u1, -1.2, sill, -0.3, 0, base)
+      frame.face(glass, u0, u1, sill, SHOP - 0.38, -0.12, GLASS)
+      frame.box(plain, u0, u1, sill, sill + 0.08, -0.16, 0.03, color)
+      if (bay.transom ?? true) frame.box(plain, u0, u1, 2.12, 2.19, -0.14, -0.04, color)
+      const panes = Math.max(1, Math.round((u1 - u0) / (bay.pane ?? 1.5)))
       for (let i = 0; i <= panes; i++) {
         const u = u0 + ((u1 - u0 - 0.08) * i) / panes
-        frame.box(plain, u, u + 0.08, 0.55, SHOP - 0.38, -0.14, -0.02, color)
+        frame.box(plain, u, u + 0.08, sill, SHOP - 0.38, -0.14, -0.02, color)
+      }
+      if (sill > 0.45 && !bay.base) {
+        const wide = (u1 - u0) / panes
+        for (let i = 0; i < panes && wide > 0.5; i++) frame.box(plain, u0 + i * wide + 0.14, u0 + (i + 1) * wide - 0.14, 0.12, sill - 0.1, 0, 0.035, shade(color, 0.9))
       }
     }
     frame.box(plain, a, b, -1.2, 0.02, -0.7, 0, base)
@@ -350,7 +390,7 @@ class Facade {
     for (let i = 0; i < panes; i++) {
       const left = from + 0.15 + i * width + 0.08
       const right = from + 0.15 + (i + 1) * width - 0.08
-      frame.face(glass, left, right, sill, head, reach + 0.02, GLASS)
+      frame.upstairs(glass, left, right, sill, head, reach + 0.02, GLASS)
       frame.box(plain, left - 0.06, right + 0.06, sill - 0.08, sill, reach, reach + 0.07, trim)
       frame.box(plain, left - 0.06, right + 0.06, head, head + 0.08, reach, reach + 0.07, trim)
       frame.box(plain, left, right, (sill + head) / 2 - 0.025, (sill + head) / 2 + 0.025, reach, reach + 0.05, trim)
@@ -463,33 +503,6 @@ class Facade {
 
 export function buildFront(layers: Layers, building: Building, front: Front, floor: number, shape: Shape | null, paint: Paint | null, sheet: [number, number]) {
   new Facade(layers, building, front, floor, shape, paint, sheet).build()
-}
-
-export function guessFront(building: Building, edge: number, color: string | undefined, name: string | null): Front {
-  const pick = (list: string[], salt: number) => list[Math.floor(building.seed / salt) % list.length]
-  const a = building.points[edge]
-  const b = building.points[(edge + 1) % building.points.length]
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const shops = Math.max(1, Math.round(length / 9))
-  const covers: Bay['cover'][] = ['awning', 'metal', 'flat', null]
-  return {
-    id: building.id,
-    edge,
-    wall: color ?? pick(PALETTES.wall, 1),
-    material: building.seed % 5 < 3 ? 'brick' : 'stucco',
-    trim: '#ddd3c2',
-    top: (['flat', 'flat', 'step', 'arch'] as const)[building.seed % 4],
-    cornice: building.seed % 3 > 0,
-    upper: building.height > 6 ? Array(Math.max(2, Math.round(length / 2.6))).fill('rect') : [],
-    bays: Array.from({ length: shops }, (_, i) => ({
-      share: 1,
-      cover: covers[(building.seed + i) % 4],
-      color: pick(PALETTES.cover, 7 + i),
-      stripe: null,
-      front: pick(PALETTES.front, 11),
-    })),
-    signs: name ? [{ text: name, ink: '#f1e6cf', board: '#3a322c', at: 0.5, place: 'wall', width: Math.min(0.6, 3.6 / length) }] : [],
-  }
 }
 
 export function addPorches(layers: Layers, building: Building, shape: Shape, floor: number, roof: THREE.Color) {

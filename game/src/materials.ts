@@ -131,10 +131,10 @@ export function roomGlass() {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lit = lit
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nvarying vec3 vOut;\nvarying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position; vOut = normal; vUp = uv.y;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 paint;\nvarying vec2 vShade;\nvarying vec3 vSpot;\nvarying vec3 vOut;\nvarying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position; vOut = normal; vUp = uv.y; vShade = paint;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float lit;\nvarying vec3 vSpot;\nvarying vec3 vOut;\nvarying float vUp;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform float lit;\nvarying vec2 vShade;\nvarying vec3 vSpot;\nvarying vec3 vOut;\nvarying float vUp;\n${NOISE}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -153,7 +153,9 @@ export function roomGlass() {
         vec3 paint = mix(vec3(0.44, 0.37, 0.28), vec3(0.42, 0.44, 0.42), kind);
         bool side = hit > abs(reach.x) - 1e-3;
         bool back = hit > abs(reach.z) - 1e-3;
-        if (side || back) {
+        bool home = vShade.x > 0.5;
+        if (home && (side || back)) paint = mix(vec3(0.5, 0.45, 0.37), vec3(0.4, 0.45, 0.46), kind);
+        else if (side || back) {
           vec2 wall = back ? at.xy : vec2(at.z + 9.0, at.y);
           vec2 shelf = vec2(floor(wall.x / 0.24), floor(wall.y / 0.42));
           float goods = hash21(shelf + cell * 7.0);
@@ -168,6 +170,19 @@ export function roomGlass() {
         }
         float open = step(0.25, hash21(cell * 3.3 + 0.7));
         float fade = exp(-at.z * 0.16);
+        if (home) {
+          float habit = hash21(vec2(floor(vShade.x) * 1.37, 4.1));
+          float drop = hash21(vec2(floor(vShade.x) * 2.11, 9.3));
+          float across1 = abs(fract(vShade.x) - 0.5) * 2.0;
+          bool blind = habit < 0.45 && vShade.y > 1.0 - (0.25 + drop * 0.6);
+          bool drape = habit >= 0.45 && habit < 0.8 && across1 > 0.45 + drop * 0.2;
+          if (blind || drape) {
+            float fold = blind ? 0.9 + 0.1 * step(0.25, fract(vUp / 0.07)) : 0.8 + 0.2 * sin(across1 * 42.0);
+            paint = mix(vec3(0.86, 0.82, 0.73), vec3(0.62, 0.6, 0.56), drop) * fold;
+            fade = 1.0;
+          }
+          open = step(0.6, drop);
+        }
         float glance = pow(1.0 - clamp(look.z, 0.0, 1.0), 3.0);
         totalEmissiveRadiance += paint * fade * (1.0 - glance * 0.8) * mix(0.3, mix(0.04, 1.25, open), lit) * mix(vec3(1.0), vec3(1.0, 0.82, 0.58), lit);`,
       )
