@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
+import { NARROW, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
 import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
@@ -340,7 +341,7 @@ function addShell(plain: Chunks, ends: Chunks, building: Building, shell: Shell,
     const a = at(i)
     const b = at((i + 1) % shell.rim.length)
     const out: Vec = [-(b[2] - a[2]), 0, b[0] - a[0]]
-    side.quad([a[0], wall, a[2]], [b[0], wall, b[2]], b, a, out, tint)
+    side.quad([a[0], wall - 0.05, a[2]], [b[0], wall - 0.05, b[2]], b, a, out, tint)
   })
 }
 
@@ -367,21 +368,25 @@ function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: 
   data.buildings.forEach((building) => {
     if (building.gable || !shops.has(building)) return
     const { points } = building
+    const [fronts, spare]: Front[][] = [[], []]
     points.forEach((a, edge) => {
       const b = points[(edge + 1) % points.length]
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-      if (length < 4.5) return
+      if (length < NARROW) return
       const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
       const road = streets.nearest(x, z)
       if (road.distance > 17 || road.distance < 1) return
       const facing = (-(b[1] - a[1]) * (road.x - x) + (b[0] - a[0]) * (road.z - z)) / (length * road.distance)
-      if (facing < 0.85) return
+      const ahead = () => Array.from({ length: 17 }, (_, far) => streets.nearest(x - ((b[1] - a[1]) / length) * far, z + ((b[0] - a[0]) / length) * far).distance).some((gap) => gap < 1)
+      if (facing < 0.85 && !ahead()) return
       const shape = measured.get(edgeKey(building.id, edge))
       const guess = guessFront(building, edge, colorOf(building), shape?.outline.length ? Math.max(building.height, usual(shape.outline) - building.floor) : building.height)
       const seen = read.get(edgeKey(building.id, edge))
       const front = { ...guess, ...seen, wall: colors.get(building.id) ?? seen?.wall ?? guess.wall, upper: seen?.upper.length ? seen.upper : guess.upper }
-      found.set(building.id, [...(found.get(building.id) ?? []), front])
+      const list = facing < 0.85 ? spare : fronts
+      list.push(front)
     })
+    if (fronts.length) found.set(building.id, streetFronts(building, fronts, data.buildings, spare))
   })
   return found
 }
