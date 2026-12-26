@@ -66,6 +66,12 @@ export function worn(material: THREE.MeshStandardMaterial, size: number, sloped:
 
 export const VERGE = `
 float shore(sampler2D cover, vec2 spot) { return (texture2D(cover, spot).b - 0.502) * 4.0; }
+float unpaved(sampler2D cover, vec2 spot, float size) {
+  vec2 near = vec2(1.5 / size, 0.0);
+  vec2 away = vec2(shore(cover, spot + near.xy) - shore(cover, spot - near.xy), shore(cover, spot + near.yx) - shore(cover, spot - near.yx));
+  vec2 beyond = spot + away / max(length(away), 0.001) * 2.5 / size;
+  return 1.0 - smoothstep(0.3, 0.6, texture2D(cover, beyond).g);
+}
 float ragged(vec2 p) { return noise2(p * 0.7) * 0.5 + noise2(p * 3.1) * 0.3 + noise2(p * 11.0) * 0.2; }
 vec3 grit(vec3 hue, float grain) {
   float level = clamp(dot(hue, vec3(0.3, 0.6, 0.1)), 0.12, 0.4);
@@ -87,7 +93,7 @@ export function frayed(material: THREE.MeshStandardMaterial, cover: THREE.Textur
         vec2 town = vec2(vPlace.x, -vPlace.y) / ${size.toFixed(1)} + 0.5;
         float inward = -shore(cover, town);
         float worn = inward < 0.7 ? 1.0 - smoothstep(0.0, 0.12, inward - ragged(vPlace) * 0.7 + 0.2) : 0.0;
-        diffuseColor.rgb = mix(diffuseColor.rgb, grit(texture2D(tint, town).rgb, texture2D(soil, vPlace / 2.3).g), worn);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, grit(texture2D(tint, town).rgb, texture2D(soil, vPlace / 2.3).g), worn * unpaved(cover, town, ${size.toFixed(1)}));`,
       )
   }
   material.customProgramCacheKey = () => `${key}-frayed-${size}`

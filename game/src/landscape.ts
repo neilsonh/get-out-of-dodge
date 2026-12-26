@@ -65,16 +65,21 @@ export function addTerrain(scene: THREE.Scene, data: TownData, ground: Ground, p
         vec3 dirt = mix(vec3(level), hue, 0.5) * vec3(1.08, 1.0, 0.82);
         dirt.b = min(dirt.b, dirt.g * 0.9);
         vec3 patchy = vec3(texture2D(soil, vSpot.xz / 23.0).g / 0.35) * 0.3 + 0.7;
+        vec2 turned = vec2(vSpot.x * 0.8 - vSpot.z * 0.6, vSpot.x * 0.6 + vSpot.z * 0.8);
+        float fine = 1.0 - smoothstep(6.0, 28.0, distance(vSpot, cameraPosition));
+        float blades = texture2D(lawn, vSpot.xz / 2.0).g;
+        blades = mix(blades, blades * 0.35 + texture2D(lawn, turned / 0.75).g * 0.65, fine);
+        blades = max(0.04, 0.35 + (blades - 0.35) * (1.0 + fine * 0.7));
         vec3 surface =
-          vec3(texture2D(lawn, vSpot.xz / 2.0).g) * green * kinds.r +
-          texture2D(tar, vSpot.xz / 4.04).rgb * vec3(clamp(level, 0.2, 0.45)) * kinds.g +
+          vec3(blades) * green * kinds.r +
+          texture2D(tar, vSpot.xz / 4.04).rgb * vec3(clamp(level, 0.2, 0.3)) * kinds.g +
           vec3(texture2D(soil, vSpot.xz / 2.3).g) * dirt * bare;
         surface *= patchy / 0.35;
         ${
           cover && tint
             ? `float outward = shore(cover, vMapUv);
         float verge = outward < 1.1 ? 1.0 - smoothstep(0.0, 0.25, outward - ragged(vSpot.xz) * 0.9 + 0.1) : 0.0;
-        surface = mix(surface, grit(hue, texture2D(soil, vSpot.xz / 2.3).g), verge);`
+        surface = mix(surface, grit(hue, texture2D(soil, vSpot.xz / 2.3).g), verge * unpaved(cover, vMapUv, ${data.size.toFixed(1)}));`
             : ''
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, surface, close);`,
