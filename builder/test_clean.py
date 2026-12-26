@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, upper_wall, usable, wall_tone
+from clean import LEVEL, SOFT, balanced, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, upper_wall, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -286,3 +286,22 @@ def test_a_low_building_still_gets_a_color_without_its_dark_windows():
     pixels[:, :80] = 10
     kept = upper_wall(Image.fromarray(pixels), np.ones((150, 200), bool))
     assert kept[:, 80:].all() and not kept[:, :80].any()
+
+
+def street(wall, ground):
+    pixels = np.zeros((200, 200, 3), "uint8")
+    pixels[:120], pixels[120:] = wall, ground
+    kinds = np.full((200, 200), 2)
+    kinds[120:] = 0
+    return Image.fromarray(pixels), kinds, np.ones((200, 200), bool)
+
+
+def test_a_wall_in_blue_shade_is_warmed_by_how_blue_its_pavement_is():
+    red, _, blue = np.asarray(balanced(*street((110, 105, 110), (80, 90, 105))))[0, 0]
+    assert red > 115 and blue < 105
+
+
+def test_a_sunlit_wall_neutral_pavement_and_neon_are_left_alone():
+    for wall, ground in (((200, 180, 160), (60, 70, 85)), ((110, 105, 110), (90, 90, 90)), ((40, 30, 120), (30, 40, 120))):
+        picture, kinds, shown = street(wall, ground)
+        assert balanced(picture, kinds, shown) is picture
