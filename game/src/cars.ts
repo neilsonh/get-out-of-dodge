@@ -19,7 +19,11 @@ const BLOCKY = 0.5
 const NEAR = 40
 const CAST = 95
 const SECTOR = 400
-const GLASS = '#0d1418'
+const GLASS = '#18211f'
+const CLOTHS = ['#33343a', '#4a4239', '#26272b', '#5a5148']
+const CABIN = '#1b1c1f'
+const CHROME = '#b9bdc0'
+const LENS = '#dfe6ea'
 const RUBBER = '#131416'
 const DARK = '#1d1f22'
 const RIM = '#9a9da1'
@@ -135,10 +139,13 @@ function ring([z, half, bottom, belt, roof]: Key, design: Design) {
 }
 
 function shell(design: Design, step: number) {
+  const close = step === STEP
   const rows = stations(design, step)
   const full = Math.max(...rows.map((row) => row[4] - row[3]))
   const paint = { points: [] as number[], colors: [] as number[] }
   const glass = { points: [] as number[] }
+  const lamps = { points: [] as number[], colors: [] as number[] }
+  const [tailLamp, headLamp] = [new THREE.Color(TAIL), new THREE.Color('#7f888e')]
   const rings = rows.map((row) => ring(row, design))
   const corner = (i: number, k: number, side: number) => [rings[i][k][0] * side, rings[i][k][1], rows[i][0]]
   for (let i = 1; i < rows.length; i++) {
@@ -151,7 +158,11 @@ function shell(design: Design, step: number) {
       for (const side of [1, -1]) {
         const [a, b, c, d] = [corner(i - 1, k, side), corner(i - 1, k + 1, side), corner(i, k + 1, side), corner(i, k, side)]
         const faces = side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]
-        if (clear) glass.points.push(...faces.flat())
+        const lamp = k === 3 && close ? (z < rows[0][0] + 0.3 ? tailLamp : z > rows[rows.length - 1][0] - 0.24 ? headLamp : null) : null
+        if (lamp) {
+          lamps.points.push(...faces.flat())
+          for (let n = 0; n < 6; n++) lamps.colors.push(lamp.r, lamp.g, lamp.b)
+        } else if (clear) glass.points.push(...faces.flat())
         else {
           paint.points.push(...faces.flat())
           const shade = k < 2 ? UNDER : k === 5 && tall > 0.14 ? 0.12 : 1
@@ -175,7 +186,10 @@ function shell(design: Design, step: number) {
   body.setAttribute('color', new THREE.Float32BufferAttribute(paint.colors, 3))
   const windows = new THREE.BufferGeometry()
   windows.setAttribute('position', new THREE.Float32BufferAttribute(glass.points, 3))
-  return { body: smooth(body), windows: smooth(windows), rows }
+  const lights = new THREE.BufferGeometry()
+  lights.setAttribute('position', new THREE.Float32BufferAttribute(lamps.points, 3))
+  lights.setAttribute('color', new THREE.Float32BufferAttribute(lamps.colors, 3))
+  return { body: smooth(body), windows: smooth(windows), lights: close ? smooth(lights) : null, rows }
 }
 
 function smooth(geometry: THREE.BufferGeometry) {
@@ -242,20 +256,67 @@ function wheels(design: Design, close: boolean) {
   return parts
 }
 
+function cabin(design: Design, rows: Key[], close: boolean) {
+  const full = Math.max(...rows.map((row) => row[4] - row[3]))
+  const open = rows.filter((row) => row[4] - row[3] > 0.14)
+  const covered = rows.filter((row) => row[4] - row[3] > full - 0.05)
+  const [from, to] = [open[0][0], open[open.length - 1][0]]
+  const middle = open[Math.floor(open.length / 2)]
+  const [belt, wide] = [middle[3], middle[1] * 1.7]
+  const [start, end] = [covered[0][0], covered[covered.length - 1][0]]
+  const parts = [
+    box(0, belt - 0.32, (from + to) / 2, wide, 0.34, to - from - 0.16, CABIN),
+    box(0, middle[4] - 0.045, (start + end) / 2, wide * 0.78, 0.02, Math.max(0.3, end - start), '#55524c'),
+  ]
+  if (!close) {
+    parts.push(box(0, belt + 0.05, (from + to) / 2 - 0.1, wide * 0.85, 0.42, (to - from) * 0.5, CABIN))
+    return parts
+  }
+  const cloth = CLOTHS[DESIGNS.indexOf(design) % CLOTHS.length]
+  const front = design.pillars[design.pillars.length - 1] - 0.72
+  const seat = (x: number, z: number, across: number) => {
+    const back = new THREE.BoxGeometry(across, 0.62, 0.13).rotateX(-0.22).translate(x, belt + 0.02, z)
+    parts.push(tinted(back, cloth))
+    for (const at of across > 0.7 ? [-0.36, 0.36] : [0]) parts.push(tinted(new THREE.BoxGeometry(0.25, 0.17, 0.09).rotateX(-0.15).translate(x + at, belt + 0.4, z - 0.09), cloth))
+  }
+  for (const side of [-1, 1]) seat(side * 0.37, front, 0.5)
+  if (front - 0.75 > from + 0.1) seat(0, front - 0.82, wide * 0.8)
+  const dash = design.pillars[design.pillars.length - 1] + 0.2
+  parts.push(box(0, belt - 0.07, dash, wide * 0.95, 0.16, 0.42, '#202124'))
+  parts.push(tinted(new THREE.TorusGeometry(0.17, 0.016, 6, 18).rotateX(-0.4).translate(0.37, belt + 0.02, dash - 0.32), '#101113'))
+  return parts
+}
+
 function build(design: Design, close: boolean) {
   const { half } = design
-  const { body, windows, rows } = shell(design, close ? STEP : ROUGH)
+  const { body, windows, lights, rows } = shell(design, close ? STEP : ROUGH)
   const row = (z: number) => rows.reduce((best, next) => (Math.abs(next[0] - z) < Math.abs(best[0] - z) ? next : best))
   const [back, front] = [rows[0][0], rows[rows.length - 1][0]]
-  const trim = wheels(design, close)
+  const trim = [...wheels(design, close), ...cabin(design, rows, close)]
   const nose = row(front - 0.16)
   const tail = row(back + 0.16)
-  trim.push(box(0, nose[3] - 0.2, front - 0.07, nose[1] * 0.86, 0.13, 0.17, DARK))
+  const [grille, tall] = [nose[1] * 1.02, design.wheel > 0.35 ? 0.2 : 0.14]
+  trim.push(box(0, nose[3] - 0.2, front - 0.07, grille, tall, 0.17, '#0c0d0e'))
+  if (close) {
+    for (let i = 0; i < 4; i++) trim.push(box(0, nose[3] - 0.2 + tall * ((i + 0.5) / 4 - 0.5), front + 0.016, grille * 0.96, 0.012, 0.012, i % 3 ? '#3a3d40' : CHROME))
+    trim.push(box(0, nose[3] - 0.2, front + 0.022, 0.13, 0.07, 0.014, CHROME))
+    trim.push(box(0, nose[2] + 0.24, front + 0.02, 0.31, 0.15, 0.02, PLATE))
+    for (const side of [-1, 1]) {
+      const sill = row(0)
+      trim.push(box(side * sill[1] * 0.965, sill[2] + 0.06, (design.axles[0] + design.axles[1]) / 2, 0.06, 0.09, design.axles[1] - design.axles[0] - design.wheel * 2.3, DARK))
+    }
+    trim.push(box(0, tail[2] + 0.06, back + 0.05, tail[1] * 1.5, 0.12, 0.13, DARK))
+  }
+  if (lights) trim.push(lights)
   trim.push(box(0, nose[2] + 0.1, front - 0.07, nose[1] * 1.3, 0.1, 0.17, DARK))
   trim.push(box(0, tail[2] + 0.18, back + 0.04, 0.31, 0.15, 0.1, PLATE))
   for (const side of [-1, 1]) {
-    trim.push(box(side * (nose[1] - 0.21), nose[3] - 0.17, front - 0.12, 0.4, 0.12, 0.27, LAMP))
-    trim.push(box(side * (tail[1] - 0.17), tail[3] - 0.19, back + 0.12, 0.32, 0.15, 0.27, TAIL))
+    trim.push(box(side * (nose[1] - 0.23), nose[3] - 0.17, front - 0.12, 0.34, 0.13, 0.26, close ? '#23272a' : LAMP))
+    trim.push(box(side * (tail[1] - 0.16), tail[3] - 0.19, back + 0.12, 0.3, 0.16, 0.26, TAIL))
+    if (close) {
+      for (const at of [0.12, 0.27]) trim.push(tinted(new THREE.CylinderGeometry(0.048, 0.04, 0.03, 14).rotateX(Math.PI / 2).translate(side * (nose[1] - at), nose[3] - 0.17, front + 0.012), LENS))
+      trim.push(box(side * (tail[1] - 0.24), tail[3] - 0.22, back - 0.012, 0.1, 0.05, 0.02, '#d9d4cc'))
+    }
     const cowl = row(design.pillars[design.pillars.length - 1] + 0.32)
     trim.push(box(side * (cowl[1] + 0.07), cowl[3] + 0.07, cowl[0], 0.16, 0.11, 0.08, DARK))
     for (const z of design.doors) {
@@ -276,7 +337,7 @@ function build(design: Design, close: boolean) {
 function speck(design: Design) {
   const { body, windows, rows } = shell(design, BLOCKY)
   const [back, front] = [rows[0], rows[rows.length - 1]]
-  const trim = design.axles.map((z) => box(0, design.wheel, z, design.half * 1.9, design.wheel * 1.8, design.wheel * 1.8, RUBBER))
+  const trim = [...design.axles.map((z) => box(0, design.wheel, z, design.half * 1.9, design.wheel * 1.8, design.wheel * 1.8, RUBBER)), ...cabin(design, rows, false)]
   for (const side of [-1, 1]) {
     trim.push(box(side * design.half * 0.72, front[3] - 0.12, front[0] - 0.12, 0.4, 0.13, 0.27, LAMP))
     trim.push(box(side * design.half * 0.76, back[3] - 0.17, back[0] + 0.12, 0.32, 0.15, 0.27, TAIL))
@@ -285,10 +346,25 @@ function speck(design: Design) {
   return { paint: body, glass: windows, trim: mergeGeometries(trim) }
 }
 
+function pane() {
+  const glass = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, transparent: true, opacity: 0.5 })
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float glance = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+      diffuseColor.a = mix(0.62, 0.86, glance);
+      outgoingLight += reflectedLight.indirectSpecular * (0.6 + glance * 0.7);
+      #include <opaque_fragment>`,
+    )
+  }
+  glass.customProgramCacheKey = () => 'car-glass'
+  return glass
+}
+
 function materials() {
   return {
-    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 0.9 }),
-    glass: new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.3 }),
+    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1 }),
+    glass: pane(),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }),
   }
 }
