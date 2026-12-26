@@ -1,12 +1,7 @@
 import * as THREE from 'three'
-import type { Board, BuiltFront } from './buildings'
-import { signSpot } from './kit'
-import type { TallSign } from './tallsigns'
 import { inside, nearestOnSegment, type Building, type Ground, type Place, type TownData } from './town'
 
 const REACH = 110
-const FAR_SIGN = 260
-const BOARDS = [['#8c1d1d', '#ffffff'], ['#1d3f73', '#ffffff'], ['#f1efe8', '#22262a'], ['#1f5a3a', '#ffffff'], ['#25282b', '#f4f1e8'], ['#f1efe8', '#9a2020'], ['#c98a1c', '#1f1a12']]
 
 export function matchPlaces(data: TownData) {
   const matches = new Map<Building, Place[]>()
@@ -34,7 +29,7 @@ export function matchPlaces(data: TownData) {
   return matches
 }
 
-function label(text: string, background: string, color: string, ratio = 5.33, modern = false) {
+function label(text: string, background: string, color: string, ratio = 5.33) {
   const canvas = document.createElement('canvas')
   canvas.width = 768
   canvas.height = Math.max(48, Math.round(768 / ratio))
@@ -44,9 +39,9 @@ function label(text: string, background: string, color: string, ratio = 5.33, mo
   pen.fillRect(0, 0, w, h)
   pen.strokeStyle = color
   pen.lineWidth = 4
-  if (!modern) pen.strokeRect(5, 5, w - 10, h - 10)
+  pen.strokeRect(5, 5, w - 10, h - 10)
   let size = Math.round(h * 0.62)
-  do pen.font = `700 ${size}px ${modern ? 'Helvetica, Arial, sans-serif' : 'Georgia, serif'}`
+  do pen.font = `700 ${size}px Georgia, serif`
   while (pen.measureText(text).width > w - 44 && (size -= 2) > 16)
   pen.fillStyle = color
   pen.textAlign = 'center'
@@ -58,7 +53,6 @@ function label(text: string, background: string, color: string, ratio = 5.33, mo
 }
 
 interface Sign {
-  reach: number
   object: THREE.Object3D
   x: number
   z: number
@@ -70,72 +64,10 @@ export class Signs {
   private signs: Sign[] = []
   private scene: THREE.Scene
 
-  constructor(scene: THREE.Scene, data: TownData, ground: Ground, built: BuiltFront[], boards: Board[], tall: TallSign[]) {
+  constructor(scene: THREE.Scene, data: TownData, ground: Ground) {
     this.scene = scene
     const streets = data.roads.filter((road) => road.name)
-    for (const front of built) this.addShopSigns(front)
-    for (const board of boards) this.addBoard(board)
-    for (const sign of tall) this.addTallSign(sign, ground)
     this.addStreetSigns(streets, ground)
-  }
-
-  private addTallSign({ x, z, angle, names }: TallSign, ground: Ground) {
-    const group = new THREE.Group()
-    const steel = new THREE.MeshStandardMaterial({ color: '#4a4d50', roughness: 0.6, metalness: 0.4 })
-    const [wide, each] = [4.2, names.length > 1 ? 1.05 : 1.7]
-    const top = 5.2 + names.length * each
-    const faces: [THREE.MeshStandardMaterial, string][] = []
-    for (const side of names.length > 1 ? [-1.6, 1.6] : [0]) {
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.35, top, 0.35), steel)
-      pole.position.set(side, top / 2 - 0.3, 0)
-      pole.castShadow = true
-      group.add(pole)
-    }
-    names.forEach((name, i) => {
-      const material = new THREE.MeshStandardMaterial({ roughness: 0.5 })
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(wide, each - 0.08, 0.5), [steel, steel, steel, steel, material, material])
-      panel.position.y = top - each * (i + 0.5)
-      panel.castShadow = true
-      group.add(panel)
-      faces.push([material, name])
-    })
-    group.position.set(x, ground.at(x, z), z)
-    group.rotation.y = angle
-    this.add(group, x, z, () => {
-      for (const [material, name] of faces) this.write(material, name, wide / each)
-    }, FAR_SIGN)
-  }
-
-  private write(material: THREE.MeshStandardMaterial, text: string, ratio: number) {
-    const [paper, ink] = BOARDS[(text.length * 7 + text.charCodeAt(0)) % BOARDS.length]
-    material.map = label(text, paper, ink, ratio, true)
-    material.emissiveMap = material.map
-    material.emissive.set('#ffffff')
-    material.emissiveIntensity = 0.12
-    material.needsUpdate = true
-  }
-
-  private addBoard({ text, position, angle, width, tall }: Board) {
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.55 })
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, tall, 0.12), material)
-    mesh.position.set(...position)
-    mesh.rotation.y = angle
-    this.add(mesh, position[0], position[2], () => this.write(material, text, width / tall))
-  }
-
-  private addShopSigns({ building, front, floor, shape }: BuiltFront) {
-    for (const sign of front.signs) {
-      const spot = signSpot(building, front, floor, sign, shape)
-      const material = new THREE.MeshStandardMaterial({ roughness: 0.7 })
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(spot.width, spot.tall, 0.06), material)
-      mesh.position.set(...spot.position)
-      mesh.rotation.y = spot.angle
-      mesh.castShadow = true
-      this.add(mesh, spot.position[0], spot.position[2], () => {
-        material.map = label(sign.text, sign.board, sign.ink, spot.width / spot.tall)
-        material.needsUpdate = true
-      })
-    }
   }
 
   private addStreetSigns(streets: TownData['roads'], ground: Ground) {
@@ -173,15 +105,15 @@ export class Signs {
     }
   }
 
-  private add(object: THREE.Object3D, x: number, z: number, draw: () => void, reach = REACH) {
+  private add(object: THREE.Object3D, x: number, z: number, draw: () => void) {
     object.visible = false
     this.scene.add(object)
-    this.signs.push({ object, x, z, draw, drawn: false, reach })
+    this.signs.push({ object, x, z, draw, drawn: false })
   }
 
   update(x: number, z: number) {
     for (const sign of this.signs) {
-      const near = Math.abs(sign.x - x) < sign.reach && Math.abs(sign.z - z) < sign.reach
+      const near = Math.abs(sign.x - x) < REACH && Math.abs(sign.z - z) < REACH
       if (near && !sign.drawn) {
         sign.draw()
         sign.drawn = true

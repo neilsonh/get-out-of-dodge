@@ -55,7 +55,7 @@ export function blanks([from, to]: readonly [number, number], length: number, le
   ].filter((part) => part.to - part.from >= least)
 }
 
-export function guessFront(building: Building, edge: number, color: string | undefined, name: string | null, high = building.height): Front {
+export function guessFront(building: Building, edge: number, color: string | undefined, high = building.height): Front {
   const { seed } = building
   const a = building.points[edge]
   const b = building.points[(edge + 1) % building.points.length]
@@ -74,6 +74,5 @@ export function guessFront(building: Building, edge: number, color: string | und
     cornice: seed % 3 > 0,
     upper: high > 6 ? Array(Math.max(2, Math.round(length / (2.3 + roll(seed, 65) * 0.9)))).fill(brick && roll(seed, 66) < 0.35 ? 'arch' : 'rect') : [],
     bays,
-    signs: name ? [{ text: name, ink: '#f1e6cf', board: '#3a322c', at: 0.5, place: 'wall', width: Math.min(0.6, 3.6 / length) }] : [],
   }
 }

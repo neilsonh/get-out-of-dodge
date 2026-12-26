@@ -97,14 +97,6 @@ function shopWindows(length: number, height: number): Opening[] {
   })
 }
 
-export interface Board {
-  text: string
-  position: Vec
-  angle: number
-  width: number
-  tall: number
-}
-
 const SHEER = new THREE.Color('#31424f')
 const STORE_GLASS = 2.9
 const BOX = 3200
@@ -113,7 +105,6 @@ const FAR = 120
 interface Plan {
   style: Style
   tenants: Tenant[]
-  boards: Board[]
 }
 
 function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, tint: THREE.Color, area: number) {
@@ -129,7 +120,6 @@ function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     for (let i = 0; i <= count; i++) frame.box(trim, from + ((to - from) * i) / count - 0.035, from + ((to - from) * i) / count + 0.035, 0, high, out, out + 0.09, dark)
     for (const at of [0, high - 0.08]) frame.box(trim, from, to, at, at + 0.12, out, out + 0.1, dark)
   }
-  const board = (text: string, at: number, up: number, width: number, tall: number, out: number) => plan.boards.push({ text, position: frame.at(at, up, out), angle: frame.angle, width, tall })
   const big = area > BOX && plan.tenants.length < 4
   if (big) {
     const wide = Math.min(16, length * 0.4)
@@ -140,8 +130,6 @@ function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     frame.box(wall, from, to, 3.5, top, 0, 1.6, shade(tint, 0.86))
     frame.box(trim, from - 0.1, to + 0.1, top, top + 0.2, 0, 1.7, white)
     glaze(from + 1.3, to - 1.3, 3.3, 0.1)
-    const tall = Math.min(1.8, (top - 3.8) * 0.62)
-    if (plan.tenants[0]) board(plan.tenants[0].name, middle, (3.5 + top) / 2, Math.min(wide - 1, tall * 6), tall, 1.68)
     return
   }
   const high = Math.min(STORE_GLASS, height - 0.7)
@@ -153,8 +141,6 @@ function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     if (each > 2.2) glaze(from + 0.5, to - 0.5, high, 0)
   }
   frame.box(trim, 0, length, high + 0.02, high + 0.2, 0, 1.3, shade(tint, 0.7))
-  const tall = Math.min(0.95, Math.max(0.4, height - high - 0.45))
-  for (const { name, at } of plan.tenants) board(name, at, high + 0.35 + tall / 2, Math.min(each - 1, tall * 6.5), tall, 0.12)
 }
 
 function dressWall(layers: Layers, building: Building, frame: Frame, count: number, tint: THREE.Color, warehouse: boolean, entry: boolean, yards: Yards) {
@@ -358,14 +344,6 @@ function addShell(plain: Chunks, ends: Chunks, building: Building, shell: Shell,
   })
 }
 
-export interface BuiltFront {
-  building: Building
-  front: Front
-  floor: number
-  shape: Shape | null
-}
-
-
 function findShops(data: TownData, matches: Map<Building, Place[]>) {
   const spots = [...matches.keys()].map((building) => middleOf(building))
   return new Set(
@@ -378,11 +356,11 @@ function findShops(data: TownData, matches: Map<Building, Place[]>) {
   )
 }
 
-export function middleOf({ points }: Building): Point {
+function middleOf({ points }: Building): Point {
   return [points.reduce((sum, [x]) => sum + x, 0) / points.length, points.reduce((sum, [, z]) => sum + z, 0) / points.length]
 }
 
-function chooseFronts(data: TownData, matches: Map<Building, Place[]>, shops: Set<Building>, colorOf: (building: Building) => string, colors: Map<string, string>, known: Front[], measured: Map<string, Shape>) {
+function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: Building) => string, colors: Map<string, string>, known: Front[], measured: Map<string, Shape>) {
   const found = new Map<string, Front[]>()
   const read = new Map(known.map((front) => [edgeKey(front.id, front.edge), front]))
   const streets = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), 45)
@@ -398,10 +376,8 @@ function chooseFronts(data: TownData, matches: Map<Building, Place[]>, shops: Se
       if (road.distance > 17 || road.distance < 1) return
       const facing = (-(b[1] - a[1]) * (road.x - x) + (b[0] - a[0]) * (road.z - z)) / (length * road.distance)
       if (facing < 0.85) return
-      const first = !found.has(building.id)
-      const name = first ? (matches.get(building)?.[0].name ?? null) : null
       const shape = measured.get(edgeKey(building.id, edge))
-      const guess = guessFront(building, edge, colorOf(building), name, shape?.outline.length ? Math.max(building.height, usual(shape.outline) - building.floor) : building.height)
+      const guess = guessFront(building, edge, colorOf(building), shape?.outline.length ? Math.max(building.height, usual(shape.outline) - building.floor) : building.height)
       const seen = read.get(edgeKey(building.id, edge))
       const front = { ...guess, ...seen, wall: colors.get(building.id) ?? seen?.wall ?? guess.wall, upper: seen?.upper.length ? seen.upper : guess.upper }
       found.set(building.id, [...(found.get(building.id) ?? []), front])
@@ -431,14 +407,12 @@ export function addBuildings(
   const palettes = { shop: townColors(measuredFor(true), SHOP_WALLS), house: townColors(measuredFor(false), HOUSE_WALLS) }
   const colorOf = (building: Building) => colors.get(building.id) ?? pick(shops.has(building) ? palettes.shop : palettes.house, building.seed, 30)
   const measured = new Map(shapes.map((shape) => [edgeKey(shape.id, shape.edge), shape]))
-  const fronts = chooseFronts(data, matches, shops, colorOf, colors, known, measured)
+  const fronts = chooseFronts(data, shops, colorOf, colors, known, measured)
   const seen = new Map<string, Front>()
   for (const front of known) if (!seen.has(front.id)) seen.set(front.id, front)
   const yards = new Yards(data.buildings)
   const streets = new NearRoads(data.roads.filter((road) => road.width >= 4), 45)
   const distant = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), FAR)
-  const boards: Board[] = []
-  const built: BuiltFront[] = []
   for (const building of data.buildings) {
     const own = (fronts.get(building.id) ?? []).filter((front) => !bare.has(edgeKey(building.id, front.edge)))
     const shop = shops.has(building)
@@ -466,7 +440,7 @@ export function addBuildings(
         if (score > best) [best, door] = [score, edge]
       })
     }
-    const plan: Plan = { style, tenants: [], boards }
+    const plan: Plan = { style, tenants: [] }
     if (door >= 0 && style === 'store') {
       const [a, b] = [building.points[door], building.points[(door + 1) % building.points.length]]
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -488,7 +462,6 @@ export function addBuildings(
       const floor = floorAt(front.edge)
       const shape = measured.get(edgeKey(building.id, front.edge)) ?? null
       buildFront(layers, building, front, floor, shape, painted.get(edgeKey(building.id, front.edge)) ?? null, sheet)
-      built.push({ building, front, floor, shape })
     }
     building.points.forEach((_, edge) => {
       const shape = measured.get(edgeKey(building.id, edge))
@@ -510,5 +483,5 @@ export function addBuildings(
     lit.value = night ? 1 : 0
     pane.emissiveIntensity = night ? 0.35 : 0
   }
-  return { glow, built, boards }
+  return { glow }
 }

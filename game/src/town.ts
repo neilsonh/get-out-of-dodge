@@ -34,7 +34,6 @@ export interface Front {
   cornice: boolean
   upper: ('rect' | 'arch' | 'bay')[]
   bays: Bay[]
-  signs: { text: string; ink: string; board: string; at: number; place: 'wall' | 'low' | 'cover'; width: number }[]
 }
 
 export interface Building {

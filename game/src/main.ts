@@ -1,9 +1,8 @@
 import * as THREE from 'three'
-import { addBuildings, middleOf } from './buildings'
+import { addBuildings } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { addSignals } from './signals'
-import { tallSigns } from './tallsigns'
 import { addTrees } from './trees'
 import { drawMap } from './map'
 import { Lamplight } from './lamplight'
@@ -81,12 +80,9 @@ const wallPhotos = !drawn ? await loadWallPhotos(name) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
 const bare = new Map<string, [number, number]>(wallPhotos.map((view) => [`${data.buildings[view.building].id}:${view.edge}`, view.span ?? [0, view.length]]))
-const { glow, built, boards } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
+const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
-const setBack = [...matches].filter(([building]) => !building.gable).map(([building, places]) => ({ middle: middleOf(building), names: places.map(({ name }) => name) }))
-const downtown = new Set(lots?.parked.map((i) => data.roads[i].name))
-const tall = tallSigns(setBack, data.roads.filter((road) => !downtown.has(road.name)), (x, z) => !roads.covers(x, z, 1) && !data.buildings.some(({ points }) => inside(points, x, z)))
-const signs = new Signs(scene, data, ground, built, boards, tall)
+const signs = new Signs(scene, data, ground)
 const walls = new Walls([...data.buildings, ...cars])
 const player = new Player(ground, walls, data.size, canvas, person)
 const field = new Field(data.size, data.buildings.map(({ points }) => points), cars.map(({ points }) => points))

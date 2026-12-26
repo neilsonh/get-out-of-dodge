@@ -527,26 +527,3 @@ export function addPorches(layers: Layers, building: Building, shape: Shape, flo
     }
   }
 }
-
-export function signSpot(building: Building, front: Front, floor: number, sign: Front['signs'][number], shape: Shape | null) {
-  const frame = new Frame(building, front.edge, floor)
-  const height = Math.max(3.9, building.floor + building.height - floor)
-  const width = Math.min(6, frame.length * sign.width)
-  const middle = frame.length * sign.at
-  const street = shape?.covers.find((cover) => cover.from < middle && cover.to > middle && cover.top - floor < SHOP + 2.4)
-  const covered = shape ? Boolean(street) : front.bays.some((bay) => bay.cover)
-  const above = street ? street.top - floor + 0.45 : SHOP + (covered ? 1.15 : 0.42)
-  const crest = shape ? Math.min(...shape.outline.map(([, up]) => up - floor)) : height
-  let { v, d } = {
-    wall: { v: above, d: 0.1 },
-    low: { v: SHOP - 0.18, d: 0.12 },
-    cover: { v: street ? street.low - floor - 0.1 : SHOP - 0.5, d: street ? street.reach + 0.05 : 1.39 },
-  }[sign.place]
-  let tall = sign.place === 'cover' ? 0.34 : sign.place === 'low' ? 0.42 : Math.min(0.62, width * 0.2)
-  if (sign.place === 'wall' && v + tall / 2 > crest - 0.1) {
-    v = street ? street.low - floor + 0.22 : SHOP - 0.19
-    d = street ? street.reach + 0.08 : 0.12
-    tall = Math.min(tall, 0.42)
-  }
-  return { position: frame.at(frame.length * sign.at, v, d), angle: frame.angle, width, tall }
-}
