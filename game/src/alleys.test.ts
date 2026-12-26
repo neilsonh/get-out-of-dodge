@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alleyEdges, alleyOpenings, streetFronts } from './alleys.ts'
+import { alleyEdges, alleyOpenings, sideWall, streetFronts } from './alleys.ts'
 import type { Building } from './town'
 
 const block = (x: number, z: number, wide: number, deep: number) => ({ points: [[x, z], [x, z + deep], [x + wide, z + deep], [x + wide, z]] }) as unknown as Building
@@ -42,4 +42,10 @@ test('alley openings stay inside the wall', () => {
       assert.ok(top < height)
     }
   }
+})
+
+test('a side wall seen in a photo keeps its color and is brick only when it is red', () => {
+  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f' })
+  assert.equal(sideWall('#b9a48c').skin, 'stucco')
+  assert.equal(sideWall('#8fa09b').skin, 'stucco')
 })

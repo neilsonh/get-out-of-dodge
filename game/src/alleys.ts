@@ -39,9 +39,19 @@ export function streetFronts<T extends { edge: number }>(building: Building, fro
 const BRICKS = ['#8a5140', '#7c4a3b', '#96634d', '#8b5d4a']
 const STONES = ['#8f8778', '#7f776a', '#9b907d']
 
-export function alleyWall(seed: number) {
+export interface SideWall {
+  skin: 'brick' | 'stone' | 'stucco'
+  color: string
+}
+
+export function sideWall(color: string): SideWall {
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
+  return { skin: red > green * 1.3 && red > blue * 1.45 ? 'brick' : 'stucco', color }
+}
+
+export function alleyWall(seed: number): SideWall {
   const brick = roll(seed, 80) < 0.6
-  return { skin: brick ? ('brick' as const) : ('stone' as const), color: pick(brick ? BRICKS : STONES, seed, 81) }
+  return { skin: brick ? 'brick' : 'stone', color: pick(brick ? BRICKS : STONES, seed, 81) }
 }
 
 export function alleyEdges(building: Building, others: Building[]) {

@@ -51,6 +51,8 @@ NARROWEST = 5
 SMALL = 2048
 PLENTY = 10
 SKIPPED = "skipped.json"
+LISTED = "photos.json"
+FRESH = 3600
 DARK = 24
 WHOLE = 0.92
 YEAR = 365.25 * 86400
@@ -205,22 +207,11 @@ def agreed(target, record):
         lead(target, views, best)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("name")
-    parser.add_argument("east", type=float)
-    parser.add_argument("north", type=float)
-    parser.add_argument("--radius", type=float, default=60)
-    parser.add_argument("--sharp", type=float, default=150)
-    parser.add_argument("--list", action="store_true")
-    parser.add_argument("--folder", default="walls")
-    parser.add_argument("--keep", action="store_true")
-    args = parser.parse_args()
-    token = read_token()
-    town = ROOT / "towns" / args.name
+def survey(name, east, north, radius, token):
+    town = ROOT / "towns" / name
     file = town / "shapes.json"
     walls = Walls(town, json.loads(file.read_text()) if file.exists() else ())
-    with rasterio.open(ROOT / "raw" / args.name / "elevation.tif") as source:
+    with rasterio.open(ROOT / "raw" / name / "elevation.tif") as source:
         crs, box = source.crs, source.bounds
     center = (box.left + box.right) / 2, (box.bottom + box.top) / 2
     to_town = Transformer.from_crs(4326, crs, always_xy=True)
@@ -230,12 +221,12 @@ def main():
         x, y = to_town.transform(lon, lat)
         return x - center[0], y - center[1]
 
-    reach = args.radius + SIGHT
+    reach = radius + SIGHT
     count = int(np.ceil(2 * reach / TILE))
     step = 2 * reach / count
-    middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(args.east, args.north, args.radius)]).reshape(-1, 2)
+    middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(east, north, radius)]).reshape(-1, 2)
     squares = [
-        (args.east - reach + i * step, args.north - reach + j * step)
+        (east - reach + i * step, north - reach + j * step)
         for i in range(count)
         for j in range(count)
     ]
@@ -250,11 +241,34 @@ def main():
         ).any()
     ]
     print(f"{len(tiles)} of {len(squares)} map squares have a street wall", flush=True)
-    with ThreadPoolExecutor(3) as pool:
-        found = pool.map(lambda tile: list_photos(tile, token), tiles)
-        raw = {item["id"]: item for batch in found for item in batch}
+    listed = ROOT / "raw" / name / LISTED
+    asked = [east, north, radius]
+    recent = json.loads(listed.read_text()) if listed.exists() and time.time() - listed.stat().st_mtime < FRESH else {}
+    if recent.get("asked") == asked:
+        raw = recent["photos"]
+    else:
+        with ThreadPoolExecutor(3) as pool:
+            found = pool.map(lambda tile: list_photos(tile, token), tiles)
+            raw = {item["id"]: item for batch in found for item in batch}
+        listed.write_text(json.dumps({"asked": asked, "photos": raw}))
     photos = [describe(item, project, walls) for item in raw.values()]
     print(f"{len(photos)} photos, {sum(p['around'] for p in photos)} are 360")
+    return walls, photos
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("east", type=float)
+    parser.add_argument("north", type=float)
+    parser.add_argument("--radius", type=float, default=60)
+    parser.add_argument("--sharp", type=float, default=150)
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--folder", default="walls")
+    parser.add_argument("--keep", action="store_true")
+    args = parser.parse_args()
+    token = read_token()
+    walls, photos = survey(args.name, args.east, args.north, args.radius, token)
     target = ROOT / "towns" / args.name / args.folder
     kept = json.loads((target / "walls.json").read_text()) if args.keep and (target / "walls.json").exists() else []
     passed = json.loads((target / SKIPPED).read_text()) if args.keep and (target / SKIPPED).exists() else []

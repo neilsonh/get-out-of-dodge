@@ -58,6 +58,7 @@ def main():
     steps.run("lots", args.name)
     steps.run("clean", args.name)
     steps.run("relief", args.name)
+    steps.run("sides", args.name, *args.start, "--radius", args.radius)
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)
     if args.rest:
         steps.run("dress", args.name, *args.start, "--radius", REST)

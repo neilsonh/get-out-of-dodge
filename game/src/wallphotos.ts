@@ -53,6 +53,8 @@ export interface WallPhoto {
   length: number
   bottom: number
   span?: [number, number]
+  side?: boolean
+  color?: string
 }
 
 export async function loadWallPhotos(name: string) {

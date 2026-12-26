@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { addBuildings } from './buildings'
+import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { addSignals } from './signals'
@@ -79,7 +79,12 @@ await addProps(scene, props, ground, data)
 const wallPhotos = !drawn ? await loadWallPhotos(name) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
-const bare = new Map<string, [number, number]>(wallPhotos.map((view) => [`${data.buildings[view.building].id}:${view.edge}`, view.span ?? [0, view.length]]))
+const bare = new Map<string, Covered>(
+  wallPhotos.map((view) => {
+    const [from, to] = view.span ?? [0, view.length]
+    return [`${data.buildings[view.building].id}:${view.edge}`, { from, to, side: view.side ? view.color : undefined }]
+  }),
+)
 const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)

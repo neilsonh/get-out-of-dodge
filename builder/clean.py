@@ -17,6 +17,11 @@ ROOT = Path(__file__).parent.parent
 ERASER = ROOT / ".venv" / "models" / "lama" / "big-lama.pt"
 MOVING = (11, 12, 13, 14, 15, 16, 17, 18)
 SOLID = (2, 3)
+POSTS = (5, 6, 7)
+RIM = 14
+ALIKENESS = 30
+SOFTEN = 5
+ENTIRE = 0.95
 SHOWN = 0.4
 PLENTY = 0.7
 TONED = 0.05
@@ -203,7 +208,7 @@ class Cleaner:
         built = ((kinds == BUILDING) & seen)[below:].mean()
         paved = (np.isin(kinds, GROUND) & seen)[below:].sum() / max(seen[below:].sum(), 1)
         good = usable(sharp, leafy, moving) and faces(level_share(wall, seen[below:]), built, fit) and (fit is not None or paved <= PAVED)
-        return solid.sum() / whole, solid, mask, kinds == SKY, kinds == GREEN, ((kinds == BUILDING) & seen).sum() / whole, good
+        return solid.sum() / whole, solid, mask, kinds == SKY, kinds == GREEN, ((kinds == BUILDING) & seen).sum() / whole, np.isin(kinds, (GREEN, *POSTS)) & seen, good
 
     def erase(self, picture, mask):
         torch = self.torch
@@ -281,6 +286,40 @@ def filled(base, other):
     return Image.fromarray(mixed.clip(0, 255).astype("uint8"), "RGBA")
 
 
+def patched(base, other, hidden, blocked):
+    first, second = np.asarray(base, "f4"), np.asarray(other, "f4")
+    move = matched(first, second) if hidden.any() else None
+    if move is None:
+        return base, hidden
+    fine = offset(first[..., :3], np.nan_to_num(shift(second, move))[..., :3], CELL)
+    move = move[0] + fine[0], move[1] + fine[1]
+    second = np.nan_to_num(shift(second, move))
+    free = (second[..., 3] >= HALF) & ~(np.nan_to_num(shift(blocked.astype("f4")[..., None], move), nan=1)[..., 0] > 0)
+    good = (first[..., 3] >= HALF) & ~hidden & free
+    taken = np.zeros_like(hidden)
+    result = first.copy()
+    spots, count = ndimage.label(hidden)
+    for number, box in enumerate(ndimage.find_objects(spots), 1):
+        window = tuple(slice(max(0, side.start - RIM), side.stop + RIM) for side in box)
+        spot = spots[window] == number
+        rim = ndimage.binary_dilation(spot, iterations=RIM) & good[window]
+        if rim.sum() < FEWEST:
+            continue
+        a, b = first[window][..., :3], second[window][..., :3]
+        gain = np.clip(np.median(a[rim], axis=0) / np.maximum(np.median(b[rim], axis=0), 1), 0.6, 1.6)
+        if np.abs(a[rim] - b[rim] * gain).mean() > ALIKENESS:
+            continue
+        use = spot & free[window]
+        if use.sum() < ENTIRE * spot.sum():
+            continue
+        share = ndimage.gaussian_filter(ndimage.binary_dilation(use, iterations=SOFTEN).astype("f4"), SOFTEN / 2) * free[window]
+        share = np.where(use, 1, share)[..., None]
+        part = result[window]
+        part[..., :3] = part[..., :3] * (1 - share) + (b * gain).clip(0, 255) * share
+        taken[window] |= use
+    return Image.fromarray(result.clip(0, 255).astype("uint8"), "RGBA"), hidden & ~taken
+
+
 def steepness(near, kinds, shown):
     rows, columns = near.shape
     band = slice(int(rows * 0.25), int(rows * 0.85))
@@ -333,7 +372,7 @@ def tidy(target, cleaner, depth, started):
     for entry in record:
         if not entry.get("clean"):
             groups.setdefault((entry["building"], entry["edge"]), []).append(entry)
-    swapped = erased = left = joined = 0
+    swapped = erased = left = joined = uncovered = 0
     dropped = set()
     tones = json.loads((target / TONES).read_text()) if (target / TONES).exists() else {}
     for (building, edge), views in groups.items():
@@ -342,14 +381,14 @@ def tidy(target, cleaner, depth, started):
         for entry in views:
             entry["clean"] = True
             entry.pop("relief", None)
-        shown, masks, skies, greens, solids, fit = {}, {}, {}, {}, {}, []
+        shown, masks, skies, greens, solids, fronts, fit = {}, {}, {}, {}, {}, {}, []
         for number in tried(whole, worth):
             if fit and number not in whole:
                 break
-            share, solid, mask, sky, green, built, good = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
+            share, solid, mask, sky, green, built, front, good = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
             if good and share >= SHOWN and (number in whole or built >= SHOWN):
                 fit.append(number)
-            shown[number], masks[number], skies[number], greens[number], solids[number] = share, mask, sky, green, solid
+            shown[number], masks[number], skies[number], greens[number], solids[number], fronts[number] = share, mask, sky, green, solid, front
             tone = wall_tone(lifted(pictures[number], solid), solid) if share >= TONED else None
             if tone and solid.sum() > tones.get(str(building), {}).get("size", 0):
                 tones[str(building)] = {"color": tone, "size": int(solid.sum())}
@@ -368,7 +407,22 @@ def tidy(target, cleaner, depth, started):
             if whole_wall:
                 full[best], pictures[best] = whole_wall, whole_wall.convert("RGB")
                 joined += 1
-                _, solids[best], masks[best], skies[best], greens[best], _, _ = cleaner.read(pictures[best], views[best]["margin"], None)
+                _, solids[best], masks[best], skies[best], greens[best], _, fronts[best], _ = cleaner.read(pictures[best], views[best]["margin"], None)
+        margin = round(views[best]["margin"] * DENSITY)
+        roof = treetops(open_sky(np.asarray(full[best].getchannel("A")) < HALF, skies[best]), greens[best], margin)
+        hidden = ndimage.binary_dilation(masks[best] | (fronts[best] & ~roof), iterations=GROW)
+        before = hidden.sum()
+        for number in sorted(worth, key=worth.get, reverse=True):
+            if number == best or not hidden.any():
+                continue
+            if number not in shown:
+                shown[number], solids[number], masks[number], skies[number], greens[number], _, fronts[number], _ = cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))
+            blocked = ndimage.binary_dilation(masks[number] | fronts[number] | skies[number], iterations=JOIN)
+            full[best], hidden = patched(full[best], full[number], hidden, blocked)
+        uncovered += hidden.sum() < before
+        pictures[best] = full[best].convert("RGB")
+        masks[best] &= hidden
+        greens[best] &= hidden | roof
         swapped += best != 0
         lead(target, views, best)
         share = masks[best].mean()
@@ -396,7 +450,7 @@ def tidy(target, cleaner, depth, started):
     print(
         f"{len(groups)} walls checked, {len(dropped)} had no photo that shows the building, "
         f"{swapped} switched to a better photo, {erased} had cars or people erased, "
-        f"{joined} filled in from another photo, {left} left blocked, {time.time() - started:.0f}s"
+        f"{joined} filled in from another photo, {uncovered} had something in the way replaced from another photo, {left} left blocked, {time.time() - started:.0f}s"
     )
 
 if __name__ == "__main__":

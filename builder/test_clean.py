@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, sharpness, treetops, tried, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -187,7 +187,7 @@ class Picky:
     def read(self, picture, margin, fit):
         nothing = np.zeros((picture.height, picture.width), bool)
         whole = np.asarray(picture).sum(axis=2)[:, -1].any()
-        return 0.9, ~nothing, nothing, nothing, nothing, self.building, not whole
+        return 0.9, ~nothing, nothing, nothing, nothing, self.building, nothing, not whole
 
 
 def rejected(folder, building):
@@ -238,3 +238,33 @@ def test_sky_in_a_photo_never_becomes_the_color_of_the_wall():
 
 def test_painted_and_shaded_walls_are_not_taken_for_sky():
     assert not skyish([(65, 86, 116), (150, 60, 50), (120, 130, 140), (200, 200, 210), (110, 121, 183)]).any()
+
+
+def test_a_tree_in_one_photo_is_replaced_by_the_wall_seen_in_another():
+    rng = np.random.default_rng(4)
+    wall = np.kron(rng.integers(60, 200, (30, 60, 3)), np.ones((12, 12, 1))).astype("uint8")
+    alpha = np.full((*wall.shape[:2], 1), 255, "uint8")
+    first = np.dstack([wall, alpha])
+    hidden = np.zeros(wall.shape[:2], bool)
+    hidden[100:260, 200:300] = True
+    first[hidden, :3] = (20, 90, 20)
+    second = np.dstack([np.clip(wall * 0.9, 0, 255).astype("uint8"), alpha])
+    blocked = np.zeros_like(hidden)
+    result, rest = patched(Image.fromarray(first), Image.fromarray(second), hidden, blocked)
+    assert not rest.any()
+    assert np.abs(np.asarray(result)[hidden, :3].astype(int) - wall[hidden]).mean() < 8
+    blocked[100:260, 200:240] = True
+    _, rest = patched(Image.fromarray(first), Image.fromarray(second), hidden, blocked)
+    assert rest.sum() == hidden.sum()
+    blocked[hidden] = True
+    result, rest = patched(Image.fromarray(first), Image.fromarray(second), hidden, blocked)
+    assert rest.sum() == hidden.sum()
+
+
+def test_a_photo_of_a_different_wall_never_patches():
+    rng = np.random.default_rng(5)
+    make = lambda: np.dstack([np.kron(rng.integers(0, 255, (30, 60, 3)), np.ones((12, 12, 1))), np.full((360, 720), 255)]).astype("uint8")
+    hidden = np.zeros((360, 720), bool)
+    hidden[100:200, 100:200] = True
+    _, rest = patched(Image.fromarray(make()), Image.fromarray(make()), hidden, np.zeros_like(hidden))
+    assert rest.sum() == hidden.sum()

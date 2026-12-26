@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
-import { alleyEdges, alleyOpenings, alleyWall, NARROW, streetFronts } from './alleys'
+import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideWall, streetFronts, type SideWall } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
 import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
@@ -98,7 +98,6 @@ function shopWindows(length: number, height: number): Opening[] {
   })
 }
 
-const NONE = new Set<number>()
 const SHEER = new THREE.Color('#31424f')
 const STORE_GLASS = 2.9
 const BOX = 3200
@@ -233,11 +232,16 @@ function fillBlank(frame: Frame, trim: Batch, pane: Batch, { from, to }: Blank, 
   }
 }
 
-function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, readonly [number, number]>, plan: Plan, alleys: Set<number>) {
+export interface Covered {
+  from: number
+  to: number
+  side?: string
+}
+
+function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, Covered>, plan: Plan, sides: Map<number, SideWall>) {
   const { points, floor, low } = building
   const spot = points[0]
   const face = layers[skin].at(...spot)
-  const back = alleyWall(building.seed)
   const solid = layers.concrete.at(...spot)
   const trim = layers.trim.at(...spot)
   const pane = layers.glass.at(...spot)
@@ -248,8 +252,8 @@ function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: 
   const boards = house.boards && !storefront && skin === 'wood'
   points.forEach((a, i) => {
     if (fronts.has(i)) return
-    const tight = alleys.has(i) && !bare.has(edgeKey(building.id, i))
-    const [wall, tint] = tight ? [layers[back.skin].at(...spot), new THREE.Color(back.color)] : [face, shown]
+    const side = sides.get(i)
+    const [wall, tint] = side ? [layers[side.skin].at(...spot), new THREE.Color(side.color)] : [face, shown]
     const b = points[(i + 1) % points.length]
     const frame = new Frame(building, i, floor, painted.get(edgeKey(building.id, i)) ?? null, sheet)
     if (frame.length < 0.01) return
@@ -261,13 +265,13 @@ function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: 
       frame.box(trim, 0, frame.length, building.height + 0.45, building.height + 0.52, -0.29, 0.04, shade(tint, 0.8))
     }
     const photo = bare.get(edgeKey(building.id, i))
-    if (photo) {
-      for (const part of blanks(photo, frame.length)) fillBlank(frame, trim, pane, part, building, house, tint.clone().lerp(color, 0.4), yards)
+    if (photo && !side) {
+      for (const part of blanks([photo.from, photo.to], frame.length)) fillBlank(frame, trim, pane, part, building, house, tint.clone().lerp(color, 0.4), yards)
       return
     }
-    if (tight) {
+    if (side) {
       for (const one of alleyOpenings(building.seed + i, frame.length, building.height)) {
-        if (!yards.open(building, frame, one.u)) continue
+        if (!yards.open(building, frame, one.u) || (photo && one.u > photo.from - 1 && one.u < photo.to + 1)) continue
         if (one.kind === 'door') addDoor(frame, trim, pane, solid, one, house, color)
         else addWindow(frame, trim, pane, one, house, shade(tint, 0.6))
       }
@@ -341,13 +345,11 @@ function addGable(plain: Chunks, ends: Chunks, building: Building, corners: Poin
   }
 }
 
-function addShell(layers: Layers, skin: Surface, building: Building, shell: Shell, roof: THREE.Color, tint: THREE.Color, alleys: Set<number>) {
+function addShell(layers: Layers, skin: Surface, building: Building, shell: Shell, roof: THREE.Color, tint: THREE.Color, sides: Map<number, SideWall>) {
   const spot = building.points[0]
   const batch = layers.shingle.at(...spot)
-  const back = alleyWall(building.seed)
-  const [plain, masonry] = [layers[skin].at(...spot), layers[back.skin].at(...spot)]
-  const brick = new THREE.Color(back.color)
-  const tight = (x: number, z: number) => [...alleys].some((edge) => nearestOnSegment(x, z, building.points[edge], building.points[(edge + 1) % building.points.length]).distance < 0.6)
+  const plain = layers[skin].at(...spot)
+  const sideAt = (x: number, z: number) => [...sides].find(([edge]) => nearestOnSegment(x, z, building.points[edge], building.points[(edge + 1) % building.points.length]).distance < 0.6)?.[1]
   const at = (i: number): Vec => [shell.points[i][0], building.floor + shell.heights[i], shell.points[i][1]]
   for (let i = 0; i < shell.faces.length; i += 3) {
     batch.triangle(at(shell.faces[i]), at(shell.faces[i + 1]), at(shell.faces[i + 2]), [0, 1, 0], roof)
@@ -357,8 +359,8 @@ function addShell(layers: Layers, skin: Surface, building: Building, shell: Shel
     const a = at(i)
     const b = at((i + 1) % shell.rim.length)
     const out: Vec = [-(b[2] - a[2]), 0, b[0] - a[0]]
-    const old = tight((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)
-    ;(old ? masonry : plain).quad([a[0], wall - 0.05, a[2]], [b[0], wall - 0.05, b[2]], b, a, out, old ? brick : tint)
+    const side = sideAt((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)
+    ;(side ? layers[side.skin].at(...spot) : plain).quad([a[0], wall - 0.05, a[2]], [b[0], wall - 0.05, b[2]], b, a, out, side ? new THREE.Color(side.color) : tint)
   })
 }
 
@@ -418,7 +420,7 @@ export function addBuildings(
   shapes: Shape[],
   materials: Materials,
   paint: PaintSheet | null,
-  bare: Map<string, readonly [number, number]> = new Map(),
+  bare: Map<string, Covered> = new Map(),
 ) {
   const painted = new Map((paint?.walls ?? []).map((wall) => [edgeKey(wall.id, wall.edge), wall]))
   const sheet = paint?.size ?? [1, 1]
@@ -463,15 +465,20 @@ export function addBuildings(
       })
     }
     const plan: Plan = { style, tenants: [] }
-    const alleys = shop && !building.gable ? alleyEdges(building, data.buildings) : NONE
+    const sides = new Map<number, SideWall>()
+    if (shop && !building.gable) for (const edge of alleyEdges(building, data.buildings)) if (!bare.has(edgeKey(building.id, edge))) sides.set(edge, alleyWall(building.seed))
+    building.points.forEach((_, edge) => {
+      const color = bare.get(edgeKey(building.id, edge))?.side
+      if (color) sides.set(edge, sideWall(color))
+    })
     if (door >= 0 && style === 'store') {
       const [a, b] = [building.points[door], building.points[(door + 1) % building.points.length]]
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
       plan.tenants = shareFront(inside.map(({ name, at }) => ({ name, at: ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / length })), length)
     }
-    addWalls(layers, building, tint, style === 'home' || own.length ? skin : skin === 'wood' ? 'stucco' : skin, new Set(own.map((front) => front.edge)), yards, door, own.length > 0 && building.height > SHOP + 2.6, painted, sheet, bare, plan, alleys)
+    addWalls(layers, building, tint, style === 'home' || own.length ? skin : skin === 'wood' ? 'stucco' : skin, new Set(own.map((front) => front.edge)), yards, door, own.length > 0 && building.height > SHOP + 2.6, painted, sheet, bare, plan, sides)
     if (building.gable) addGable(layers.shingle, layers[skin], building, building.gable, roof, tint)
-    else if (building.shell && !own.length) addShell(layers, skin, building, building.shell, roof, tint, new Set([...alleys].filter((edge) => !bare.has(edgeKey(building.id, edge)))))
+    else if (building.shell && !own.length) addShell(layers, skin, building, building.shell, roof, tint, sides)
     else addFlatRoof(layers.flat, building, roof)
     const floorAt = (edge: number) => {
       const a = building.points[edge]
