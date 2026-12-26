@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, upper_wall, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -183,6 +183,10 @@ def test_a_repeating_wall_is_left_alone():
 class Picky:
     def __init__(self, building):
         self.building = building
+        self.finder = self
+
+    def kinds(self, picture):
+        return np.full((picture.height, picture.width), 2)
 
     def read(self, picture, margin, fit):
         nothing = np.zeros((picture.height, picture.width), bool)
@@ -268,3 +272,17 @@ def test_a_photo_of_a_different_wall_never_patches():
     hidden[100:200, 100:200] = True
     _, rest = patched(Image.fromarray(make()), Image.fromarray(make()), hidden, np.zeros_like(hidden))
     assert rest.sum() == hidden.sum()
+
+
+def test_a_tall_building_is_colored_from_above_its_shopfront():
+    solid = np.ones((400, 200), bool)
+    picture = Image.new("RGB", (200, 400), (180, 90, 70))
+    assert not upper_wall(picture, solid)[-150:].any()
+    assert upper_wall(picture, solid)[:200].all()
+
+
+def test_a_low_building_still_gets_a_color_without_its_dark_windows():
+    pixels = np.full((150, 200, 3), 150, "uint8")
+    pixels[:, :80] = 10
+    kept = upper_wall(Image.fromarray(pixels), np.ones((150, 200), bool))
+    assert kept[:, 80:].all() and not kept[:, :80].any()

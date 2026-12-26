@@ -31,8 +31,14 @@ BINS = 16
 SHADE = 25
 ALIKE = 28
 SPREAD = 2
-GLARE = 246
+GLARE = 225
+WHITE = 0.8
 MOSTLY = 0.6
+SHOPFRONT = 3.9
+ABOVE = 0.2
+SHADOW = 60
+LIGHT = 0.25
+READABLE = 2000
 FEWEST = 60
 PATCH = 16
 ODD = 0.3
@@ -88,7 +94,7 @@ def wall_tone(picture, solid):
     if len(pixels) < FEWEST:
         return None
     glare = pixels.min(axis=1) >= GLARE
-    if glare.mean() < MOSTLY:
+    if glare.mean() < WHITE:
         pixels = pixels[~glare]
     light = pixels.mean(axis=1)
     pixels = pixels[light >= np.percentile(light, SHADE)]
@@ -99,6 +105,30 @@ def wall_tone(picture, solid):
     common = np.array(np.unravel_index(smooth.argmax(), smooth.shape)) * width + width / 2
     near = pixels[np.abs(pixels - common).max(axis=1) < ALIKE]
     return "#%02x%02x%02x" % tuple(int(v) for v in np.median(near if len(near) else pixels, axis=0))
+
+
+def upper_wall(picture, solid):
+    above = solid.copy()
+    above[-round(SHOPFRONT * DENSITY) :] = False
+    if above.sum() >= max(READABLE, ABOVE * solid.sum()):
+        solid = above
+    bright = solid & (np.asarray(picture, "f4").mean(axis=2) >= SHADOW)
+    return bright if bright.sum() >= LIGHT * solid.sum() else solid
+
+
+def finished_tones(target, record, finder):
+    found = {}
+    for entry in record:
+        if entry["view"] != 0:
+            continue
+        whole = Image.open(target / f"{entry['building']}-{entry['edge']}-0.webp").convert("RGBA")
+        picture = whole.convert("RGB")
+        solid = upper_wall(picture, np.isin(finder.kinds(picture), SOLID) & (np.asarray(whole.getchannel("A")) >= HALF))
+        size = int(solid.sum())
+        tone = wall_tone(picture, solid) if size >= READABLE else None
+        if tone and size > found.get(str(entry["building"]), {}).get("size", 0):
+            found[str(entry["building"])] = {"color": tone, "size": size}
+    return found
 
 
 def odd_shares(pictures):
@@ -444,7 +474,7 @@ def tidy(target, cleaner, depth, started):
         colors.save(files[0], quality=84)
     record = [entry for entry in record if (entry["building"], entry["edge"]) not in dropped]
     (target / "walls.json").write_text(json.dumps(record))
-    (target / TONES).write_text(json.dumps(tones))
+    (target / TONES).write_text(json.dumps(tones | finished_tones(target, record, cleaner.finder)))
     passed = json.loads((target / SKIPPED).read_text()) if (target / SKIPPED).exists() else []
     (target / SKIPPED).write_text(json.dumps(passed + sorted(dropped)))
     print(
