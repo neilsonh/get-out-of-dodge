@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { sideWall } from './alleys'
+import { plainTone, sideWall } from './alleys'
+import { addBacks } from './backs'
 import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
@@ -77,10 +78,13 @@ addSignals(scene, lots?.signals ?? [], ground)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(scene, props, ground, data)
+const backs = addBacks(scene, data, matches, cars, roads, ground)
 const wallPhotos = !drawn ? await loadWallPhotos(name) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
-const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
-const sideTones = new Map((!drawn ? await loadSides(name) : []).map((side) => [`${data.buildings[side.building].id}:${side.edge}`, side]))
+const seenSides = !drawn ? await loadSides(name) : []
+const sideTones = new Map(seenSides.map((side) => [`${data.buildings[side.building].id}:${side.edge}`, side]))
+const besides = new Map([...wallPhotos.filter(({ side }) => side), ...seenSides].map(({ building, color }) => [building, color]))
+const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, plainTone(color, besides.get(building))]))
 const bare = new Map<string, Covered>(
   wallPhotos.map((view) => {
     const [from, to] = view.span ?? [0, view.length]
@@ -90,9 +94,9 @@ const bare = new Map<string, Covered>(
 const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)
-const walls = new Walls([...data.buildings, ...cars])
+const walls = new Walls([...data.buildings, ...cars, ...backs])
 const player = new Player(ground, walls, data.size, canvas, person)
-const field = new Field(data.size, data.buildings.map(({ points }) => points), cars.map(({ points }) => points))
+const field = new Field(data.size, data.buildings.map(({ points }) => points), [...cars, ...backs].map(({ points }) => points))
 const shops = findShops(data, matches, field)
 const storefronts = new Storefronts(scene, shops, ground)
 scene.add(player.body)

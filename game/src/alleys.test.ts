@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alleyEdges, alleyOpenings, sideWall, streetFronts } from './alleys.ts'
+import { alleyEdges, alleyOpenings, leftovers, plainTone, sideWall, streetFronts } from './alleys.ts'
 import type { Building } from './town'
 
 const block = (x: number, z: number, wide: number, deep: number) => ({ points: [[x, z], [x, z + deep], [x + wide, z + deep], [x + wide, z]] }) as unknown as Building
@@ -49,4 +49,31 @@ test('a side wall seen in a photo keeps its color and is brick only when it is r
   assert.equal(sideWall('#b9a48c').skin, 'stucco')
   assert.equal(sideWall('#8fa09b').skin, 'stucco')
   assert.equal(sideWall('#a08c74', 0.09).skin, 'stone')
+})
+
+const seeded = (building: Building, seed: number) => Object.assign(building, { seed, height: 5 })
+const alley = (gap: number, seed: number) => [seeded(block(0, 0, 20, 60), seed), seeded(block(-20 - gap, 0, 20, 60), seed + 1)]
+const strewn = (gap: number, food: boolean, blocked = () => false) =>
+  Array.from({ length: 40 }, (_, seed) => alley(gap, seed * 13)).flatMap((both) => leftovers(both.map((building) => ({ building, food })), both, blocked))
+
+test('things left in an alley hug a wall and leave room to run past', () => {
+  const pieces = strewn(6, false)
+  assert.ok(pieces.length > 40)
+  for (const { points } of pieces) for (const [x] of points) assert.ok((x < 0 && x > -1.3) || (x > -6 && x < -4.7))
+})
+
+test('a tight alley and a blocked spot are left empty', () => {
+  assert.equal(strewn(3.5, false).length, 0)
+  assert.equal(strewn(6, false, () => true).length, 0)
+})
+
+test('tables only stand outside places that serve food', () => {
+  assert.ok(strewn(6, true).some(({ kind }) => kind === 'table'))
+  assert.ok(strewn(6, false).every(({ kind }) => kind !== 'table'))
+})
+
+test('a green or blue front gives way to the color seen on the side of the building', () => {
+  assert.equal(plainTone('#a8c890', '#9f999b'), '#9f999b')
+  assert.equal(plainTone('#96553f', '#9f999b'), '#96553f')
+  assert.equal(plainTone('#a8c890'), '#a8c890')
 })

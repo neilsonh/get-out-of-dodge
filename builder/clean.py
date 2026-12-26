@@ -44,6 +44,11 @@ USABLE = (25, 235)
 BLUE = (1.08, 1.8)
 SUNNIER = 1.5
 STRENGTH = 0.7
+DEEPEST = 60
+FRAMED = 0.7
+CONVINCING = 0.9
+FINE = 0.5
+BESIDE = 28
 FEWEST = 60
 PATCH = 16
 ODD = 0.3
@@ -125,6 +130,37 @@ def balanced(picture, kinds, shown):
         return picture
     shift = cast ** (STRENGTH / 2)
     return Image.fromarray((pixels * (shift, 1, 1 / shift)).clip(0, 255).astype("uint8"))
+
+
+def around(spots, reach):
+    for number, box in enumerate(ndimage.find_objects(spots), 1):
+        window = tuple(slice(max(0, side.start - reach), side.stop + reach) for side in box)
+        yield window, spots[window] == number
+
+
+def trimmed(cleaner, picture, kinds, shown):
+    solid = np.isin(kinds, SOLID) & shown
+    green = ndimage.binary_closing((kinds == GREEN) & shown, iterations=JOIN) & shown
+    deep = ndimage.distance_transform_edt(green)
+    small = np.zeros_like(green)
+    for window, spot in around(ndimage.label(green)[0], RIM + 2):
+        rim = ndimage.binary_dilation(spot, iterations=RIM) & ~green[window]
+        if spot.sum() >= FEWEST and deep[window][spot].max() <= DEEPEST and rim.any() and solid[window][rim].mean() >= FRAMED:
+            small[window] |= spot
+    if not small.any():
+        return picture
+    bare = cleaner.erase(picture, small)
+    wall = np.isin(cleaner.finder.kinds(bare), SOLID)
+    before, after = (ndimage.gaussian_gradient_magnitude(np.asarray(one.convert("L"), "f4"), 1) for one in (picture, bare))
+    kept = np.zeros_like(green)
+    for window, spot in around(ndimage.label(small)[0], BESIDE + 2):
+        rim = ndimage.binary_dilation(spot, iterations=BESIDE) & ~ndimage.binary_dilation(spot, iterations=GROW) & solid[window]
+        if rim.sum() >= FEWEST and wall[window][spot].mean() >= CONVINCING and after[window][spot].mean() >= FINE * before[window][rim].mean():
+            kept[window] |= spot
+    if not kept.any():
+        return picture
+    share = ndimage.gaussian_filter(ndimage.binary_dilation(kept, iterations=GROW + 2).astype("f4"), 2)[..., None]
+    return Image.fromarray((np.asarray(picture, "f4") * (1 - share) + np.asarray(bare, "f4") * share).clip(0, 255).astype("uint8"))
 
 
 def upper_wall(picture, solid):
@@ -490,7 +526,8 @@ def tidy(target, cleaner, depth, started):
         if views[0].get("fit") is None:
             pixels, clear = squared(np.asarray(colors), clear, views[0]["margin"], DENSITY)
             colors = Image.fromarray(pixels)
-        colors = balanced(colors, cleaner.finder.kinds(colors), ~clear)
+        kinds = cleaner.finder.kinds(colors)
+        colors = balanced(trimmed(cleaner, colors, kinds, ~clear), kinds, ~clear)
         colors.putalpha(Image.fromarray(np.where(clear, 0, 255).astype("uint8")))
         colors.save(files[0], quality=84)
     record = [entry for entry in record if (entry["building"], entry["edge"]) not in dropped]

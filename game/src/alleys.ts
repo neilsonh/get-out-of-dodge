@@ -54,6 +54,12 @@ export function sideWall(color: string, grain = 0, alley = true): SideWall {
   return { skin: red > green * 1.3 && red > blue * 1.45 ? 'brick' : rough, color, alley }
 }
 
+export function plainTone(front: string, side?: string) {
+  if (!side) return front
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(front.slice(at, at + 2), 16))
+  return Math.max(green, blue) > red * 1.08 ? side : front
+}
+
 export function alleyWall(seed: number): SideWall {
   const brick = roll(seed, 80) < 0.6
   return { skin: brick ? 'brick' : 'stone', color: pick(brick ? BRICKS : STONES, seed, 81), alley: true }
@@ -80,4 +86,53 @@ export function alleyOpenings(seed: number, length: number, height: number): Ope
       return { kind: 'window', u, wide: 0.85, bottom, top: bottom + 1.25, shutters: false }
     }).filter((one) => one !== null)
   })
+}
+
+export type Leftover = 'dumpster' | 'planter' | 'crates' | 'table'
+
+export const FOOTPRINT: Record<Leftover, [wide: number, deep: number]> = { dumpster: [1.9, 1.1], planter: [1.2, 0.5], crates: [1.1, 0.8], table: [1.5, 1.9] }
+const PASSABLE = 5
+const EVERY = 7
+const APART = 5
+const CLEARANCE = 0.12
+const LIVED_IN = 0.6
+
+export interface Piece {
+  kind: Leftover
+  x: number
+  z: number
+  angle: number
+  points: [number, number][]
+}
+
+export function leftovers(shops: { building: Building; food: boolean }[], buildings: Building[], blocked: (x: number, z: number) => boolean) {
+  const pieces: Piece[] = []
+  for (const { building, food } of shops) {
+    const [x0, z0] = building.points[0]
+    const near = buildings.filter((other) => other !== building && Math.abs(other.points[0][0] - x0) < 120 && Math.abs(other.points[0][1] - z0) < 120)
+    for (const edge of alleyEdges(building, buildings)) {
+      if (opposite(building, edge, near) < PASSABLE) continue
+      const [a, b] = [building.points[edge], building.points[(edge + 1) % building.points.length]]
+      const length = span(building, edge)
+      const [dx, dz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+      const door = alleyOpenings(building.seed + edge, length, building.height).find(({ kind }) => kind === 'door')
+      const count = Math.floor(length / EVERY)
+      for (let i = 0; i < count; i++) {
+        const luck = roll(building.seed + edge, 120 + i * 3)
+        if (luck > LIVED_IN) continue
+        const kind = pick<Leftover>(food ? ['table', 'planter', 'table', 'dumpster'] : ['dumpster', 'crates', 'planter'], building.seed + edge, 121 + i * 3)
+        const [wide, deep] = FOOTPRINT[kind]
+        const along = ((i + 0.5) * length) / count
+        if (door && Math.abs(door.u - along) < wide / 2 + door.wide) continue
+        const out = deep / 2 + CLEARANCE
+        const [x, z] = [a[0] + dx * along - dz * out, a[1] + dz * along + dx * out]
+        const corner = (s: number, t: number): [number, number] => [x + (dx * s * wide - dz * t * deep) / 2, z + (dz * s * wide + dx * t * deep) / 2]
+        const points = [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)]
+        if ([[x, z], ...points].some(([px, pz]) => blocked(px, pz) || near.some((other) => inside(other.points, px, pz)))) continue
+        if (pieces.some((other) => Math.hypot(other.x - x, other.z - z) < APART)) continue
+        pieces.push({ kind, x, z, angle: Math.atan2(-dz, dx), points })
+      }
+    }
+  }
+  return pieces
 }

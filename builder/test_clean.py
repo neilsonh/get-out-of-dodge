@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from finder import BUILDING
-from clean import LEVEL, SOFT, balanced, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, upper_wall, usable, wall_tone
+from clean import LEVEL, SOFT, balanced, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, trimmed, upper_wall, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -305,3 +305,35 @@ def test_a_sunlit_wall_neutral_pavement_and_neon_are_left_alone():
     for wall, ground in (((200, 180, 160), (60, 70, 85)), ((110, 105, 110), (90, 90, 90)), ((40, 30, 120), (30, 40, 120))):
         picture, kinds, shown = street(wall, ground)
         assert balanced(picture, kinds, shown) is picture
+
+
+class Gardener:
+    def __init__(self, fill, after=2):
+        self.fill, self.after, self.finder = fill, after, self
+
+    def erase(self, picture, mask):
+        return Image.fromarray(np.where(mask[..., None], self.fill, np.asarray(picture)).astype("uint8"))
+
+    def kinds(self, picture):
+        return np.full((picture.height, picture.width), self.after)
+
+
+def planted(size):
+    wall = np.random.default_rng(1).integers(120, 180, (300, 300, 3), "uint8")
+    pixels, kinds = wall.copy(), np.full((300, 300), 2)
+    spot = (slice(150 - size, 150 + size),) * 2
+    pixels[spot], kinds[spot] = (20, 120, 20), 8
+    return Image.fromarray(pixels), kinds, np.ones((300, 300), bool), wall
+
+
+def test_a_small_bush_is_erased_when_what_is_painted_in_looks_like_the_wall():
+    picture, kinds, shown, wall = planted(20)
+    assert np.asarray(trimmed(Gardener(wall), picture, kinds, shown))[150, 150].min() >= 119
+
+
+def test_a_big_tree_a_smear_and_a_patch_that_is_not_wall_stay_as_they_were():
+    picture, kinds, shown, wall = planted(100)
+    assert trimmed(Gardener(wall), picture, kinds, shown) is picture
+    picture, kinds, shown, wall = planted(20)
+    assert trimmed(Gardener(np.full_like(wall, 150)), picture, kinds, shown) is picture
+    assert trimmed(Gardener(wall, after=8), picture, kinds, shown) is picture

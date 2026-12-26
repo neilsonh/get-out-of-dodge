@@ -22,7 +22,7 @@ export function updateProps(x: number, z: number) {
   for (const item of nearby) item.mesh.visible = Math.hypot(item.x - x, item.z - z) < item.reach + BLOCK * 0.71
 }
 
-function spread(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift: number, reach: number) {
+export function spread(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift: number, reach: number) {
   const blocks = new Map<string, Spot[]>()
   for (const spot of spots) {
     const key = `${Math.floor(spot.x / BLOCK)},${Math.floor(spot.z / BLOCK)}`
