@@ -1,6 +1,9 @@
 import * as THREE from 'three'
-import { addBuildings } from './buildings'
+import { addBuildings, middleOf } from './buildings'
 import { addRoads, addTerrain } from './landscape'
+import { addHorizon } from './horizon'
+import { addSignals } from './signals'
+import { tallSigns } from './tallsigns'
 import { addTrees } from './trees'
 import { drawMap } from './map'
 import { Lamplight } from './lamplight'
@@ -21,9 +24,10 @@ import { Game } from './game'
 import { Hud } from './hud'
 import type { Pack } from './trip'
 import type { Place } from './places'
+import { Pad, PAD_KEYS } from './pad'
 import { hush, KEYS, LANDING, swoop } from './arrive'
 import { SHOTS } from './goods'
-import { loadList, loadTown, nearestRoad, settle, type Front, type PaintSheet, type Shape, type Street, type StreetObject } from './town'
+import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Shape, type Street, type StreetObject } from './town'
 
 const query = new URLSearchParams(location.search)
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -49,6 +53,7 @@ const [fronts, shapes, objects, materials, person, photo] = await Promise.all([
 performance.mark('files')
 loaded(0.5)
 const laid = await fetch(`/${name}/street.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Street>) : null))
+const lots = await fetch(`/${name}/lots.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Lots>) : null))
 const [cover, tint] = await Promise.all(['cover.png', 'tint.jpg'].map((file) => new THREE.TextureLoader().loadAsync(`/${name}/${file}`).catch(() => null)))
 if (tint) tint.colorSpace = THREE.SRGBColorSpace
 settle(data, shapes)
@@ -57,15 +62,17 @@ if (sheet) setPaint(await new THREE.TextureLoader().loadAsync(`/${name}/paint.pn
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
 const scene = new THREE.Scene()
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1500)
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200)
 const look = new Look(renderer, scene, camera)
 
+look.horizon = await addHorizon(scene, name, data, Look.SUN)
 const matches = matchPlaces(data)
 const roads = new RoadIndex(data.roads)
 const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
-addRoads(scene, data, ground, roads, materials, laid, earth)
-const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null)
-const { footprints: cars, update: updateCars } = addCars(scene, parkingSpots(data, roads), ground)
+addRoads(scene, data, ground, roads, materials, laid, earth, lots)
+const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
+const { footprints: cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
+addSignals(scene, lots?.signals ?? [], ground)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(scene, props, ground, data)
@@ -73,9 +80,12 @@ const wallPhotos = !drawn ? await loadWallPhotos(name) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
 const bare = new Set(wallPhotos.map((view) => `${data.buildings[view.building].id}:${view.edge}`))
-const { glow, built } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
+const { glow, built, boards } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
-const signs = new Signs(scene, data, ground, built)
+const setBack = [...matches].filter(([building]) => !building.gable).map(([building, places]) => ({ middle: middleOf(building), names: places.map(({ name }) => name) }))
+const downtown = new Set(lots?.parked.map((i) => data.roads[i].name))
+const tall = tallSigns(setBack, data.roads.filter((road) => !downtown.has(road.name)), (x, z) => !roads.covers(x, z, 1) && !data.buildings.some(({ points }) => inside(points, x, z)))
+const signs = new Signs(scene, data, ground, built, boards, tall)
 const walls = new Walls([...data.buildings, ...cars])
 const player = new Player(ground, walls, data.size, canvas, person)
 const field = new Field(data.size, data.buildings.map(({ points }) => points), cars.map(({ points }) => points))
@@ -88,7 +98,7 @@ const drivable = data.roads.filter((road) => road.width >= 5)
 const start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
-shelve(shops, [start.x, start.z])
+shelve(shops, [start.x, start.z], field.reachable(start.x, start.z))
 player.yaw = query.has('yaw') ? Number(query.get('yaw')) : Math.atan2(-start.dx * north, -start.dz * north)
 player.body.rotation.y = player.yaw + Math.PI
 
@@ -139,9 +149,12 @@ element('go').addEventListener('click', () => {
   element('hud').hidden = !still
 })
 element('start-name').textContent = label
-for (const list of document.querySelectorAll('.keys')) {
-  for (const [key, does] of KEYS) list.append(Object.assign(document.createElement('dt'), { textContent: key }), Object.assign(document.createElement('dd'), { textContent: does }))
+const listKeys = () => {
+  const keys = document.body.dataset.pad ? PAD_KEYS() : KEYS
+  for (const list of document.querySelectorAll('.keys')) list.replaceChildren(...keys.flatMap(([key, does]) => [Object.assign(document.createElement('dt'), { textContent: key }), Object.assign(document.createElement('dd'), { textContent: does })]))
 }
+addEventListener('padchange', listKeys)
+listKeys()
 
 const pause = element<HTMLDialogElement>('pause')
 const held = () => menu.open || pause.open || landing < 1
@@ -195,8 +208,10 @@ game.onAway = (carried) => {
 
 const map = element<HTMLCanvasElement>('map')
 const mark = drawMap(map, data, shops)
+const toggleMap = () => (map.hidden = !map.hidden)
+const pad = new Pad({ game, player, held, pause: hold, map: toggleMap })
 addEventListener('keydown', (event) => {
-  if (event.code === 'KeyM') map.hidden = !map.hidden
+  if (event.code === 'KeyM') toggleMap()
   if (game.stopped) return
   if (event.code === 'KeyN') {
     night = !night
@@ -243,6 +258,7 @@ renderer.setAnimationLoop((now) => {
   const delta = Math.min(0.05, passed)
   last = now
   if (!eye) {
+    pad.update(delta)
     const step = held() ? 0 : delta
     if (!game.stopped && !game.driving) player.update(step)
     if (game.driving || game.getaway.stage === 'gone') game.getaway.chase(camera, player, step)

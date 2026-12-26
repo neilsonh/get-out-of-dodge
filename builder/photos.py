@@ -1,7 +1,7 @@
 import argparse
-import io
 import json
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -18,6 +18,8 @@ from align import CLOSE, Roofline, together
 from camera import Camera, flatten, offset, upright
 from endpoints import PHOTOS
 from facade import finish
+from finder import Finder
+from placing import look, nudge
 from walls import Walls, score
 
 ROOT = Path(__file__).parent.parent
@@ -34,12 +36,19 @@ DENSITY = 40
 MARGIN = 1.5
 VIEWS = 5
 PER_TRIP = 2
-LIKELY = 40
+LIKELY = 60
+FRAMED = 0.55
+TRUSTED = 24
+SMALLEST = 0.4
+SPREAD = (9, 5)
 FAR_VIEWS = 3
 TILE = 90
-SIGHT = 30
-NEARBY = 32
+SIGHT = 60
+NEARBY = 60
 SLIDE = 160
+CLEARLY = 45
+NARROWEST = 5
+SMALL = 2048
 SKIPPED = "skipped.json"
 DARK = 24
 WHOLE = 0.92
@@ -116,13 +125,27 @@ def describe(raw, project, walls):
         "url": raw.get("thumb_original_url"),
         "small": raw.get("thumb_2048_url") or raw.get("thumb_original_url"),
         "trip": raw.get("sequence"),
+        "size": (raw.get("width") or 4, raw.get("height") or 3),
     }
+
+
+def framed(wall, photo):
+    across, up = ((np.arange(count) + 0.5) / count for count in SPREAD)
+    across, up = (axis.ravel() for axis in np.meshgrid(across, up))
+    ground = np.asarray(wall["start"], float) + across[:, None] * np.subtract(wall["end"], wall["start"])
+    points = np.column_stack([ground, wall["bottom"] + up * (wall["top"] - wall["bottom"])])
+    camera = Camera((photo["east"], photo["north"], photo["up"]), photo["kind"], photo["lens"], photo["compass"], photo["rotation"])
+    width, height = photo["size"]
+    x, y = camera.pixels(points, width, height)
+    inside = np.isfinite(x) & np.isfinite(y) & (y >= 0) & (y < height)
+    return float((inside if photo["around"] else inside & (x >= 0) & (x < width)).mean())
 
 
 def choose(wall, photos, walls, most=1):
     ranked = sorted(((score(wall, p), p) for p in photos), key=lambda pair: -pair[0])
     likely = [(value, p) for value, p in ranked if value > 0 and p["url"]][:LIKELY]
-    ranked = [(value * walls.open_share(wall, p["east"], p["north"]) ** 2, p) for value, p in likely]
+    whole = [(value, p, framed(wall, p)) for value, p in likely]
+    ranked = [(value * share**3 * walls.open_share(wall, p["east"], p["north"]) ** 2, p) for value, p, share in whole if share >= FRAMED]
     ranked.sort(key=lambda pair: -pair[0])
     picked, trips = [], {}
     for value, photo in ranked:
@@ -134,6 +157,15 @@ def choose(wall, photos, walls, most=1):
             picked.append(photo)
             trips[photo["trip"]] = trips.get(photo["trip"], 0) + 1
     return picked
+
+
+def disagrees(miss):
+    return CLOSE < miss < np.inf
+
+
+def guesswork(wall, photo):
+    away = float(np.hypot(*np.subtract((photo["east"], photo["north"]), np.add(wall["start"], wall["end"]) / 2)))
+    return away > TRUSTED and wall["length"] < away * SMALLEST
 
 
 def lead(target, views, best):
@@ -197,7 +229,7 @@ def main():
         x, y = to_town.transform(lon, lat)
         return x - center[0], y - center[1]
 
-    reach = args.radius + 30
+    reach = args.radius + SIGHT
     count = int(np.ceil(2 * reach / TILE))
     step = 2 * reach / count
     middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(args.east, args.north, args.radius)]).reshape(-1, 2)
@@ -256,14 +288,41 @@ def main():
         for old in list(target.glob("*.webp")) + list(target.glob("*.png")) + list(target.glob("*.json")):
             old.unlink()
 
+    store = tempfile.TemporaryDirectory()
+
+    def saved(photo):
+        return Path(store.name) / f"{photo['id']}.jpg"
+
+    def load(photo):
+        try:
+            saved(photo).write_bytes(fetch(photo["url"] if photo["id"] in sharp else photo["small"]))
+        except OSError:
+            return photo, None
+        image = Image.open(saved(photo)).convert("RGB")
+        image.thumbnail((SMALL, SMALL))
+        return photo, np.asarray(image)
+
+    chosen = {(wall["building"], wall["edge"]) for _, group in picks.values() for _, wall in group}
+    finder, seen_from = Finder(), {}
+    with ThreadPoolExecutor(16) as pool:
+        for photo, pixels in pool.map(load, [photo for photo, _ in picks.values()]):
+            if pixels is None:
+                continue
+            camera = Camera((photo["east"], photo["north"], photo["up"]), photo["kind"], photo["lens"], photo["compass"], photo["rotation"])
+            for wall in walls.near(photo["east"], photo["north"], CLEARLY):
+                key = wall["building"], wall["edge"]
+                if key not in chosen or wall["length"] < NARROWEST or (walls.town["buildings"][key[0]]["id"], key[1]) in walls.shapes_by_wall:
+                    continue
+                if score(wall, photo) > 0 and framed(wall, photo) >= FRAMED and walls.clear(wall, photo["east"], photo["north"]):
+                    seen_from.setdefault(key, []).append(look(finder, pixels, camera, wall))
+    moves = {key: move for key, group in seen_from.items() if (move := nudge(group)) is not None}
+    print(f"{len(moves)} of {len(seen_from)} unmeasured walls lined up from their photos", flush=True)
+
     def paint(pick):
         photo, group = pick
-        try:
-            data = fetch(photo["url"] if photo["id"] in sharp else photo["small"])
-        except OSError:
+        if not saved(photo).exists():
             return []
-        image = Image.open(io.BytesIO(data)).convert("RGB")
-        pixels = np.asarray(image)
+        pixels = np.asarray(Image.open(saved(photo)).convert("RGB"))
         def camera_at(move):
             spot = (photo["east"] + move[0], photo["north"] + move[1], photo["up"])
             return Camera(spot, photo["kind"], photo["lens"], photo["compass"], photo["rotation"])
@@ -287,10 +346,15 @@ def main():
             camera, fit = camera_at((0, 0)), None
             if outline(wall):
                 line = Roofline(pixels, wall, outline(wall))
-                move, miss = shared, line.miss(camera_at(shared))
-                if miss > CLOSE:
+                camera, miss = camera_at(shared), line.miss(camera_at(shared))
+                if disagrees(miss):
                     continue
-                camera, fit = camera_at(move), round(miss, 2)
+                fit = round(miss, 2) if np.isfinite(miss) else None
+            elif (wall["building"], wall["edge"]) in moves:
+                out, along = moves[wall["building"], wall["edge"]]
+                camera = camera_at(np.asarray(wall["out"]) * out + np.subtract(wall["end"], wall["start"]) / wall["length"] * along)
+            if fit is None and guesswork(wall, photo):
+                continue
             flat = flatten(
                 pixels,
                 camera,

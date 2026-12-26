@@ -5,6 +5,11 @@ from scipy.ndimage import binary_opening, gaussian_gradient_magnitude, label
 BRIGHT = 185
 MOST_GAIN = 1.9
 SKY_REACH = 1.2
+STEP = 2.5
+LEVEL = 0.6
+RISE = 1.2
+DEEP = 80
+RAGGED = 0.3
 
 
 def even_light(image):
@@ -36,3 +41,41 @@ def finish(flat, margin, density):
     alpha = np.where(sky | empty, 0, 255)
     pixels = np.dstack([np.nan_to_num(lit), alpha]).astype("uint8")
     return Image.fromarray(pixels), "#%02x%02x%02x" % tuple(int(v) for v in color)
+
+
+def skyline(clear):
+    rows = clear.shape[0]
+    return np.where(clear.any(axis=0), rows - np.argmax(clear[::-1], axis=0), 0)
+
+
+def steps(depths, step, level):
+    count = max(1, round(len(depths) / step))
+    edges = np.linspace(0, len(depths), count + 1).round().astype(int)
+    runs = [[first, last] for first, last in zip(edges, edges[1:])]
+    cut = [np.percentile(depths[first:last], DEEP) for first, last in runs]
+    while len(runs) > 1:
+        gaps = np.abs(np.diff(cut))
+        spot = int(np.argmin(gaps))
+        if gaps[spot] >= level:
+            break
+        runs[spot][1] = runs.pop(spot + 1)[1]
+        cut.pop(spot + 1)
+        cut[spot] = np.percentile(depths[runs[spot][0] : runs[spot][1]], DEEP)
+    flat = np.zeros(len(depths), int)
+    for (first, last), depth in zip(runs, cut):
+        flat[first:last] = round(depth)
+    return flat
+
+
+def squared(pixels, clear, margin, density):
+    depths = skyline(clear)
+    known = depths < clear.shape[0]
+    top = round(margin * density)
+    if not known.any() or (depths[known] > top + LEVEL * density).sum() < RAGGED * density:
+        return pixels, clear
+    spread = np.interp(np.arange(len(depths)), np.flatnonzero(known), depths[known])
+    flat = steps(spread, STEP * density, RISE * density)
+    rows = np.arange(clear.shape[0])[:, None]
+    source = np.where(known, np.maximum(rows, depths), rows)
+    filled = pixels[np.minimum(source, clear.shape[0] - 1), np.arange(clear.shape[1])]
+    return filled, np.where(known, rows < flat, True)

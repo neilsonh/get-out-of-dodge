@@ -6,8 +6,8 @@ import shapely
 
 SHORTEST = 2.5
 NEAREST = 4
-FARTHEST = 32
-STEEPEST = 0.45
+FARTHEST = 60
+STEEPEST = 0.34
 SAMPLES = [(step + 0.5) / 16 for step in range(16)]
 
 
@@ -101,7 +101,7 @@ def score(wall, photo):
     if not photo["around"]:
         angle = math.radians(photo["compass"])
         ahead = -np.dot(toward, (math.sin(angle), math.cos(angle))) / distance
-        if ahead < 0.75:
+        if ahead < 0.5:
             return 0
     ideal = max(7, wall["length"] * 0.7)
     closeness = math.exp(-((math.log(distance / ideal)) ** 2))

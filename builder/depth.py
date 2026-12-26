@@ -10,7 +10,7 @@ import shapely
 from pyproj import Transformer
 from scipy.ndimage import median_filter, uniform_filter
 
-from scan import STORE, Scan, find_project
+from scan import STORE, Scan
 from walls import Walls
 
 ROOT = Path(__file__).parent.parent
@@ -254,8 +254,12 @@ def main():
     half = json.loads((town / "town.json").read_text())["size"] / 2
     spots = np.arange(-half + TILE / 2, half, TILE)
     noted = ROOT / "raw" / args.name / "scan.txt"
-    project = args.project or (noted.read_text().strip() if noted.exists() else find_project(noted.parent))
-    noted.write_text(project)
+    project = args.project or noted.read_text().strip()
+    if not project:
+        for name in ("shapes.json", "poles.json"):
+            (town / name).write_text("[]")
+        print("no laser scan to measure walls from")
+        return
     jobs = [(args.name, project, east, north) for east in spots for north in spots]
     if args.near:
         x, y, reach = args.near

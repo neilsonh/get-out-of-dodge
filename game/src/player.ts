@@ -72,10 +72,12 @@ export class Player {
   yaw = 0
   pitch = 0.18
   readonly keys = new Set<string>()
+  stick: [right: number, ahead: number] = [0, 0]
   chased = false
   stamina = 1
   wind = 1
   frozen = false
+  still = false
   moving = false
   aiming = 0
   low = false
@@ -110,7 +112,7 @@ export class Player {
   private listen(canvas: HTMLCanvasElement) {
     addEventListener('keydown', (event) => {
       if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault()
-      if (event.code === 'KeyC' && !event.repeat && !this.frozen) this.low = !this.low
+      if (event.code === 'KeyC' && !event.repeat && !this.frozen && !this.still) this.low = !this.low
       this.keys.add(event.code)
       if (event.code === 'KeyX' && !event.repeat) this.first = !this.first
     })
@@ -122,31 +124,43 @@ export class Player {
     })
     addEventListener('contextmenu', (event) => event.preventDefault())
     addEventListener('mousedown', (event) => {
-      if (event.button === 2 && !this.frozen) this.sighting = true
+      if (event.button === 2 && !this.frozen && !this.still) this.sighting = true
     })
     addEventListener('mouseup', (event) => {
       if (event.button === 2) this.sighting = false
     })
     addEventListener('mousemove', (event) => {
-      if (this.frozen || (document.pointerLockElement !== canvas && !event.buttons)) return
-      const fine = 1 - this.zoom * (1 - this.lens / WIDE)
-      this.yaw -= event.movementX * 0.0025 * fine
-      this.pitch = Math.min(1.2, Math.max(-0.35, this.pitch + event.movementY * 0.002 * fine))
+      if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons)) return
+      this.look(-event.movementX * 0.0025 * this.fine, event.movementY * 0.002 * this.fine)
     })
   }
 
+  private get leaping() {
+    return !this.still && this.keys.has('Space')
+  }
+
+  get fine() {
+    return 1 - this.zoom * (1 - this.lens / WIDE)
+  }
+
+  look(yaw: number, pitch: number) {
+    this.yaw += yaw
+    this.pitch = Math.min(1.2, Math.max(-0.35, this.pitch + pitch))
+  }
+
   private axis(plus: string[], minus: string[]) {
+    if (this.still) return 0
     const held = (codes: string[]) => (codes.some((code) => this.keys.has(code)) ? 1 : 0)
     return held(plus) - held(minus)
   }
 
   update(delta: number) {
     this.yaw += this.axis(['ArrowLeft'], ['ArrowRight']) * delta * 2
-    const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'])
-    const right = this.axis(['KeyD'], ['KeyA'])
+    const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + (this.still ? 0 : this.stick[1])
+    const right = this.axis(['KeyD'], ['KeyA']) + (this.still ? 0 : this.stick[0])
     const amount = Math.hypot(ahead, right)
     const pushing = amount > 0 && !this.sighting && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && this.stamina > 0
-    if (pushing || this.keys.has('Space')) this.low = false
+    if (pushing || this.leaping) this.low = false
     this.squat += (Number(this.low) - this.squat) * Math.min(1, delta * 12)
     this.zoom += (Number(this.sighting) - this.zoom) * Math.min(1, delta * 14)
     this.eyes += (Number(this.sighting || this.first) - this.eyes) * Math.min(1, delta * 14)
@@ -157,7 +171,7 @@ export class Player {
     let heading = this.body.rotation.y
     let backward = false
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
-    const speed = this.low || this.sighting ? CREEP : pushing ? (this.chased ? CHASED : SPRINT) : WALK
+    const speed = (this.low || this.sighting ? CREEP : pushing ? (this.chased ? CHASED : SPRINT) : WALK) * Math.min(1, amount || 1)
     this.stamina = pushing && this.chased ? this.stamina - delta / (7 * this.wind) : Math.min(1, this.stamina + delta / 9)
     if (this.stamina <= 0) this.stamina = -0.25
     this.moving = pushing
@@ -192,7 +206,7 @@ export class Player {
     const grounded = this.position.y <= floor + 0.35 && this.lift <= 0
     if (grounded) {
       this.position.y = floor
-      this.lift = this.keys.has('Space') ? 8 : 0
+      this.lift = this.leaping ? 8 : 0
     } else this.lift -= GRAVITY * delta
     this.position.y = Math.max(floor, this.position.y + this.lift * delta)
     const pace = amount ? speed : stepping ? 1 : 0

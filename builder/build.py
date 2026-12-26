@@ -57,9 +57,26 @@ def read_layer(folder, layer, columns):
     return [(wkb.loads(bytes(row[0])), *row[1:]) for row in rows]
 
 
+def one_way(rules):
+    for rule in rules or ():
+        when = rule["when"] or {}
+        if rule["access_type"] == "denied" and when.get("heading") and not when.get("mode") and not when.get("vehicle"):
+            return when["heading"]
+    return None
+
+
 def parts(shape, kind):
     pieces = shape.geoms if hasattr(shape, "geoms") else [shape]
     return [piece for piece in pieces if piece.geom_type == kind and not piece.is_empty]
+
+
+def distinct(keys):
+    seen = {}
+    result = []
+    for key in keys:
+        seen[key] = seen.get(key, 0) + 1
+        result.append(key if seen[key] == 1 else f"{key}-{seen[key]}")
+    return result
 
 
 class Town:
@@ -147,13 +164,13 @@ class Town:
 
     def buildings(self):
         found = []
-        for shape, key, height, name in read_layer(
-            self.folder, "building", "id, height, names.primary"
+        for shape, key, height, name, use in read_layer(
+            self.folder, "building", "id, height, names.primary, class"
         ):
             for polygon in parts(self.project(shape), "Polygon"):
                 if self.box.contains(polygon) and polygon.area >= 12:
                     polygon = shapely.orient_polygons(polygon.simplify(0.2))
-                    found.append((polygon, key, height, name))
+                    found.append((polygon, key, height, name, use))
         mapped = [item[0] for item in found]
         index = near = shapely.STRtree(mapped)
         if self.scan is not None:
@@ -170,7 +187,8 @@ class Town:
                 for spot, (polygon, *rest) in enumerate(found)
             ]
         result = []
-        for (polygon, key, height, name), drawn in zip(found, mapped):
+        ids = distinct([key for _, key, *_ in found])
+        for (polygon, key, height, name, use), drawn, own in zip(found, mapped, ids):
             ring = list(polygon.exterior.coords)[:-1]
             around = self.heights(ring)
             rectangle = polygon.minimum_rotated_rectangle
@@ -191,7 +209,7 @@ class Town:
                 wall = min(shell["rim"])
             result.append(
                 {
-                    "id": key,
+                    "id": own,
                     "points": self.local(ring),
                     "shell": shell,
                     "low": round(float(around.min()), 2),
@@ -203,7 +221,8 @@ class Town:
                     if gabled
                     else None,
                     "name": name,
-                    "seed": zlib.crc32(key.encode()) % 100000,
+                    "use": use,
+                    "seed": zlib.crc32(own.encode()) % 100000,
                 }
             )
         return result
@@ -220,18 +239,18 @@ class Town:
 
     def roads(self):
         found = [
-            (line, name, kind, use if use in MARKED else None)
-            for shape, name, kind, use, levels in read_layer(
-                self.folder, "segment", "names.primary, class, subclass, level_rules"
+            (line.reverse() if one_way(rules) == "forward" else line, name, kind, use if use in MARKED else None, bool(one_way(rules)))
+            for shape, name, kind, use, levels, rules in read_layer(
+                self.folder, "segment", "names.primary, class, subclass, level_rules, access_restrictions"
             )
             if not buried(levels)
             for line in parts(self.project(shape).intersection(self.box), "LineString")
         ]
-        curbed = [(line, (name, kind)) for line, name, kind, _ in found if kind in CURBED]
-        sidewalks = [line for line, _, _, use in found if use == "sidewalk"]
+        curbed = [(line, (name, kind, single)) for line, name, kind, _, single in found if kind in CURBED]
+        sidewalks = [line for line, _, _, use, _ in found if use == "sidewalk"]
         widths = iter(measure(curbed, sidewalks, self.lawn))
         result = []
-        for line, name, kind, use in found:
+        for line, name, kind, use, single in found:
             width = next(widths) if kind in CURBED else None
             result.append(
                 {
@@ -239,6 +258,7 @@ class Town:
                     "name": name,
                     "kind": kind,
                     "use": use,
+                    "oneway": single,
                     "width": width or ROAD_WIDTHS.get(kind, 5),
                 }
             )

@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, faces, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
+from clean import LEVEL, SOFT, faces, filled, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -116,3 +116,25 @@ def test_a_photo_that_was_mostly_cut_away_is_dropped():
     assert hollow(clear)
     clear[:, :60] = False
     assert not hollow(clear)
+
+
+def blocks(seed):
+    random = np.random.default_rng(seed)
+    gray = np.repeat(np.repeat(random.integers(5, 220, (10, 40, 1)), 20, axis=0), 20, axis=1)
+    return np.dstack([gray, gray, gray, np.full_like(gray, 255)]).astype("uint8")
+
+
+def test_a_gap_is_filled_from_another_photo_of_the_same_wall():
+    whole = blocks(3)
+    part, other = whole.copy(), whole.copy()
+    part[:, 500:] = 0
+    other[:, :200] = 0
+    result = np.asarray(filled(Image.fromarray(part), Image.fromarray(other)), "f4")
+    assert np.abs(result - whole).mean() < 6
+    assert (result[..., 3] == 255).all()
+
+
+def test_a_gap_is_not_filled_from_a_photo_of_something_else():
+    part = blocks(3)
+    part[:, 500:] = 0
+    assert filled(Image.fromarray(part), Image.fromarray(blocks(8))) is None

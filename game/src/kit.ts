@@ -78,9 +78,15 @@ export class Frame {
     return [this.along[0] * u + this.out[0] * d, v, this.along[1] * u + this.out[1] * d]
   }
 
-  face(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color) {
+  face(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, paints?: number[]) {
     if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return
-    batch.quad(this.at(u0, v0, d), this.at(u1, v0, d), this.at(u1, v1, d), this.at(u0, v1, d), this.way(0, 0, 1), color, u1 - u0, v0, v1)
+    batch.quad(this.at(u0, v0, d), this.at(u1, v0, d), this.at(u1, v1, d), this.at(u0, v1, d), this.way(0, 0, 1), color, u1 - u0, v0, v1, paints)
+  }
+
+  pane(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, share: number) {
+    const [x, y, z] = this.at(u0, v0, 0)
+    const lit = Math.abs(Math.sin(x * 12.9898 + y * 37.719 + z * 78.233) * 43758.5453) % 1 < share ? 1 : 0
+    this.face(batch, u0, u1, v0, v1, d, color, Array(8).fill(lit))
   }
 
   box(batch: Batch, u0: number, u1: number, v0: number, v1: number, d0: number, d1: number, color: THREE.Color) {

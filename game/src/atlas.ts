@@ -76,12 +76,14 @@ map.on('load', () => {
   map.addSource('aerial', { type: 'raster', tiles: [AERIAL], tileSize: 256, maxzoom: 16, attribution: 'USGS' })
   map.addSource('photos', { type: 'vector', tiles: [`${location.origin}/desk/photos/{z}/{x}/{y}`], maxzoom: 14, attribution: 'Mapillary' })
   map.addSource('unscanned', { type: 'geojson', data: '/shared/unscanned.json' })
+  map.addSource('abroad', { type: 'geojson', data: '/shared/abroad.json' })
   map.addSource('towns', { type: 'vector', url: TILES, maxzoom: 10 })
   map.addSource('box', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   map.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', minzoom: 11, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.85], 'raster-saturation': -0.35 } }, words)
   map.addLayer({ id: 'dots', type: 'circle', source: 'photos', 'source-layer': 'overview', maxzoom: 6, paint: { 'circle-color': '#e5a93b', 'circle-radius': 1.4, 'circle-opacity': 0.6 } }, words)
   map.addLayer({ id: 'photos', type: 'line', source: 'photos', 'source-layer': 'sequence', minzoom: 6, paint: { 'line-color': '#e5a93b', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 14, 2.5], 'line-opacity': 0.75 } }, words)
-  map.addLayer({ id: 'unscanned', type: 'fill', source: 'unscanned', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.8 } }, words)
+  map.addLayer({ id: 'unscanned', type: 'fill', source: 'unscanned', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.35 } }, words)
+  map.addLayer({ id: 'abroad', type: 'fill', source: 'abroad', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.85 } }, words)
   map.addLayer({ id: 'towns', type: 'circle', source: 'towns', 'source-layer': 'place', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
   map.addLayer({ id: 'structures', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: { 'fill-opacity': 0 } })
   map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 2 } })
@@ -129,12 +131,13 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
     photographed: map.queryRenderedFeatures(near, { layers: ['photos'] }).length > 0,
     built: map.queryRenderedFeatures(near, { layers: ['structures'] }).length > 0,
   }
+  const inside = !map.queryRenderedFeatures(map.project([lon, lat]), { layers: ['abroad'] }).length
   chosen = { label: named(spot), lon, lat }
   element('spot-name').textContent = chosen.label
   row('has-photos', checks.photographed)
   row('has-scan', checks.scanned)
   row('has-buildings', checks.built)
-  go.disabled = !Object.values(checks).every(Boolean)
+  go.disabled = !(inside && checks.photographed && checks.built)
   panel.hidden = false
 }
 

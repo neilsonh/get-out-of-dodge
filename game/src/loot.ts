@@ -1,16 +1,17 @@
+import type { Icon } from './icons'
 import * as THREE from 'three'
 import type { Ground, Point } from './town'
 
 export type Loot = 'cash' | 'ammo' | 'boards' | 'maxammo' | 'instant' | 'double' | 'clear'
 
-export const LOOT: Record<Loot, { label: string; color: string; power: boolean }> = {
-  cash: { label: '$100', color: '#7fd08a', power: false },
-  ammo: { label: 'Ammo', color: '#e5a93b', power: false },
-  boards: { label: 'Barricade', color: '#c99a5b', power: false },
-  maxammo: { label: 'Max ammo', color: '#8dff9a', power: true },
-  instant: { label: 'One-hit downs', color: '#8dff9a', power: true },
-  double: { label: 'Double money', color: '#8dff9a', power: true },
-  clear: { label: 'All cops down', color: '#8dff9a', power: true },
+export const LOOT: Record<Loot, { label: string; icons: Icon[]; color: string; power: boolean }> = {
+  cash: { label: '$100', icons: ['cash'], color: '#7fd08a', power: false },
+  ammo: { label: 'Ammo', icons: ['ammo'], color: '#e5a93b', power: false },
+  boards: { label: 'Barricade', icons: ['boards'], color: '#c99a5b', power: false },
+  maxammo: { label: 'Max ammo', icons: ['ammo', 'ammo', 'ammo'], color: '#8dff9a', power: true },
+  instant: { label: 'One-hit downs', icons: ['instant'], color: '#8dff9a', power: true },
+  double: { label: 'Double money', icons: ['double', 'double'], color: '#8dff9a', power: true },
+  clear: { label: 'All cops down', icons: ['cops', 'close'], color: '#8dff9a', power: true },
 }
 
 const LASTS = 28

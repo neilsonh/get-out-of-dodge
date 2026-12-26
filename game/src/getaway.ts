@@ -4,7 +4,7 @@ import type { Field } from './field'
 import type { Shop } from './doors'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
-import { exits, hide, PARTS, Roads, WARM, type Hidden } from './trip'
+import { exits, hide, Roads, WARM, type Hidden } from './trip'
 
 const TOUCH = 3.4
 const PICK = 1.9
@@ -140,7 +140,7 @@ export class Getaway {
       part.got = true
       this.scene.remove(part.body)
     }
-    return taken.map(({ part }) => PARTS[part].label)
+    return taken.map(({ part }) => part)
   }
 
   start() {
@@ -167,10 +167,10 @@ export class Getaway {
     this.gates.visible = true
   }
 
-  drive(delta: number, keys: Set<string>) {
+  drive(delta: number, keys: Set<string>, [push, bend]: [number, number] = [0, 0]) {
     const axis = (plus: string[], minus: string[]) => Number(plus.some((key) => keys.has(key))) - Number(minus.some((key) => keys.has(key)))
-    const throttle = axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'])
-    const steer = axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight'])
+    const throttle = Math.min(1, Math.max(-1, axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + push))
+    const steer = Math.min(1, Math.max(-1, axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + bend))
     const braking = throttle * this.speed < 0 || keys.has('Space')
     this.speed += (keys.has('Space') ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (FAST * 1.35))) * delta)
     this.speed *= Math.exp(-delta * (throttle ? 0.05 : 0.7))

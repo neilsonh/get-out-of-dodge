@@ -1,6 +1,7 @@
 import type { Game } from './game'
-import { PARTS } from './trip'
-import { BLOWS, PERKS, SHOTS, THROWN, TRADES, type Thrown } from './goods'
+import { fill, icon, keycap, type Icon } from './icons'
+import { label as keyLabel } from './pad'
+import { BLOWS, SHOTS, TRADES, type Thrown } from './goods'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -40,7 +41,7 @@ export class Hud {
     element('elsewhere').addEventListener('click', () => location.assign('/'))
     element('again').addEventListener('click', () => location.reload())
     addEventListener('mousedown', (event) => {
-      if (event.button === 0 && document.pointerLockElement) game.trigger(true)
+      if (event.button === 0 && document.pointerLockElement) game.browsing ? game.use() : game.trigger(true)
     })
     addEventListener('mouseup', (event) => {
       if (event.button === 0) game.trigger(false)
@@ -52,17 +53,25 @@ export class Hud {
       game.next(Math.sign(event.deltaY))
     })
     addEventListener('keydown', (event) => {
-      if (event.repeat || game.stopped) return
+      if (game.stopped) return
+      if (game.browsing) {
+        if (event.code === 'Tab') event.preventDefault()
+        if (event.code === 'KeyS' || event.code === 'ArrowDown') game.next(1)
+        if (event.code === 'KeyW' || event.code === 'ArrowUp') game.next(-1)
+        if (event.repeat) return
+        if (event.code === 'Tab') game.skip()
+        if (event.code === 'KeyE' || event.code === 'Enter') game.use()
+        if (event.code === 'KeyQ') game.browse(false)
+        return
+      }
+      if (event.repeat) return
       if (event.code === 'KeyE') game.use()
       if (event.code === 'KeyF') game.build()
       if (event.code === 'KeyV') game.punch()
       if (event.code === 'KeyG') game.toss('frag')
       if (event.code === 'KeyT') game.toss('flash')
       if (event.code === 'KeyQ') game.next(1)
-      if (event.code === 'Tab') {
-        event.preventDefault()
-        game.skip()
-      }
+      if (event.code === 'Tab') event.preventDefault()
       if (event.code === 'KeyR') game.reload()
       if (event.code === 'Enter') game.begin()
       if (event.code === 'Digit1' || event.code === 'Digit2') game.hold(Number(event.code.slice(-1)) - 1)
@@ -70,14 +79,15 @@ export class Hud {
   }
 
   private sell() {
-    const { near, pockets, pick } = this.game
-    this.offer.hidden = !near
-    this.offer.classList.toggle('many', (near?.goods.length ?? 0) > 6)
-    const rows = near?.goods.map((good) => pockets.offer(good)) ?? []
-    const key = near ? JSON.stringify([near.name, pick, rows]) : ''
+    const { near, pockets, pick, browsing, shelf } = this.game
+    const open = browsing && near !== null
+    this.offer.hidden = !open
+    const rows = open ? shelf.map((good) => pockets.offer(good)) : []
+    const key = open ? JSON.stringify([near.name, pick, rows, keyLabel('Buy')]) : ''
     if (key === this.drawn) return
     this.drawn = key
-    if (!near) return
+    if (!open) return
+    this.offer.classList.toggle('many', rows.length > 6)
     const name = document.createElement('h2')
     name.textContent = near.name
     const list = document.createElement('ul')
@@ -85,18 +95,26 @@ export class Hud {
     let rack = ''
     rows.forEach(({ label, detail, price, blocked }, i) => {
       if (i < first || i >= first + SHOWN) return
-      const { gun } = near.goods[i]
+      const { gun } = shelf[i]
       const kind = rows.length > SHOWN ? (gun ? SHOTS[gun].rack : 'Gear') : ''
       if (kind !== rack) list.append(Object.assign(document.createElement('li'), { textContent: (rack = kind), className: 'rack' }))
       const row = document.createElement('li')
       row.dataset.picked = String(i === pick)
       row.dataset.blocked = String(blocked !== null)
-      const parts = [i === pick ? 'E' : '', label, detail, blocked === null ? money(price) : blocked === 'Not enough' ? money(price) : blocked]
+      const parts = [i === pick ? keyLabel('Buy') : '', label, detail, blocked === null ? money(price) : blocked === 'Not enough' ? money(price) : blocked]
       row.append(...parts.map((text) => Object.assign(document.createElement('span'), { textContent: text })))
       list.append(row)
     })
-    const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : TRADES[near.trade].label, rows.length > SHOWN ? `Q next · Tab next kind · ${pick + 1} / ${rows.length}` : rows.length > 1 ? 'Q next' : ''].filter(Boolean).join(' · ') })
-    this.offer.replaceChildren(name, trade, list)
+    const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
+    const keys = document.createElement('footer')
+    for (const [press, shape, does] of [['Choose', 'choose', 'Choose'], ...(rows.length > SHOWN ? [['Kind', 'next', 'Next kind']] : []), ['Buy', 'buy', 'Buy'], ['Close', 'close', 'Close']]) {
+      const hint = document.createElement('span')
+      hint.className = 'mark'
+      hint.title = does
+      hint.append(keycap(keyLabel(press)), icon(shape as Icon))
+      keys.append(hint)
+    }
+    this.offer.replaceChildren(name, trade, list, keys)
   }
 
   private pay() {
@@ -114,7 +132,7 @@ export class Hud {
     const { held, loaded, spare, guns } = pockets
     this.ammo.hidden = this.pips.hidden = !held
     const other = guns.find((gun) => gun !== held)
-    this.other.textContent = other ? `Q ${SHOTS[other].label} ${loaded[other]} / ${spare[other]}` : ''
+    fill(this.other, 'Other gun', other ? [[{ key: keyLabel('Q'), text: `${SHOTS[other].label} ${loaded[other]} / ${spare[other]}` }]] : [])
     if (!held) {
       this.low.hidden = true
       return
@@ -130,7 +148,8 @@ export class Hud {
     this.pips.style.setProperty('--all', String(clip))
     this.pips.style.setProperty('--in', String(loaded[held]))
     this.low.hidden = !few || loading !== null
-    this.low.textContent = spare[held] ? 'R  Reload' : loaded[held] ? 'Low ammo' : 'No ammo'
+    if (spare[held]) fill(this.low, 'Reload', [[{ key: keyLabel('R'), icon: 'reload' }]])
+    else fill(this.low, 'Out of spare ammo', [[{ icon: 'ammo', text: String(loaded[held]) }]])
   }
 
   private trip() {
@@ -138,28 +157,21 @@ export class Hud {
     const { stage, parts, at, left, ways } = getaway
     const { x, z } = runner.position
     const far = (px: number, pz: number) => `${Math.round(Math.hypot(px - x, pz - z))} m`
-    const rows: [string, string][] = []
-    if (stage === 'parts') for (const part of parts) rows.push([String(part.got), part.got ? `${PARTS[part.part].label}  ✓` : `${PARTS[part.part].label}  ${part.name}  ${far(...part.at)}`])
-    if (stage === 'parts' || stage === 'ready') rows.push(['car', `Car  ${far(at.x, at.z)}`])
-    if (stage === 'warming') rows.push(['car', `Engine  0:${String(Math.ceil(left) % 60 || (left > 1 ? 60 : 0)).padStart(2, '0')}`])
-    if (stage === 'driving') rows.push(['car', `Way out  ${Math.min(...ways.map(([px, pz]) => Math.round(Math.hypot(px - x, pz - z))))} m`])
-    const key = JSON.stringify(rows)
-    if (this.parts.dataset.key === key) return
-    this.parts.dataset.key = key
-    this.parts.replaceChildren(...rows.map(([got, text]) => {
-      const row = Object.assign(document.createElement('span'), { textContent: text })
-      row.dataset.got = got
-      return row
-    }))
+    const rows: { icon?: Icon; text?: string; kind?: string }[][] = []
+    if (stage === 'parts') for (const { part, got, at: spot } of parts) rows.push([{ icon: part, kind: String(got) }, got ? { icon: 'got' } : { text: far(...spot) }])
+    if (stage === 'parts' || stage === 'ready') rows.push([{ icon: 'car', text: far(at.x, at.z), kind: 'car' }])
+    if (stage === 'warming') rows.push([{ icon: 'engine', text: `${Math.floor(Math.ceil(left) / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`, kind: 'car' }])
+    if (stage === 'driving') rows.push([{ icon: 'way', text: `${Math.min(...ways.map(([px, pz]) => Math.round(Math.hypot(px - x, pz - z))))} m`, kind: 'car' }])
+    fill(this.parts, 'Getaway car', rows)
   }
 
   update() {
     const { rounds, pockets, standing, powers, notice } = this.game
     const seconds = Math.ceil(rounds.left)
     const fighting = rounds.phase === 'round'
-    this.phase.textContent = fighting ? '' : 'Supply run'
+    fill(this.phase, fighting ? '' : 'Supply run', fighting ? [] : [[{ icon: 'supplies' }]])
     this.clock.textContent = fighting ? '' : `0:${String(seconds).padStart(2, '0')}`
-    this.left.textContent = fighting ? `${standing + rounds.waiting} cops` : 'Enter to start'
+    fill(this.left, fighting ? 'Cops left' : 'Start round', [[fighting ? { icon: 'cops', text: String(standing + rounds.waiting) } : { key: keyLabel('Enter'), icon: 'play' }]])
     this.round.textContent = String(Math.max(1, rounds.round))
     this.round.dataset.next = String(!fighting)
     this.money.textContent = money(pockets.money)
@@ -170,23 +182,24 @@ export class Hud {
     this.arm.textContent = held ? SHOTS[held].label + (pockets.tuned.has(held) ? ' +' : '') : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
-    this.aim.hidden = this.game.driving || Boolean(held) && this.game.runner.zoom > 0.6
-    const thrown = (['frag', 'flash'] as Thrown[]).filter((kind) => pockets.thrown[kind]).map((kind) => `${kind === 'frag' ? 'G' : 'T'} ${THROWN[kind]} ${pockets.thrown[kind]}`)
-    this.boards.textContent = [...thrown, ...(pockets.boards ? [`F Barricade ${pockets.boards}`] : [])].join('   ')
-    const active = [...pockets.perks].map((perk) => PERKS[perk])
-    if (pockets.disguise > 0) active.push(`Disguise ${Math.ceil(pockets.disguise)}`)
-    if (pockets.revive) active.push('Revive')
-    if (powers.instant > 0) active.push(`One-hit downs ${Math.ceil(powers.instant)}`)
-    if (powers.double > 0) active.push(`Double money ${Math.ceil(powers.double)}`)
-    this.perks.textContent = active.join('\n')
+    this.aim.hidden = this.game.driving || this.game.browsing || Boolean(held) && this.game.runner.zoom > 0.6
+    const thrown = (['frag', 'flash'] as Thrown[]).filter((kind) => pockets.thrown[kind]).map((kind) => [{ key: keyLabel(kind === 'frag' ? 'G' : 'T'), icon: kind, text: String(pockets.thrown[kind]) }])
+    fill(this.boards, 'Gear', [...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
+    const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
+    if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
+    if (pockets.revive) active.push([{ icon: 'revive' }])
+    if (powers.instant > 0) active.push([{ icon: 'instant', text: String(Math.ceil(powers.instant)) }])
+    if (powers.double > 0) active.push([{ icon: 'double', text: String(Math.ceil(powers.double)) }])
+    fill(this.perks, 'Active perks', active)
     this.trip()
-    this.seen.textContent = fighting || standing || this.game.watched ? (this.game.hidden ? 'Hidden' : this.game.unseen < 0.5 ? 'Seen' : 'Searching') : ''
-    this.seen.dataset.state = this.seen.textContent.toLowerCase()
+    const state = fighting || standing || this.game.watched ? (this.game.hidden ? 'hidden' : this.game.unseen < 0.5 ? 'seen' : 'searching') : null
+    fill(this.seen, state ?? '', state ? [[{ icon: state }]] : [])
+    this.seen.dataset.state = state ?? ''
     this.sell()
     const { prompt } = this.game
     this.prompt.hidden = !prompt
-    this.prompt.textContent = prompt
-    this.notice.textContent = notice.left > 0 ? notice.text : ''
+    if (prompt) fill(this.prompt, prompt.label, [[...(prompt.key ? [{ key: keyLabel(prompt.key) }] : []), ...prompt.icons.map((shape) => ({ icon: shape })), { text: prompt.note, kind: prompt.lacking ? 'lacking' : undefined }]])
+    fill(this.notice, notice.left > 0 ? notice.label : '', notice.left > 0 ? [notice.icons.map((shape) => ({ icon: shape }))] : [])
     this.hurt.style.opacity = String(Math.max(this.game.hurt * 0.7, 1 - pockets.health / pockets.most))
     this.aim.style.setProperty('--open', `${Math.round(this.game.open)}px`)
     this.aim.dataset.hit = String(this.game.struck > 0)

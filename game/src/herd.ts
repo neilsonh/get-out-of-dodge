@@ -3,6 +3,7 @@ import * as THREE from 'three'
 export interface Part {
   near?: THREE.BufferGeometry
   far?: THREE.BufferGeometry
+  distant?: THREE.BufferGeometry
   material: THREE.Material
   depth?: THREE.Material
   matrices: Float32Array
@@ -79,16 +80,18 @@ export class Herd {
   private at: [number, number] | null = null
   private places: Float32Array
   private close: number
+  private cast: number
 
-  constructor(scene: THREE.Scene, places: Float32Array, parts: Part[], close: number, size: number) {
+  constructor(scene: THREE.Scene, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST) {
     this.places = places
+    this.cast = cast
     this.close = close
     const distant = parts.filter((part) => part.far)
     this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, true, true))
     this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, true, !part.matte))
     for (const { mesh } of [...this.near, ...this.middle]) mesh.frustumCulled = false
     this.far = sectors(places, size).map((all) => {
-      const ranks = distant.map((part) => new Rank(scene, part.far!, part, all.length, false, false))
+      const ranks = distant.map((part) => new Rank(scene, part.distant ?? part.far!, part, all.length, false, false))
       for (const rank of ranks) {
         rank.fill(all)
         rank.mesh.computeBoundingSphere()
@@ -102,13 +105,13 @@ export class Herd {
   update(x: number, z: number) {
     if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < STEP) return
     this.at = [x, z]
-    const { near, middle } = rings(this.places, x, z, this.close, CAST)
+    const { near, middle } = rings(this.places, x, z, this.close, this.cast)
     for (const rank of this.near) rank.fill(near)
     for (const rank of this.middle) rank.fill(middle)
     const taken = new Set([...near, ...middle])
     for (const sector of this.far) {
       const [x0, z0, x1, z1] = sector.box
-      const touched = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < CAST
+      const touched = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < this.cast
       if (!touched && sector.full) continue
       const left = sector.all.filter((i) => !taken.has(i))
       for (const rank of sector.ranks) rank.fill(left)

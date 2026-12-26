@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { nearestOnSegment, nearestRoad, type Ground, type Point, type Road, type TownData } from './town'
+import { nearestOnSegment, nearestRoad, type Ground, type Lots, type Point, type Road, type TownData } from './town'
 
 export const STREETS = new Set(['trunk', 'primary', 'secondary', 'tertiary'])
 const CELL = 25
+const FILLED = 0.82
 
 export class RoadIndex {
   private cells = new Map<string, { road: Road; a: Point; b: Point }[]>()
@@ -41,10 +42,10 @@ interface Spot {
   pick: number
 }
 
-function alongside(data: TownData, index: RoadIndex, step: number, offset: (road: Road) => number, gap: number) {
+function alongside(data: TownData, index: RoadIndex, step: number, offset: (road: Road) => number, gap: number, only: Set<Road> | null = null) {
   const spots: Spot[] = []
   for (const road of data.roads) {
-    if (!STREETS.has(road.kind) || road.width < 8) continue
+    if (!STREETS.has(road.kind) || road.width < 8 || (only && !only.has(road))) continue
     for (let i = 1; i < road.points.length; i++) {
       const [a, b] = [road.points[i - 1], road.points[i]]
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -54,8 +55,7 @@ function alongside(data: TownData, index: RoadIndex, step: number, offset: (road
           const x = a[0] + dx * along - dz * side * offset(road)
           const z = a[1] + dz * along + dx * side * offset(road)
           if (index.covers(x, z, gap, road.name)) continue
-          const pick = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
-          spots.push({ x, z, angle: Math.atan2(dx * side, dz * side), pick })
+          spots.push({ x, z, angle: Math.atan2(dx * side, dz * side), pick: chance(x, z) })
         }
       }
     }
@@ -63,15 +63,29 @@ function alongside(data: TownData, index: RoadIndex, step: number, offset: (road
   return spots
 }
 
-export function parkingSpots(data: TownData, index: RoadIndex) {
-  return alongside(data, index, 6.1, (road) => road.width / 2 - 1.2, 5).filter((spot) => spot.pick < 0.68)
+const chance = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+
+export function parkingSpots(data: TownData, index: RoadIndex, lots: Lots | null) {
+  const curbs = lots && new Set(lots.parked.map((i) => data.roads[i]))
+  const beside = alongside(data, index, 6.1, (road) => road.width / 2 - 1.2, 5, curbs).filter((spot) => spot.pick < 0.68)
+  if (!lots) return beside
+  const stalls = lots.stalls
+    .map(([x, z, angle]) => ({ x, z, angle: chance(z, x) < 0.14 ? angle + Math.PI : angle, pick: chance(x, z) }))
+    .filter((spot) => chance(spot.z + 7, spot.x) < FILLED)
+  return [...beside, ...stalls, ...lots.queue.map(([x, z, angle]) => ({ x, z, angle, pick: chance(x, z) }))]
 }
 
 const MAST = 6.5
+const HIGHWAY = 14
+const CURBSIDE = 4
+
+function guessedHeight({ road, distance }: { road: Road; distance: number }) {
+  return road.width >= HIGHWAY || distance > road.width / 2 + CURBSIDE ? 8.8 : 0
+}
 
 export function addLamps(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, mapped: { x: number; z: number }[], measured: [number, number, number][] | null) {
   const guessed = mapped.length ? mapped : alongside(data, index, 26, (road) => road.width / 2 + 0.6, 0.5)
-  const spots = measured ? measured.filter((light) => light[2] > 0).map(([x, z, height]) => ({ x, z, height })) : guessed.map(({ x, z }) => ({ x, z, height: 0 }))
+  const spots = measured ? measured.filter((light) => light[2] > 0).map(([x, z, height]) => ({ x, z, height })) : guessed.map(({ x, z }) => ({ x, z, height: guessedHeight(nearestRoad(data.roads, x, z)) }))
   const posts = spots.filter(({ height }) => height < MAST)
   const masts = spots.filter(({ height }) => height >= MAST)
   const post = mergeGeometries([

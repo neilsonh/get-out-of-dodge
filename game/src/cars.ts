@@ -15,7 +15,9 @@ const PAINTS = ['#e4e4e0', '#dcdcd8', '#c4c6c6', '#a9adb0', '#8e9396', '#70767a'
 const RING = 11
 const STEP = 0.06
 const ROUGH = 0.24
-const NEAR = 80
+const BLOCKY = 0.5
+const NEAR = 40
+const CAST = 95
 const SECTOR = 400
 const GLASS = '#0d1418'
 const RUBBER = '#131416'
@@ -271,6 +273,18 @@ function build(design: Design, close: boolean) {
   return { paint: body, glass: windows, trim: mergeGeometries(trim.map((part) => (part.index ? part.toNonIndexed() : part))), long: front - back, reach: design.axles[1] }
 }
 
+function speck(design: Design) {
+  const { body, windows, rows } = shell(design, BLOCKY)
+  const [back, front] = [rows[0], rows[rows.length - 1]]
+  const trim = design.axles.map((z) => box(0, design.wheel, z, design.half * 1.9, design.wheel * 1.8, design.wheel * 1.8, RUBBER))
+  for (const side of [-1, 1]) {
+    trim.push(box(side * design.half * 0.72, front[3] - 0.12, front[0] - 0.12, 0.4, 0.13, 0.27, LAMP))
+    trim.push(box(side * design.half * 0.76, back[3] - 0.17, back[0] + 0.12, 0.32, 0.15, 0.27, TAIL))
+  }
+  if (design.bed) trim.push(box(0, design.keys[1][3] + 0.02, (design.bed[0] + design.bed[1]) / 2, design.half * 1.78, 0.05, design.bed[1] - design.bed[0], DARK))
+  return { paint: body, glass: windows, trim: mergeGeometries(trim) }
+}
+
 function materials() {
   return {
     paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 0.9 }),
@@ -309,6 +323,7 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
     if (!mine.length) continue
     const parts = build(design, true)
     const rough = build(design, false)
+    const plain = speck(design)
     const places = new Float32Array(mine.length * 2)
     const matrices = new Float32Array(mine.length * 16)
     const colors = new Float32Array(mine.length * 3)
@@ -333,12 +348,13 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
         scene,
         places,
         [
-          { near: parts.paint, far: rough.paint, material: paint, matrices, colors },
-          { near: parts.glass, far: rough.glass, material: glass, matrices },
-          { near: parts.trim, far: rough.trim, material: trim, matrices },
+          { near: parts.paint, far: rough.paint, distant: plain.paint, material: paint, matrices, colors },
+          { near: parts.glass, far: rough.glass, distant: plain.glass, material: glass, matrices },
+          { near: parts.trim, far: rough.trim, distant: plain.trim, material: trim, matrices },
         ],
         NEAR,
         SECTOR,
+        CAST,
       ),
     )
   }

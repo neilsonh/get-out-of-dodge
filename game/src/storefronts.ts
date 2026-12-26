@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import type { Shop } from './doors'
-import { chalk, placard } from './outlines'
+import { badge } from './icons'
+import { placard } from './outlines'
 import type { Ground } from './town'
 
-const FAINT = 15
-const BOLD = 9
-const PROUD = 0.42
 const YARD = 90
+const FAINT = 34
+const CLEAR = 24
+const HIGH = 2.7
+const WIDE = 0.62
 
 function table(name: string) {
   const box = (wide: number, tall: number, deep: number, x: number, y: number, z: number, color: string) => {
@@ -36,9 +38,8 @@ function table(name: string) {
 }
 
 export class Storefronts {
-  private drawings = new Map<string, THREE.Texture>()
-  private shown = new Map<Shop, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>()
-
+  private badges = new Map<Shop['trade'], THREE.Texture>()
+  private marks = new Map<Shop, THREE.Sprite>()
   private stands = new Map<Shop, THREE.Group>()
   added: (body: THREE.Object3D) => void = () => undefined
 
@@ -47,17 +48,36 @@ export class Storefronts {
   update(x: number, z: number) {
     for (const shop of this.shops) {
       const away = Math.hypot(shop.door[0] - x, shop.door[1] - z)
-      if (shop.stand) {
-        const stand = this.stands.get(shop)
-        if (stand) stand.visible = away < YARD
-        else if (away < YARD) this.set(shop)
-        continue
-      }
-      const mesh = this.shown.get(shop)
-      if (away > FAINT) {
-        if (mesh) this.drop(shop, mesh)
-      } else (mesh ?? this.draw(shop)).material.opacity = Math.min(1, (FAINT - away) / (FAINT - BOLD))
+      this.point(shop, away)
+      if (!shop.stand) continue
+      const stand = this.stands.get(shop)
+      if (stand) stand.visible = away < YARD
+      else if (away < YARD) this.set(shop)
     }
+  }
+
+  private point(shop: Shop, away: number) {
+    let mark = this.marks.get(shop)
+    if (!mark && away > FAINT) return
+    if (!mark) {
+      mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.picture(shop.trade), transparent: true, depthWrite: false, toneMapped: false }))
+      mark.scale.setScalar(WIDE)
+      mark.position.set(shop.door[0] - shop.out[0] * 0.7, this.ground.at(...shop.door) + HIGH, shop.door[1] - shop.out[1] * 0.7)
+      this.marks.set(shop, mark)
+      this.scene.add(mark)
+    }
+    mark.visible = away < FAINT
+    mark.material.opacity = Math.min(1, (FAINT - away) / (FAINT - CLEAR))
+  }
+
+  private picture(trade: Shop['trade']) {
+    const known = this.badges.get(trade)
+    if (known) return known
+    const map = new THREE.CanvasTexture(badge(trade))
+    map.colorSpace = THREE.SRGBColorSpace
+    map.anisotropy = 4
+    this.badges.set(trade, map)
+    return map
   }
 
   private set(shop: Shop) {
@@ -70,27 +90,5 @@ export class Storefronts {
     this.stands.set(shop, body)
     this.scene.add(body)
     this.added(body)
-  }
-
-  private draw(shop: Shop) {
-    const guns = shop.goods.flatMap(({ gun }) => gun ?? []).slice(-3)
-    const marks = [...new Set(guns.length > 1 ? guns : shop.goods.map(({ mark }) => mark))].slice(0, 3)
-    const key = marks.join()
-    if (!this.drawings.has(key)) this.drawings.set(key, chalk(marks))
-    const material = new THREE.MeshBasicMaterial({ map: this.drawings.get(key), transparent: true, depthWrite: false, side: THREE.DoubleSide })
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, marks.length), material)
-    const [x, z] = [shop.door[0] - shop.out[0] * (1.6 - PROUD), shop.door[1] - shop.out[1] * (1.6 - PROUD)]
-    mesh.position.set(x, this.ground.at(...shop.door) + 1.35 + marks.length * 0.4, z)
-    mesh.rotation.y = Math.atan2(shop.out[0], shop.out[1])
-    this.shown.set(shop, mesh)
-    this.scene.add(mesh)
-    return mesh
-  }
-
-  private drop(shop: Shop, mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>) {
-    this.scene.remove(mesh)
-    mesh.geometry.dispose()
-    mesh.material.dispose()
-    this.shown.delete(shop)
   }
 }

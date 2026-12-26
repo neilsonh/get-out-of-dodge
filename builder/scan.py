@@ -2,6 +2,7 @@ import argparse
 import io
 import json
 import os
+import shutil
 import threading
 import time
 import urllib.request
@@ -24,6 +25,8 @@ CELL = 0.5
 NOISE = (7, 18)
 ATTEMPTS = 4
 STORE = "points"
+FEW = 10
+STANDING = 0.2
 
 
 def fetch(url):
@@ -38,7 +41,7 @@ def fetch(url):
     raise problem
 
 
-def find_project(folder):
+def find_projects(folder):
     with rasterio.open(folder / "elevation.tif") as source:
         box, crs = source.bounds, source.crs
     to_world = Transformer.from_crs(crs, 4326, always_xy=True)
@@ -48,9 +51,11 @@ def find_project(folder):
         outline = shapely.geometry.shape(scan["geometry"])
         if outline.contains(spot):
             covering.append((scan["properties"]["count"] / outline.area, scan["properties"]["name"]))
-    if not covering:
-        raise SystemExit("no public laser scan covers this place")
-    return max(covering)[1]
+    return [name for _, name in sorted(covering, reverse=True)]
+
+
+def stripped(measured, buildings):
+    return buildings >= FEW and measured < buildings * STANDING
 
 
 class Scan:
@@ -195,11 +200,23 @@ def main():
     args = parser.parse_args()
     folder = ROOT / "raw" / args.name
     start = time.time()
-    project = args.project or find_project(folder)
+    (folder / STORE).mkdir(exist_ok=True)
+    for project in [args.project] if args.project else find_projects(folder):
+        height, bounds, crs, classes, tiles = measure(folder, project)
+        result, total = building_heights(folder, height, bounds, crs)
+        if not stripped(len(result), total):
+            break
+        print(f"{project} only holds bare ground")
+        shutil.rmtree(folder / STORE)
+        (folder / STORE).mkdir()
+    else:
+        for name in ("height.npy", "heights.json"):
+            (folder / name).unlink(missing_ok=True)
+        (folder / "scan.txt").write_text("")
+        print("no usable laser scan covers this place")
+        return
     (folder / "scan.txt").write_text(project)
-    height, bounds, crs, classes, tiles = measure(folder, project)
     np.save(folder / "height.npy", height.astype("f2"))
-    result, total = building_heights(folder, height, bounds, crs)
     (folder / "heights.json").write_text(json.dumps(result))
     print(
         f"{tiles} tiles, {classes.sum():,} points, "

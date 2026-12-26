@@ -96,6 +96,26 @@ export class Field {
     }
   }
 
+  reachable(x: number, z: number) {
+    const { side, half, cells } = this
+    const cell = (px: number, pz: number) => Math.floor(pz + half) * side + Math.floor(px + half)
+    const seen = new Uint8Array(cells.length)
+    const queue = new Int32Array(cells.length)
+    let [head, tail] = [0, 1]
+    queue[0] = cell(x, z)
+    seen[queue[0]] = 1
+    while (head < tail) {
+      const at = queue[head++]
+      const c = at % side
+      for (const next of [c ? at - 1 : -1, c < side - 1 ? at + 1 : -1, at - side, at + side]) {
+        if (next < 0 || next >= cells.length || seen[next] || cells[next] & (WALL | CAR)) continue
+        seen[next] = 1
+        queue[tail++] = next
+      }
+    }
+    return ([px, pz]: Point) => seen[cell(px, pz)] === 1
+  }
+
   distance(x: number, z: number) {
     const [c, r] = [Math.floor(x + this.half) - this.corner[0], Math.floor(z + this.half) - this.corner[1]]
     if (c < 0 || r < 0 || c >= WIDE || r >= WIDE) return Infinity

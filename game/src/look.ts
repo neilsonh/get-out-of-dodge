@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Closeup } from './closeup'
 import { Finish } from './finish'
 import { paintSky, type Weather } from './sky'
+import type { Horizon } from './horizon'
 import { Surroundings } from './surroundings'
 
 const DAY: Weather = { top: '#566d84', high: '#8496a5', low: '#b4b7b4', rim: '#d3c6ad', glow: '#ffc787', cloud: '#e2d9c8', shade: '#8b8e94', cover: 0.47, stars: 0 }
@@ -17,6 +18,8 @@ export class Look {
   private camera: THREE.PerspectiveCamera
   private skies: (THREE.Texture | null)[] = [null, null]
   private finish = new Finish()
+  horizon: Horizon | null = null
+  static readonly SUN = new THREE.Vector3(-150, 124, 108)
   readonly closeup = new Closeup()
   private surroundings: Surroundings
 
@@ -45,7 +48,8 @@ export class Look {
     this.scene.background = this.scene.environment = sky
     this.finish.glow = night ? 0.6 : 0.42
     this.scene.environmentIntensity = night ? 1.5 : 0.75
-    this.scene.fog = new THREE.Fog(night ? '#222b40' : '#c6bca6', night ? 60 : 90, night ? 500 : 950)
+    this.scene.fog = new THREE.Fog(night ? '#222b40' : '#c6bca6', night ? 60 : 90, night ? 500 : this.horizon ? 4200 : 950)
+    this.horizon?.set(night ? '#1c2336' : '#aeb2b0', night ? 0.8 : 0.16, night ? '#39435c' : '#ffe9cc')
     this.sky.color.set(night ? '#7d8cb0' : '#b7c1ca')
     this.sky.groundColor.set(night ? '#30303a' : '#8b7557')
     this.sky.intensity = night ? 1.5 : 1.6

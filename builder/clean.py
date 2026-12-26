@@ -1,5 +1,4 @@
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -8,15 +7,15 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+from camera import offset, shift
+from facade import squared
+from finder import BUILDING, GREEN, SKY, Finder
 from photos import DARK, DENSITY, SKIPPED, WHOLE, lead
 
 ROOT = Path(__file__).parent.parent
-FINDER = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"
 ERASER = ROOT / ".venv" / "models" / "lama" / "big-lama.pt"
 MOVING = (11, 12, 13, 14, 15, 16, 17, 18)
 SOLID = (2, 3)
-SKY = 10
-GREEN = 8
 SHOWN = 0.4
 PLENTY = 0.7
 TONED = 0.05
@@ -36,7 +35,6 @@ COARSE = 4
 SOFT = 0.305
 LEAFY = 0.5
 BLOCKED = 0.3
-BUILDING = 2
 STEADY = 5
 LEANING = 45
 STRONG = 75
@@ -48,6 +46,13 @@ CLEAR = 0.004
 MOST = 0.3
 JOIN = 6
 GROW = 9
+NUDGE = 40
+GAP = 0.03
+OVERLAP = 60
+SAME = 0.5
+BLEND = 24
+REACH = 120
+FOOT = 100
 BLOCK = 8
 HALF = 128
 
@@ -141,26 +146,16 @@ def discard(files):
 
 class Cleaner:
     def __init__(self):
-        os.environ.setdefault("HF_HOME", str(ROOT / ".venv" / "models"))
         import torch
         import torch.jit._serialization as scripted
-        from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
 
         self.torch = torch
-        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
-        self.ready = AutoImageProcessor.from_pretrained(FINDER)
-        self.finder = SegformerForSemanticSegmentation.from_pretrained(FINDER).to(self.device).eval()
-        self.number = torch.float16 if self.device == "mps" else torch.float32
-        self.finder.to(self.number)
+        self.finder = Finder()
+        self.device = self.finder.device
         self.eraser = scripted.load(str(ERASER), map_location="cpu").to(self.device).eval()
 
     def read(self, picture, margin, fit):
-        torch = self.torch
-        given = self.ready(images=picture, return_tensors="pt")["pixel_values"].to(self.device, self.number)
-        with torch.no_grad():
-            scores = self.finder(pixel_values=given).logits.float()
-        size = (picture.height, picture.width)
-        kinds = torch.nn.functional.interpolate(scores, size=size, mode="bilinear").argmax(1)[0].cpu().numpy()
+        kinds = self.finder.kinds(picture)
         seen = (np.asarray(picture, "f4").sum(axis=2) > DARK) & (kinds != SKY)
         solid = np.isin(kinds, SOLID) & seen
         mask = np.isin(kinds, MOVING)
@@ -191,16 +186,45 @@ class Cleaner:
         return Image.fromarray((filled * 255).clip(0, 255).astype("uint8"))
 
 
+def covered(alpha):
+    return (alpha[-FOOT:] >= HALF).mean(axis=0) > MOSTLY
+
+
+def filled(base, other):
+    first, second = np.asarray(base, "f4"), np.asarray(other, "f4")
+    move = offset(first[..., :3], second[..., :3], NUDGE)
+    second = shift(second, move)
+    second[np.isnan(second)] = 0
+    have, give = covered(first[..., 3]), covered(second[..., 3])
+    both = (first[..., 3] >= HALF) & (second[..., 3] >= HALF)
+    if (give & ~have).mean() < GAP or (have & give).sum() < OVERLAP:
+        return None
+    a, b = (ndimage.gaussian_filter(side[..., :3].mean(axis=2), THIN)[both] for side in (first, second))
+    if np.corrcoef(a, b)[0, 1] < SAME:
+        return None
+    gain = np.clip(np.median(a) / max(np.median(b), 1), 0.6, 1.6)
+    second[..., :3] = np.clip(second[..., :3] * gain, 0, 255)
+    inside = ndimage.distance_transform_edt(np.pad(have, 1, mode="edge"))[1:-1]
+    share = np.where(give, np.clip(inside / BLEND, 0, 1), 1)[None, :, None]
+    mixed = first * share + second * (1 - share)
+    near = (inside < REACH)[None, :] & (first[..., 3] < HALF) & (first[..., :3].sum(axis=2) <= DARK)
+    mixed = np.where((near & (second[..., 3] >= HALF))[..., None], second, mixed)
+    lone = (first[..., 3] >= HALF) != (second[..., 3] >= HALF)
+    mixed = np.where((lone & (share[..., 0] > 0) & (first[..., 3] >= HALF))[..., None], first, mixed)
+    mixed[..., 3] = np.where(mixed[..., 3] >= HALF, 255, 0)
+    return Image.fromarray(mixed.clip(0, 255).astype("uint8"), "RGBA")
+
+
 def prepare(target, building, edge, views):
     files = [target / f"{building}-{edge}-{entry['view']}.webp" for entry in views]
     full = [Image.open(file).convert("RGBA") for file in files]
     pictures = [picture.convert("RGB") for picture in full]
-    covered = [(np.asarray(picture, "f4").sum(axis=2) > DARK).mean() for picture in pictures]
-    whole = [number for number, share in enumerate(covered) if share >= WHOLE * max(covered)]
+    seen = [(np.asarray(picture, "f4").sum(axis=2) > DARK).mean() for picture in pictures]
+    whole = [number for number, share in enumerate(seen) if share >= WHOLE * max(seen)]
     odd = odd_shares(pictures)
     crisp = [crispness(picture) for picture in pictures]
     sharpest = max(max(crisp), 1e-6)
-    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - 2 * (1 - views[number].get("open", 1)) for number in whole}
+    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - 2 * (1 - views[number].get("open", 1)) for number in range(len(views))}
     return files, full, pictures, whole, worth
 
 
@@ -213,7 +237,7 @@ def main():
         if not entry.get("clean"):
             groups.setdefault((entry["building"], entry["edge"]), []).append(entry)
     cleaner = Cleaner()
-    swapped = erased = left = 0
+    swapped = erased = left = joined = 0
     dropped = set()
     tones = json.loads((target / TONES).read_text()) if (target / TONES).exists() else {}
     for (building, edge), views in groups.items():
@@ -238,6 +262,15 @@ def main():
             discard(files)
             continue
         best = max(fit, key=lambda number: worth[number] + shown[number] - masks[number].mean())
+        for number in sorted(worth, key=worth.get, reverse=True):
+            if number == best or covered(np.asarray(full[best].getchannel("A"))).mean() > 1 - GAP:
+                continue
+            good = number in fit or (number not in shown and cleaner.read(pictures[number], views[number]["margin"], views[number].get("fit"))[-1])
+            whole_wall = filled(full[best], full[number]) if good else None
+            if whole_wall:
+                full[best], pictures[best] = whole_wall, whole_wall.convert("RGB")
+                joined += 1
+                _, _, masks[best], skies[best], greens[best], _ = cleaner.read(pictures[best], views[best]["margin"], None)
         swapped += best != 0
         lead(target, views, best)
         share = masks[best].mean()
@@ -251,6 +284,9 @@ def main():
             dropped.add((building, edge))
             discard(files)
             continue
+        if views[0].get("fit") is None:
+            pixels, clear = squared(np.asarray(colors), clear, views[0]["margin"], DENSITY)
+            colors = Image.fromarray(pixels)
         colors.putalpha(Image.fromarray(np.where(clear, 0, 255).astype("uint8")))
         colors.save(files[0], quality=84)
     record = [entry for entry in record if (entry["building"], entry["edge"]) not in dropped]
@@ -261,7 +297,7 @@ def main():
     print(
         f"{len(groups)} walls checked, {len(dropped)} had no photo that shows the building, "
         f"{swapped} switched to a better photo, {erased} had cars or people erased, "
-        f"{left} left blocked, {time.time() - started:.0f}s"
+        f"{joined} filled in from another photo, {left} left blocked, {time.time() - started:.0f}s"
     )
 
 if __name__ == "__main__":

@@ -206,28 +206,3 @@ export function modelThrown(kind: Thrown) {
   }))
   return weld([...upright([lathe([[-40, 12], [-36, 20], [-20, 28], [-4, 30.4], [12, 29], [28, 21], [40, 12]], PARK, { sides: 32 }), rod(36, 56, 0, 11, STEEL), hoop(39, 43, 12.4, 9, OLIVE)]), ...blocks, spoon, ring])
 }
-
-export function silhouette(gun: Gun) {
-  const { body } = modelGun(gun)
-  const path = new Path2D()
-  const spot = new THREE.Vector3()
-  const box = new THREE.Box3().setFromObject(body)
-  body.updateMatrixWorld(true)
-  const back = body.matrixWorld.clone().invert()
-  box.makeEmpty()
-  body.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return
-    const spots = node.geometry.getAttribute('position')
-    const into = back.clone().multiply(node.matrixWorld)
-    for (let i = 0; i < spots.count; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        spot.fromBufferAttribute(spots, i + k).applyMatrix4(into)
-        box.expandByPoint(spot)
-        if (k) path.lineTo(spot.z, -spot.y)
-        else path.moveTo(spot.z, -spot.y)
-      }
-      path.closePath()
-    }
-  })
-  return { path, middle: [(box.min.z + box.max.z) / 2, -(box.min.y + box.max.y) / 2] as const, wide: box.max.z - box.min.z, tall: box.max.y - box.min.y }
-}

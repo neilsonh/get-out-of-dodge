@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { Chunks, type Vec } from './mesh'
 import { frayed, NOISE, VERGE, worn, type Materials } from './materials'
+import { laneMarks } from './lanes'
 import { STREETS, type RoadIndex } from './streets'
-import type { Flat, Ground, Point, Road, Street, TownData } from './town'
+import type { Flat, Ground, Lots, Point, Road, Street, TownData } from './town'
 
 const TILE = 100
 const UP: Vec = [0, 1, 0]
@@ -12,6 +13,9 @@ const DIRT = new THREE.Color('#8d7a5c')
 const PAINT = new THREE.Color('#d9a52e')
 const TRAILS = new Set(['track', 'path'])
 const WALKS = new Set(['footway', 'steps', 'pedestrian'])
+const WHITE = new THREE.Color('#d8d6cf')
+const GRASS = new THREE.Color('#5f7440')
+const STALL = [2.75, 5]
 const ZEBRA = new THREE.Color('#e9e7e0')
 
 export function addTerrain(scene: THREE.Scene, data: TownData, ground: Ground, photo: THREE.Texture, cover: THREE.Texture | null, tint: THREE.Texture | null, materials: Materials) {
@@ -206,7 +210,7 @@ function drape(layer: Chunks, flat: Flat, ground: Ground, lift: number, color: T
   }
 }
 
-export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, materials: Materials, street: Street | null, earth: THREE.Material) {
+export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, materials: Materials, street: Street | null, earth: THREE.Material, lots: Lots | null) {
   const layers = { asphalt: new Chunks(), concrete: new Chunks(), earth: new Chunks() }
   const chunks = new Chunks()
   const ribbon = (road: Road, from: number, to: number, lift: number, layer: Chunks, color: THREE.Color, keep?: (x: number, z: number) => boolean) => {
@@ -233,6 +237,7 @@ export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, ind
       }
     }
   }
+  const curbs = new Set(lots?.parked.map((i) => data.roads[i]))
   const open = (x: number, z: number) => !index.covers(x, z, 0.4)
   for (const road of data.roads) {
     if (street && (TRAILS.has(road.kind) || WALKS.has(road.kind))) continue
@@ -246,17 +251,17 @@ export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, ind
       ribbon(road, -half - 3.4, -half, 0.27, layers.concrete, SIDEWALK, open)
     }
     const clear = (x: number, z: number) => !index.covers(x, z, 1.5, road.name)
-    for (const at of [-0.17, 0.07]) paint(road, at, at + 0.1, clear)
+    for (const { at, wide, yellow, dashed } of laneMarks(road, curbs.has(road))) paint(road, at - wide / 2, at + wide / 2, clear, yellow ? PAINT : WHITE, dashed)
   }
-  function paint(road: Road, from: number, to: number, clear: (x: number, z: number) => boolean) {
+  function paint(road: Road, from: number, to: number, clear: (x: number, z: number) => boolean, color: THREE.Color, dashed: boolean) {
     const line = dense(road, 2)
     for (let i = 1; i < line.length; i++) {
-      if (!clear(line[i].x, line[i].z)) continue
+      if ((dashed && i % 6 > 1) || !clear(line[i].x, line[i].z)) continue
       const at = (j: number, offset: number): Vec => {
         const [x, z] = [line[j].x + line[j].nx * offset, line[j].z + line[j].nz * offset]
         return [x, ground.at(x, z) + 0.14, z]
       }
-      chunks.at(line[i].x, line[i].z).quad(at(i - 1, from), at(i - 1, to), at(i, to), at(i, from), UP, PAINT)
+      chunks.at(line[i].x, line[i].z).quad(at(i - 1, from), at(i - 1, to), at(i, to), at(i, from), UP, color)
     }
   }
   if (street) {
@@ -265,6 +270,16 @@ export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, ind
     drape(layers.asphalt, street.corners, ground, 0.1, ASPHALT, 0)
     drape(layers.concrete, street.paths, ground, 0.09, SIDEWALK, 0)
     drape(layers.earth, street.trails, ground, 0.09, DIRT, 0)
+    if (street.medians) drape(layers.concrete, street.medians, ground, 0.27, SIDEWALK, 0.35)
+    if (street.lawns) drape(layers.earth, street.lawns, ground, 0.27, GRASS, 0.35)
+  }
+  for (const [x, z, angle] of lots?.stalls ?? []) {
+    const [ax, az, sx, sz] = [Math.sin(angle), Math.cos(angle), Math.cos(angle), -Math.sin(angle)]
+    const at = (side: number, along: number): Vec => {
+      const [px, pz] = [x + sx * side + (ax * along * STALL[1]) / 2, z + sz * side + (az * along * STALL[1]) / 2]
+      return [px, ground.at(px, pz) + 0.05, pz]
+    }
+    for (const side of [-STALL[0] / 2, STALL[0] / 2]) chunks.at(x, z).quad(at(side - 0.05, -1), at(side - 0.05, 1), at(side + 0.05, 1), at(side + 0.05, -1), UP, WHITE)
   }
   addCrosswalks(chunks, data, ground, street?.crossings ?? [])
   const lines = worn(new THREE.MeshStandardMaterial({ vertexColors: true, map: materials.concrete.map, normalMap: materials.concrete.normalMap, roughness: 0.8 }), 1.7, 0.6, 0.55)

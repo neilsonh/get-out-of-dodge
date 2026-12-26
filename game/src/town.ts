@@ -43,6 +43,7 @@ export interface Building {
   roof: string
   gable: Point[] | null
   name: string | null
+  use?: string | null
   seed: number
 }
 
@@ -51,6 +52,14 @@ export interface Road {
   name: string | null
   kind: string
   width: number
+  oneway?: boolean
+}
+
+export interface Lots {
+  stalls: [x: number, z: number, angle: number][]
+  signals: [x: number, z: number, angle: number, arm: number, lanes: number][]
+  queue: [x: number, z: number, angle: number][]
+  parked: number[]
 }
 
 export interface Place {
@@ -127,6 +136,9 @@ export interface Street {
   trees: Tree[] | null
   lights: [x: number, z: number, height: number][] | null
   objects: StreetObject[]
+  medians?: Flat
+  lawns?: Flat
+  shrubs?: [x: number, z: number][]
 }
 
 export type StreetObject = [kind: string, x: number, z: number]

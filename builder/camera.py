@@ -26,6 +26,11 @@ def upright(rotation):
     return turn if turn[1][2] < -UPRIGHT else None
 
 
+def reach(k1, k2):
+    turns = [root.real for root in np.roots([5 * k2, 3 * k1, 1]) if abs(root.imag) < 1e-9 and root.real > 0]
+    return min(turns, default=np.inf)
+
+
 class Camera:
     def __init__(self, position, kind, lens, compass, rotation=None):
         self.position = np.asarray(position, float)
@@ -47,12 +52,13 @@ class Camera:
             flat = np.hypot(x, y)
             theta = np.arctan2(flat, ahead)
             bend = theta * (1 + theta**2 * (k1 + theta**2 * k2))
+            bend = np.where(theta**2 < reach(k1, k2), bend, np.nan)
             scale = np.divide(bend, flat, out=np.ones_like(flat), where=flat > 1e-9)
             u, v = x * scale, y * scale
         else:
             u, v = x / ahead, y / ahead
             spread = u**2 + v**2
-            bend = 1 + spread * (k1 + spread * k2)
+            bend = np.where(spread < reach(k1, k2), 1 + spread * (k1 + spread * k2), np.nan)
             u, v = u * bend, v * bend
         return u * focal * size + width / 2, v * focal * size + height / 2
 

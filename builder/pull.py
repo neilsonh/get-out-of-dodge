@@ -1,6 +1,5 @@
 import argparse
 import json
-import math
 import subprocess
 import sys
 import time
@@ -27,6 +26,7 @@ from endpoints import (
     OVERTURE,
     OVERTURE_RELEASE,
 )
+from far import pull_far, squares
 
 ATTEMPTS = 5
 PIECES = 5
@@ -37,15 +37,17 @@ LAYERS = {
     "place": "places",
     "water": "base",
     "land_use": "base",
+    "infrastructure": "base",
 }
+FRINGE = 4000
 
 
-def pull_layer(area, layer, folder):
+def pull_layer(area, layer, folder, saved=None):
     west, south, east, north = area.degrees
     source = OVERTURE.format(
         release=OVERTURE_RELEASE, theme=LAYERS[layer], type=layer
     )
-    target = folder / f"{layer}.parquet"
+    target = folder / f"{saved or layer}.parquet"
     db = duckdb.connect()
     db.execute("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial")
     db.execute("SET s3_region='us-west-2'")
@@ -70,20 +72,11 @@ def fetch(request, attempts=ATTEMPTS, patience=60):
     raise problem
 
 
-def degree_squares(area):
-    west, south, east, north = area.degrees
-    return [
-        f"n{top:02d}w{-left:03d}"
-        for top in range(math.floor(south) + 1, math.floor(north) + 2)
-        for left in range(math.floor(west), math.floor(east) + 1)
-    ]
-
-
 def pull_coarse_elevation(area, folder):
     transform = from_bounds(*area.meters, area.size, area.size)
     ground = np.full((area.size, area.size), np.nan, "f4")
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
-        for square in degree_squares(area):
+        for square in squares(area):
             try:
                 with rasterio.open(ELEVATION_FILES.format(square=square)) as source:
                     with WarpedVRT(source, crs=area.epsg, transform=transform, width=area.size, height=area.size, resampling=Resampling.bilinear, nodata=-9999) as view:
@@ -191,7 +184,11 @@ def pull_aerial(area, folder):
     return f"{side}x{side}, {missing:.1%} missing, from {links[0].split('/')[-1]}"
 
 
-IMAGES = {"elevation": pull_elevation, "aerial": pull_aerial}
+def pull_outskirts(area, folder):
+    return pull_layer(Area(area.lon, area.lat, FRINGE), "building", folder, "outskirts")
+
+
+IMAGES = {"elevation": pull_elevation, "aerial": pull_aerial, "far": pull_far, "outskirts": pull_outskirts}
 
 
 def main():

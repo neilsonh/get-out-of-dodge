@@ -12,6 +12,8 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from shapely.ops import substring
 
+from medians import planted, split
+
 ROOT = Path(__file__).parent.parent
 CELL = 0.5
 DRIVEN = 4
@@ -53,6 +55,11 @@ STREETS = MAINS | {"motorway", "residential", "unclassified", "living_street"}
 SHOVE = 5
 ASIDE = 0.6
 SHORE = 2
+GROWS = 0.35
+PLANTS = 8
+FILLET = 14
+MIDDLE = 26
+WIDE_ROAD = 12
 
 
 def local_grid(size):
@@ -120,10 +127,26 @@ def triangles(shape):
     return {"points": [v for spot in spots for v in spot], "corners": corners}
 
 
+def meetings(driven):
+    mains = [(line, r) for line, r in driven if r["kind"] in MAINS and r["width"] >= WIDE_ROAD]
+    index = shapely.STRtree([line for line, _ in mains])
+    found = []
+    for spot, (line, r) in enumerate(mains):
+        for other in index.query(line, predicate="intersects"):
+            if other > spot and mains[other][1]["name"] != r["name"]:
+                found += [part.centroid for part in shapely.get_parts(line.intersection(mains[other][0]))]
+    return found
+
+
 def walks(town, green, grid, bright):
     driven = lines(town["roads"], lambda r: r["width"] >= DRIVEN and r["kind"] not in WALKED | RAILS)
     road = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven])
-    curbed = road.buffer(CORNER).buffer(-CORNER)
+    islands = split(driven)
+    joined = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven if r["kind"] in MAINS])
+    centers = shapely.union_all([spot.buffer(MIDDLE) for spot in meetings(driven)])
+    road = road.union(joined.buffer(FILLET).buffer(-FILLET).intersection(centers).difference(shapely.union_all(islands)))
+    dividers = shapely.union_all(islands)
+    curbed = road.buffer(CORNER).buffer(-CORNER).difference(dividers)
     built = shapely.union_all(
         [footprint(b) for b in town["buildings"]]
     )
@@ -142,23 +165,28 @@ def walks(town, green, grid, bright):
     mapped = shapely.union_all(
         [line.buffer(HALF_WALK) for line, _ in lines(town["roads"], lambda r: r.get("use") == "sidewalk")]
     )
-    solid = shapely.union_all([built, curbed, mapped])
+    solid = shapely.union_all([built, curbed, mapped, dividers])
     fills = []
     for gap, around in ((GAP, curbed), (WIDE_GAP, main)):
         closed = solid.buffer(gap).buffer(-gap)
         fill = closed.intersection(around.buffer(NEAR)).difference(solid)
         fills += [p for p in pieces(fill) if p.area > SMALLEST and share(green, p, grid) < GRASSY]
-    walk = shapely.union_all([mapped, *strips, *fills]).difference(curbed).difference(built)
+    walk = shapely.union_all([mapped, *strips, *fills]).difference(curbed).difference(built).difference(dividers)
     walk = walk.buffer(-0.05).buffer(0.05)
     solid = shapely.union_all([walk, curbed, built])
     streets = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven if r["kind"] in STREETS])
+    soft = [piece for piece in islands if share(green, piece, grid) > GROWS]
+    hard = [piece for piece in islands if share(green, piece, grid) <= GROWS]
     crossed = crossings(town, streets, main, bright)
     return {
         "walks": triangles(walk),
-        "corners": triangles(curbed.difference(road).difference(built)),
+        "corners": triangles(curbed.difference(shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven])).difference(built)),
         "paths": triangles(trails(town, PAVED, solid)),
         "trails": triangles(trails(town, DIRT, solid)),
         "crossings": crossed,
+        "medians": triangles(shapely.union_all(hard)),
+        "lawns": triangles(shapely.union_all(soft)),
+        "shrubs": [spot for piece in soft for spot in planted(piece, PLANTS)],
     }, curbed, walk
 
 

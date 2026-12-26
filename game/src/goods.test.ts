@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
-import { GUNS, Pockets, REWARD, shelve, SHOTS, tradeOf, type Good, type Trade } from './goods.ts'
+import { GUNS, Pockets, REWARD, shelve, SHOTS, stock, tradeOf, type Good, type Trade } from './goods.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
 
@@ -13,14 +13,48 @@ const town = (...trades: Trade[]) => {
 const guns = (shops: { goods: Good[] }[]) => new Set(shops.flatMap(({ goods }) => goods.flatMap(({ gun }) => gun ?? [])))
 const find = (trade: Trade, label: string) => town(trade, trade, trade).flatMap(({ goods }) => goods).find((good) => good.label === label)!
 
-test('every wall gun is sold somewhere, whatever shops the town has', () => {
-  for (const shops of [town('guns', 'tools', 'guns'), town('guns'), town('meals', 'bar'), town('garage', 'stand', 'garage')]) assert.equal(guns(shops).size, GUNS.length)
+const LUCK = Array.from({ length: 20 }, (_, seed) => {
+  let state = seed + 1
+  return () => (state = (state * 16807) % 2147483647) / 2147483647
 })
 
-test('guns come from gun shops when there is one, and from garage sales when there is not', () => {
-  const sellers = (shops: ReturnType<typeof town>) => new Set(shops.filter(({ goods }) => goods.some(({ gun }) => gun)).map(({ trade }) => trade))
-  assert.deepEqual([...sellers(town('furniture', 'garage', 'guns', 'meals'))], ['guns'])
-  assert.deepEqual([...sellers(town('furniture', 'garage', 'meals'))], ['garage'])
+test('every gun is sold somewhere you can walk to, whatever shops the town has', () => {
+  for (const luck of LUCK) {
+    for (const trades of [['guns', 'tools', 'guns'], ['guns'], ['meals', 'bar'], ['garage', 'stand', 'garage'], Array(60).fill('meals'), Array(60).fill('tools')] as Trade[][]) {
+      const shops = town(...trades)
+      shelve(shops, [0, 0], ([x]) => x !== 10, luck)
+      const open = shops.filter(({ door }) => door[0] !== 10)
+      assert.equal(guns(open).size, GUNS.length)
+      assert.ok(shops.length < 2 || !shops[1].goods.some(({ gun }) => gun))
+    }
+  }
+})
+
+test('only some shops sell guns, each with a few, and which ones changes every game', () => {
+  const shops = () => town(...(Array(40).fill('tools') as Trade[]))
+  const [one, two] = [shops(), shops()]
+  shelve(one, [0, 0], undefined, LUCK[3])
+  shelve(two, [0, 0], undefined, LUCK[4])
+  const stocked = one.filter(({ goods }) => goods.some(({ gun }) => gun))
+  assert.ok(stocked.length <= 14 && stocked.every(({ goods }) => goods.filter(({ gun }) => gun).length <= 4))
+  const where = (all: typeof one, gun: string) => all.findIndex(({ goods }) => goods.some((good) => good.gun === gun))
+  assert.ok(GUNS.filter((gun) => where(one, gun) !== where(two, gun)).length > GUNS.length / 2)
+})
+
+test('the pistol you can afford at the start is at one of the two closest gun sellers', () => {
+  for (const luck of LUCK) {
+    const shops = town(...(Array(30).fill('pawn') as Trade[]))
+    shelve(shops, [0, 0], undefined, luck)
+    const sellers = shops.filter(({ goods }) => goods.some(({ gun }) => gun))
+    assert.ok(sellers.slice(0, 2).some(({ goods }) => goods.some(({ gun }) => gun === 'm1911')))
+  }
+})
+
+test('any shop with guns sells ammo for the ones carried', () => {
+  const [shop] = town('guns')
+  const few = shop.goods.filter(({ gun }) => gun === 'glock')
+  assert.deepEqual(stock(few, ['glock', 'ak47']).map(({ gun }) => gun), ['glock', 'ak47'])
+  assert.equal(stock([], ['glock']).length, 0)
 })
 
 test('a store sells what that exact kind of store would have', () => {
@@ -67,7 +101,7 @@ test('only two guns are carried and a third replaces the one in hand', () => {
 test('you start with a knife and no gun', () => {
   const pockets = new Pockets()
   assert.deepEqual([pockets.melee, pockets.held, pockets.guns.length], ['knife', null, 0])
-  assert.equal(pockets.offer({ label: 'Gunsmith', price: 0, detail: '', mark: 'm1911', tune: true }).blocked, 'No gun')
+  assert.equal(pockets.offer({ label: 'Gunsmith', price: 0, detail: '', tune: true }).blocked, 'No gun')
 })
 
 test('any gun can be bought first, with money the only limit', () => {

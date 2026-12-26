@@ -1,9 +1,10 @@
+import type { Icon } from './icons'
 import * as THREE from 'three'
 import { Cop, type Kind, type Target } from './cops'
 import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
-import { BLOWS, BOX, GUNS, Pockets, REWARD, SHOTS, type Good, type Gun, type Melee, type Thrown } from './goods'
+import { BLOWS, BOX, GUNS, Pockets, REWARD, SHOTS, type Good, type Gun, type Melee, type Thrown, stock } from './goods'
 import { LOOT, LootPile, type Loot } from './loot'
 import { LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { eased, hold, type Away } from './hold'
@@ -20,6 +21,16 @@ import { Rounds, wave } from './rounds'
 import { sounds } from './sound'
 import type { Ground, Point, Road } from './town'
 
+export interface Prompt {
+  key?: 'E' | 'V'
+  icons: Icon[]
+  note?: string
+  label: string
+  lacking?: boolean
+}
+
+const ASSISTED = 45
+const CHEST = 1.3
 const DOOR = 3.5
 const POOL = 28
 const SWAT = 4
@@ -154,7 +165,8 @@ export class Game {
   downed = 0
   near: Shop | null = null
   pick = 0
-  notice = { text: '', left: 0 }
+  browsing = false
+  notice: { icons: Icon[]; label: string; left: number } = { icons: [], label: '', left: 0 }
   gains: number[] = []
   unseen = FORGET
   hurt = 0
@@ -198,6 +210,8 @@ export class Game {
   private flash = new THREE.PointLight('#ffd08a', 0, 14)
   private ray = new THREE.Vector3()
   private side = new THREE.Vector3()
+
+  pedal: [throttle: number, steer: number] = [0, 0]
 
   constructor(private world: World) {
     const { person, scene, player, roads } = world
@@ -283,7 +297,7 @@ export class Game {
   }
 
   trigger(down: boolean) {
-    this.firing = down && !this.stopped
+    this.firing = down && !this.stopped && !this.browsing
   }
 
   get open() {
@@ -300,7 +314,20 @@ export class Game {
   }
 
   get good(): Good | null {
-    return this.near?.goods[this.pick] ?? null
+    return this.shelf[this.pick] ?? null
+  }
+
+  get shelf() {
+    return this.near ? stock(this.near.goods, this.pockets.guns) : []
+  }
+
+  browse(open: boolean) {
+    const { player } = this.world
+    this.browsing = player.still = open && this.near !== null
+    this.pick = 0
+    if (!this.browsing) return
+    this.firing = player.sighting = false
+    this.queue = 0
   }
 
   get broken() {
@@ -318,20 +345,21 @@ export class Game {
     return !this.near && this.box.near(x, z)
   }
 
-  get prompt() {
-    if (this.driving || this.stopped) return ''
+  get prompt(): Prompt | null {
+    if (this.driving || this.stopped || this.browsing) return null
     const { x, z } = this.world.player.position
     const { stage, missing, left } = this.getaway
     if (this.getaway.beside(x, z)) {
-      if (stage === 'warming') return `Engine  ${Math.ceil(left)}`
-      if (stage === 'ready') return 'E  Drive'
-      return missing.length ? `Needs ${missing.map(({ part }) => PARTS[part].label.toLowerCase()).join(', ')}` : 'E  Start car'
+      if (stage === 'warming') return { icons: ['engine'], note: String(Math.ceil(left)), label: 'Engine warming up' }
+      if (stage === 'ready') return { key: 'E', icons: ['car'], label: 'Drive' }
+      if (missing.length) return { icons: ['car', ...missing.map(({ part }) => part)], label: `Needs ${missing.map(({ part }) => PARTS[part].label.toLowerCase()).join(', ')}`, lacking: true }
+      return { key: 'E', icons: ['engine'], label: 'Start car' }
     }
-    if (this.mark) return 'V  Takedown'
-    if (this.near) return ''
-    if (this.boxed && this.box.state === 'shut') return `E  Mystery box · $${BOX}`
-    if (this.boxed && this.box.state === 'offer') return `E  Take ${SHOTS[this.box.prize].label}`
-    return this.broken ? 'E  Rebuild · $10' : ''
+    if (this.mark) return { key: 'V', icons: ['knife'], label: 'Takedown' }
+    if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
+    if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
+    if (this.boxed && this.box.state === 'offer') return { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
+    return this.broken ? { key: 'E', icons: ['mend'], note: '+$10', label: 'Rebuild barricade' } : null
   }
 
   toss(kind: Thrown) {
@@ -428,7 +456,7 @@ export class Game {
     const { getaway } = this
     const { player } = this.world
     this.firing = false
-    const crash = getaway.drive(delta, player.keys)
+    const crash = getaway.drive(delta, player.keys, this.pedal)
     if (crash > 3) {
       sounds.thud()
       player.shake = 1
@@ -454,18 +482,10 @@ export class Game {
   }
 
   use() {
-    if (this.driving) return
+    if (this.driving || this.stopped) return
+    if (this.browsing) return this.purchase()
     if (this.getaway.beside(this.world.player.position.x, this.world.player.position.z)) return this.road()
-    if (this.good) {
-      if (this.pockets.buy(this.good)) {
-        this.stow()
-      this.queue = 0
-        this.since = 9
-        if (this.good.disguise) this.vanish()
-        sounds.buy()
-      } else sounds.empty()
-      return
-    }
+    if (this.near) return this.browse(true)
     if (this.boxed) {
       if (this.box.state === 'offer') {
         this.pockets.take(this.box.take())
@@ -487,6 +507,17 @@ export class Game {
     sounds.thud()
   }
 
+  private purchase() {
+    const { good } = this
+    if (!good || !this.pockets.buy(good)) return sounds.empty()
+    this.pick = Math.max(0, this.shelf.indexOf(good))
+    this.stow()
+    this.queue = 0
+    this.since = 9
+    if (good.disguise) this.vanish()
+    sounds.buy()
+  }
+
   private vanish() {
     this.unseen = FORGET
     for (const cop of this.cops) cop.sees = false
@@ -503,16 +534,33 @@ export class Game {
   }
 
   next(step: number) {
-    if (this.near && this.near.goods.length > 1) {
-      this.pick = (this.pick + step + this.near.goods.length) % this.near.goods.length
+    if (this.browsing) {
+      this.pick = (this.pick + step + this.shelf.length) % this.shelf.length
       return
     }
     const { guns, held } = this.pockets
     if (guns.length && held) this.hold((guns.indexOf(held) + step + guns.length) % guns.length)
   }
 
+  swap() {
+    const { guns, held } = this.pockets
+    if (guns.length && held) this.hold((guns.indexOf(held) + 1) % guns.length)
+  }
+
+  targets() {
+    const { camera, field, player } = this.world
+    const { x, y, z } = camera.position
+    return this.cops
+      .filter((cop) => cop.standing && cop.position.distanceTo(player.position) < ASSISTED && field.clear(player.position.x, player.position.z, cop.position.x, cop.position.z))
+      .map(({ position }) => {
+        const [dx, dy, dz] = [position.x - x, position.y + CHEST - y, position.z - z]
+        const turn = Math.atan2(-dx, -dz) - player.yaw
+        return { yaw: Math.atan2(Math.sin(turn), Math.cos(turn)), pitch: -Math.atan2(dy, Math.hypot(dx, dz)) - player.pitch }
+      })
+  }
+
   skip() {
-    const goods = this.near?.goods ?? []
+    const goods = this.browsing ? this.shelf : []
     const kind = ({ gun }: Good) => (gun ? SHOTS[gun].rack : 'Gear')
     const next = goods.findIndex((good, i) => i > this.pick && kind(good) !== kind(goods[this.pick]))
     if (goods.length) this.pick = Math.max(0, next)
@@ -580,8 +628,8 @@ export class Game {
     this.gains.push(paid)
   }
 
-  private say(text: string) {
-    this.notice = { text, left: 2.5 }
+  private say(label: string, ...icons: Icon[]) {
+    this.notice = { icons, label, left: 2.5 }
   }
 
   private supply() {
@@ -611,7 +659,7 @@ export class Game {
     }
     if (LOOT[kind].power) sounds.pickup()
     else sounds.buy()
-    this.say(LOOT[kind].label)
+    this.say(LOOT[kind].label, ...LOOT[kind].icons)
   }
 
   begin() {
@@ -640,8 +688,10 @@ export class Game {
     player.chased = this.rounds.phase === 'round' || this.standing > 0
     player.wind = this.pockets.perks.has('wind') ? 2 : 1
     const near = this.driving ? null : this.shopNear()
-    if (near !== this.near) this.pick = 0
-    this.near = near
+    if (near !== this.near) {
+      this.near = near
+      this.browse(false)
+    }
     this.safe = Math.max(0, this.safe - delta)
     this.swing = Math.max(0, this.swing - delta)
     const before = THROW - this.throwing
@@ -666,11 +716,11 @@ export class Game {
     if (this.getaway.stage === 'warming') this.rounds.waiting = Math.max(this.rounds.waiting, CROWD)
     if (this.getaway.update(delta)) {
       this.rounds.waiting = Math.min(this.rounds.waiting, CROWD)
-      this.say('Car ready')
+      this.say('Car ready', 'car', 'got')
       sounds.rise()
     }
-    for (const label of this.driving ? [] : this.getaway.collect(delta, player.position.x, player.position.z)) {
-      this.say(label)
+    for (const part of this.driving ? [] : this.getaway.collect(delta, player.position.x, player.position.z)) {
+      this.say(PARTS[part].label, part)
       sounds.pickup()
     }
     const event = this.rounds.update(delta, this.standing)
@@ -776,7 +826,7 @@ export class Game {
     const { x, z } = this.world.player.position
     if (this.getaway.stage !== 'none' || this.rounds.round - this.arrived < HOLD || !this.getaway.appear(this.world.shops, [x, z])) return
     this.guard()
-    this.say('Getaway car')
+    this.say('Getaway car', 'car')
   }
 
   private send() {
@@ -808,12 +858,13 @@ export class Game {
     this.calm = 0
     this.pockets.health = Math.max(0, this.pockets.health - damage * (this.pockets.perks.has('numb') ? 0.67 : 1))
     this.hurt = 1
+    if (this.browsing) this.browse(false)
     sounds.hurt()
     if (this.pockets.health > 0) return
     if (this.pockets.rise()) {
       this.safe = 3
       for (const cop of this.cops) if (cop.standing) cop.stagger(3)
-      this.say('Revived')
+      this.say('Revived', 'revive')
       sounds.rise()
       return
     }
@@ -849,7 +900,7 @@ export class Game {
       sounds.clang()
       return
     }
-    if (hit.cop === quiet) this.say('Takedown')
+    if (hit.cop === quiet) this.say('Takedown', 'knife')
     this.wound(hit.cop, hit.cop === quiet ? Infinity : BLOWS[melee].damage, REWARD.melee, this.ray.clone().setY(0).normalize().multiplyScalar(0.7), hit.cop.position.clone().setY(hit.cop.position.y + 1.25))
   }
 
