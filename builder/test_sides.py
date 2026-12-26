@@ -1,6 +1,6 @@
 import numpy as np
 
-from sides import agree, corners, position, stretch
+from sides import agree, corners, outdoors, position, shared_tone, stretch
 
 WALL = {"building": 0, "edge": 1, "start": (0, 0), "end": (20, 0), "length": 20, "out": (0, -1), "bottom": 0, "top": 5}
 
@@ -44,3 +44,19 @@ def test_two_spots_must_put_the_wall_in_the_same_place():
     flat = textured(2)
     assert agree([(1, photo(0, 0), flat), (1, photo(5, 0), flat)], WALL, False)
     assert not agree([(1, photo(0, 0), flat), (1, photo(5, 0), np.roll(flat, 30, axis=1))], WALL, False)
+
+
+def test_a_short_jog_at_the_corner_is_skipped():
+    assert [front["edge"] for _, front in corners(WALL, {(0, 3): {"out": (1, 0), "edge": 3}}, 5)] == [3]
+
+
+def test_a_color_needs_two_spots_that_agree():
+    shade = lambda *color: (np.array(color), np.array(color), 0.05)
+    assert shared_tone([((0, 0), shade(120, 100, 80))]) is None
+    assert shared_tone([((0, 0), shade(120, 100, 80)), ((5, 0), shade(40, 60, 90))]) is None
+    assert shared_tone([((0, 0), shade(120, 100, 80)), ((5, 0), shade(124, 102, 80))]) == ("#7a6550", 0.05)
+
+
+def test_leaves_and_sky_are_not_wall_colors():
+    assert outdoors((190, 176, 88)) and outdoors((30, 138, 255))
+    assert not any(outdoors(color) for color in ((139, 98, 79), (186, 181, 152), (161, 171, 158), (174, 120, 93)))

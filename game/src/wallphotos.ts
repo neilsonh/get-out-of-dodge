@@ -55,12 +55,19 @@ export interface WallPhoto {
   span?: [number, number]
   side?: boolean
   color?: string
+  grain?: number
 }
 
 export async function loadWallPhotos(name: string) {
   const reply = await fetch(`/${name}/walls/walls.json`)
   if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return []
   return ((await reply.json()) as WallPhoto[]).filter((view) => view.view === 0)
+}
+
+export async function loadSides(name: string) {
+  const reply = await fetch(`/${name}/walls/sides.json`)
+  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return []
+  return (await reply.json()) as { building: number; edge: number; color: string; grain: number }[]
 }
 
 export async function loadTones(name: string) {

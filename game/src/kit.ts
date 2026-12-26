@@ -15,8 +15,8 @@ export type Layers = Record<Surface | 'glass' | 'pane', Chunks>
 
 export function skinOf(finish: string, color: THREE.Color): Surface {
   if (finish !== 'brick') return finish as Surface
-  const { s, l } = color.getHSL({ h: 0, s: 0, l: 0 })
-  return s < 0.16 || l > 0.62 ? 'painted' : 'brick'
+  const { h, s, l } = color.getHSL({ h: 0, s: 0, l: 0 })
+  return s < 0.16 || l > 0.62 || (h > 0.13 && h < 0.94) ? 'painted' : 'brick'
 }
 
 function shade(color: THREE.Color, amount: number) {

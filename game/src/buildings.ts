@@ -235,7 +235,7 @@ function fillBlank(frame: Frame, trim: Batch, pane: Batch, { from, to }: Blank, 
 export interface Covered {
   from: number
   to: number
-  side?: string
+  side?: SideWall
 }
 
 function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, Covered>, plan: Plan, sides: Map<number, SideWall>) {
@@ -269,7 +269,7 @@ function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: 
       for (const part of blanks([photo.from, photo.to], frame.length)) fillBlank(frame, trim, pane, part, building, house, tint.clone().lerp(color, 0.4), yards)
       return
     }
-    if (side) {
+    if (side?.alley) {
       for (const one of alleyOpenings(building.seed + i, frame.length, building.height)) {
         if (!yards.open(building, frame, one.u) || (photo && one.u > photo.from - 1 && one.u < photo.to + 1)) continue
         if (one.kind === 'door') addDoor(frame, trim, pane, solid, one, house, color)
@@ -421,6 +421,7 @@ export function addBuildings(
   materials: Materials,
   paint: PaintSheet | null,
   bare: Map<string, Covered> = new Map(),
+  tones: Map<string, { color: string; grain: number }> = new Map(),
 ) {
   const painted = new Map((paint?.walls ?? []).map((wall) => [edgeKey(wall.id, wall.edge), wall]))
   const sheet = paint?.size ?? [1, 1]
@@ -468,8 +469,10 @@ export function addBuildings(
     const sides = new Map<number, SideWall>()
     if (shop && !building.gable) for (const edge of alleyEdges(building, data.buildings)) if (!bare.has(edgeKey(building.id, edge))) sides.set(edge, alleyWall(building.seed))
     building.points.forEach((_, edge) => {
-      const color = bare.get(edgeKey(building.id, edge))?.side
-      if (color) sides.set(edge, sideWall(color))
+      const key = edgeKey(building.id, edge)
+      const tone = tones.get(key)
+      const side = bare.get(key)?.side ?? (tone && !bare.has(key) ? sideWall(tone.color, tone.grain, sides.has(edge)) : null)
+      if (side) sides.set(edge, side)
     })
     if (door >= 0 && style === 'store') {
       const [a, b] = [building.points[door], building.points[(door + 1) % building.points.length]]

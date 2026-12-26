@@ -45,7 +45,8 @@ test('alley openings stay inside the wall', () => {
 })
 
 test('a side wall seen in a photo keeps its color and is brick only when it is red', () => {
-  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f' })
+  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f', alley: true })
   assert.equal(sideWall('#b9a48c').skin, 'stucco')
   assert.equal(sideWall('#8fa09b').skin, 'stucco')
+  assert.equal(sideWall('#a08c74', 0.09).skin, 'stone')
 })

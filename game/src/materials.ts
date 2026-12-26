@@ -8,6 +8,8 @@ const LEVEL = 0.35
 const ROUGH: Partial<Record<Surface, number>> = { metal: 0.5, asphalt: 0.95, brick: 0.92 }
 const BUMP: Partial<Record<Surface, number>> = { trim: 0.25, stucco: 0.7, painted: 0.8, shingle: 1.2 }
 
+const SCALE: Partial<Record<Surface, number>> = { stone: 0.45 }
+
 const PLAIN = new Set<Surface>(['shingle', 'painted'])
 
 export const NOISE = `
@@ -125,7 +127,7 @@ export async function loadMaterials(): Promise<Materials> {
       })
       material.color.setScalar(1 / LEVEL)
       const ground = name === 'asphalt' || name === 'concrete'
-      return [name, worn(material, sizes[file as Surface], ground ? 0.6 : 0.985, ground ? 0.42 : 0.3, PLAIN.has(name))] as const
+      return [name, worn(material, sizes[file as Surface] * (SCALE[name] ?? 1), ground ? 0.6 : 0.985, ground ? 0.42 : 0.3, PLAIN.has(name))] as const
     }),
   )
   return Object.fromEntries(entries) as Materials

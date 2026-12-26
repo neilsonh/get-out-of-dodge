@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { sideWall } from './alleys'
 import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
@@ -14,7 +15,7 @@ import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
 import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
-import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { shelve } from './goods'
@@ -79,13 +80,14 @@ await addProps(scene, props, ground, data)
 const wallPhotos = !drawn ? await loadWallPhotos(name) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, color]))
+const sideTones = new Map((!drawn ? await loadSides(name) : []).map((side) => [`${data.buildings[side.building].id}:${side.edge}`, side]))
 const bare = new Map<string, Covered>(
   wallPhotos.map((view) => {
     const [from, to] = view.span ?? [0, view.length]
-    return [`${data.buildings[view.building].id}:${view.edge}`, { from, to, side: view.side ? view.color : undefined }]
+    return [`${data.buildings[view.building].id}:${view.edge}`, { from, to, side: view.side && view.color ? sideWall(view.color, view.grain) : undefined }]
   }),
 )
-const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare)
+const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)
 const walls = new Walls([...data.buildings, ...cars])
