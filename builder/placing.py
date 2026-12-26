@@ -38,12 +38,11 @@ def around(pixels, camera, wall):
 
 
 def sides(values, reach):
-    padded = np.concatenate([np.full((reach, *values.shape[1:]), np.nan), values, np.full((reach, *values.shape[1:]), np.nan)])
-    windows = np.lib.stride_tricks.sliding_window_view(padded, reach, axis=0)
-    left, right = windows[: len(values)], windows[reach : reach + len(values)]
-    known = [np.isfinite(side).mean(axis=-1) > 0.5 for side in (left, right)]
-    middle = [np.where(good, np.nanmedian(np.where(good[..., None], side, 0), axis=-1), np.nan) for side, good in zip((left, right), known)]
-    return np.nan_to_num(np.abs(middle[0] - middle[1]))
+    edge = np.full((reach, *values.shape[1:]), np.nan)
+    windows = np.lib.stride_tricks.sliding_window_view(np.concatenate([edge, values, edge]), reach, axis=0)
+    known = np.isfinite(windows).mean(axis=-1) > 0.5
+    middle = np.where(known, np.nanmedian(np.where(known[..., None], windows, 0), axis=-1), np.nan)
+    return np.nan_to_num(np.abs(middle[: len(values)] - middle[reach : reach + len(values)]))
 
 
 def read(picture, empty, kinds, top):

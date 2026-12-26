@@ -10,6 +10,7 @@ from scipy import ndimage
 from camera import offset, shift
 from facade import squared
 from finder import BUILDING, GREEN, SKY, Finder
+from relief import Depth
 from photos import DARK, DENSITY, SKIPPED, WHOLE, lead
 
 ROOT = Path(__file__).parent.parent
@@ -53,6 +54,11 @@ SAME = 0.5
 BLEND = 24
 REACH = 120
 FOOT = 100
+LONG = 20
+FLAT = 0.6
+STEEP = 2.0
+SMALLER = 4
+LEAST = 0.2
 BLOCK = 8
 HALF = 128
 
@@ -215,7 +221,28 @@ def filled(base, other):
     return Image.fromarray(mixed.clip(0, 255).astype("uint8"), "RGBA")
 
 
-def prepare(target, building, edge, views):
+def steepness(near, kinds, shown):
+    rows, columns = near.shape
+    band = slice(int(rows * 0.25), int(rows * 0.85))
+    solid = ((kinds == BUILDING) & shown)[band]
+    held = np.where(solid, np.maximum(near[band], 0.01), np.nan)
+    enough = solid.mean(axis=0) > 0.25
+    if enough.mean() < LEAST:
+        return 0.0
+    line = np.nanmedian(held[:, enough], axis=0)
+    return float(np.log(np.percentile(line, 92) / np.percentile(line, 8)))
+
+
+def slant(cleaner, depth, picture):
+    near = depth.near(picture)
+    size = near.shape[::-1]
+    small = picture.resize((max(64, picture.width // SMALLER), max(48, picture.height // SMALLER)), Image.BILINEAR)
+    kinds = np.asarray(Image.fromarray(cleaner.finder.kinds(small).astype("uint8")).resize(size, Image.NEAREST))
+    shown = np.asarray(picture.resize(size, Image.NEAREST), "f4").sum(axis=2) > DARK
+    return steepness(near, kinds, shown)
+
+
+def prepare(target, building, edge, views, slanted=lambda picture: 0.0):
     files = [target / f"{building}-{edge}-{entry['view']}.webp" for entry in views]
     full = [Image.open(file).convert("RGBA") for file in files]
     pictures = [picture.convert("RGB") for picture in full]
@@ -225,6 +252,9 @@ def prepare(target, building, edge, views):
     crisp = [crispness(picture) for picture in pictures]
     sharpest = max(max(crisp), 1e-6)
     worth = {number: CRISP * crisp[number] / sharpest - odd[number] - 2 * (1 - views[number].get("open", 1)) for number in range(len(views))}
+    if len(views) > 1 and views[0]["length"] > LONG:
+        for number in worth:
+            worth[number] -= float(np.clip(slanted(pictures[number]) - FLAT, 0, STEEP))
     return files, full, pictures, whole, worth
 
 
@@ -236,13 +266,13 @@ def main():
     for entry in record:
         if not entry.get("clean"):
             groups.setdefault((entry["building"], entry["edge"]), []).append(entry)
-    cleaner = Cleaner()
+    cleaner, depth = Cleaner(), Depth()
     swapped = erased = left = joined = 0
     dropped = set()
     tones = json.loads((target / TONES).read_text()) if (target / TONES).exists() else {}
     for (building, edge), views in groups.items():
         views.sort(key=lambda entry: entry["view"])
-        files, full, pictures, whole, worth = prepare(target, building, edge, views)
+        files, full, pictures, whole, worth = prepare(target, building, edge, views, lambda picture: slant(cleaner, depth, picture))
         for entry in views:
             entry["clean"] = True
             entry.pop("relief", None)

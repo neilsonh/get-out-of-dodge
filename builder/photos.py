@@ -49,6 +49,7 @@ SLIDE = 160
 CLEARLY = 45
 NARROWEST = 5
 SMALL = 2048
+PLENTY = 10
 SKIPPED = "skipped.json"
 DARK = 24
 WHOLE = 0.92
@@ -312,6 +313,8 @@ def main():
             for wall in walls.near(photo["east"], photo["north"], CLEARLY):
                 key = wall["building"], wall["edge"]
                 if key not in chosen or wall["length"] < NARROWEST or (walls.town["buildings"][key[0]]["id"], key[1]) in walls.shapes_by_wall:
+                    continue
+                if len(seen_from.get(key, ())) == PLENTY:
                     continue
                 if score(wall, photo) > 0 and framed(wall, photo) >= FRAMED and walls.clear(wall, photo["east"], photo["north"]):
                     seen_from.setdefault(key, []).append(look(finder, pixels, camera, wall))

@@ -1,7 +1,8 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, faces, filled, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
+from finder import BUILDING
+from clean import LEVEL, SOFT, faces, filled, steepness, hollow, level_share, odd_shares, open_sky, sharpness, treetops, usable, wall_tone
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -138,3 +139,17 @@ def test_a_gap_is_not_filled_from_a_photo_of_something_else():
     part = blocks(3)
     part[:, 500:] = 0
     assert filled(Image.fromarray(part), Image.fromarray(blocks(8))) is None
+
+
+def test_a_nearer_wall_in_front_reads_as_steep():
+    kinds, shown = np.full((40, 100), BUILDING), np.ones((40, 100), bool)
+    flat = np.full((40, 100), 3.0)
+    blocked = flat.copy()
+    blocked[:, 40:] = 20
+    assert steepness(flat, kinds, shown) == 0
+    assert steepness(blocked, kinds, shown) > 1.5
+
+
+def test_a_photo_with_hardly_any_building_is_not_judged():
+    near = np.linspace(1, 20, 100)[None].repeat(40, axis=0)
+    assert steepness(near, np.zeros((40, 100), int), np.ones((40, 100), bool)) == 0
