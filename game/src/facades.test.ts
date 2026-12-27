@@ -40,3 +40,12 @@ test('tenants share the front in order without crowding', () => {
   assert.deepEqual(shared.map(({ name }) => name), ['A', 'B', 'C', 'D'])
   shared.slice(1).forEach(({ at }, i) => assert.ok(at - shared[i].at >= 7.4))
 })
+
+test('a big place of worship is a hall with tall windows and a small one stays a house', () => {
+  assert.equal(styleOf(look({ use: 'temple', height: 35, area: 1700 })), 'hall')
+  assert.equal(styleOf(look({ use: 'religious', height: 3, area: 3000, crowned: true })), 'hall')
+  assert.equal(styleOf(look({ use: 'church', height: 5, area: 300 })), 'home')
+  assert.equal(styleOf(look({ use: 'office', height: 22, crowned: true })), 'ribbon')
+  const [first] = panes('hall', 30, 35)
+  assert.ok(first.top - first.bottom > 4)
+})

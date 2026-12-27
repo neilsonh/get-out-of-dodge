@@ -15,6 +15,8 @@ from shapely import wkb
 from grade import grade
 from listing import listed
 from outline import trace
+from parts import STORY, assemble, belongs
+from pits import without_pits
 from roofs import scanned_roof
 from widths import measure
 
@@ -40,13 +42,24 @@ ROAD_WIDTHS = {
     "cycleway": 2.5,
 }
 CURBED = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
+ON_FOOT = {"footway", "path", "steps", "pedestrian", "cycleway"}
 MARKED = {"crosswalk", "sidewalk"}
+NATURAL = {"resource_extraction", "recreation", "golf", "winter_sports", "landfill"}
 GREEN = 0.12
 LOW = 2
+TALL_FLOORS = 3
 
 
 def buried(levels):
     return bool(levels) and all(rule["value"] < 0 and not rule["between"] for rule in levels)
+
+
+def tunnel(flags):
+    return any("is_tunnel" in flag["values"] and not flag["between"] for flag in flags or ())
+
+
+def lowered(scan, drop):
+    return {key: value if key == "samples" else round(value - drop, 2) for key, value in scan.items()}
 
 
 def read_layer(folder, layer, columns):
@@ -109,6 +122,34 @@ class Town:
     def local(self, coords):
         return [[round(x - self.x, 2), round(self.y - y, 2)] for x, y, *_ in coords]
 
+    def around_center(self, shape):
+        return shapely.transform(self.project(shape), lambda xy: xy - (self.x, self.y))
+
+    def fill_pits(self):
+        buildings = [(self.around_center(shape), key) for shape, key in read_layer(self.folder, "building", "id")]
+        segments = [
+            (self.around_center(shape), kind)
+            for shape, kind, roads, rails in read_layer(self.folder, "segment", "class, road_flags, rail_flags")
+            if not tunnel(roads) and not tunnel(rails)
+        ]
+        natural = [self.around_center(shape) for shape, kind in read_layer(self.folder, "water", "subtype") if kind != "human_made"]
+        natural += [self.around_center(shape) for shape, kind in read_layer(self.folder, "land_use", "subtype") if kind in NATURAL]
+        streets = [shape for shape, kind in segments if kind in CURBED]
+        ways = [shape for shape, kind in segments if kind not in ON_FOOT]
+        filled = without_pits(self.ground, [shape for shape, _ in buildings], streets, ways, natural)
+        lift = filled - self.ground
+        self.ground = filled
+        if self.scan is None or not lift.any():
+            return lift
+        self.scan = self.scan - lift.repeat(2, 0).repeat(2, 1)
+        for shape, key in buildings:
+            if key in self.measured:
+                x, y = shape.representative_point().coords[0]
+                row, column = int(self.size / 2 - y), int(x + self.size / 2)
+                if 0 <= row < self.size and 0 <= column < self.size:
+                    self.measured[key] = lowered(self.measured[key], float(lift[row, column]))
+        return lift
+
     def heights(self, coords):
         points = np.asarray(coords)
         columns = np.clip((points[:, 0] - self.bounds.left).astype(int), 0, self.size - 1)
@@ -134,11 +175,14 @@ class Town:
             return "#777777"
         return "#%02x%02x%02x" % tuple(int(v) for v in np.median(pixels, axis=1))
 
-    def shape_height(self, key, mapped, area, gabled):
-        fallback = mapped or (4 if area < 380 else 6)
+    def under_trees(self, key, mapped):
         scan = self.measured.get(key)
-        under_trees = scan and mapped and scan["middle"] > mapped + TREE_GAP
-        if not scan or under_trees:
+        return bool(scan and mapped and scan["middle"] > mapped + TREE_GAP)
+
+    def shape_height(self, key, mapped, area, gabled, floors=None):
+        fallback = mapped or (floors * STORY if floors and floors >= TALL_FLOORS else 4 if area < 380 else 6)
+        scan = self.measured.get(key)
+        if not scan or self.under_trees(key, mapped):
             wall = max(2.7, fallback * 0.75) if gabled else max(3, fallback)
             return wall, wall + 1.6
         if not gabled:
@@ -148,14 +192,43 @@ class Town:
 
     def shell(self, key, mapped, polygon):
         scan = self.measured.get(key)
-        if self.scan is None or not scan:
-            return None
-        if mapped and scan["middle"] > mapped + TREE_GAP:
+        if self.scan is None or not scan or self.under_trees(key, mapped):
             return None
         found = scanned_roof(self.scan, self.bounds, polygon, max(2.5, scan["eave"]))
         if not found:
             return None
-        points, heights, faces, edge = found
+        return self.surface(*found)
+
+    def building_parts(self):
+        found = {}
+        if not (self.folder / "building_part.parquet").exists():
+            return found
+        for shape, owner, hidden, *rest in read_layer(
+            self.folder,
+            "building_part",
+            "building_id, is_underground, height, min_height, num_floors, roof_shape, roof_height, roof_direction",
+        ):
+            if not hidden:
+                found.setdefault(owner, []).extend((polygon, *rest) for polygon in parts(self.project(shape), "Polygon"))
+        return found
+
+    def risen(self, key, polygon, height, floors, roof, pieces):
+        whole = roof[0] and roof[1] and not pieces
+        if whole:
+            pieces = [(polygon, height, None, floors, *roof)]
+        measured = None if whole or self.under_trees(key, height) else self.measured.get(key, {}).get("middle")
+        body, tops = assemble(polygon, pieces, height, measured)
+        return body, [
+            {
+                "points": self.local((shell[0][: shell[3]] if shell else list(shape.exterior.coords)[:-1])),
+                "base": round(base, 2),
+                "height": round(wall, 2),
+                "shell": self.surface(*shell) if shell else None,
+            }
+            for shape, base, wall, shell in tops
+        ]
+
+    def surface(self, points, heights, faces, edge):
         return {
             "points": self.local(points),
             "heights": [round(float(h), 2) for h in heights],
@@ -165,13 +238,15 @@ class Town:
 
     def buildings(self):
         found = []
-        for shape, key, height, name, use in read_layer(
-            self.folder, "building", "id, height, names.primary, class"
+        pieces = self.building_parts()
+        for shape, key, height, name, use, floors, *roof in read_layer(
+            self.folder, "building", "id, height, names.primary, class, num_floors, roof_shape, roof_height, roof_direction"
         ):
             for polygon in parts(self.project(shape), "Polygon"):
                 if self.box.contains(polygon) and polygon.area >= 12:
                     polygon = shapely.orient_polygons(polygon.simplify(0.2))
-                    found.append((polygon, key, height, name, use))
+                    detached = key in pieces and not belongs(polygon, pieces[key])
+                    found.append((polygon, key, *((None, name, use, None) if detached else (height, name, use, floors)), roof))
         mapped = [item[0] for item in found]
         index = near = shapely.STRtree(mapped)
         if self.scan is not None:
@@ -189,7 +264,7 @@ class Town:
             ]
         result = []
         ids = distinct([key for _, key, *_ in found])
-        for (polygon, key, height, name, use), drawn, own in zip(found, mapped, ids):
+        for (polygon, key, height, name, use, floors, roof), drawn, own in zip(found, mapped, ids):
             ring = list(polygon.exterior.coords)[:-1]
             around = self.heights(ring)
             rectangle = polygon.minimum_rotated_rectangle
@@ -201,18 +276,22 @@ class Town:
                 and polygon.area < 380
                 and polygon.area / rectangle.area > 0.8
             )
-            wall, ridge = self.shape_height(key, height, polygon.area, gabled)
+            wall, ridge = self.shape_height(key, height, polygon.area, gabled, floors)
             in_row = neighbors >= 2
             shell = (
                 None if gabled or in_row else self.shell(key, height, polygon)
             )
             if shell:
                 wall = min(shell["rim"])
+            body, tops = (None, []) if gabled or shell else self.risen(key, drawn, height, floors, roof, pieces.get(key, []))
+            if tops:
+                wall, ridge = body, None
             result.append(
                 {
                     "id": own,
                     "points": self.local(ring),
                     "shell": shell,
+                    "tops": tops,
                     "low": round(float(around.min()), 2),
                     "floor": round(float(np.median(around)), 2),
                     "height": round(wall, 2),
@@ -329,6 +408,7 @@ def main():
     town = Town(ROOT / "raw" / args.name)
     target = ROOT / "towns" / args.name
     target.mkdir(parents=True, exist_ok=True)
+    lift = town.fill_pits()
     buildings = town.buildings()
     roads = town.roads()
     trees = town.trees(buildings, roads)
@@ -368,7 +448,8 @@ def main():
     )
     print(
         f"{len(buildings)} buildings, {len(roads)} roads, "
-        f"{len(places)} places, {len(trees)} trees"
+        f"{len(places)} places, {len(trees)} trees, "
+        f"{(lift > 0.1).sum()} square metres of pit filled"
     )
 
 
