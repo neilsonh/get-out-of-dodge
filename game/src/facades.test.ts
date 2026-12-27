@@ -10,6 +10,11 @@ test('a tall building whose photo shows blue glass is a glass tower', () => {
   assert.ok(cold('#2d3f5e') && !cold('#8a8a8a'))
 })
 
+test('a mapped material settles whether a tall building is glass', () => {
+  assert.equal(styleOf(look({ height: 60, material: 'glass', use: 'hotel' })), 'glass')
+  assert.equal(styleOf(look({ height: 60, material: 'brick', color: '#2d3f5e' })), 'grid')
+})
+
 test('a house never becomes an office', () => {
   assert.equal(styleOf(look({ area: 180, tenants: 2 })), 'home')
   assert.equal(styleOf(look({ area: 1200, pitched: true })), 'home')

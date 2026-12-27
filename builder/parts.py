@@ -12,7 +12,35 @@ SPIRE = 1.5
 SLENDER = 3
 STEEPEST = 1 / 3
 DOME_STEPS = 6
+VIVID = 0.55
+DULLED = 0.45
+DARKEST, BRIGHTEST = 40, 240
 PITCHED = {"pyramidal", "dome", "gabled", "hipped", "skillion"}
+
+
+def painted(color):
+    if not color or color[0] != "#" or len(color) not in (4, 7):
+        return None
+    digits = color[1:] if len(color) == 7 else "".join(digit * 2 for digit in color[1:])
+    bands = np.array([int(digits[at : at + 2], 16) for at in (0, 2, 4)], float)
+    top = max(bands.max(), 1)
+    strong = (top - bands.min()) / top
+    if strong > VIVID:
+        bands = (top - (top - bands) * VIVID / strong) * (1 - DULLED * (strong - VIVID))
+    return "#%02x%02x%02x" % tuple(int(band) for band in bands.clip(DARKEST, BRIGHTEST))
+
+
+def dressed(color, material, parts):
+    standing_parts = [part for part in parts if not part[2]] or parts
+
+    def usual(spot):
+        shares = {}
+        for part in standing_parts:
+            if part[spot]:
+                shares[part[spot]] = shares.get(part[spot], 0) + part[0].length
+        return max(shares, key=shares.get, default=None)
+
+    return color or usual(-2), material or usual(-1)
 
 
 def across(polygon):
@@ -124,7 +152,7 @@ def roof(polygon, wall, peak, shape, facing):
 
 def standing(footprint, parts):
     solids, found = [], []
-    for polygon, height, base, floors, shape, rise, facing in parts:
+    for polygon, height, base, floors, shape, rise, facing, *look in parts:
         if polygon.area < SMALLEST or polygon.intersection(footprint).area < OVERLAP * polygon.area:
             continue
         polygon = shapely.orient_polygons(shapely.Polygon(polygon.exterior).simplify(0.2))
@@ -134,7 +162,7 @@ def standing(footprint, parts):
         wall, peak = level
         if not base:
             solids.append((polygon, wall))
-        found.append((polygon, base or 0, max(wall, base or 0), peak, shape, facing))
+        found.append((polygon, base or 0, max(wall, base or 0), peak, shape, facing, *look))
     return solids, found
 
 
@@ -148,10 +176,10 @@ def assemble(footprint, parts, mapped, measured=None):
     if not body:
         return None, []
     tops = []
-    for polygon, base, wall, peak, shape, facing in found:
+    for polygon, base, wall, peak, shape, facing, *look in found:
         if peak <= body + ABOVE:
             continue
         base, wall = max(base, body), max(wall, body)
         shell = roof(polygon, wall, peak, shape, facing)
-        tops.append((polygon, base, wall if shell else peak, shell))
+        tops.append((polygon, base, wall if shell else peak, shell, *look))
     return body, tops

@@ -18,6 +18,12 @@ export function skyline({ crown, length, bottom, tall }: Pick<WallPhoto, 'crown'
   return [...(line[0][0] > 0 ? [[0, line[0][1]] as Point] : []), ...line, ...(line.at(-1)![0] < length ? [[length, line.at(-1)![1]] as Point] : [])]
 }
 
+export function reachOver({ span: [start, end], reach }: Pick<WallPhoto, 'span' | 'reach'>, from: number, to: number) {
+  if (!reach?.length) return Infinity
+  const bay = (at: number) => Math.min(reach.length - 1, Math.max(0, Math.floor(((at - start) / Math.max(0.01, end - start)) * reach.length)))
+  return Math.max(...reach.slice(bay(from), bay(to) + 1))
+}
+
 export function patch(line: Point[], view: Pick<WallPhoto, 'length' | 'bottom' | 'tall'>, [a, b]: readonly [Point, Point], proud: number, [left, bottom, right, top]: Tile = WHOLE): Patch {
   const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const out = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long]

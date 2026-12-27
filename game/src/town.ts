@@ -43,6 +43,8 @@ export interface Top {
   base: number
   height: number
   shell: Shell | null
+  wall?: string | null
+  material?: string | null
 }
 
 export interface Building {
@@ -58,6 +60,8 @@ export interface Building {
   gable: Point[] | null
   name: string | null
   use?: string | null
+  wall?: string | null
+  material?: string | null
   seed: number
 }
 
@@ -103,6 +107,7 @@ export interface WallPhoto {
   tall: number
   crown: Point[] | null
   span: [number, number]
+  reach?: number[]
   color: string
   shades: (string | null)[]
   stamp: number

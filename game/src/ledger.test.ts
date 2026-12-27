@@ -47,6 +47,15 @@ test('a picture takes the place of the made-up windows it covers and brings out 
   assert.deepEqual(seen(), [0, 8])
 })
 
+test('windows above a picture that does not reach the roof stay', () => {
+  const { ledger, seen } = built([
+    { x: 2, color: white, mark: { part: 'dressing', from: 2, to: 3, low: 4 } },
+    { x: 4, color: white, mark: { part: 'dressing', from: 2, to: 3, low: 31 } },
+  ])
+  ledger.swap(wall, [0, 10], () => 30)
+  assert.deepEqual(seen(), [4])
+})
+
 test('another wall keeps its windows', () => {
   const { ledger, seen } = built([{ x: 2, color: white, mark: { part: 'dressing', from: 2, to: 3 } }])
   ledger.swap(wallOf(7, 4), [0, 10])

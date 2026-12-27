@@ -15,7 +15,7 @@ from shapely import wkb
 from grade import grade
 from listing import listed
 from outline import trace
-from parts import STORY, assemble, belongs
+from parts import STORY, assemble, belongs, dressed, painted
 from pits import without_pits
 from roofs import scanned_roof
 from start import start
@@ -207,16 +207,16 @@ class Town:
         for shape, owner, hidden, *rest in read_layer(
             self.folder,
             "building_part",
-            "building_id, is_underground, height, min_height, num_floors, roof_shape, roof_height, roof_direction",
+            "building_id, is_underground, height, min_height, num_floors, roof_shape, roof_height, roof_direction, facade_color, facade_material",
         ):
             if not hidden:
                 found.setdefault(owner, []).extend((polygon, *rest) for polygon in parts(self.project(shape), "Polygon"))
         return found
 
-    def risen(self, key, polygon, height, floors, roof, pieces):
+    def risen(self, key, polygon, height, floors, roof, look, pieces):
         whole = roof[0] and roof[1] and not pieces
         if whole:
-            pieces = [(polygon, height, None, floors, *roof)]
+            pieces = [(polygon, height, None, floors, *roof, *look)]
         measured = None if whole or self.under_trees(key, height) else self.measured.get(key, {}).get("middle")
         body, tops = assemble(polygon, pieces, height, measured)
         return body, [
@@ -225,8 +225,10 @@ class Town:
                 "base": round(base, 2),
                 "height": round(wall, 2),
                 "shell": self.surface(*shell) if shell else None,
+                "wall": painted(color),
+                "material": material,
             }
-            for shape, base, wall, shell in tops
+            for shape, base, wall, shell, color, material in tops
         ]
 
     def surface(self, points, heights, faces, edge):
@@ -240,14 +242,17 @@ class Town:
     def buildings(self):
         found = []
         pieces = self.building_parts()
-        for shape, key, height, name, use, floors, *roof in read_layer(
-            self.folder, "building", "id, height, names.primary, class, num_floors, roof_shape, roof_height, roof_direction"
+        for shape, key, height, name, use, floors, color, material, *roof in read_layer(
+            self.folder,
+            "building",
+            "id, height, names.primary, class, num_floors, facade_color, facade_material, roof_shape, roof_height, roof_direction",
         ):
             for polygon in parts(self.project(shape), "Polygon"):
                 if self.box.contains(polygon) and polygon.area >= 12:
                     polygon = shapely.orient_polygons(polygon.simplify(0.2))
                     detached = key in pieces and not belongs(polygon, pieces[key])
-                    found.append((polygon, key, *((None, name, use, None) if detached else (height, name, use, floors)), roof))
+                    look = dressed(color, material, [] if detached else pieces.get(key, []))
+                    found.append((polygon, key, *((None, name, use, None) if detached else (height, name, use, floors)), roof, look))
         mapped = [item[0] for item in found]
         index = near = shapely.STRtree(mapped)
         if self.scan is not None:
@@ -265,7 +270,7 @@ class Town:
             ]
         result = []
         ids = distinct([key for _, key, *_ in found])
-        for (polygon, key, height, name, use, floors, roof), drawn, own in zip(found, mapped, ids):
+        for (polygon, key, height, name, use, floors, roof, look), drawn, own in zip(found, mapped, ids):
             ring = list(polygon.exterior.coords)[:-1]
             around = self.heights(ring)
             rectangle = polygon.minimum_rotated_rectangle
@@ -284,7 +289,7 @@ class Town:
             )
             if shell:
                 wall = min(shell["rim"])
-            body, tops = (None, []) if gabled or shell else self.risen(key, drawn, height, floors, roof, pieces.get(key, []))
+            body, tops = (None, []) if gabled or shell else self.risen(key, drawn, height, floors, roof, look, pieces.get(key, []))
             if tops:
                 wall, ridge = body, None
             result.append(
@@ -298,6 +303,8 @@ class Town:
                     "height": round(wall, 2),
                     "ridge": round(ridge, 2) if ridge else None,
                     "roof": self.roof_color(polygon),
+                    "wall": painted(look[0]),
+                    "material": look[1],
                     "gable": self.local(list(rectangle.exterior.coords)[:4])
                     if gabled
                     else None,

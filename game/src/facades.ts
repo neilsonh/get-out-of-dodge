@@ -7,6 +7,7 @@ export interface Look {
   use: string | null
   tenants: number
   color: string | null
+  material?: string | null
   roll: number
   crowned?: boolean
 }
@@ -37,21 +38,24 @@ const BIG = 900
 const FLOOR = 3.7
 const HALL_FLOOR = 9
 
+export const worship = (use?: string | null) => WORSHIP.has(use ?? '')
+
 export function cold(color: string) {
   const [r, , b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
   return b - r > 10
 }
 
-export function styleOf({ height, area, pitched, use, tenants, color, roll, crowned = false }: Look): Style {
-  if (crowned && (!use || WORSHIP.has(use))) return 'hall'
+export function styleOf({ height, area, pitched, use, tenants, color, material, roll, crowned = false }: Look): Style {
+  if (crowned && (!use || worship(use))) return 'hall'
   if (pitched || area < 250) return 'home'
   const known = use ? USES[use] : undefined
   const high = height >= TALL
-  if (use && WORSHIP.has(use) && (high || area >= BIG)) return 'hall'
+  if (worship(use) && (high || area >= BIG)) return 'hall'
   if (known === 'warehouse') return 'warehouse'
   if (high) {
+    if (material === 'glass') return 'glass'
     if (known === 'grid') return 'grid'
-    if (area > BIG / 2 && color && cold(color)) return 'glass'
+    if (!material && area > BIG / 2 && color && cold(color)) return 'glass'
     return known === 'ribbon' || (area > BIG && roll < 0.55) ? 'ribbon' : 'grid'
   }
   if (known === 'grid') return 'grid'

@@ -5,6 +5,7 @@ export interface Mark {
   part: 'dressing' | 'spare'
   from: number
   to: number
+  low?: number
 }
 
 export interface Span {
@@ -74,10 +75,10 @@ export class Ledger {
     for (const { key, amount, from, to } of stains) file(this.coats, key, { amount, buffer, from, to })
   }
 
-  swap(wall: number, [from, to]: readonly [number, number]) {
+  swap(wall: number, [from, to]: readonly [number, number], reach: (from: number, to: number) => number = () => Infinity) {
     const runs = this.runs.get(wall) ?? []
     const left = runs.filter(({ mark, order, from: first, to: last, kept }) => {
-      if (!kept && (mark.from >= to + JOINT || mark.to <= from - JOINT)) return true
+      if (!kept && (mark.from >= to + JOINT || mark.to <= from - JOINT || (mark.low ?? 0) >= reach(mark.from, mark.to))) return true
       if (kept) order.array.set(kept, first)
       else order.array.fill(0, first, last)
       order.addUpdateRange(first, last - first)

@@ -24,6 +24,7 @@ STRAIGHT, CLEAR, LEAFY = 0.8, 40, 0.3
 FACING, LONG = 0.57, 8
 BURNT = 250
 LOW, SEEN = 0.45, 0.3
+BAY = 2
 LIFT, FEWEST = 0.6, 50
 SURE, OVER = 0.6, 1.0
 KEPT = 48
@@ -36,6 +37,15 @@ def covered(alpha):
     if not len(seen):
         return [0.0, 0.0]
     return [round(int(seen[0]) / DENSITY, 2), round((int(seen[-1]) + 1) / DENSITY, 2)]
+
+
+def reached(alpha, span):
+    sides = (np.linspace(*span, max(1, round((span[1] - span[0]) / BAY)) + 1) * DENSITY).astype(int)
+    found = []
+    for left, right in zip(sides, sides[1:]):
+        rows = np.flatnonzero((alpha[:, left : max(right, left + 1)] > 127).mean(axis=1) > SEEN)
+        found.append(round((len(alpha) - int(rows[0])) / DENSITY, 1) if len(rows) else 0.0)
+    return found
 
 
 def shade(pixels, cover, bottom):
@@ -178,6 +188,7 @@ class Painter:
     def entry(self, wall, chosen, picture, stretch):
         saved(self.file(wall), picture)
         pixels, covers = np.asarray(picture), self.covers.get((wall["building"], wall["edge"]), ())
+        span = covered(pixels[..., 3])
         return {
             "building": wall["building"],
             "edge": wall["edge"],
@@ -194,7 +205,8 @@ class Painter:
             "move": [round(float(step), 2) for step in chosen["move"]],
             "rise": round(chosen["rise"], 2),
             "stretch": round(stretch, 3),
-            "span": covered(pixels[..., 3]),
+            "span": span,
+            "reach": reached(pixels[..., 3], span),
             "shades": [shade(pixels, cover, wall["bottom"]) for cover in covers],
         }
 

@@ -1,7 +1,7 @@
 import numpy as np
 import shapely
 
-from parts import assemble, belongs
+from parts import assemble, belongs, dressed, painted
 
 BLOCK = shapely.box(0, 0, 60, 30)
 TOWER = shapely.box(0, 10, 10, 20)
@@ -63,3 +63,23 @@ def test_floors_stand_in_for_a_missing_height():
 def test_a_detached_wing_does_not_own_the_parts():
     assert belongs(BLOCK, [part(TOWER, 60)])
     assert not belongs(shapely.box(100, 0, 120, 20), [part(TOWER, 60)])
+
+
+def test_a_tower_keeps_its_own_color_and_material():
+    _, tops = assemble(BLOCK, [(*part(BLOCK, 19), "#c0b0a0", "stone"), (*part(TOWER, 110), "#314b73", "glass")], 110)
+    assert [top[4:] for top in tops] == [("#314b73", "glass")]
+
+
+def test_a_building_without_a_color_takes_the_one_most_of_its_ground_floor_has():
+    parts = [(*part(BLOCK, 19), "#c0b0a0", "stone"), (*part(TOWER, 19), "#222222", None), (*part(BLOCK, 90, base=19), "#314b73", "glass")]
+    assert dressed(None, None, parts) == ("#c0b0a0", "stone")
+    assert dressed("#ffffff", None, parts) == ("#ffffff", "stone")
+    assert dressed(None, None, []) == (None, None)
+
+
+def test_pure_colors_become_believable_paint():
+    assert painted("#CAC3A9") == "#cac3a9"
+    assert painted("#000") == "#282828" and painted("#FFFFFF") == "#f0f0f0"
+    red, green, blue = (int(painted("#FF0000")[at : at + 2], 16) for at in (1, 3, 5))
+    assert red < 215 and green == blue > 80
+    assert painted(None) is None and painted("red") is None

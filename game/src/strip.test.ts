@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { patch, Shelves, skyline } from './strip.ts'
+import { patch, reachOver, Shelves, skyline } from './strip.ts'
 
 const view = { crown: null, length: 10, bottom: 100, tall: 6 }
 
@@ -10,6 +10,15 @@ test('a wall without a measured roofline has a flat top', () => {
 
 test('a measured roofline reaches both ends and stays inside the picture', () => {
   assert.deepEqual(skyline({ ...view, crown: [[2, 104], [5, 109], [9, 99]] }), [[0, 104], [2, 104], [5, 106], [9, 100], [10, 100]])
+})
+
+test('a picture reaches as high as its photo did at that part of the wall', () => {
+  const photo = { span: [2, 10] as [number, number], reach: [60, 40, 20, 15] }
+  assert.equal(reachOver(photo, 2, 3), 60)
+  assert.equal(reachOver(photo, 8.5, 9.5), 15)
+  assert.equal(reachOver(photo, 5, 7), 40)
+  assert.equal(reachOver(photo, 0, 12), 60)
+  assert.equal(reachOver({ span: [2, 10] }, 2, 3), Infinity)
 })
 
 test('the picture follows the roofline and faces away from the building', () => {

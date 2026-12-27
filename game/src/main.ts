@@ -26,6 +26,7 @@ import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { roam } from './roam'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
+import { wallColor } from './cladding'
 import { icon } from './icons'
 import { keep, settings } from './settings'
 import { listen, sounds } from './sound'
@@ -130,7 +131,12 @@ await addProps(town, props, ground, data)
 const backs = addBacks(town, data, matches, cars, roads, ground)
 const walled = ({ building }: WallPhoto) => !airy(data.buildings[building])
 const wallPhotos = drawn ? [] : (await loadWallPhotos(name)).filter(walled)
-const colors = new Map(Object.entries(drawn ? {} : await loadTones(name)).map(([building, { color }]) => [data.buildings[Number(building)].id, color]))
+const pictured = new Set(wallPhotos.map(({ building }) => building))
+const tones = drawn ? {} : await loadTones(name)
+const colors = new Map(data.buildings.flatMap((building, number): [string, string][] => {
+  const color = wallColor(building, tones[number]?.color, pictured.has(number))
+  return color ? [[building.id, color]] : []
+}))
 await loaded(0.53)
 const { glow, detail, hang, recolor } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
 await loaded(0.57)
@@ -472,7 +478,11 @@ ready = true
 performance.mark('ready')
 if (!eye && !drawn && (!query.has('bench') || query.has('paint'))) {
   roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
-    for (const [building, { color }] of Object.entries(tones)) recolor(Number(building), color)
+    for (const { building } of walls) pictured.add(building)
+    for (const [building, { color }] of Object.entries(tones)) {
+      const known = wallColor(data.buildings[Number(building)], color, pictured.has(Number(building)))
+      if (known) recolor(Number(building), known)
+    }
     photoWalls.hear(walls.filter(walled))
   })
 }
