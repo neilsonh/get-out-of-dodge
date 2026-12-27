@@ -22,6 +22,7 @@ export function clearance(middle: Point, spot: Point, others: Point[]) {
   }, Math.PI)
 }
 
+const STICKS = 0.8
 const TRIES = 13
 
 export function opening(mine: number, taken: number[], wide: number, free: (bearing: number) => boolean) {
@@ -63,4 +64,16 @@ export function edge([x, z]: Point, angle: number, ahead: number, across: number
   const along = inside((px - x) * fx + (pz - z) * fz, ahead)
   const over = inside((px - x) * fz - (pz - z) * fx, across)
   return [x + fx * along + fz * over, z + fz * along - fx * over]
+}
+
+export class Side {
+  private sign = 1
+  private left = 0
+
+  pick(sign: number, delta: number) {
+    this.left -= delta
+    if (this.left > 0 || !sign || sign === this.sign) return this.sign
+    this.left = STICKS
+    return (this.sign = sign)
+  }
 }

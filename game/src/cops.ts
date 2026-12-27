@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
-import { around, opening, parted } from './flank'
+import { around, opening, parted, Side } from './flank'
 import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
@@ -141,6 +141,8 @@ export class Cop {
   private shed = 0
   private board: Point | null = null
   private going: Point = [0, 0]
+  private around = new Side()
+  private past = new Side()
   private tread = 0
   private last: Point = [0, 0]
   private lying = 0
@@ -337,7 +339,7 @@ export class Cop {
     return away > 2.5 && !field.solid(...wide) && field.clear(x, z, wide[0], wide[1], WALL | CAR | BARRIER) ? wide : goal
   }
 
-  private close(target: Target, away: number, others: Cop[], field: Field, walls: Walls): Point | null {
+  private close(target: Target, away: number, others: Cop[], field: Field, walls: Walls, delta: number): Point | null {
     const { x, z } = target.position
     const bearing = ({ position }: Cop) => Math.atan2(position.x - x, position.z - z)
     const mine = bearing(this)
@@ -345,12 +347,13 @@ export class Cop {
     const spot = (at: number, far: number): Point => [x + Math.sin(at) * far, z + Math.cos(at) * far]
     const off = opening(mine, front, RING.wide, (at) => !field.solid(...spot(at, RING.at)) || walls.clear(...spot(at, RING.at), 0.4))
     if (off === null) return away < RING.second ? null : spot(mine, RING.second - 0.3)
-    return Math.abs(off) < 0.3 ? spot(mine + off, RING.at) : spot(mine + Math.sign(off) * Math.min(0.6, Math.abs(off)), Math.max(RING.second, away - 0.6))
+    return Math.abs(off) < 0.3 ? spot(mine + off, RING.at) : spot(mine + this.around.pick(Math.sign(off), delta) * Math.min(0.6, Math.abs(off)), Math.max(RING.second, away - 0.6))
   }
 
   private walk(goal: Point, pace: number, delta: number, others: Cop[], elbows = 0) {
     const { position } = this
     let [dx, dz] = [goal[0] - position.x, goal[1] - position.z]
+    let step = delta
     const long = Math.hypot(dx, dz) || 1
     dx /= long
     dz /= long
@@ -363,7 +366,8 @@ export class Cop {
       dx += (ox / gap) * push
       dz += (oz / gap) * push
       if (gap > ROOM * 1.4 || dx * ox + dz * oz > 0) continue
-      const side = Math.sign(dx * oz - dz * ox) || 1
+      const side = this.past.pick(Math.sign(dx * oz - dz * ox), step)
+      step = 0
       dx += (oz / gap) * side * 0.7
       dz -= (ox / gap) * side * 0.7
     }
@@ -582,7 +586,7 @@ export class Cop {
         goal = this.roam?.goal ?? null
       } else {
         this.roam = null
-        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls) : this.swerve(goal, direct, away, field)
+        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls, delta) : this.swerve(goal, direct, away, field)
         if (!goal && direct) this.turn(facing, delta)
       }
       if (goal) {

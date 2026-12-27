@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { around, clearance, edge, opening, outrun, parted } from './flank.ts'
+import { around, clearance, edge, opening, Side, outrun, parted } from './flank.ts'
 
 test('opposite lanes come at the player from opposite sides', () => {
   const [left, right] = [around([0, 0], [0, 20], -1), around([0, 0], [0, 20], 1)]
@@ -53,4 +53,16 @@ test('cops surround the outside of a car, not its middle', () => {
   assert.deepEqual(edge([10, 10], 0, 2, 0.7, [20, 10]), [10.7, 10])
   const [x, z] = edge([0, 0], Math.PI / 2, 2, 0.7, [9, 0])
   assert.ok(Math.abs(x - 2) < 1e-9 && Math.abs(z) < 1e-9)
+})
+
+test('a cop keeps to the side it chose instead of flipping between two', () => {
+  const side = new Side()
+  let flips = 0
+  let last = side.pick(1, 0.1)
+  for (let i = 0; i < 100; i++) {
+    const now = side.pick(i % 2 ? 1 : -1, 0.1)
+    if (now !== last) flips++
+    last = now
+  }
+  assert.ok(flips > 0 && flips <= 13)
 })
