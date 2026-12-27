@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { sectors } from './herd'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { uncrowded } from './crowd'
 import { nearestOnSegment, nearestRoad, type Ground, type Lots, type Point, type Road, type TownData } from './town'
@@ -79,6 +80,7 @@ export function parkingSpots(data: TownData, index: RoadIndex, lots: Lots | null
 }
 
 const MAST = 6.5
+const SECTOR = 200
 const HIGHWAY = 14
 const CURBSIDE = 4
 
@@ -86,7 +88,7 @@ function guessedHeight({ road, distance }: { road: Road; distance: number }) {
   return road.width >= HIGHWAY || distance > road.width / 2 + CURBSIDE ? 8.8 : 0
 }
 
-export function addLamps(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, mapped: { x: number; z: number }[], measured: [number, number, number][] | null) {
+export function addLamps(scene: THREE.Object3D, data: TownData, ground: Ground, index: RoadIndex, mapped: { x: number; z: number }[], measured: [number, number, number][] | null) {
   const guessed = mapped.length ? mapped : alongside(data, index, 26, (road) => road.width / 2 + 0.6, 0.5)
   const spots = measured ? measured.filter((light) => light[2] > 0).map(([x, z, height]) => ({ x, z, height })) : guessed.map(({ x, z }) => ({ x, z, height: guessedHeight(nearestRoad(data.roads, x, z)) }))
   const posts = spots.filter(({ height }) => height < MAST)
@@ -113,19 +115,23 @@ export function addLamps(scene: THREE.Scene, data: TownData, ground: Ground, ind
   const dummy = new THREE.Object3D()
   const place = (geometry: THREE.BufferGeometry, material: THREE.Material, group: typeof spots, tall: boolean, part: 'pole' | 'top' | 'base' = 'base') => {
     if (!group.length) return
-    const mesh = new THREE.InstancedMesh(geometry, material, group.length)
-    group.forEach(({ x, z, height }, i) => {
-      dummy.position.set(x, ground.at(x, z) + (part === 'top' ? height : tall ? 0 : 0.2), z)
-      dummy.scale.set(1, part === 'pole' ? height : 1, 1)
-      if (tall) {
-        const road = nearestRoad(data.roads, x, z)
-        dummy.rotation.y = Math.atan2(road.x - x, road.z - z)
-      } else dummy.rotation.y = 0
-      dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
-    })
-    mesh.castShadow = true
-    scene.add(mesh)
+    for (const mine of sectors(group.flatMap(({ x, z }) => [x, z]), SECTOR)) {
+      const mesh = new THREE.InstancedMesh(geometry, material, mine.length)
+      mine.forEach((from, i) => {
+        const { x, z, height } = group[from]
+        dummy.position.set(x, ground.at(x, z) + (part === 'top' ? height : tall ? 0 : 0.2), z)
+        dummy.scale.set(1, part === 'pole' ? height : 1, 1)
+        if (tall) {
+          const road = nearestRoad(data.roads, x, z)
+          dummy.rotation.y = Math.atan2(road.x - x, road.z - z)
+        } else dummy.rotation.y = 0
+        dummy.updateMatrix()
+        mesh.setMatrixAt(i, dummy.matrix)
+      })
+      mesh.castShadow = true
+      mesh.computeBoundingSphere()
+      scene.add(mesh)
+    }
   }
   place(post, dark, posts, false)
   place(bulb, glow, posts, false)

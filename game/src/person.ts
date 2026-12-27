@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
+import { bounded } from './bounded'
 import { armsOnly, enliven } from './flesh'
 import { breathe } from './breath'
 import { fabric, sewn, tailor, without } from './jacket'
@@ -326,6 +327,7 @@ export class Person {
       soldier.wear(vest('#5a5a3e'), 'Spine2', new THREE.Vector3(0, 0, 0))
       if (face.shades) soldier.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
       body.scale.multiplyScalar(face.tall)
+      bounded(body)
       return soldier
     })
   }

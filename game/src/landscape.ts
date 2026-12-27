@@ -18,7 +18,7 @@ const GRASS = new THREE.Color('#5f7440')
 const STALL = [2.75, 5]
 const ZEBRA = new THREE.Color('#e9e7e0')
 
-export function addTerrain(scene: THREE.Scene, data: TownData, ground: Ground, photo: THREE.Texture, cover: THREE.Texture | null, tint: THREE.Texture | null, materials: Materials) {
+export function addTerrain(scene: THREE.Object3D, data: TownData, ground: Ground, photo: THREE.Texture, cover: THREE.Texture | null, tint: THREE.Texture | null, materials: Materials) {
   if (cover && tint) frayed(materials.asphalt, cover, tint, materials.earth.map!, data.size)
   photo.colorSpace = THREE.SRGBColorSpace
   photo.anisotropy = 8
@@ -133,7 +133,7 @@ export function addTerrain(scene: THREE.Scene, data: TownData, ground: Ground, p
 
 const BANK = 0.7
 
-function addBanks(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, walks: Flat, material: THREE.Material) {
+function addBanks(scene: THREE.Object3D, data: TownData, ground: Ground, index: RoadIndex, walks: Flat, material: THREE.Material) {
   const position: number[] = []
   const uv: number[] = []
   const order: number[] = []
@@ -215,7 +215,7 @@ function drape(layer: Chunks, flat: Flat, ground: Ground, lift: number, color: T
   }
 }
 
-export function addRoads(scene: THREE.Scene, data: TownData, ground: Ground, index: RoadIndex, materials: Materials, street: Street | null, earth: THREE.Material, lots: Lots | null) {
+export function addRoads(scene: THREE.Object3D, data: TownData, ground: Ground, index: RoadIndex, materials: Materials, street: Street | null, earth: THREE.Material, lots: Lots | null) {
   const layers = { asphalt: new Chunks(), concrete: new Chunks(), earth: new Chunks() }
   const chunks = new Chunks()
   const ribbon = (road: Road, from: number, to: number, lift: number, layer: Chunks, color: THREE.Color, keep?: (x: number, z: number) => boolean) => {
