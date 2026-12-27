@@ -2,7 +2,7 @@ import numpy as np
 from PIL import Image
 
 from finder import BROAD, BUILDING, TALL
-from painter import Hand, Painter, covered, reached, saved, shade
+from painter import Hand, Painter, covered, evened, reached, saved, shade
 from photos import DENSITY
 
 WALL = {"building": 1, "edge": 2, "start": (0, 10), "end": (12, 10), "length": 12, "out": (0, -1), "bottom": 0, "top": 6, "line": [[0, 6], [12, 6]], "crown": None}
@@ -23,6 +23,18 @@ def test_a_picture_knows_how_high_its_photo_reached():
     found = reached(alpha, covered(alpha))
     assert found[0] == 700 / DENSITY and found[-1] == 400 / DENSITY
     assert reached(np.zeros((100, 400), "uint8"), [0.0, 0.0]) == [0.0]
+
+
+def test_a_photo_taken_in_the_shade_is_lit_up_until_its_bright_parts_would_burn_out():
+    def wall(value, part=0):
+        pixels = np.full((90, 90, 4), value, "uint8")
+        pixels[: 90 * part // 100] = 250
+        pixels[..., 3] = 255
+        return evened(pixels)
+
+    assert wall(60) > 2 > wall(110) > 1 > wall(220) > 0.6
+    assert wall(60, 20) == 1
+    assert evened(np.zeros((90, 90, 4), "uint8")) == 1
 
 
 def test_an_awning_takes_its_color_from_the_photo():

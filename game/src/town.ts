@@ -108,6 +108,7 @@ export interface WallPhoto {
   crown: Point[] | null
   span: [number, number]
   reach?: number[]
+  gain?: number
   color: string
   shades: (string | null)[]
   stamp: number

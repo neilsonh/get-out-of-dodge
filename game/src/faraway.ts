@@ -13,8 +13,10 @@ type Ends = readonly [Point, Point]
 export const codeOf = ({ building, edge }: { building: number; edge: number }) => `${building}:${edge}`
 
 export function paper(map: THREE.Texture, lift: number) {
-  return new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: lift ** 2 * -2 })
+  return new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: lift ** 2 * -2 })
 }
+
+export const glow = ({ gain = 1 }: Pick<WallPhoto, 'gain'>, corners: number) => new Array<number>(corners * 3).fill(gain)
 
 export async function picture(file: string) {
   const reply = await fetch(file)
@@ -45,7 +47,7 @@ class Sheet {
     this.most = most
     map.anisotropy = 4
     const geometry = new THREE.BufferGeometry()
-    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(most * 4 * size), size))
+    for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(most * 4 * size), size))
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(most * 6), 1))
     geometry.setDrawRange(0, 0)
     this.mesh = new THREE.Mesh(geometry, paper(map, 1))
@@ -57,7 +59,7 @@ class Sheet {
     return this.count >= this.most
   }
 
-  add(view: Pick<WallPhoto, 'length' | 'bottom' | 'tall'>, ends: Ends, tile: Tile) {
+  add(view: Pick<WallPhoto, 'length' | 'bottom' | 'tall' | 'gain'>, ends: Ends, tile: Tile) {
     const { geometry } = this.mesh
     const { places, spots, facing, order } = patch([[0, view.bottom + view.tall], [view.length, view.bottom + view.tall]], view, ends, BARELY, tile)
     const first = this.count++ * 4
@@ -66,7 +68,7 @@ class Sheet {
       attribute.addUpdateRange(from, values.length)
       attribute.needsUpdate = true
     }
-    for (const [name, values] of [['position', places], ['normal', facing], ['uv', spots]] as const) {
+    for (const [name, values] of [['position', places], ['normal', facing], ['color', glow(view, 4)], ['uv', spots]] as const) {
       const attribute = geometry.getAttribute(name) as THREE.BufferAttribute
       put(attribute, values, first * attribute.itemSize)
     }

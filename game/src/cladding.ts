@@ -29,14 +29,19 @@ function gray(color: string) {
   return Math.max(...bands) - Math.min(...bands) < GRAY * Math.max(...bands)
 }
 
-function evened(tone: string) {
+export function brightened(tone: string, gain: number) {
+  const color = new THREE.Color(tone)
+  return `#${color.setRGB(Math.min(1, color.r * gain), Math.min(1, color.g * gain), Math.min(1, color.b * gain), THREE.LinearSRGBColorSpace).getHexString()}`
+}
+
+export function evened(tone: string) {
   const color = new THREE.Color(tone)
   const light = 116 * Math.cbrt(Math.max(0.01, 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b)) - 16
   const lifted = (light + USUAL) / 2
-  return `#${color.multiplyScalar(((lifted + 16) / (light + 16)) ** 3).getHexString()}`
+  return brightened(tone, ((lifted + 16) / (light + 16)) ** 3)
 }
 
-export function wallColor({ wall, use, material }: Pick<Building, 'wall' | 'use' | 'material'>, tone: string | undefined, pictured: boolean) {
-  if (wall || !tone || pictured) return wall ?? tone
+export function wallColor({ wall, use, material }: Pick<Building, 'wall' | 'use' | 'material'>, tone: string | undefined) {
+  if (wall || !tone) return wall ?? undefined
   return (worship(use) || material === 'brick') && gray(tone) ? undefined : evened(tone)
 }

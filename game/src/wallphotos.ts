@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { codeOf, Faraway, paper, picture, read } from './faraway'
+import { codeOf, Faraway, glow, paper, picture, read } from './faraway'
 import { patch, skyline } from './strip'
 import type { Point, TownData, WallPhoto } from './town'
 
@@ -161,6 +161,7 @@ export class WallPhotos {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(facing, 3))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(glow(view, places.length / 3), 3))
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spots, 2))
     geometry.setIndex(order)
     spot.mesh = new THREE.Mesh(geometry, paper(map, 2))

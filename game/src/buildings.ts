@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
-import { brickOf, finishOf } from './cladding'
+import { brickOf, brightened, evened, finishOf } from './cladding'
 import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideWall, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { airy } from './roofs'
@@ -518,7 +518,8 @@ export function addBuildings(
     plainer.set(number, plains)
     const faces = building.points.map((_, edge): Face => {
       const coat = coatOf(wallOf(number, edge))
-      const color = hung.get(edgeKey(building.id, edge))?.color
+      const seen = hung.get(edgeKey(building.id, edge))?.color
+      const color = seen && evened(seen)
       if (alleys.has(edge)) {
         const side = color ? sideWall(color) : alleyWall(building.seed)
         return { skin: side.skin, tint: new Tint(side.color, coat), alley: true }
@@ -555,7 +556,7 @@ export function addBuildings(
       const shape = measured.get(edgeKey(building.id, edge))
       const photo = hung.get(edgeKey(building.id, edge))
       if (!shape?.covers.length) return
-      const porches = () => addPorches(layers, building, photo || row ? { ...shape, offset: 0 } : shape, wallOf(number, edge), floorAt(edge), roof, photo?.shades)
+      const porches = () => addPorches(layers, building, photo || row ? { ...shape, offset: 0 } : shape, wallOf(number, edge), floorAt(edge), roof, photo?.shades.map((shade) => shade && brightened(shade, photo.gain ?? 1)))
       if (photo || !own.length) porches()
       else dress(edge, 'spare', 0, Infinity, porches)
     })
@@ -578,8 +579,8 @@ export function addBuildings(
     const wall = wallOf(building, edge)
     ledger.swap(wall, span, (from, to) => bottom + reachOver(photo, from, to) - data.buildings[building].floor)
     plainer.get(building)?.delete(coatOf(wall))
-    ledger.paint(coatOf(wall), color)
-    for (const [i, shade] of shades.entries()) if (shade) ledger.paint(coatOf(wall, i + 1), shade)
+    ledger.paint(coatOf(wall), evened(color))
+    for (const [i, shade] of shades.entries()) if (shade) ledger.paint(coatOf(wall, i + 1), brightened(shade, photo.gain ?? 1))
   }
   const recolor = (building: number, color: string) => {
     for (const coat of plainer.get(building) ?? []) ledger.paint(coat, color)

@@ -131,10 +131,9 @@ await addProps(town, props, ground, data)
 const backs = addBacks(town, data, matches, cars, roads, ground)
 const walled = ({ building }: WallPhoto) => !airy(data.buildings[building])
 const wallPhotos = drawn ? [] : (await loadWallPhotos(name)).filter(walled)
-const pictured = new Set(wallPhotos.map(({ building }) => building))
 const tones = drawn ? {} : await loadTones(name)
 const colors = new Map(data.buildings.flatMap((building, number): [string, string][] => {
-  const color = wallColor(building, tones[number]?.color, pictured.has(number))
+  const color = wallColor(building, tones[number]?.color)
   return color ? [[building.id, color]] : []
 }))
 await loaded(0.53)
@@ -478,9 +477,8 @@ ready = true
 performance.mark('ready')
 if (!eye && !drawn && (!query.has('bench') || query.has('paint'))) {
   roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
-    for (const { building } of walls) pictured.add(building)
     for (const [building, { color }] of Object.entries(tones)) {
-      const known = wallColor(data.buildings[Number(building)], color, pictured.has(Number(building)))
+      const known = wallColor(data.buildings[Number(building)], color)
       if (known) recolor(Number(building), known)
     }
     photoWalls.hear(walls.filter(walled))

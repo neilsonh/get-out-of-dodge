@@ -25,6 +25,7 @@ FACING, LONG = 0.57, 8
 BURNT = 250
 LOW, SEEN = 0.45, 0.3
 BAY = 2
+USUAL, BLOWN = 66, 0.8
 LIFT, FEWEST = 0.6, 50
 SURE, OVER = 0.6, 1.0
 KEPT = 48
@@ -46,6 +47,17 @@ def reached(alpha, span):
         rows = np.flatnonzero((alpha[:, left : max(right, left + 1)] > 127).mean(axis=1) > SEEN)
         found.append(round((len(alpha) - int(rows[0])) / DENSITY, 1) if len(rows) else 0.0)
     return found
+
+
+def evened(pixels):
+    seen = pixels[::3, ::3].reshape(-1, 4)
+    seen = seen[seen[:, 3] > 127][:, :3]
+    if not len(seen):
+        return 1.0
+    light = (seen / 255.0) ** 2.2 @ (0.2126, 0.7152, 0.0722)
+    middle, high = np.maximum(np.percentile(light, (50, 90)), 0.01)
+    tone = 116 * np.cbrt(middle) - 16
+    return round(float(min((((tone + USUAL) / 2 + 16) / (tone + 16)) ** 3, max(1, BLOWN / high))), 2)
 
 
 def shade(pixels, cover, bottom):
@@ -207,6 +219,7 @@ class Painter:
             "stretch": round(stretch, 3),
             "span": span,
             "reach": reached(pixels[..., 3], span),
+            "gain": evened(pixels),
             "shades": [shade(pixels, cover, wall["bottom"]) for cover in covers],
         }
 
