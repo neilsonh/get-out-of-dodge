@@ -7,12 +7,12 @@ const even = () => 0.5
 const always = () => 0
 const never = () => 0.999
 
-test('three baton hits put a new player down and two never do', () => {
+test('four baton hits put a new player down and three never do', () => {
   const pockets = new Pockets()
-  for (let i = 0; i < 2; i++) pockets.suffer('baton', 1, never)
+  for (let i = 0; i < 3; i++) pockets.suffer('baton', 1, never)
   assert.ok(pockets.health > 0)
   const steady = new Pockets()
-  for (let i = 0; i < 3; i++) steady.suffer('baton', 1, even)
+  for (let i = 0; i < 4; i++) steady.suffer('baton', 1, even)
   assert.equal(steady.health, 0)
 })
 

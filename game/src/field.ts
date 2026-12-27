@@ -9,6 +9,8 @@ const REACH = 140
 const WIDE = REACH * 2 + 1
 const FAR = 65535
 const AHEAD = 10
+const POCKET = 600
+const SLIP = 8
 
 export class Field {
   readonly cells: Uint8Array
@@ -82,16 +84,33 @@ export class Field {
   }
 
   toward(x: number, z: number) {
-    const { steps, queue } = this
+    const { steps } = this
     const [c0, r0] = [Math.floor(x + this.half) - REACH, Math.floor(z + this.half) - REACH]
     if (this.ready && this.corner[0] === c0 && this.corner[1] === r0) return
     this.ready = true
     this.corner = [c0, r0]
     steps.fill(FAR)
-    let [head, tail] = [0, 0]
     const middle = REACH * WIDE + REACH
     steps[middle] = 0
-    queue[tail++] = middle
+    let reached = this.spread(middle)
+    if (reached >= POCKET) return
+    const around: [number, number][] = []
+    for (let dr = -SLIP; dr <= SLIP; dr++) for (let dc = -SLIP; dc <= SLIP; dc++) if (Math.hypot(dc, dr) <= SLIP) around.push([dc, dr])
+    for (const [dc, dr] of around.sort((a, b) => Math.hypot(...a) - Math.hypot(...b))) {
+      const at = (REACH + dr) * WIDE + REACH + dc
+      const [c, r] = [REACH + dc + c0, REACH + dr + r0]
+      if (steps[at] !== FAR || c < 0 || r < 0 || c >= this.side || r >= this.side || this.cells[r * this.side + c] & (WALL | CAR)) continue
+      steps[at] = Math.ceil(Math.hypot(dc, dr))
+      reached += this.spread(at)
+      if (reached >= POCKET) return
+    }
+  }
+
+  private spread(from: number) {
+    const { steps, queue } = this
+    const [c0, r0] = this.corner
+    let [head, tail] = [0, 0]
+    queue[tail++] = from
     const late: number[] = []
     let slow = 0
     while (head < tail || slow < late.length) {
@@ -110,6 +129,7 @@ export class Field {
         else queue[tail++] = next
       }
     }
+    return tail + late.length
   }
 
   reachable(x: number, z: number) {

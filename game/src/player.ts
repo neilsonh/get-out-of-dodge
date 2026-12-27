@@ -3,6 +3,7 @@ import { Feel } from './feel'
 import type { Person } from './person'
 import { nearestOnSegment, type Ground, type Point } from './town'
 
+const STEADY = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 const RADIUS = 0.45
 const CELL = 12
 const WALK = 5
@@ -98,6 +99,10 @@ export class Player {
   squat = 0
   eyes = 0
   first = false
+  mouse = 1
+  strode: ((kind: 'step' | 'land', loud: number) => void) | null = null
+  private walked = 0
+  private dropping = false
   readonly feel = new Feel()
   armed = false
   guard = 0
@@ -143,7 +148,7 @@ export class Player {
     addEventListener('mousemove', (event) => {
       if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons)) return
       if (this.pointing) return this.pointing(event.movementX, event.movementY)
-      this.look(-event.movementX * 0.0025 * this.fine, event.movementY * 0.002 * this.fine)
+      this.look(-event.movementX * 0.0025 * this.fine * this.mouse, event.movementY * 0.002 * this.fine * this.mouse)
     })
   }
 
@@ -222,6 +227,7 @@ export class Player {
     } else this.lift -= GRAVITY * delta
     this.position.y = Math.max(floor, this.position.y + this.lift * delta)
     const pace = amount ? speed : stepping ? 1 : 0
+    this.stride(pace, delta, grounded)
     this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift })
     this.person.update(delta, !pace ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', pace ? pace * (backward ? -1 : 1) : undefined)
     this.held += (Number(locked && this.armed) - this.held) * Math.min(1, delta * 10)
@@ -245,12 +251,22 @@ export class Player {
     })
   }
 
+  private stride(pace: number, delta: number, grounded: boolean) {
+    if (this.dropping && grounded) this.strode?.('land', 1)
+    this.dropping = !grounded
+    if (!grounded || !pace) return
+    this.walked += pace * delta
+    if (this.walked < 0.7 + pace * 0.14) return
+    this.walked = 0
+    this.strode?.('step', this.low ? 0.3 : Math.min(1.4, 0.4 + pace * 0.12))
+  }
+
   face() {
     this.aiming = 0.8
   }
 
   aim(camera: THREE.PerspectiveCamera) {
-    const wobble = this.shake * 0.02
+    const wobble = STEADY ? 0 : this.shake * 0.02
     const pitch = this.pitch - this.feel.view + (Math.random() - 0.5) * wobble
     const flat = Math.cos(pitch)
     const head = this.position.y + 1.7 - this.squat * 0.55

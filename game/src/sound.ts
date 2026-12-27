@@ -1,10 +1,12 @@
 import type { Harm } from './harm'
 import { SHOTS, type Gun, type Voice } from './goods'
 import type { Beat } from './reload'
+import { settings } from './settings'
 
 let context: AudioContext | null = null
 let hiss: AudioBuffer | null = null
 let master: AudioNode | null = null
+let output: GainNode | null = null
 let street: AudioNode | null = null
 let drone: GainNode | null = null
 let motor: { wave: OscillatorNode; soft: BiquadFilterNode } | null = null
@@ -17,7 +19,7 @@ function ready() {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     const squeeze = new DynamicsCompressorNode(context, { threshold: -14, ratio: 7, attack: 0.002, release: 0.18 })
     const curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4) * 0.96)
-    squeeze.connect(new GainNode(context, { gain: 0.32 })).connect(new WaveShaperNode(context, { curve })).connect(context.destination)
+    squeeze.connect(new GainNode(context, { gain: 0.32 })).connect(new WaveShaperNode(context, { curve })).connect((output = new GainNode(context, { gain: settings.sound }))).connect(context.destination)
     master = squeeze
     const long = Math.floor(context.sampleRate * 1.7)
     const echo = context.createBuffer(2, long, context.sampleRate)
@@ -98,6 +100,17 @@ export const sounds = {
     if (voice === 'rocket') burst(0.9, 1.1, 900, { type: 'bandpass', sweep: 260, after: 0.03, echo: 0.8 })
     else click(0.03, 3400, 0.08)
   },
+  volume: (level: number) => output?.gain.setTargetAtTime(level, output.context.currentTime, 0.02),
+  hit: () => (burst(0.42, 0.055, 1500, { sweep: 420 }), note(210, 85, 0.06, 0.3)),
+  head: () => (burst(0.6, 0.06, 3200, { sweep: 700 }), note(1250, 760, 0.07, 0.2, 'triangle'), note(180, 60, 0.09, 0.4)),
+  down: () => (burst(0.5, 0.16, 520, { after: 0.2, sweep: 140 }), note(120, 42, 0.18, 0.5, 'sine', 0.2)),
+  step: (loud: number) => burst(0.13 * loud, 0.07, 480 + Math.random() * 260, { sweep: 170 }),
+  land: () => (burst(0.28, 0.1, 520, { sweep: 130 }), note(95, 45, 0.09, 0.22)),
+  swap: () => (click(0, 1500, 0.22), click(0.09, 2300, 0.28)),
+  open: () => (burst(0.2, 0.1, 900, { type: 'bandpass', sweep: 380 }), note(880, 870, 0.3, 0.07, 'triangle', 0.06), note(1175, 1165, 0.35, 0.06, 'triangle', 0.16)),
+  close: () => burst(0.2, 0.1, 420, { type: 'bandpass', sweep: 220 }),
+  move: () => click(0, 2900, 0.09),
+  over: () => [196, 165, 131, 98].forEach((tone, i) => note(tone, tone * 0.97, 0.9, 0.24, 'triangle', i * 0.32)),
   cop: () => (burst(0.4, 0.16, 2300, { sweep: 500, echo: 0.6 }), note(160, 45, 0.1, 0.3)),
   blast: () => (burst(3.4, 1.3, 1800, { sweep: 90, echo: 2.4 }), note(95, 24, 1.1, 3.2), burst(0.5, 0.05, 4000, { type: 'highpass' })),
   flash: () => (burst(1.3, 0.12, 6000, { echo: 1.6 }), note(3100, 3000, 1.6, 0.05)),

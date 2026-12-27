@@ -67,3 +67,10 @@ test('driving a car away clears only its own space', () => {
   field.unblock(two)
   assert.ok(!field.solid(2.5, 0.5))
 })
+
+test('hiding in a gap too narrow for the path grid still leaves a way to you', () => {
+  const field = new Field(200, [box(-20, 1.1, 20, 6)], [box(-6, -2.5, 6, -0.6), box(5, -0.6, 6, 1.1), box(-6, -0.6, -5, 1.1)])
+  field.toward(0, 0.25)
+  assert.ok(field.distance(40, -30) < Infinity)
+  assert.ok(field.next(0, -20))
+})

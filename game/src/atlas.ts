@@ -14,7 +14,7 @@ const COUNTRY: [number, number, number, number] = [-125, 24.4, -66.8, 49.5]
 const LIMITS: [number, number, number, number] = [-150, 12, -42, 60]
 const [REGION, CLOSE, NEARBY, SHARP] = [9, 14.5, 12, 13]
 const REACH = 150
-const [WIDE, TALL] = [120, 20]
+const [DOT, LETTER, TALL] = [9, 8.5, 20]
 const SAME = 350
 const POLL = 1000
 const SHOWN: Trade[] = ['outdoors', 'guns', 'mart', 'pawn', 'gas']
@@ -82,12 +82,17 @@ const pins = places.map((place) => {
 })
 
 function untangle() {
-  const taken: { x: number; y: number }[] = []
-  for (const { place, pin } of pins) {
-    const at = map.project([place.lon, place.lat])
-    const crowded = taken.some((other) => Math.abs(other.x - at.x) < WIDE && Math.abs(other.y - at.y) < TALL)
-    pin.classList.toggle('crowded', crowded)
-    if (!crowded) taken.push(at)
+  const taken: { from: number; to: number; y: number }[] = []
+  const spots = pins.map((one) => ({ ...one, at: map.project([one.place.lon, one.place.lat]) }))
+  for (const { at } of spots) taken.push({ from: at.x - DOT, to: at.x + DOT, y: at.y })
+  for (const { place, pin, at } of spots) {
+    const long = DOT + 6 + place.label.length * LETTER
+    const free = (from: number, to: number) => !taken.some((other) => from < other.to && to > other.from && Math.abs(other.y - at.y) < TALL)
+    const right = free(at.x + DOT, at.x + long)
+    const left = !right && at.x > long && free(at.x - long, at.x - DOT)
+    pin.classList.toggle('flip', left)
+    pin.classList.toggle('crowded', !right && !left)
+    if (right || left) taken.push({ from: at.x - (left ? long : -DOT), to: at.x + (left ? -DOT : long), y: at.y })
   }
 }
 map.on('move', untangle)

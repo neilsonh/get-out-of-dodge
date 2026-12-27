@@ -16,6 +16,11 @@ const TALL = 1.75
 const PLATE = 650
 const WATCH = 26
 const POST = 5
+const STOP = 12
+const READY = 0.9
+const LUNGE = 8
+const FLINCH = { lasts: 0.45, pace: 0.2, again: 0.3 }
+const [STUCK, STIRRED] = [10, 1.5]
 
 export type Kind = 'patrol' | 'shield' | 'swat'
 
@@ -125,6 +130,10 @@ export class Cop {
   private speed = 5
   private wait = 0
   private dazed = 0
+  private rooted = 0
+  private flinch = 0
+  private still = 0
+  private mark: Point = [0, 0]
   private pose = 0
   private lying = 0
   private rock = 0
@@ -168,8 +177,9 @@ export class Cop {
     this.sees = false
     this.lying = this.rock = this.rocking = this.high = this.rising = 0
     this.fling.set(0, 0, 0)
-    this.wait = 0.8
-    this.dazed = 0
+    this.wait = this.rooted = 0.8
+    this.dazed = this.flinch = this.still = 0
+    this.mark = [x, z]
     this.roam = null
     this.raised = this.kick = 0
     this.dropped = null
@@ -187,6 +197,15 @@ export class Cop {
   stagger(time: number) {
     this.dazed = Math.max(this.dazed, time)
     this.sees = false
+  }
+
+  lost(delta: number) {
+    this.still += delta
+    if (this.post || this.dazed > 0 || Math.hypot(this.position.x - this.mark[0], this.position.z - this.mark[1]) > STIRRED) {
+      this.still = 0
+      this.mark = [this.position.x, this.position.z]
+    }
+    return this.still > STUCK
   }
 
   again(time: number) {
@@ -239,7 +258,10 @@ export class Cop {
       this.fling.copy(push)
     }
     if (this.health <= 0) this.drop(Boolean(push))
-    this.wait = Math.max(this.wait, 0.35)
+    if (this.flinch <= -FLINCH.again) {
+      this.flinch = FLINCH.lasts
+      this.wait = Math.max(this.wait, FLINCH.lasts)
+    }
     return this.health <= 0
   }
 
@@ -305,6 +327,10 @@ export class Cop {
       if (gap < CROWD && gap > 0.001) {
         dx += (ox / gap) * (1 - gap / CROWD) * 1.5
         dz += (oz / gap) * (1 - gap / CROWD) * 1.5
+        if (other.move !== 'idle') continue
+        const side = Math.sign(dx * oz - dz * ox) || 1
+        dx += (oz / gap) * side * 0.7
+        dz -= (ox / gap) * side * 0.7
       }
     }
     position.x += dx * pace * delta
@@ -500,21 +526,24 @@ export class Cop {
     let rate = 1
     let move: 'idle' | 'walk' | 'run' = 'idle'
     this.wait -= delta
+    this.rooted -= delta
+    this.flinch -= delta
     this.pose = Math.max(0, this.pose - delta)
-    const firing = this.armed && this.sees && away < RANGE
+    const firing = this.armed && this.sees && away < RANGE && (away < STOP || this.wait < READY)
     if (this.sees && (away < CLOSE || firing)) {
       this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
       if (firing) this.pose = 0.4
       if (this.wait <= 0 && (!firing || this.raised > 0.85)) {
         if (firing) this.kick = 1
+        else this.rooted = 0.5
         this.wait = away < CLOSE ? 1.2 : (1.3 + Math.random() * 0.8) * (this.kind === 'swat' ? 0.6 : 1)
         this.pose = 0.4
         const chance = Math.max(0.12, 0.7 - away / 50) * (target.sprinting ? 0.5 : 1)
         blow = firing ? { harm: this.kind === 'swat' ? 'rifle' : 'pistol', shot: true, hit: Math.random() < chance, from: this.position } : { harm: 'baton', shot: false, hit: true, from: this.position }
       }
-    } else if (this.wait <= 0 || !this.sees) {
+    } else if (this.rooted <= 0) {
       const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
-      let goal: Point | null = direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z)
+      let goal: Point | null = direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null)
       if (searching && field.distance(this.position.x, this.position.z) < 18) {
         if (!this.roam || (this.roam.left -= delta) < 0 || Math.hypot(this.roam.goal[0] - this.position.x, this.roam.goal[1] - this.position.z) < 1) this.roam = this.wander(field)
         goal = this.roam?.goal ?? null
@@ -530,7 +559,7 @@ export class Cop {
             blow = { harm: 'baton', shot: false, hit: false, from: this.position, board }
           }
         } else {
-          const pace = this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed
+          const pace = (this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
           move = pace < 3.4 ? 'walk' : 'run'
           rate = move === 'walk' ? pace / 1.7 : pace / 5
           this.walk(goal, pace, delta, others, walls, ground)

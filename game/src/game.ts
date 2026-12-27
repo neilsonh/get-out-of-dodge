@@ -147,6 +147,8 @@ const PRY = 2.5
 const ALARM = 2
 const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
 const PAID = 10
+const NAIL = 0.8
+const FROM_STATION = 0.4
 const BESIDE = 3
 const THROW = 0.95
 const PIN = 0.2
@@ -186,6 +188,7 @@ export class Game {
   wheel: [number, number] | null = null
   primed: Thrown | null = null
   private rebuilt = 0
+  private nailing = 0
   private poured = 0
   private lured = 0
   near: Shop | null = null
@@ -200,7 +203,7 @@ export class Game {
   meal: { good: Good; left: number } | null = null
   private grace = 0
   private dented = 0
-  struck = 0
+  struck: { kind: 'hit' | 'head' | 'down'; left: number } = { kind: 'hit', left: 0 }
   loading: Reload | null = null
   locked = false
   private known: Point = [0, 0]
@@ -368,11 +371,23 @@ export class Game {
 
   browse(open: boolean) {
     const { player } = this.world
+    if (this.browsing !== (open && this.near !== null)) sounds[this.browsing ? 'close' : 'open']()
     this.browsing = player.still = open && this.near !== null
     this.pick = 0
     if (!this.browsing) return
     this.firing = player.sighting = false
     this.queue = 0
+  }
+
+  get lead() {
+    if (this.rounds.round || this.pockets.guns.length || this.driving) return null
+    const { x, z } = this.world.player.position
+    const { money } = this.pockets
+    const near = this.world.shops
+      .filter(({ goods, trade }) => trade !== 'surplus' && trade !== 'army' && goods.some(({ gun, price }) => gun && price <= money))
+      .map(({ door }) => ({ x: door[0], z: door[1], away: Math.hypot(door[0] - x, door[1] - z) }))
+      .sort((a, b) => a.away - b.away)[0]
+    return near ?? null
   }
 
   get broken() {
@@ -592,6 +607,8 @@ export class Game {
       const car = this.fleet.near(x, z)
       return car ? this.board(car) : undefined
     }
+    if (this.nailing > 0) return
+    this.nailing = NAIL
     this.barriers.mend(barrier)
     if (this.rebuilt++ < PAID) this.gain(REWARD.hit)
     sounds.thud()
@@ -753,6 +770,7 @@ export class Game {
   next(step: number) {
     if (this.browsing) {
       this.pick = (this.pick + step + this.shelf.length) % this.shelf.length
+      sounds.move()
       return
     }
     const { guns, held } = this.pockets
@@ -787,6 +805,7 @@ export class Game {
     const gun = this.pockets.guns[slot]
     if (!gun || gun === this.pockets.held) return
     this.pockets.held = gun
+    sounds.swap()
     this.primed = null
     this.stow()
     this.queue = 0
@@ -905,7 +924,7 @@ export class Game {
     this.lapse = delta
     const { player, field, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
-    this.struck = Math.max(0, this.struck - delta)
+    this.struck.left = Math.max(0, this.struck.left - delta)
     this.change.left = Math.max(0, this.change.left - delta)
     for (const wound of this.wounds) wound.left -= delta
     this.wounds = this.wounds.filter(({ left }) => left > 0)
@@ -946,6 +965,9 @@ export class Game {
     for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => kind !== 'boards' || this.pockets.fits(1))) this.gather(kind)
     this.pour(delta)
     this.pry(delta)
+    this.barriers.update(delta)
+    this.nailing -= delta
+    if (this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
     const event = this.rounds.update(delta, this.standing)
     if (event === 'began') this.start()
     if (event === 'send' && !this.send()) this.rounds.waiting++
@@ -968,7 +990,10 @@ export class Game {
       }
       if (this.cops.some((cop) => cop.standing && cop.sees)) this.unseen = 0
       for (const cop of this.cops) {
-        if (this.rounds.phase !== 'round' || !cop.standing || cop.post || Math.hypot(cop.position.x - player.position.x, cop.position.z - player.position.z) < LOST) continue
+        if (this.rounds.phase !== 'round' || !cop.standing || cop.post) continue
+        const away = Math.hypot(cop.position.x - player.position.x, cop.position.z - player.position.z)
+        const lost = cop.lost(0.25) && away > 3 && !field.clear(cop.position.x, cop.position.z, player.position.x, player.position.z)
+        if (away < LOST && !lost) continue
         cop.leave()
         this.rounds.waiting++
       }
@@ -1054,7 +1079,7 @@ export class Game {
 
   private send() {
     const { field, ground, player, stations } = this.world
-    const { health, speed, armed, shield, swat } = wave(this.rounds.level)
+    const { health, runners, walk, run, armed, shield, swat } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT, POOL)) : undefined
@@ -1066,13 +1091,17 @@ export class Game {
       const away = Math.hypot(sx - x, sz - z)
       return away > NEAREST && away < FARTHEST && !field.solid(sx, sz) && field.distance(sx, sz) < Infinity
     }
-    const near = this.street.filter(fair)
+    let near = this.street.filter(fair)
+    if (!near.length) near = Array.from({ length: 90 }, (): Point => {
+      const [turn, far] = [Math.random() * Math.PI * 2, NEAREST + Math.random() * (FARTHEST - NEAREST)]
+      return [x + Math.sin(turn) * far, z + Math.cos(turn) * far]
+    }).filter(fair)
     if (!near.length) return false
     const shuffled = near.map((spot) => ({ spot, order: Math.random() })).sort((a, b) => a.order - b.order)
-    const station = stations.filter(fair)
+    const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
     const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
     const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
-    cop.arrive(sx, ground.at(sx, sz) + 0.16, sz, health * (kind === 'swat' ? 1.7 : 1), speed * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
+    cop.arrive(sx, ground.at(sx, sz) + 0.16, sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
     return true
   }
 
@@ -1096,6 +1125,7 @@ export class Game {
       return
     }
     this.rounds.end()
+    sounds.over()
     this.firing = false
     this.world.player.keys.clear()
     this.world.player.frozen = true
@@ -1349,8 +1379,10 @@ export class Game {
   }
 
   private wound(cop: Cop, damage: number, reward: number, push?: THREE.Vector3, spot?: THREE.Vector3) {
-    this.struck = 0.12
     if (cop.health <= 0) return
+    const head = reward === REWARD.head
+    if (this.struck.kind !== 'down' || this.struck.left <= 0) this.struck = { kind: head ? 'head' : 'hit', left: 0.14 }
+    sounds[head ? 'head' : 'hit']()
     cop.sees = true
     if (cop.post) cop.alert()
     if (!cop.hurt(this.powers.instant > 0 ? Infinity : damage, push, spot)) {
@@ -1358,6 +1390,8 @@ export class Game {
       return
     }
     this.downed++
+    this.struck = { kind: 'down', left: 0.32 }
+    sounds.down()
     this.earn(reward)
     if (!this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
     if (this.powered >= 4 || Math.random() > 0.05) return

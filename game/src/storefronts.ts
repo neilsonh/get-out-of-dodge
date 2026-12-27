@@ -73,6 +73,10 @@ export class Storefronts {
     mark.material.opacity = Math.min(1, (FAINT - away) / (FAINT - CLEAR))
   }
 
+  shrink(x: number, z: number) {
+    for (const mark of this.marks.values()) if (mark.visible) mark.scale.setScalar(WIDE * Math.min(1, (Math.hypot(mark.position.x - x, mark.position.z - z) + 1.6) / 9))
+  }
+
   private picture(trade: Shop['trade']) {
     const known = this.badges.get(trade)
     if (known) return known

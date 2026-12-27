@@ -6,6 +6,7 @@ import type { Ground, Point } from './town'
 const HALF = 2.1
 const BOARDS = 5
 const TOUCH = 2.4
+const SPLINTER = 0.8
 
 interface Barrier {
   a: Point
@@ -13,6 +14,7 @@ interface Barrier {
   middle: Point
   boards: THREE.Mesh[]
   up: number
+  since: number
   body: THREE.Group
   free: () => void
 }
@@ -53,7 +55,7 @@ export class Barriers {
     })
     this.scene.add(body)
     this.field.bar(a, b, true)
-    this.all.push({ a, b, middle, boards, up: BOARDS, body, free: this.walls.add(a, b) })
+    this.all.push({ a, b, middle, boards, up: BOARDS, since: 9, body, free: this.walls.add(a, b) })
     return true
   }
 
@@ -65,10 +67,15 @@ export class Barriers {
     barrier.boards[barrier.up++].visible = true
   }
 
+  update(delta: number) {
+    for (const barrier of this.all) barrier.since += delta
+  }
+
   strike([x, z]: Point) {
     const hit = this.all.map((barrier) => ({ barrier, away: Math.hypot(barrier.middle[0] - x, barrier.middle[1] - z) })).sort((a, b) => a.away - b.away)[0]
-    if (!hit || hit.away > HALF + 1.5) return
+    if (!hit || hit.away > HALF + 1.5 || hit.barrier.since < SPLINTER) return
     const { barrier } = hit
+    barrier.since = 0
     barrier.boards[--barrier.up].visible = false
     if (barrier.up > 0) return
     barrier.free()

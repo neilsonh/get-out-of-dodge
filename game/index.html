@@ -14,7 +14,7 @@
       <div id="top"><span id="phase"></span><strong id="clock"></strong><span id="left"></span></div>
       <div id="seen"></div>
       <div id="parts"></div>
-      <div id="aim"><i></i><i></i><i></i><i></i></div>
+      <div id="aim"><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div>
       <div id="scope" hidden></div>
       <div id="hits"></div>
       <div id="low" hidden></div>
@@ -54,13 +54,17 @@
         <label><input type="radio" name="view" value="third" checked />Over the shoulder</label>
         <label><input type="radio" name="view" value="first" />First person</label>
       </fieldset>
-      <dl class="keys"></dl>
+      <dl class="keys" data-few></dl>
       <div class="choices"><button id="go">Start</button><button id="back" class="quiet">Map</button></div>
     </dialog>
     <dialog id="pause">
       <h1>Paused</h1>
+      <div class="sliders">
+        <label><input id="sound" type="range" min="0" max="1" step="0.05" aria-label="Sound" /></label>
+        <label><input id="mouse" type="range" min="0.3" max="2.5" step="0.1" aria-label="Mouse speed" /></label>
+      </div>
       <dl class="keys"></dl>
-      <div class="choices"><button id="resume">Resume</button><button id="leave" class="quiet">Map</button></div>
+      <div class="choices"><button id="resume">Resume</button><button id="look" class="quiet">Town map</button><button id="leave" class="quiet">Quit</button></div>
     </dialog>
     <div id="atlas" hidden>
       <div id="chart"></div>

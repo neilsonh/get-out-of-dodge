@@ -24,7 +24,7 @@ test('a round lasts until the last officer is down', () => {
 test('later rounds are never easier', () => {
   for (let round = 1; round < 30; round++) {
     const [now, next] = [wave(round), wave(round + 1)]
-    assert.ok(next.count > now.count && next.health >= now.health && next.speed >= now.speed && next.armed >= now.armed)
+    assert.ok(next.count > now.count && next.health >= now.health && next.runners >= now.runners && next.walk >= now.walk && next.run >= now.run && next.armed >= now.armed)
   }
 })
 

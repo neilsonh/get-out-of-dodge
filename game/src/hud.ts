@@ -7,6 +7,8 @@ import { LEAVE } from './trip'
 import { SLOTS, type Slot } from './wheel'
 import { bearing } from './harm'
 
+const POINTS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']
+const WAIT = 700
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 const SHOWN = 7
@@ -178,12 +180,15 @@ export class Hud {
     const { fleet, runner } = this.game
     const { driving, mine, ways } = fleet
     const { x, z } = runner.position
+    const way = (px: number, pz: number) => `${POINTS[(Math.round((bearing(runner.yaw, px - x, pz - z) / Math.PI) * 4) + 8) % 8]} ${Math.round(Math.hypot(px - x, pz - z))} m`
     const rows: { icon?: Icon; text?: string; kind?: string }[][] = []
     if (driving) {
       rows.push([{ icon: 'gas', text: `${Math.floor(driving.gas)} mi`, kind: driving.gas < LEAVE ? 'low' : 'car' }])
-      if (ways.length) rows.push([{ icon: 'way', text: `${Math.round(Math.min(...ways.map(([px, pz]) => Math.hypot(px - x, pz - z))))} m`, kind: 'car' }])
-    } else if (mine) rows.push([{ icon: 'car', text: `${Math.round(Math.hypot(mine.x - x, mine.z - z))} m` }, { icon: 'gas', text: `${Math.floor(mine.gas)} mi`, kind: 'car' }])
-    fill(this.parts, 'Car', rows)
+      if (ways.length) rows.push([{ icon: 'way', text: way(...ways.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? a : b))), kind: 'car' }])
+    } else if (mine) rows.push([{ icon: 'car', text: way(mine.x, mine.z) }, { icon: 'gas', text: `${Math.floor(mine.gas)} mi`, kind: 'car' }])
+    const { lead } = this.game
+    if (lead) rows.push([{ icon: 'guns', text: way(lead.x, lead.z), kind: 'lead' }])
+    fill(this.parts, 'Nearby', rows)
   }
 
   private choose() {
@@ -289,12 +294,19 @@ export class Hud {
     if (prompt) fill(this.prompt, prompt.label, [[...(prompt.key ? [{ key: keyLabel(prompt.key) }] : []), ...prompt.icons.map((shape) => ({ icon: shape })), { text: prompt.note, kind: prompt.lacking ? 'lacking' : undefined }]])
     fill(this.notice, notice.left > 0 ? notice.label : '', notice.left > 0 ? [notice.icons.map((shape) => ({ icon: shape }))] : [])
     this.aim.style.setProperty('--open', `${Math.round(this.game.open)}px`)
-    this.aim.dataset.hit = String(this.game.struck > 0)
+    this.aim.dataset.hit = this.game.struck.left > 0 ? this.game.struck.kind : ''
     if (rounds.phase === 'over' && !this.over.open) {
       document.exitPointerLock()
       element('over-round').textContent = String(rounds.round)
       element('over-downed').textContent = String(this.game.downed)
       element('over-money').textContent = money(pockets.money)
+      element('map').hidden = true
+      const buttons = [...this.over.querySelectorAll('button')]
+      for (const button of buttons) button.disabled = true
+      setTimeout(() => {
+        for (const button of buttons) button.disabled = false
+        buttons[0].focus()
+      }, WAIT)
       this.over.showModal()
     }
   }

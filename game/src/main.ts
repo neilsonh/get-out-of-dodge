@@ -19,6 +19,9 @@ import { addProps, sortObjects, updateProps } from './props'
 import { loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
+import { icon } from './icons'
+import { keep, settings } from './settings'
+import { sounds } from './sound'
 import { addRim } from './rim'
 import { shelve } from './goods'
 import { Pumps } from './pumps'
@@ -147,14 +150,14 @@ game.onOutfit = () => person.change()
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !query.has('bench')
 
-let night = pack?.night ?? query.has('night')
+let night = pack?.night ?? (query.has('night') || settings.night)
 const menu = element<HTMLDialogElement>('start')
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 let landing = 1
 const grab = () => void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
 const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${name}]:checked`)!.value
 menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
-if (pack?.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
+if (pack?.first ?? settings.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
 menu.addEventListener('cancel', (event) => event.preventDefault())
 menu.addEventListener('change', () => {
   night = picked('time') === 'night'
@@ -163,23 +166,27 @@ menu.addEventListener('change', () => {
 element('go').addEventListener('click', () => {
   sessionStorage.removeItem('pack')
   player.first = picked('view') === 'first'
+  keep({ night, first: player.first })
   menu.close()
   grab()
   landing = still ? 1 : 0
   element('hud').hidden = !still
 })
 element('start-name').textContent = label
+const FEW = ['Move', 'Sprint', 'Attack', 'Aim', 'Use', 'Pack, hold', 'Town map', 'Start round']
 const listKeys = () => {
   const keys = document.body.dataset.pad ? PAD_KEYS() : KEYS
-  for (const list of document.querySelectorAll('.keys')) list.replaceChildren(...keys.flatMap(([key, does]) => [Object.assign(document.createElement('dt'), { textContent: key }), Object.assign(document.createElement('dd'), { textContent: does })]))
+  for (const list of document.querySelectorAll<HTMLElement>('.keys')) list.replaceChildren(...keys.filter(([, does]) => !('few' in list.dataset) || FEW.includes(does)).flatMap(([key, does]) => [Object.assign(document.createElement('dt'), { textContent: key }), Object.assign(document.createElement('dd'), { textContent: does })]))
 }
 addEventListener('padchange', listKeys)
 listKeys()
 
 const pause = element<HTMLDialogElement>('pause')
-const held = () => menu.open || pause.open || landing < 1
+let ready = query.has('bench') || eye !== null
+const held = () => !ready || menu.open || pause.open || landing < 1
 const hold = () => {
-  if (eye || query.has('bench') || held() || game.stopped) return
+  if (held() || eye || query.has('bench') || game.stopped) return
+  leaving(false)
   player.keys.clear()
   player.sighting = false
   game.trigger(false)
@@ -201,7 +208,31 @@ addEventListener('keydown', (event) => {
 })
 pause.addEventListener('close', grab)
 element('resume').addEventListener('click', () => pause.close())
-for (const id of ['leave', 'back']) element(id).addEventListener('click', () => location.assign('/'))
+element('back').addEventListener('click', () => location.assign('/'))
+const leave = element('leave')
+let sure = false
+const leaving = (now: boolean) => {
+  sure = now
+  leave.textContent = now ? 'Lose this run' : 'Quit'
+}
+leave.addEventListener('click', () => (sure ? location.assign('/') : leaving(true)))
+element('look').addEventListener('click', () => {
+  map.hidden = false
+  pause.close()
+})
+const slide = (name: 'sound' | 'mouse', apply: (value: number) => void) => {
+  const input = element<HTMLInputElement>(name)
+  input.before(icon(name))
+  input.value = String(settings[name])
+  apply(settings[name])
+  input.addEventListener('input', () => {
+    keep({ [name]: input.valueAsNumber })
+    apply(input.valueAsNumber)
+  })
+}
+slide('sound', (value) => sounds.volume(value))
+slide('mouse', (value) => (player.mouse = value))
+player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(loud))
 function setLight() {
   look.set(night)
   lamplight.set(night)
@@ -235,6 +266,7 @@ function resize() {
   const ratio = Math.min(devicePixelRatio, 1.5)
   renderer.setPixelRatio(ratio)
   renderer.setSize(innerWidth, innerHeight, false)
+  document.documentElement.style.setProperty('--size', String(Math.min(1.7, Math.max(0.85, innerHeight / 860))))
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
 }
@@ -244,6 +276,7 @@ resize()
 const named = data.roads.filter((road) => road.name)
 const street = element('street')
 const stats = element('stats')
+stats.hidden = !query.has('bench')
 let frames = 0
 let since = performance.now()
 let last = since
@@ -284,6 +317,7 @@ renderer.setAnimationLoop((now) => {
       if (landing === 1) element('hud').hidden = false
     }
     hud.update()
+    storefronts.shrink(player.position.x, player.position.z)
     if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.fleet)
   }
   look.render(player.position)
@@ -300,6 +334,7 @@ await photoWalls.fill()
 loaded(1)
 element('loading').hidden = true
 if (!eye && !query.has('bench')) menu.showModal()
+ready = true
 performance.mark('ready')
 if (query.has('bench')) {
   Object.assign(window, { dodge: { THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
