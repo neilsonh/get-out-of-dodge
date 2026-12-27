@@ -21,3 +21,30 @@ export function clearance(middle: Point, spot: Point, others: Point[]) {
     return Math.min(least, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))))
   }, Math.PI)
 }
+
+const TRIES = 13
+
+export function opening(mine: number, taken: number[], wide: number, free: (bearing: number) => boolean) {
+  const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+  for (let i = 0; i <= TRIES; i++) {
+    for (const side of i ? [1, -1] : [1]) {
+      const off = (side * i * Math.PI) / TRIES
+      if (taken.every((other) => apart(mine + off, other) >= wide) && free(mine + off)) return off
+    }
+  }
+  return null
+}
+
+export function parted([x, z]: Point, others: { x: number; z: number; room: number; share: number }[], most: number): Point {
+  let [px, pz] = [0, 0]
+  for (const { x: ox, z: oz, room, share } of others) {
+    const [dx, dz] = [x - ox, z - oz]
+    const gap = Math.hypot(dx, dz)
+    if (gap >= room || gap < 0.001) continue
+    px += (dx / gap) * (room - gap) * share
+    pz += (dz / gap) * (room - gap) * share
+  }
+  const long = Math.hypot(px, pz)
+  const part = long > most ? most / long : 1
+  return [px * part, pz * part]
+}

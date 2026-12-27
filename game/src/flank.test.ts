@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clearance, around } from './flank.ts'
+import { around, clearance, opening, parted } from './flank.ts'
 
 test('opposite lanes come at the player from opposite sides', () => {
   const [left, right] = [around([0, 0], [0, 20], -1), around([0, 0], [0, 20], 1)]
@@ -16,4 +16,26 @@ test('a spot behind the player is far from cops in front', () => {
   assert.ok(clearance([0, 0], [0, -10], [[0, 10], [2, 10]]) > 2.5)
   assert.ok(clearance([0, 0], [1, 10], [[0, 10]]) < 0.2)
   assert.equal(clearance([0, 0], [1, 10], []), Math.PI)
+})
+
+const anywhere = () => true
+
+test('a cop goes straight in when nobody is there and to the nearest gap when somebody is', () => {
+  assert.equal(opening(1, [], 0.7, anywhere), 0)
+  assert.equal(opening(0, [3], 0.7, anywhere), 0)
+  const off = opening(0, [0.1], 0.7, anywhere)!
+  assert.ok(off < -0.5 && off > -0.9)
+})
+
+test('a full circle leaves no room, and a wall never counts as room', () => {
+  const full = Array.from({ length: 9 }, (_, i) => (i * Math.PI * 2) / 9)
+  assert.equal(opening(0.3, full, 0.7, anywhere), null)
+  assert.ok(opening(0, [0.1], 0.7, (at) => at > 0)! > 0.7)
+})
+
+test('cops standing in the same place are pushed apart, but never faster than they can step', () => {
+  const [x, z] = parted([0, 0], [{ x: 0.5, z: 0, room: 1, share: 0.5 }], 1)
+  assert.ok(Math.abs(x + 0.25) < 1e-9 && z === 0)
+  assert.equal(Math.hypot(...parted([0, 0], [{ x: 0.1, z: 0, room: 1, share: 1 }], 0.05)), 0.05)
+  assert.deepEqual(parted([0, 0], [{ x: 2, z: 0, room: 1, share: 1 }], 1), [0, 0])
 })

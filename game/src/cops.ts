@@ -1,15 +1,22 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
-import { around } from './flank'
+import { around, opening, parted } from './flank'
 import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
+import { lasting, swinging } from './swing'
 import type { Ground, Point } from './town'
 
 const CLOSE = 1.5
 const SWIPE = 1.8
-const CROWD = 0.9
 const ELBOWS = 3
+const ROOM = 0.95
+const TOUCHING = 0.7
+const YIELD = 2.2
+const RING = { from: 5, at: 1.3, front: 2, wide: 0.7, second: 2.6 }
+const [GRIP, TREAD] = [12, 14]
+const [STANDS, RUNS] = [0.6, 3.4]
+const CHOPS = 1.1
 const LANE = 1.8
 const LYING = 5
 const HURRY = 6.5
@@ -122,7 +129,12 @@ export class Cop {
   private flinch = 0
   private still = 0
   private mark: Point = [0, 0]
-  private pose = 0
+  private clock = Infinity
+  private force = 0
+  private board: Point | null = null
+  private going: Point = [0, 0]
+  private tread = 0
+  private last: Point = [0, 0]
   private lying = 0
   private rock = 0
   private rocking = 0
@@ -133,7 +145,6 @@ export class Cop {
   private rising = 0
   private fling = new THREE.Vector3()
   private roam: { goal: Point; left: number } | null = null
-  private heading = new THREE.Vector3()
   private stick = baton()
 
   constructor(readonly person: Person) {
@@ -162,7 +173,11 @@ export class Cop {
     this.lying = this.rock = this.rocking = this.high = this.rising = 0
     this.fling.set(0, 0, 0)
     this.wait = this.rooted = 0.8
-    this.winding = 0
+    this.winding = this.tread = 0
+    this.clock = Infinity
+    this.board = null
+    this.going = [0, 0]
+    this.last = [x, z]
     this.dazed = this.flinch = this.still = 0
     this.mark = [x, z]
     this.roam = null
@@ -191,7 +206,7 @@ export class Cop {
 
   forget() {
     this.sees = false
-    this.winding = this.pose = this.notice = this.alarm = 0
+    this.winding = this.notice = this.alarm = 0
     this.heard = this.roam = null
   }
 
@@ -308,7 +323,18 @@ export class Cop {
     return away > 2.5 && !field.solid(...wide) && field.clear(x, z, wide[0], wide[1], WALL | CAR | BARRIER) ? wide : goal
   }
 
-  private walk(goal: Point, pace: number, delta: number, others: Cop[], walls: Walls, ground: Ground, crowd = CROWD) {
+  private close(target: Target, away: number, others: Cop[], field: Field): Point | null {
+    const { x, z } = target.position
+    const bearing = ({ position }: Cop) => Math.atan2(position.x - x, position.z - z)
+    const mine = bearing(this)
+    const front = others.filter((other) => other !== this && other.standing && Math.hypot(other.position.x - x, other.position.z - z) < Math.min(away, RING.front)).map(bearing)
+    const spot = (at: number, far: number): Point => [x + Math.sin(at) * far, z + Math.cos(at) * far]
+    const off = opening(mine, front, RING.wide, (at) => !field.solid(...spot(at, RING.at)))
+    if (off === null) return away < RING.second ? null : spot(mine, RING.second - 0.3)
+    return Math.abs(off) < 0.3 ? spot(mine + off, RING.at) : spot(mine + Math.sign(off) * Math.min(0.6, Math.abs(off)), Math.max(RING.second, away - 0.6))
+  }
+
+  private walk(goal: Point, pace: number, delta: number, others: Cop[], elbows = 0) {
     const { position } = this
     let [dx, dz] = [goal[0] - position.x, goal[1] - position.z]
     const long = Math.hypot(dx, dz) || 1
@@ -318,21 +344,43 @@ export class Cop {
       if (other === this || !other.standing) continue
       const [ox, oz] = [position.x - other.position.x, position.z - other.position.z]
       const gap = Math.hypot(ox, oz)
-      if (gap < crowd && gap > 0.001) {
-        const push = Math.max(0, 1 - gap / CROWD) * 1.5 + (1 - gap / crowd) * (crowd > CROWD ? 0.6 : 0)
-        dx += (ox / gap) * push
-        dz += (oz / gap) * push
-        if (other.move !== 'idle' || gap > CROWD) continue
-        const side = Math.sign(dx * oz - dz * ox) || 1
-        dx += (oz / gap) * side * 0.7
-        dz -= (ox / gap) * side * 0.7
-      }
+      if (gap > Math.max(elbows, ROOM * 1.4) || gap < 0.001) continue
+      const push = elbows ? (1 - gap / elbows) * 0.6 : 0
+      dx += (ox / gap) * push
+      dz += (oz / gap) * push
+      if (gap > ROOM * 1.4 || dx * ox + dz * oz > 0) continue
+      const side = Math.sign(dx * oz - dz * ox) || 1
+      dx += (oz / gap) * side * 0.7
+      dz -= (ox / gap) * side * 0.7
     }
-    position.x += dx * pace * delta
-    position.z += dz * pace * delta
+    const strong = Math.max(1, Math.hypot(dx, dz))
+    const speed = Math.min(pace, long / delta)
+    const grip = Math.min(1, delta * GRIP)
+    this.going[0] += ((dx / strong) * speed - this.going[0]) * grip
+    this.going[1] += ((dz / strong) * speed - this.going[1]) * grip
+    this.turn(Math.atan2(dx, dz), delta)
+  }
+
+  private advance(delta: number, walking: boolean, target: Target, others: Cop[], walls: Walls, ground: Ground): 'idle' | 'walk' | 'run' {
+    const { position, going, last } = this
+    if (!delta) return this.move
+    if (!walking) {
+      const grip = Math.min(1, delta * GRIP)
+      going[0] -= going[0] * grip
+      going[1] -= going[1] * grip
+    }
+    position.x += going[0] * delta
+    position.z += going[1] * delta
+    const near = others.filter((other) => other !== this && other.standing).map(({ position: at }) => ({ x: at.x, z: at.z, room: ROOM, share: 0.5 }))
+    const [px, pz] = parted([position.x, position.z], [...near, { x: target.position.x, z: target.position.z, room: TOUCHING, share: 1 }], YIELD * delta)
+    position.x += px
+    position.z += pz
     walls.push(position, 0.4)
     position.y = ground.floor(position.x, position.z)
-    this.turn(Math.atan2(dx, dz), delta)
+    const moved = Math.hypot(position.x - last[0], position.z - last[1]) / delta
+    this.tread += (moved - this.tread) * Math.min(1, delta * TREAD)
+    this.last = [position.x, position.z]
+    return this.tread < (this.move === 'idle' ? STANDS * 1.4 : STANDS) ? 'idle' : this.tread < (this.move === 'run' ? RUNS - 0.4 : RUNS) ? 'walk' : 'run'
   }
 
   private turn(target: number, delta: number) {
@@ -373,13 +421,13 @@ export class Cop {
     }
   }
 
-  private guard(delta: number, field: Field, others: Cop[], walls: Walls, ground: Ground) {
+  private guard(delta: number, field: Field, others: Cop[]) {
     const { position } = this
     const [x, z] = this.post!
     this.pause -= delta
     if (this.pause > 0) {
       if (this.heard) this.turn(Math.atan2(this.heard.x - position.x, this.heard.z - position.z), delta * 0.45)
-      return 'idle' as const
+      return false
     }
     this.heard = null
     if (!this.roam) {
@@ -389,16 +437,16 @@ export class Cop {
         if (field.clear(position.x, position.z, ...goal, WALL | CAR, 0) && !field.solid(...goal)) this.roam = { goal, left: 8 }
       }
       if (!this.roam) this.pause = 2
-      return 'idle' as const
+      return false
     }
     this.roam.left -= delta
     if (this.roam.left < 0 || Math.hypot(this.roam.goal[0] - position.x, this.roam.goal[1] - position.z) < 0.5) {
       this.roam = null
       this.pause = 1.5 + Math.random() * 3
-      return 'idle' as const
+      return false
     }
-    this.walk(this.roam.goal, 1.3, delta, others, walls, ground)
-    return 'walk' as const
+    this.walk(this.roam.goal, 1.3, delta, others)
+    return true
   }
 
   private carry() {
@@ -469,37 +517,35 @@ export class Cop {
       return null
     }
     if (this.post) {
-      const move = this.guard(delta, field, others, walls, ground)
+      this.move = this.advance(delta, this.guard(delta, field, others), target, others, walls, ground)
       body.position.copy(this.position)
       body.rotation.x = 0
-      this.move = move
-      this.person.update(delta * (move === 'walk' ? 0.76 : 1), move)
+      this.person.update(delta, this.move, this.tread)
       this.carry()
       this.sway(delta)
       return null
     }
     const away = this.position.distanceTo(target.position)
+    const facing = Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z)
     let blow: Blow | null = null
-    let rate = 1
-    let move: 'idle' | 'walk' | 'run' = 'idle'
+    let walking = false
     this.wait -= delta
     this.rooted -= delta
     this.flinch -= delta
-    this.pose = Math.max(0, this.pose - delta)
     if (this.winding > 0) {
-      this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
+      const { board } = this
+      this.turn(board ? Math.atan2(board[0] - this.position.x, board[1] - this.position.z) : facing, delta)
       this.winding -= delta
       if (this.winding <= 0) {
-        this.rooted = 0.5
-        this.wait = this.strike.rest
-        this.pose = 0.4
-        if (away < SWIPE) blow = { harm: 'baton', from: this.position }
+        this.winding = 0
+        this.rooted = board ? 0 : 0.5
+        this.wait = board ? CHOPS - this.strike.wind : this.strike.rest
+        if (board) blow = { harm: 'baton', from: this.position, board }
+        else if (away < SWIPE && field.clear(this.position.x, this.position.z, target.position.x, target.position.z)) blow = { harm: 'baton', from: this.position }
       }
     } else if (this.sees && away < CLOSE) {
-      this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
-      if (this.wait <= 0) {
-        this.winding = this.strike.wind
-      }
+      this.turn(facing, delta)
+      if (this.wait <= 0) this.swing(null)
     } else if (this.rooted <= 0) {
       const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
       let goal: Point | null = direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null)
@@ -508,41 +554,41 @@ export class Cop {
         goal = this.roam?.goal ?? null
       } else {
         this.roam = null
-        if (goal) goal = this.swerve(goal, direct, away, field)
+        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field) : this.swerve(goal, direct, away, field)
+        if (!goal && direct) this.turn(facing, delta)
       }
       if (goal) {
         const long = Math.hypot(goal[0] - this.position.x, goal[1] - this.position.z) || 1
         const board: Point = [this.position.x + ((goal[0] - this.position.x) / long) * 0.9, this.position.z + ((goal[1] - this.position.z) / long) * 0.9]
         if (field.solid(...board, BARRIER)) {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
-          if (this.wait <= 0) {
-            this.wait = 1.1
-            this.pose = 0.4
-            blow = { harm: 'baton', from: this.position, board }
-          }
+          if (this.wait <= 0) this.swing(board)
         } else {
           const pace = (this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
-          move = pace < 3.4 ? 'walk' : 'run'
-          rate = move === 'walk' ? pace / 1.7 : pace / 5
-          this.walk(goal, pace, delta, others, walls, ground, away > 5 ? ELBOWS : CROWD)
+          this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
+          walking = true
         }
       }
     }
+    this.move = this.advance(delta, walking, target, others, walls, ground)
     body.position.copy(this.position)
-    this.move = move
-    this.person.update(delta * rate * (1 - Math.min(0.7, Math.abs(this.rock) * 0.7)), move)
-    if (this.winding > 0) {
-      this.heading.copy(target.position).sub(this.position).normalize()
-      this.heading.y += 1.4 * Math.min(1, (this.strike.wind - this.winding) * 6)
-      this.person.point('R', this.heading.normalize())
-    } else if (this.pose > 0) {
-      this.heading.copy(target.position).sub(this.position).normalize()
-      this.heading.y += Math.sin((0.4 - this.pose) * 8) * 0.8
-      this.person.point('R', this.heading.normalize())
+    this.person.update(delta * (1 - Math.min(0.7, Math.abs(this.rock) * 0.7)), this.move, this.tread)
+    this.clock += delta
+    this.force = this.winding > 0 || this.clock > this.strike.wind - 0.02 ? 1 : Math.max(0, this.force - delta * 7)
+    if (this.clock < lasting(this.strike.wind) && this.force > 0) {
+      const pose = swinging(this.clock, this.strike.wind)
+      this.person.strike({ ...pose, share: pose.share * this.force })
     }
     this.carry()
     this.sway(delta)
     return blow
+  }
+
+  private swing(board: Point | null) {
+    this.winding = this.strike.wind
+    this.board = board
+    this.clock = 0
+    this.force = 1
   }
 
   private wander(field: Field) {
