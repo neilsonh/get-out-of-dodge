@@ -1,6 +1,6 @@
 import argparse
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +21,7 @@ CLOSE_ENOUGH = 0.5
 SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
 BLOCK = 40
-SHARP, LATER, READY = 75, 60, 2
+SHARP, LATER, READY, TRIES = 75, 60, 2, 20
 TEAMS = {"fetch": (3, 8), "hang": (8, 1)}
 KEYS = ("id", "east", "north", "up", "kind", "around", "lens", "compass", "rotation", "trip", "credit", "size")
 
@@ -92,7 +92,7 @@ class Record:
         if entry.get("tone"):
             self.own[key[0]][key] = entry["tone"]
 
-    def add(self, cell, found, photos):
+    def add(self, found, photos):
         for building, entry, tone in found:
             if entry:
                 self.walls[key_of(entry)] = entry
@@ -100,7 +100,6 @@ class Record:
                 self.keep(key_of(entry), entry)
             if tone:
                 self.tones[str(building)] = voted(self.own[building].values()) or larger(self.tones.get(str(building)), tone)
-        self.done.add(cell)
 
     def gone(self, photo):
         for entry in self.walls.values():
@@ -119,7 +118,7 @@ class Sweep:
         self.jobs, self.photos, self.faces, self.cells = defaultdict(list), {}, defaultdict(list), defaultdict(set)
         for job in jobs:
             cell = cell_of(job["wall"])
-            if cell not in record.done:
+            if cell not in record.done and key_of(job["wall"]) not in record.walls:
                 self.jobs[cell].append(job)
                 for key, photo in needed(job).items():
                     self.photos[key] = photo
@@ -131,6 +130,7 @@ class Sweep:
         self.fetching, self.settling, self.hanging, self.blurry, self.honing, self.enlarged = deque(), deque(), [], {}, {}, set()
         self.hands, self.most = teams["fetch"][0] * teams["fetch"][1], teams["hang"][0] * teams["hang"][1]
         self.teams, self.given, self.crew = teams, None, None
+        self.tries, self.unreached, self.short = Counter(), set(), set()
 
     def hire(self, covers, quiet=False):
         self.crew = Crew(start, (self.record.folder, self.shelf.folder, covers), self.teams, minds, quiet)
@@ -162,7 +162,7 @@ class Sweep:
 
     @property
     def finished(self):
-        return not (self.left or self.fetching or self.settling or self.hanging or self.blurry or self.crew.busy)
+        return not (self.left or self.fetching or self.settling or self.hanging or self.blurry or self.unreached or self.crew.busy)
 
     def step(self, rank):
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
@@ -204,8 +204,19 @@ class Sweep:
                 break
         return [news for answer in self.crew.answers() if (news := self.take(*answer))] if self.crew.busy else None
 
+    def again(self, key):
+        self.tries[key] += 1
+        if self.tries[key] >= TRIES:
+            self.unreached.add(key)
+            self.short |= self.cells[key]
+            self.record.done -= self.cells[key]
+        return key not in self.unreached
+
     def take(self, name, key, result):
         if name == "fetch":
+            if result is None and self.again(key):
+                self.fetching.append(key)
+                return None
             if not result:
                 self.missing.add(key)
             if result and self.scanned:
@@ -221,8 +232,12 @@ class Sweep:
         elif name == "enlarge":
             if result:
                 self.enlarged.add(key)
-            elif self.honing.pop(key) and result is False:
+                return None
+            _, pairs = self.honing.pop(key)
+            if result is False:
                 self.record.gone(key)
+            elif self.again(key):
+                self.blurry.setdefault(key, []).extend(pairs)
         elif name == "sharpen":
             _, pairs = self.honing.pop(key)
             return self.honed(pairs) if result else None
@@ -231,7 +246,9 @@ class Sweep:
     def hung(self, cell, found):
         walls = {key_of(job["wall"]): job["wall"] for job in self.jobs[cell]}
         fresh = [entry for _, entry, _ in found if entry]
-        self.record.add(cell, found, self.photos)
+        self.record.add(found, self.photos)
+        if cell not in self.short:
+            self.record.done.add(cell)
         for entry in fresh:
             self.blur(walls[key_of(entry)], entry)
         painted = {key_of(entry) for entry in fresh}

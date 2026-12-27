@@ -2,7 +2,6 @@ import os
 import traceback
 from collections import OrderedDict
 from pathlib import Path
-from urllib.error import HTTPError
 
 import numpy as np
 from PIL import Image
@@ -15,7 +14,7 @@ from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
 from seen import NOTHING, Seen, camera_of
 from sharpen import opened, sharper
-from shelf import Shelf
+from shelf import Shelf, lost
 from skyline import land_of, skyline
 
 UNREAD = 0.05
@@ -87,8 +86,8 @@ class Painter:
     def fetch(self, desk, photo, walls):
         try:
             seen = Seen(photo, self.shelf.pixels(photo))
-        except OSError:
-            return False
+        except OSError as problem:
+            return False if lost(problem) else None
         kinds = self.shelf.read(photo)
         wanted = set().union(*(seen.facing(wall) for wall in walls)) - kinds.keys()
         if wanted:
@@ -98,10 +97,10 @@ class Painter:
     def enlarge(self, desk, photo):
         try:
             self.shelf.store(self.shelf.original(photo["id"]), photo.get("url") or link(photo["id"]))
-        except (HTTPError, TypeError):
+        except TypeError:
             return False
-        except OSError:
-            return None
+        except OSError as problem:
+            return False if lost(problem) else None
         return True
 
     def seen(self, photo):

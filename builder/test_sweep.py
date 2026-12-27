@@ -24,8 +24,8 @@ def job(number, east, views, spare=(), **changes):
 
 
 class Crew:
-    def __init__(self, painted):
-        self.painted, self.idle, self.busy, self.orders = painted, {"fetch": deque([1, 2]), "hang": deque([1])}, {}, []
+    def __init__(self, painted, outage=0):
+        self.outage, self.painted, self.idle, self.busy, self.orders = outage, painted, {"fetch": deque([1, 2]), "hang": deque([1])}, {}, []
 
     def give(self, team, name, given, key):
         self.busy[len(self.orders)] = team, name, given, key
@@ -38,6 +38,9 @@ class Crew:
         yield name, key, getattr(self, name)(*given)
 
     def fetch(self, one, walls):
+        if one["id"] == "unreachable" or self.outage:
+            self.outage = max(0, self.outage - 1)
+            return None
         return one["id"] != "gone"
 
     def settle(self, one):
@@ -57,9 +60,9 @@ class Crew:
         return True
 
 
-def swept(folder, jobs, painted, scanned=False, **options):
+def swept(folder, jobs, painted, scanned=False, outage=0, **options):
     sweep = Sweep(jobs, scanned, Record(folder), Shelf(folder / "seen"), Drift(), TEAMS, **options)
-    sweep.crew, told = Crew(painted), []
+    sweep.crew, told = Crew(painted, outage), []
     while (news := sweep.step(lambda spot: float(np.hypot(*spot)))) is not None:
         told += news
     return sweep, told
@@ -105,6 +108,36 @@ def test_a_photo_that_is_gone_does_not_hold_a_block_up(tmp_path):
     assert sweep.record.walls[1, 0]["photo"] == "here"
 
 
+def test_photos_wait_for_the_internet_to_come_back(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["a"]), job(2, 200, ["b"])], {1, 2}, outage=9)
+    assert sweep.record.walls.keys() == {(1, 0), (2, 0)} and not sweep.missing
+
+
+def test_a_photo_that_never_comes_is_given_up(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["unreachable", "here"])], {1})
+    assert sweep.record.walls[1, 0]["photo"] == "here" and sweep.missing == {"unreachable"}
+
+
+def test_a_block_whose_photos_never_came_is_tried_again_next_time(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["unreachable"]), job(2, 0, ["here"]), job(3, 200, ["here"])], {1, 2, 3}, sharp=np.inf)
+    assert sweep.record.walls.keys() == {(2, 0), (3, 0)}
+    assert sweep.record.done == {cell_of(wall(3, 200))} and not sweep.finished
+    sweep.record.save()
+    sweep, _ = swept(tmp_path, [job(1, 0, ["back"]), job(2, 0, ["here"])], {1, 2}, sharp=np.inf)
+    assert sweep.record.walls.keys() == {(1, 0), (2, 0), (3, 0)} and cell_of(wall(1, 0)) in sweep.record.done
+    assert ("fetch", "here") not in sweep.crew.orders and sweep.finished
+
+
+def test_a_spare_photo_that_never_came_leaves_its_block_for_next_time(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["a"], ["unreachable"]), job(2, 200, ["unreachable"])], {2})
+    assert not sweep.record.done and not sweep.finished
+
+
+def test_a_town_with_a_large_photo_out_of_reach_is_not_finished(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["offline"])], {1}, sharp=np.inf)
+    assert "sharp" not in sweep.record.walls[1, 0] and not sweep.finished
+
+
 def test_a_wall_whose_photos_failed_waits_for_its_spare_ones(tmp_path):
     sweep, _ = swept(tmp_path, [job(1, 0, ["a"], ["b"]), job(2, 200, ["b"])], {2})
     hung = [key for name, key in sweep.crew.orders if name == "hang"]
@@ -143,11 +176,11 @@ def test_the_picture_on_a_building_decides_its_color(tmp_path):
     record = Record(tmp_path)
     photos = {"a": {key: "" for key in KEYS}}
     hung = lambda edge, color: {"building": 1, "edge": edge, "photo": "a", "length": 5, "tone": {"color": color, "size": 100}}
-    record.add((0, 0), [(1, None, {"color": "#ffffff", "size": 900})], photos)
+    record.add([(1, None, {"color": "#ffffff", "size": 900})], photos)
     assert record.tones["1"]["color"] == "#ffffff"
-    record.add((0, 1), [(1, hung(0, "#96604a"), {"color": "#96604a", "size": 100})], photos)
+    record.add([(1, hung(0, "#96604a"), {"color": "#96604a", "size": 100})], photos)
     assert record.tones["1"]["color"] == "#96604a"
-    record.add((0, 2), [(1, None, {"color": "#222222", "size": 5000})], photos)
+    record.add([(1, None, {"color": "#222222", "size": 5000})], photos)
     assert record.tones["1"]["color"] == "#96604a"
     record.save()
     assert Record(tmp_path).own[1][1, 0]["color"] == "#96604a"

@@ -1,11 +1,12 @@
 import io
+from urllib.error import HTTPError, URLError
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 import shelf
 from finder import BROAD, TALL
-from shelf import Shelf
+from shelf import Shelf, lost
 
 
 def test_a_photo_is_downloaded_once(tmp_path, monkeypatch):
@@ -26,3 +27,9 @@ def test_labels_are_kept_and_ones_of_another_size_are_read_again(tmp_path):
     kept.drop("a")
     kept.drop("a")
     assert not list(tmp_path.iterdir())
+
+
+def test_only_a_photo_that_is_really_gone_is_lost():
+    answered = lambda code: HTTPError("there", code, "", None, None)
+    assert lost(answered(404)) and lost(answered(403)) and lost(UnidentifiedImageError())
+    assert not any(map(lost, (answered(503), answered(429), URLError("offline"), ConnectionResetError(), TimeoutError())))

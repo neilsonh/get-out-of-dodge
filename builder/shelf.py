@@ -1,9 +1,10 @@
 import json
 import os
 from pathlib import Path
+from urllib.error import HTTPError
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from photos import fetch
 from finder import BROAD, TALL
@@ -13,6 +14,10 @@ def replace(file, data):
     fresh = file.with_suffix(".new")
     fresh.write_text(json.dumps(data, separators=(",", ":")))
     os.replace(fresh, file)
+
+
+def lost(problem):
+    return isinstance(problem, UnidentifiedImageError) or isinstance(problem, HTTPError) and problem.code < 500 and problem.code != 429
 
 
 def read(file, otherwise):
@@ -35,8 +40,9 @@ class Shelf:
 
     def store(self, file, address):
         if not file.exists():
-            fresh = file.with_suffix(f".{os.getpid()}")
-            fresh.write_bytes(fetch(address))
+            fresh, content = file.with_suffix(f".{os.getpid()}"), fetch(address)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            fresh.write_bytes(content)
             os.replace(fresh, file)
         return file
 
