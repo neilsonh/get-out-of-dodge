@@ -208,7 +208,7 @@ let night = pack?.night ?? (query.has('night') || settings.night)
 const menu = element<HTMLDialogElement>('start')
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 let landing = 1
-const grab = () => void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+const grab = () => player.lock(canvas)
 const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${name}]:checked`)!.value
 menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
 if (pack?.first ?? settings.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true

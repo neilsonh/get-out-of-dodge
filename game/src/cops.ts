@@ -6,6 +6,7 @@ import type { Walls } from './player'
 import type { Ground, Point } from './town'
 
 const CLOSE = 1.5
+const SWIPE = 1.8
 const CROWD = 0.9
 const LYING = 5
 const HURRY = 6.5
@@ -112,6 +113,8 @@ export class Cop {
   private wait = 0
   private dazed = 0
   private rooted = 0
+  private winding = 0
+  strike = { wind: 0.45, rest: 1.3 }
   private flinch = 0
   private still = 0
   private mark: Point = [0, 0]
@@ -154,6 +157,7 @@ export class Cop {
     this.lying = this.rock = this.rocking = this.high = this.rising = 0
     this.fling.set(0, 0, 0)
     this.wait = this.rooted = 0.8
+    this.winding = 0
     this.dazed = this.flinch = this.still = 0
     this.mark = [x, z]
     this.roam = null
@@ -167,6 +171,7 @@ export class Cop {
 
   stagger(time: number) {
     this.dazed = Math.max(this.dazed, time)
+    this.winding = 0
     this.sees = false
   }
 
@@ -231,6 +236,7 @@ export class Cop {
     if (this.flinch <= -FLINCH.again) {
       this.flinch = FLINCH.lasts
       this.wait = Math.max(this.wait, FLINCH.lasts)
+      this.winding = 0
     }
     return this.health <= 0
   }
@@ -461,13 +467,19 @@ export class Cop {
     this.rooted -= delta
     this.flinch -= delta
     this.pose = Math.max(0, this.pose - delta)
-    if (this.sees && away < CLOSE) {
+    if (this.winding > 0) {
+      this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
+      this.winding -= delta
+      if (this.winding <= 0) {
+        this.rooted = 0.5
+        this.wait = this.strike.rest
+        this.pose = 0.4
+        if (away < SWIPE) blow = { harm: 'baton', from: this.position }
+      }
+    } else if (this.sees && away < CLOSE) {
       this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
       if (this.wait <= 0) {
-        this.rooted = 0.5
-        this.wait = 1.2
-        this.pose = 0.4
-        blow = { harm: 'baton', from: this.position }
+        this.winding = this.strike.wind
       }
     } else if (this.rooted <= 0) {
       const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
@@ -497,7 +509,11 @@ export class Cop {
     body.position.copy(this.position)
     this.move = move
     this.person.update(delta * rate * (1 - Math.min(0.7, Math.abs(this.rock) * 0.7)), move)
-    if (this.pose > 0) {
+    if (this.winding > 0) {
+      this.heading.copy(target.position).sub(this.position).normalize()
+      this.heading.y += 1.4 * Math.min(1, (this.strike.wind - this.winding) * 6)
+      this.person.point('R', this.heading.normalize())
+    } else if (this.pose > 0) {
       this.heading.copy(target.position).sub(this.position).normalize()
       this.heading.y += Math.sin((0.4 - this.pose) * 8) * 0.8
       this.person.point('R', this.heading.normalize())

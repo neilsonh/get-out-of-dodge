@@ -6,7 +6,6 @@ export const HARM: Record<Harm, { damage: number; bleeds: number; spares: number
   crash: { damage: 30, bleeds: 0, spares: 10 },
 }
 
-export const GRACE = 0.65
 export const BLEED = { lasts: 30, drip: 1, spares: 10 }
 export const REST = { after: 4.5, rate: 20, share: 0.5 }
 

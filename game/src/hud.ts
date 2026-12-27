@@ -55,7 +55,7 @@ export class Hud {
     element('elsewhere').addEventListener('click', () => location.assign('/'))
     element('again').addEventListener('click', () => location.reload())
     addEventListener('mousedown', (event) => {
-      if (event.button === 0 && document.pointerLockElement) game.browsing ? game.use() : game.trigger(true)
+      if (event.button === 0 && (document.pointerLockElement || (game.loose && !document.querySelector('dialog[open]')))) game.browsing ? game.use() : game.trigger(true)
     })
     addEventListener('mouseup', (event) => {
       if (event.button === 0) game.trigger(false)

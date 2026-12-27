@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Feel } from './feel'
 import type { Person } from './person'
+import { ahead, ease, nudge, room } from './steer'
 import { crosses } from './inside'
 import { nearestOnSegment, type Ground, type Point } from './town'
 
@@ -15,6 +16,11 @@ const WIDE = 60
 const SHOULDER = 0.6
 const EYE = 0.13
 const GRAVITY = 22
+const BEHIND = 2
+const TIGHT = 0.75
+const START = 16
+const STOP = 22
+const EDGE = 3.2
 
 export class Walls {
   private cells = new Map<string, [Point, Point][]>()
@@ -80,10 +86,13 @@ export class Walls {
 
   step(position: THREE.Vector3, dx: number, dz: number, radius: number) {
     const { x, z } = position
-    position.x += dx
-    position.z += dz
-    this.push(position, radius)
-    if (![...this.near(x, z), ...this.loose].some(([a, b]) => crosses([x, z], [position.x, position.z], a, b))) return
+    const edges = [...this.near(x, z), ...this.loose]
+    for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
+      position.x = x + mx
+      position.z = z + mz
+      this.push(position, radius)
+      if (!edges.some(([a, b]) => crosses([x, z], [position.x, position.z], a, b))) return
+    }
     position.x = x
     position.z = z
   }
@@ -125,6 +134,11 @@ export class Player {
   guard = 0
   slash = 0
   shake = 0
+  loose = false
+  private cursor: number | null = null
+  private going: Point = [0, 0]
+  private aside = SHOULDER
+  private behind = BEHIND
   private held = 0
   private wide = 1
   private turning = false
@@ -152,9 +166,12 @@ export class Player {
     addEventListener('keyup', (event) => this.keys.delete(event.code))
     addEventListener('blur', () => this.keys.clear())
     canvas.addEventListener('click', () => {
-      if (this.frozen) return
-      Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+      if (!this.frozen) this.lock(canvas)
     })
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement) this.free(false)
+    })
+    document.documentElement.addEventListener('mouseleave', () => (this.cursor = null))
     addEventListener('contextmenu', (event) => event.preventDefault())
     addEventListener('mousedown', (event) => {
       if (event.button === 2 && !this.frozen && !this.still) this.sighting = true
@@ -163,10 +180,22 @@ export class Player {
       if (event.button === 2) this.sighting = false
     })
     addEventListener('mousemove', (event) => {
-      if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons)) return
+      if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons && !this.loose) || document.querySelector('dialog[open]')) return
+      this.cursor = event.clientX
       if (this.pointing) return this.pointing(event.movementX, event.movementY)
       this.look(-event.movementX * 0.0025 * this.fine * this.mouse, event.movementY * 0.002 * this.fine * this.mouse)
     })
+  }
+
+  private free(loose: boolean) {
+    if (this.loose === loose) return
+    this.loose = loose
+    this.cursor = null
+    document.body.toggleAttribute('data-loose', loose)
+  }
+
+  lock(canvas: HTMLCanvasElement) {
+    Promise.resolve(canvas.requestPointerLock()).catch(() => this.free(true))
   }
 
   private get leaping() {
@@ -190,6 +219,7 @@ export class Player {
 
   update(delta: number) {
     this.yaw += this.axis(['ArrowLeft'], ['ArrowRight']) * delta * 2
+    if (this.loose && this.cursor !== null && !this.pointing && !this.still) this.yaw += nudge(this.cursor, innerWidth) * EDGE * this.fine * this.mouse * delta
     const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + (this.still ? 0 : this.stick[1])
     const right = this.axis(['KeyD'], ['KeyA']) + (this.still ? 0 : this.stick[0])
     const amount = Math.hypot(ahead, right)
@@ -213,10 +243,7 @@ export class Player {
     if (amount) {
       const dx = (-Math.sin(this.yaw) * ahead + Math.cos(this.yaw) * right) / amount
       const dz = (-Math.cos(this.yaw) * ahead - Math.sin(this.yaw) * right) / amount
-      const steps = Math.ceil((speed * delta) / 0.25)
-      for (let i = 0; i < steps; i++) {
-        this.walls.step(this.position, (dx * speed * delta) / steps, (dz * speed * delta) / steps, RADIUS)
-      }
+      this.going = [ease(this.going[0], dx * speed, START, delta), ease(this.going[1], dz * speed, START, delta)]
       heading = Math.atan2(dx, dz)
       if (locked) {
         const off = wrap(heading - aim)
@@ -229,6 +256,12 @@ export class Player {
       if (off > 0.8) this.turning = true
       if (off < 0.08) this.turning = false
       if (this.turning) heading = aim
+    }
+    if (!amount) this.going = [ease(this.going[0], 0, STOP, delta), ease(this.going[1], 0, STOP, delta)]
+    const rush = Math.hypot(...this.going)
+    if (rush > 0.05) {
+      const steps = Math.ceil((rush * delta) / 0.25)
+      for (let i = 0; i < steps; i++) this.walls.step(this.position, (this.going[0] * delta) / steps, (this.going[1] * delta) / steps, RADIUS)
     }
     const stepping = !amount && this.turning
     this.body.rotation.y += wrap(heading - this.body.rotation.y) * Math.min(1, delta * (stepping ? 7 : 11))
@@ -249,6 +282,7 @@ export class Player {
     this.guard += (Number(!this.armed && this.aiming > 0 && !pushing) - this.guard) * Math.min(1, delta * 11)
     this.wide += (Number(!pace) - this.wide) * Math.min(1, delta * 9)
     this.body.position.copy(this.position)
+    this.follow(delta)
     const { shove, dip, lean, breathing } = this.feel
     this.person.stand({
       aim: locked ? aim : this.body.rotation.y,
@@ -264,6 +298,22 @@ export class Player {
       lean,
       breath: breathing.lift,
     })
+  }
+
+  private follow(delta: number) {
+    const { x, z } = this.position
+    const aside = ahead((turn) => {
+      const [sin, cos] = [Math.sin(this.yaw + turn), Math.cos(this.yaw + turn)]
+      return room((along) => this.walls.clear(x + cos * along, z - sin * along, 0.25), SHOULDER)
+    }, SHOULDER)
+    this.aside = ease(this.aside, aside, aside < this.aside ? 18 : 5, delta)
+    const flat = Math.cos(this.pitch)
+    const behind = ahead((turn) => {
+      const [sin, cos] = [Math.sin(this.yaw + turn), Math.cos(this.yaw + turn)]
+      const [sx, sz] = [x + cos * this.aside, z - sin * this.aside]
+      return room((along) => this.walls.clear(sx + sin * flat * along, sz + cos * flat * along, 0.2), BEHIND, 0.1)
+    }, BEHIND)
+    this.behind = ease(this.behind, behind, behind < this.behind ? 18 : 5, delta)
   }
 
   private stride(pace: number, delta: number, grounded: boolean) {
@@ -285,13 +335,8 @@ export class Player {
     const pitch = this.pitch - this.feel.view + (Math.random() - 0.5) * wobble
     const flat = Math.cos(pitch)
     const head = this.position.y + 1.7 - this.squat * 0.55
-    const [px, pz] = [this.position.x + Math.cos(this.yaw) * SHOULDER, this.position.z - Math.sin(this.yaw) * SHOULDER]
-    const beside = this.walls.clear(px, pz, 0.25)
-    const [sx, sz] = beside ? [px, pz] : [this.position.x, this.position.z]
-    let reach = 0.8
-    for (; reach < 2; reach += 0.2) {
-      if (!this.walls.clear(sx + Math.sin(this.yaw) * flat * reach, sz + Math.cos(this.yaw) * flat * reach, 0.3)) break
-    }
+    const [sx, sz] = [this.position.x + Math.cos(this.yaw) * this.aside, this.position.z - Math.sin(this.yaw) * this.aside]
+    const reach = this.behind
     const x = sx + Math.sin(this.yaw) * flat * reach
     const z = sz + Math.cos(this.yaw) * flat * reach
     const y = Math.max(this.ground.at(x, z) + 0.4, head + Math.sin(pitch) * reach)
@@ -303,7 +348,7 @@ export class Player {
       camera.near = near
       camera.updateProjectionMatrix()
     }
-    this.person.veil(this.eyes > 0.4)
+    this.person.veil(this.eyes > 0.4 || Math.hypot(this.behind, this.aside) < TIGHT)
     const ease = this.eyes * this.eyes * (3 - 2 * this.eyes)
     const mix = (from: number, to: number) => from + (to - from) * ease
     const { stride, pace, dip } = this.feel

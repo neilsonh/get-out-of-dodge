@@ -147,3 +147,4 @@ dialog button:disabled { background: #2b323a; color: #a9afb6; cursor: default; }
 body:has(#hud[hidden]) :is(#street, #stats) { visibility: hidden; }
 body:has(#map:not([hidden])) :is(#street, #body, #kit, #aim, #round, #prompt, #hits) { visibility: hidden; }
 body:has(#map:not([hidden])) #top { padding: 8px 16px; border-radius: 6px; background: #12161be6; }
+[data-loose] #view { cursor: none; }

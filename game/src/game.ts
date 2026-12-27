@@ -5,7 +5,7 @@ import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
-import { dent, GRACE, type Harm } from './harm'
+import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { eased, hold, type Away } from './hold'
@@ -1134,7 +1134,7 @@ export class Game {
         cop.again(this.grace)
         continue
       }
-      this.take(blow.harm, this.driving ? 0.35 : 1, blow.from)
+      this.take(blow.harm, (this.driving ? 0.35 : 1) * wave(this.rounds.level).strike.share, blow.from)
     }
     if (this.driving) {
       this.ride(delta)
@@ -1188,7 +1188,7 @@ export class Game {
 
   private send() {
     const { field, ground, player, stations } = this.world
-    const { health, runners, walk, run, shield, swat } = wave(this.rounds.level)
+    const { health, runners, walk, run, shield, swat, strike } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(PATROL + RIOT, PATROL + RIOT + SWAT)) : undefined
@@ -1212,12 +1212,13 @@ export class Game {
     const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
     const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
     cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
+    cop.strike = strike
     return true
   }
 
   private take(harm: Harm, share = 1, from: THREE.Vector3 | null = null) {
     if (this.safe > 0) return
-    if (harm === 'baton') this.grace = GRACE
+    if (harm === 'baton') this.grace = wave(this.rounds.level).strike.grace
     this.calm = 0
     const lost = this.pockets.suffer(harm, share)
     this.hurt = Math.max(this.hurt, Math.min(1, 0.35 + lost / 50))
@@ -1239,6 +1240,10 @@ export class Game {
     this.firing = false
     this.world.player.keys.clear()
     this.world.player.frozen = true
+  }
+
+  get loose() {
+    return this.world.player.loose
   }
 
   punch() {
