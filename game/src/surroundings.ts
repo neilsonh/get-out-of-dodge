@@ -1,17 +1,19 @@
 import * as THREE from 'three'
 
-const MOVED = 9
+const MOVED = 45
+const EVERY = 8
 const SIDE = 128
 
 export const surroundings = { materials: new Set<THREE.MeshStandardMaterial>() }
 
 export class Surroundings {
   private cube = new THREE.WebGLCubeRenderTarget(SIDE, { type: THREE.HalfFloatType })
-  private eyes = new THREE.CubeCamera(0.3, 260, this.cube)
+  private eyes = new THREE.CubeCamera(0.3, 110, this.cube)
   private filter: THREE.PMREMGenerator
   private soft: THREE.WebGLRenderTarget | null = null
   private spot = new THREE.Vector3(Infinity, 0, 0)
   private side = 6
+  private turn = 0
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.filter = new THREE.PMREMGenerator(renderer)
@@ -35,6 +37,7 @@ export class Surroundings {
       }
       this.side = 0
     }
+    if (!first && this.turn++ % EVERY) return
     const shown = hidden.map((item) => item.visible)
     for (const item of hidden) item.visible = false
     const { toneMapping, shadowMap } = renderer

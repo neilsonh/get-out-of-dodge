@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
+import { around } from './flank'
 import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
@@ -8,6 +9,8 @@ import type { Ground, Point } from './town'
 const CLOSE = 1.5
 const SWIPE = 1.8
 const CROWD = 0.9
+const ELBOWS = 3
+const LANE = 1.8
 const LYING = 5
 const HURRY = 6.5
 const TALL = 1.75
@@ -114,6 +117,7 @@ export class Cop {
   private dazed = 0
   private rooted = 0
   private winding = 0
+  private lane = 0
   strike = { wind: 0.45, rest: 1.3 }
   private flinch = 0
   private still = 0
@@ -145,7 +149,8 @@ export class Cop {
   arrive(x: number, y: number, z: number, health: number, speed: number, kind: Kind = 'patrol', post: Point | null = null) {
     this.position.set(x, y, z)
     this.health = health
-    this.speed = speed * (0.9 + Math.random() * 0.2)
+    this.speed = speed * (0.88 + Math.random() * 0.3)
+    this.lane = Math.random() * 2 - 1
     this.active = true
     this.kind = kind
     this.post = post
@@ -290,7 +295,14 @@ export class Cop {
     this.person.flinch(this.struck.toward, this.rock, this.struck.high, this.struck.twist)
   }
 
-  private walk(goal: Point, pace: number, delta: number, others: Cop[], walls: Walls, ground: Ground) {
+  private swerve(goal: Point, direct: boolean, away: number, field: Field): Point {
+    const { x, z } = this.position
+    const long = Math.hypot(goal[0] - x, goal[1] - z) || 1
+    const wide: Point = direct ? around([x, z], goal, this.lane) : [goal[0] + ((goal[1] - z) / long) * this.lane * LANE, goal[1] - ((goal[0] - x) / long) * this.lane * LANE]
+    return away > 2.5 && !field.solid(...wide) && field.clear(x, z, wide[0], wide[1], WALL | CAR | BARRIER) ? wide : goal
+  }
+
+  private walk(goal: Point, pace: number, delta: number, others: Cop[], walls: Walls, ground: Ground, crowd = CROWD) {
     const { position } = this
     let [dx, dz] = [goal[0] - position.x, goal[1] - position.z]
     const long = Math.hypot(dx, dz) || 1
@@ -300,10 +312,11 @@ export class Cop {
       if (other === this || !other.standing) continue
       const [ox, oz] = [position.x - other.position.x, position.z - other.position.z]
       const gap = Math.hypot(ox, oz)
-      if (gap < CROWD && gap > 0.001) {
-        dx += (ox / gap) * (1 - gap / CROWD) * 1.5
-        dz += (oz / gap) * (1 - gap / CROWD) * 1.5
-        if (other.move !== 'idle') continue
+      if (gap < crowd && gap > 0.001) {
+        const push = Math.max(0, 1 - gap / CROWD) * 1.5 + (1 - gap / crowd) * (crowd > CROWD ? 0.6 : 0)
+        dx += (ox / gap) * push
+        dz += (oz / gap) * push
+        if (other.move !== 'idle' || gap > CROWD) continue
         const side = Math.sign(dx * oz - dz * ox) || 1
         dx += (oz / gap) * side * 0.7
         dz -= (ox / gap) * side * 0.7
@@ -487,7 +500,10 @@ export class Cop {
       if (searching && field.distance(this.position.x, this.position.z) < 18) {
         if (!this.roam || (this.roam.left -= delta) < 0 || Math.hypot(this.roam.goal[0] - this.position.x, this.roam.goal[1] - this.position.z) < 1) this.roam = this.wander(field)
         goal = this.roam?.goal ?? null
-      } else this.roam = null
+      } else {
+        this.roam = null
+        if (goal) goal = this.swerve(goal, direct, away, field)
+      }
       if (goal) {
         const long = Math.hypot(goal[0] - this.position.x, goal[1] - this.position.z) || 1
         const board: Point = [this.position.x + ((goal[0] - this.position.x) / long) * 0.9, this.position.z + ((goal[1] - this.position.z) / long) * 0.9]
@@ -502,7 +518,7 @@ export class Cop {
           const pace = (this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
           move = pace < 3.4 ? 'walk' : 'run'
           rate = move === 'walk' ? pace / 1.7 : pace / 5
-          this.walk(goal, pace, delta, others, walls, ground)
+          this.walk(goal, pace, delta, others, walls, ground, away > 5 ? ELBOWS : CROWD)
         }
       }
     }

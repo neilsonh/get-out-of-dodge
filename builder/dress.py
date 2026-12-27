@@ -16,7 +16,7 @@ def main():
     args = parser.parse_args()
     spot = [args.name, str(args.east), str(args.north), "--radius", str(args.radius), "--keep"]
     started = time.time()
-    for step, extra in (("photos", spot), ("clean", [args.name]), ("relief", [args.name])):
+    for step, extra in (("photos", spot), ("clean", [args.name]), ("relief", [args.name]), ("distant", [args.name])):
         began = time.time()
         subprocess.run([sys.executable, "-W", "ignore", str(HERE / f"{step}.py"), *extra], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print(f"{step} {time.time() - began:.0f}s", flush=True)

@@ -3,6 +3,7 @@ import type { Point, Shape, TownData } from './town'
 
 const DENSITY = 40
 const PROUD = 0.04
+const BARELY = 0.015
 const CELL = 0.25
 const DEEPEST = 1.6
 const NEAR = 130
@@ -62,6 +63,44 @@ export async function loadWallPhotos(name: string) {
   const reply = await fetch(`/${name}/walls/walls.json`)
   if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return []
   return ((await reply.json()) as WallPhoto[]).filter((view) => view.view === 0)
+}
+
+interface Distant {
+  size: [number, number]
+  walls: { building: number; edge: number; at: [number, number, number, number]; tall: number }[]
+}
+
+export async function hangDistant(name: string, data: TownData, views: WallPhoto[]) {
+  const reply = await fetch(`/${name}/walls/distant.json`)
+  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return null
+  const { size, walls } = (await reply.json()) as Distant
+  const known = new Map(views.map((view) => [`${view.building}:${view.edge}`, view]))
+  const places: number[] = []
+  const spots: number[] = []
+  const order: number[] = []
+  for (const { building, edge, at, tall } of walls) {
+    const view = known.get(`${building}:${edge}`)
+    if (!view) continue
+    const [a, b] = ends(data, view)
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const [ox, oz] = [(-(b[1] - a[1]) / long) * BARELY, ((b[0] - a[0]) / long) * BARELY]
+    const [left, right, top, bottom] = [at[0] / size[0], (at[0] + at[2]) / size[0], 1 - at[1] / size[1], 1 - (at[1] + at[3]) / size[1]]
+    const first = places.length / 3
+    places.push(a[0] + ox, view.bottom, a[1] + oz, b[0] + ox, view.bottom, b[1] + oz, b[0] + ox, view.bottom + tall, b[1] + oz, a[0] + ox, view.bottom + tall, a[1] + oz)
+    spots.push(left, bottom, right, bottom, right, top, left, top)
+    order.push(first, first + 1, first + 2, first, first + 2, first + 3)
+  }
+  const map = await picture(`/${name}/walls/distant.webp`)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 4
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spots, 2))
+  geometry.setIndex(order)
+  geometry.computeVertexNormals()
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
+  mesh.receiveShadow = true
+  return mesh
 }
 
 export async function loadSides(name: string) {
@@ -198,7 +237,7 @@ export class WallPhotos {
       const steep = new Float32Array(normals.count)
       for (let i = 0; i < normals.count; i++) steep[i] = 1 - Math.abs(normals.getX(i) * out[0] + normals.getZ(i) * out[1])
       geometry.setAttribute('steep', new THREE.BufferAttribute(steep, 1))
-      const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide })
+      const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
       material.onBeforeCompile = smooth
       material.customProgramCacheKey = () => 'wall-photo'
       const mesh = new THREE.Mesh(geometry, material)

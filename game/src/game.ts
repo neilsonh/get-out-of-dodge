@@ -5,6 +5,7 @@ import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
+import { clearance } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
@@ -54,6 +55,8 @@ const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car'
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
 const TAP = 0.15
+const CHOICES = 12
+const EXPOSED = 45
 const FUSE = 3.5
 const POWER = 30
 const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
@@ -1219,8 +1222,9 @@ export class Game {
     if (!near.length) return false
     const shuffled = near.map((spot) => ({ spot, order: Math.random() })).sort((a, b) => a.order - b.order)
     const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
-    const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
-    const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
+    const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
+    const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
+    const [sx, sz] = station[0] ?? (hidden.length ? hidden : shuffled).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
     cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
     cop.strike = strike
     return true

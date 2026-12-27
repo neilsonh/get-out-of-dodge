@@ -20,7 +20,7 @@ import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
 import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
-import { loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { hangDistant, loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { icon } from './icons'
@@ -200,6 +200,11 @@ const hud = new Hud(game)
 const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
 lamplight.reach(scene)
 photoWalls.added = (mesh) => lamplight.reach(mesh)
+const distant = await hangDistant(name, data, wallPhotos)
+if (distant) {
+  lamplight.reach(distant)
+  scene.add(distant)
+}
 game.onOutfit = () => person.change()
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !query.has('bench')
@@ -238,14 +243,18 @@ listKeys()
 
 const pause = element<HTMLDialogElement>('pause')
 let ready = query.has('bench') || eye !== null
-const held = () => !ready || menu.open || pause.open || landing < 1
-const hold = () => {
-  if (held() || eye || query.has('bench') || game.stopped) return
-  leaving(false)
+let away = false
+const held = () => !ready || menu.open || pause.open || landing < 1 || away
+const rest = () => {
   player.keys.clear()
   player.sighting = false
   game.trigger(false)
   game.drop()
+}
+const hold = () => {
+  if (held() || eye || query.has('bench') || game.stopped) return
+  leaving(false)
+  rest()
   document.exitPointerLock()
   pause.showModal()
 }
@@ -257,16 +266,26 @@ document.addEventListener('pointerlockchange', () => {
   const had = locked
   locked = Boolean(document.pointerLockElement)
   if (!had || locked || held() || game.stopped) return
+  if (!document.hasFocus()) return
   grab()
   setTimeout(() => {
-    if (!document.pointerLockElement) hold()
+    if (!document.pointerLockElement && document.hasFocus()) hold()
   }, RECLAIM)
 })
 addEventListener('blur', () => {
-  if (player.loose) hold()
+  if (held() || eye || query.has('bench') || game.stopped) return
+  rest()
+  away = true
+})
+addEventListener('focus', () => {
+  if (!away) return
+  away = false
+  grab()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hold()
+  if (!document.hidden) return
+  away = false
+  hold()
 })
 addEventListener('keydown', (event) => {
   if (event.code !== 'Escape' || held()) return

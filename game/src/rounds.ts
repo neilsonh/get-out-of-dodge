@@ -17,9 +17,9 @@ export function wave(round: number) {
     shield: round < 5 ? 0 : Math.min(0.25, 0.1 + (round - 5) * 0.03),
     strike: {
       share: Math.min(1, 0.5 + (round - 1) * 0.1),
-      wind: Math.max(0.35, 0.75 - (round - 1) * 0.06),
-      rest: Math.max(1.1, 1.9 - (round - 1) * 0.12),
-      grace: Math.max(0.65, 1.2 - (round - 1) * 0.08),
+      wind: Math.max(0.28, 0.5 - (round - 1) * 0.04),
+      rest: Math.max(1, 1.5 - (round - 1) * 0.08),
+      grace: Math.max(0.6, 0.95 - (round - 1) * 0.06),
     },
     swat: round < 7 ? 0 : Math.min(0.2, 0.08 + (round - 7) * 0.03),
   }

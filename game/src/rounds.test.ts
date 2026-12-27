@@ -29,7 +29,7 @@ test('later rounds are never easier', () => {
 })
 
 test('early cops hit softer, slower and less often, and it tightens every round', () => {
-  assert.ok(wave(1).strike.share <= 0.5 && wave(1).strike.wind >= 0.7)
+  assert.ok(wave(1).strike.share <= 0.5 && wave(1).strike.wind >= 0.45)
   for (let round = 1; round < 30; round++) {
     const [now, next] = [wave(round).strike, wave(round + 1).strike]
     assert.ok(next.share >= now.share && next.wind <= now.wind && next.rest <= now.rest && next.grace <= now.grace)
