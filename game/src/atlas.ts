@@ -1,10 +1,10 @@
-import { Map as Atlas, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
+import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
 import { TRADES, tradeOf, type Trade } from './goods'
 import { badge, icon } from './icons'
-import { apart, circle, drive, milesApart, nearestTown, outline, progress, SIZE, type Build, type Place } from './places'
+import { apart, circle, drive, LEAST, milesApart, nearestTown, outline, progress, SIZE, type Build, type Place } from './places'
 import type { Pack } from './trip'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
@@ -12,7 +12,7 @@ const TILES = 'https://tiles.openfreemap.org/planet'
 const AERIAL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'
 const COUNTRY: [number, number, number, number] = [-125, 24.4, -66.8, 49.5]
 const LIMITS: [number, number, number, number] = [-150, 12, -42, 60]
-const [REGION, CLOSE] = [9, 14.5]
+const [REGION, CLOSE, NEARBY, SHARP] = [9, 14.5, 12, 13]
 const REACH = 150
 const [WIDE, TALL] = [120, 20]
 const SAME = 350
@@ -40,8 +40,21 @@ const ring = pack && from ? circle(from, pack.gas) : null
 const reach = (spot: { lon: number; lat: number }) => (pack ? drive(pack, spot) : { miles: 0, open: true })
 let stores: { trade: Trade; name: string; lon: number; lat: number }[] = []
 const frame: [number, number, number, number] = ring ? [ring[72][0], ring[48][1], ring[24][0], ring[0][1]] : COUNTRY
-const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: { padding: 40 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 17, maxBounds: LIMITS, attributionControl: { compact: true } })
+const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: { padding: 40 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 18, zoomLevelsToOverscale: 18, maxBounds: LIMITS, attributionControl: { compact: true } })
 map.touchZoomRotate.disableRotation()
+map.scrollZoom.setWheelZoomRate(1 / 250)
+map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+if (from) {
+  const here = document.createElement('button')
+  here.className = 'here'
+  here.title = from.label
+  here.setAttribute('aria-label', from.label)
+  here.append(icon('car'))
+  here.addEventListener('click', () => map.easeTo({ center: [from.lon, from.lat], zoom: NEARBY, duration: still ? 0 : 900 }))
+  const holder = Object.assign(document.createElement('div'), { className: 'maplibregl-ctrl maplibregl-ctrl-group' })
+  holder.append(here)
+  map.addControl({ onAdd: () => holder, onRemove: () => holder.remove() }, 'top-right')
+}
 let chosen: Omit<Place, 'id'> | null = null
 let busy = false
 let turn = 0
@@ -108,6 +121,8 @@ map.on('load', () => {
     map.addSource('range', { type: 'geojson', data: area([ring]) })
     map.addSource('beyond', { type: 'geojson', data: area([WORLD, ring]) })
     map.addLayer({ id: 'beyond', type: 'fill', source: 'beyond', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
+    map.addSource('left', { type: 'geojson', data: area([circle(from, LEAST)]) })
+    map.addLayer({ id: 'left', type: 'fill', source: 'left', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
     map.addLayer({ id: 'range', type: 'line', source: 'range', paint: { 'line-color': '#f3efe6', 'line-width': 2.5 } })
     void stock(from, pack.gas)
   }
@@ -204,13 +219,37 @@ function row(id: string, ok: boolean) {
   element(id).dataset.ok = String(ok)
 }
 
-async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
+const grip = document.createElement('button')
+grip.className = 'grip'
+grip.title = 'Move'
+grip.setAttribute('aria-label', 'Move')
+grip.append(icon('move'))
+grip.addEventListener('click', (event) => event.stopPropagation())
+const handle = new Marker({ element: grip, draggable: true })
+handle.on('drag', () => {
+  const { lng: lon, lat } = handle.getLngLat()
+  turn++
+  go.disabled = true
+  draw({ lon, lat })
+  measure({ lon, lat })
+})
+handle.on('dragend', () => void choose(handle.getLngLat(), true))
+
+function measure(spot: { lon: number; lat: number }) {
+  const trip = reach(spot)
+  element('far').textContent = `${trip.miles} mi`
+  element('far').dataset.ok = String(trip.open)
+  return trip
+}
+
+async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = false) {
   const mine = ++turn
   const spot = { lon, lat }
   chosen = null
-  panel.hidden = true
+  panel.hidden = !moved
   draw(spot)
-  map.easeTo({ center: [lon, lat], zoom: Math.max(CLOSE, map.getZoom()), duration: still ? 0 : 900 })
+  handle.setLngLat([lon, lat]).addTo(map)
+  map.easeTo({ center: [lon, lat], zoom: map.getZoom() < SHARP ? CLOSE : map.getZoom(), duration: still ? 0 : moved ? 300 : 900 })
   await settled()
   if (mine !== turn) return
   const near = around(spot)
@@ -225,10 +264,8 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
   row('has-photos', checks.photographed)
   row('has-scan', checks.scanned)
   row('has-buildings', checks.built)
-  const trip = reach(spot)
+  const trip = measure(spot)
   element('far').hidden = element('far-label').hidden = !from
-  element('far').textContent = `${trip.miles} mi`
-  element('far').dataset.ok = String(trip.open)
   if (inside && trip.open && !pack && !(checks.photographed && checks.built)) {
     stores = await ask(spot, 1)
     if (mine !== turn) return
@@ -270,11 +307,13 @@ function release() {
   busy = false
   making.hidden = true
   panel.hidden = !chosen
+  if (chosen) handle.setLngLat([chosen.lon, chosen.lat]).addTo(map)
 }
 
 async function follow(build: Build) {
   busy = true
   panel.hidden = true
+  handle.remove()
   making.hidden = false
   draw(build)
   map.easeTo({ center: [build.lon, build.lat], zoom: CLOSE, duration: still ? 0 : 900 })

@@ -100,6 +100,8 @@ interface Trip {
   leaving?: boolean
 }
 
+export const LEAST = SIZE / MILE
+
 export function drive(trip: Trip, to: { lon: number; lat: number }) {
   if (!trip.from) return { miles: 0, open: true }
   const miles = Math.round(milesApart(trip.from, to))
