@@ -160,7 +160,7 @@ class Painter:
         known = facing >= FACING or wall["length"] >= LONG or fit is not None
         whole = known and self.whole(kinds, above, margin, least)
         burnt = float((flat[kinds == BUILDING].max(axis=1, initial=0) >= BURNT).mean()) if whole else 0
-        return {"picture": picture, "kinds": kinds, "whole": whole, "burnt": burnt, "facing": facing, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "move": move, "rise": rise}
+        return {"picture": picture, "kinds": kinds, "whole": whole, "burnt": burnt, "facing": facing, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "trust": photo["trust"], "move": move, "rise": rise}
 
     def whole(self, kinds, above, margin, least):
         body = kinds[round(margin * DENSITY) :]

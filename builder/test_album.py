@@ -7,7 +7,7 @@ WALL = {"start": (0, 10), "end": (12, 10), "length": 12, "out": (0, -1), "bottom
 
 
 def photo(key, east=6, north=1, **changes):
-    made = {"id": key, "east": east, "north": north, "up": 2.2, "around": True, "kind": "spherical", "lens": None, "compass": 0, "rotation": None, "size": (4000, 2000), "age": 1, "quality": 0.8, "trip": key, "url": "x"}
+    made = {"id": key, "east": east, "north": north, "up": 2.2, "around": True, "kind": "spherical", "lens": None, "compass": 0, "rotation": None, "size": (4000, 2000), "age": 1, "quality": 0.8, "trust": 1, "trip": key, "url": "x"}
     return {**made, **changes}
 
 
@@ -45,6 +45,10 @@ def test_a_nearer_photo_shows_more_detail_and_a_slanted_one_less():
     near, far, slanted = photo("a"), photo("b", north=-20), photo("c", east=26, north=1)
     assert detail(WALL, near)[0] > detail(WALL, far)[0] > detail(WALL, slanted)[0]
     assert detail(WALL, near)[1] > 0.99 > detail(WALL, slanted)[1]
+
+
+def test_a_doubtful_photo_ranks_below_a_farther_good_one_and_a_hopeless_one_not_at_all():
+    assert names(album(photo("doubtful", trust=0.3), photo("farther", north=-14), photo("hopeless", trust=0)).ranked(WALL)) == ["farther", "doubtful"]
 
 
 def test_a_photo_that_cannot_be_downloaded_is_ignored():

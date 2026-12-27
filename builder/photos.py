@@ -37,6 +37,8 @@ DENSITY = 20
 MARGIN = 1.5
 TRUSTED = 24
 SMALLEST = 0.4
+CLEAN, HOPELESS, ALONE = 0.65, 0.3, 0.5
+UNMOVED = 5e-7
 TILE = 90
 SIGHT = 60
 REACH = 1130
@@ -114,10 +116,18 @@ def turned(rotation, lean):
     return (Rotation.from_rotvec(rotation) * Rotation.from_euler("z", lean, degrees=True)).as_rotvec().tolist()
 
 
+def trusted(raw, around):
+    said, solved, quality = raw.get("geometry"), raw.get("computed_geometry"), raw.get("quality_score")
+    share = 1.0 if quality is None else float(np.clip((quality - HOPELESS) / (CLEAN - HOPELESS), 0, 1))
+    alone = not solved or bool(said) and np.abs(np.subtract(said["coordinates"], solved["coordinates"])).max() < UNMOVED
+    return share * ALONE if alone and not around else share
+
+
 def describe(raw, project, walls, lean=0):
     spot = raw.get("computed_geometry") or raw["geometry"]
     east, north = project(*spot["coordinates"])
     kind = raw.get("camera_type") or "perspective"
+    around = kind in ("spherical", "equirectangular")
     rotation = raw.get("computed_rotation")
     solved = bool(raw.get("computed_geometry") and rotation and upright(rotation) is not None)
     return {
@@ -126,12 +136,13 @@ def describe(raw, project, walls, lean=0):
         "north": north,
         "up": walls.height_at(east, north) + CAMERA_HEIGHT,
         "kind": kind,
-        "around": kind in ("spherical", "equirectangular"),
+        "around": around,
         "lens": raw.get("camera_parameters"),
         "compass": (raw.get("computed_compass_angle") or raw.get("compass_angle") or 0) + lean,
         "rotation": turned(rotation, lean) if solved else None,
         "age": (time.time() - raw["captured_at"] / 1000) / YEAR,
         "quality": raw.get("quality_score") or 0.5,
+        "trust": trusted(raw, around),
         "credit": (raw.get("creator") or {}).get("username"),
         "url": raw.get("thumb_original_url"),
         "small": raw.get("thumb_2048_url") or raw.get("thumb_original_url"),

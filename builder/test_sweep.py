@@ -193,6 +193,23 @@ def test_blocks_out_of_reach_wait_without_holding_up_the_end(tmp_path):
     assert sweep.record.done == {cell_of(wall(1, 0)), cell_of(wall(2, 400))}
 
 
+def test_photos_for_blocks_now_out_of_reach_are_left_for_later(tmp_path):
+    sweep = Sweep([job(1, 0, ["a", "b"]), job(2, 400, ["c", "d", "e"])], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    sweep.crew, reach = Crew({1, 2}), 1000
+    away = lambda spot: float(np.hypot(*spot)) if np.hypot(*spot) < reach else np.inf
+    fetched = lambda: {key for name, key in sweep.crew.orders if name == "fetch"}
+    while not fetched() & {"c", "d", "e"}:
+        sweep.step(away)
+    reach = 100
+    while sweep.step(away) is not None:
+        pass
+    assert len(fetched()) < 5 and not sweep.finished
+    reach = 1000
+    while sweep.step(away) is not None:
+        pass
+    assert len(fetched()) == 5 and sweep.record.done == {cell_of(wall(1, 0)), cell_of(wall(2, 400))}
+
+
 def test_a_photo_used_by_two_blocks_is_sharpened_for_one_at_a_time(tmp_path):
     sweep = Sweep([job(1, 0, ["a"]), job(2, 100, ["a"])], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (2, 2), "hang": (1, 1)}, sharp=np.inf)
     sweep.crew = Crew({1, 2})

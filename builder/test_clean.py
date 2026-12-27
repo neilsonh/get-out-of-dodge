@@ -343,7 +343,7 @@ def front():
 def shown(pixels, **changes):
     picture = Image.fromarray(pixels)
     kinds = np.where(pixels[..., 3] > 0, BUILDING, SKY)
-    return {"picture": picture, "kinds": kinds, "burnt": 0, "facing": 1, "margin": 0, "above": None, "fit": 0.1, "open": 1, "length": 40, **changes}
+    return {"picture": picture, "kinds": kinds, "burnt": 0, "facing": 1, "margin": 0, "above": None, "fit": 0.1, "trust": 1, "open": 1, "length": 40, **changes}
 
 
 def test_the_whole_photo_is_chosen_over_the_partial_one():
@@ -355,7 +355,7 @@ def test_the_whole_photo_is_chosen_over_the_partial_one():
 
 
 def test_a_straight_photo_is_chosen_over_a_slanted_or_burnt_one():
-    views = [shown(front(), facing=0.4), shown(front(), burnt=0.5), shown(front()), shown(front(), fit=None)]
+    views = [shown(front(), facing=0.4), shown(front(), burnt=0.5), shown(front()), shown(front(), fit=None), shown(front(), trust=0.5)]
     assert tidied(Painter(), Painter(), views)[0][0] == 2
 
 

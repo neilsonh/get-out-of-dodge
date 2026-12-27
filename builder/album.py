@@ -46,6 +46,7 @@ class Album:
         self.around = np.array([photo["around"] for photo in self.photos], bool)
         age = np.maximum(0, [photo["age"] for photo in self.photos])
         self.worth = (0.5 + 0.5 * 0.5 ** (age / 6)) * (0.5 + np.array([photo["quality"] for photo in self.photos]) / 2)
+        self.worth *= [photo["trust"] for photo in self.photos]
 
     def scores(self, wall):
         middle = np.add(wall["start"], wall["end"]) / 2
@@ -54,7 +55,7 @@ class Album:
         away = np.maximum(np.hypot(*toward.T), 1e-6)
         facing = toward @ np.asarray(wall["out"]) / away
         ahead = -(toward * self.heading[near]).sum(axis=1) / away
-        fits = (away >= NEAREST) & (facing >= STEEPEST) & (self.around[near] | (ahead >= AHEAD))
+        fits = (away >= NEAREST) & (facing >= STEEPEST) & (self.around[near] | (ahead >= AHEAD)) & (self.worth[near] > 0)
         near, away, facing = near[fits], away[fits], facing[fits]
         closeness = np.exp(-(np.log(away / max(7, wall["length"] * 0.7)) ** 2))
         return near, facing**2 * closeness * self.worth[near]

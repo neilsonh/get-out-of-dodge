@@ -2,7 +2,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from camera import level_rotation, upright
-from photos import disagrees, guesswork, lean_of, projection, turned
+from photos import disagrees, guesswork, lean_of, projection, trusted, turned
 
 
 def test_a_roof_that_cannot_be_read_is_not_a_mismatch():
@@ -18,6 +18,17 @@ def test_a_small_wall_seen_from_far_away_is_guesswork():
     assert not guesswork(small, near)
     assert not guesswork(large, far)
 
+
+def taken(quality, moved=1e-4):
+    return {"geometry": {"coordinates": [-81.1, 32]}, "computed_geometry": {"coordinates": [-81.1 + moved, 32]}, "quality_score": quality}
+
+
+def test_night_and_blur_are_not_trusted_and_an_unsolved_position_only_half():
+    assert trusted(taken(0.7), False) == trusted(taken(None), False) == 1
+    assert 0.1 < trusted(taken(0.35), False) < 0.2 < trusted(taken(0.5), False) < 0.7
+    assert trusted(taken(0.25), False) == 0
+    assert trusted(taken(0.7, 0), False) == 0.5
+    assert trusted(taken(0.7, 0), True) == 1
 
 
 def test_a_photo_is_moved_from_satellite_to_survey_ground():

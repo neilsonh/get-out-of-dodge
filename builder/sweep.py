@@ -162,11 +162,13 @@ class Sweep:
 
     @property
     def finished(self):
-        return not (self.left or self.hanging or self.blurry or self.crew.busy)
+        return not (self.left or self.fetching or self.settling or self.hanging or self.blurry or self.crew.busy)
 
     def step(self, rank):
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
-        while self.left and len(self.fetching) < self.hands:
+        nearest = lambda key: min((spot(cell) for cell in self.cells[key]), default=np.inf)
+        within = lambda keys: sorted((key for key in keys if np.isfinite(nearest(key))), key=nearest)
+        while self.left and len(within(self.fetching)) < self.hands:
             cell = min(self.left, key=spot)
             if not np.isfinite(spot(cell)):
                 break
@@ -178,13 +180,15 @@ class Sweep:
             photo = {**self.record.photos[key], "url": self.photos.get(key, {}).get("url")}
             self.honing[key] = photo, self.blurry.pop(key)
             self.crew.give("fetch", "enlarge", (photo,), key)
-        while self.fetching and self.crew.idle["fetch"]:
-            key = self.fetching.popleft()
+        for key in within(self.fetching)[: len(self.crew.idle["fetch"])]:
+            self.fetching.remove(key)
             self.crew.give("fetch", "fetch", (self.photos[key], self.faces[key]), key)
         ready = {key: min(rank(middle(wall)) for wall, _ in self.honing[key][1]) for key in self.enlarged}
         spare = lambda: self.crew.idle["hang"] and sum(order[0] == "hang" for order in self.crew.busy.values()) < self.most
-        while self.settling and spare():
-            key = self.settling.popleft()
+        for key in within(self.settling):
+            if not spare():
+                break
+            self.settling.remove(key)
             self.crew.give("hang", "settle", (self.photos[key],), key)
         while spare():
             cell = min((cell for cell in self.hanging if np.isfinite(spot(cell))), key=spot, default=None)

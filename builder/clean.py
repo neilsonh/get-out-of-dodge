@@ -60,7 +60,7 @@ BESIDE = sized(28)
 FEWEST = sized(60, 2)
 PATCH = sized(16)
 ODD = 0.3
-ASIDE, UNSURE = 0.7, 0.15
+ASIDE, UNSURE, DOUBT = 0.7, 0.15, 0.8
 DARK = 24
 WHOLE = 0.92
 CRISP = 0.25
@@ -463,7 +463,7 @@ def weighed(depth, views, pictures):
     odd = odd_shares(pictures)
     crisp = [crispness(picture) for picture in pictures]
     sharpest = max(max(crisp), 1e-6)
-    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - view["burnt"] - ASIDE * (1 - view["facing"]) - UNSURE * (view["fit"] is None) - 2 * (1 - view["open"]) for number, view in enumerate(views)}
+    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - view["burnt"] - ASIDE * (1 - view["facing"]) - UNSURE * (view["fit"] is None) - DOUBT * (1 - view["trust"]) - 2 * (1 - view["open"]) for number, view in enumerate(views)}
     if len(views) > 1 and views[0]["length"] > LONG:
         for number in worth:
             worth[number] -= float(np.clip(slant(depth, pictures[number], views[number]["kinds"]) - FLAT, 0, STEEP))
