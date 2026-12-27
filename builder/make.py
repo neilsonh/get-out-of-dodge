@@ -52,6 +52,7 @@ def main():
     beyond = [pulls.pop(part) for part in BEYOND]
     steps.finish(*pulls.values())
     steps.run("build", args.name)
+    steps.run("steeples", args.name)
     steps.run("depth", args.name)
     shutil.rmtree(ROOT / "raw" / args.name / STORE)
     steps.finish(photos)

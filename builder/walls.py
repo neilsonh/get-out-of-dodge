@@ -4,6 +4,8 @@ import math
 import numpy as np
 import shapely
 
+from sections import roofline
+
 SHORTEST = 2.5
 NEAREST = 4
 FARTHEST = 60
@@ -51,7 +53,9 @@ def level_front(line, outline):
 def crown(building, a, b):
     if building["gable"]:
         return gable_crown(building, a, b)
-    return shell_crown(building, a, b) if building["shell"] else None
+    if building["shell"]:
+        return shell_crown(building, a, b)
+    return roofline(building, *flipped([a, b])) if building.get("tops") else None
 
 
 class Walls:
@@ -73,7 +77,7 @@ class Walls:
         buildings = {building["id"]: building for building in self.town["buildings"]}
         for (key, edge), shape in self.shapes_by_wall.items():
             building = buildings.get(key)
-            if not building or building["gable"] or building["shell"]:
+            if not building or building["gable"] or building["shell"] or building.get("eave"):
                 continue
             points = building["points"]
             after = (edge + 1) % len(points)
@@ -117,6 +121,7 @@ class Walls:
                         "length": length,
                         "out": ((b[1] - a[1]) / length, -(b[0] - a[0]) / length),
                         "bottom": building["floor"],
+                        "eave": building.get("eave") and building["floor"] + building["eave"],
                         "top": top,
                         "crown": line,
                         "line": shape["outline"] if shape else None,

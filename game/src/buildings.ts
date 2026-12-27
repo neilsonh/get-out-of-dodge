@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
+import { panes, shareFront, styleOf, worship, type Style, type Tenant } from './facades'
 import { brickOf, brightened, evened, finishOf } from './cladding'
 import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideSkin, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
@@ -10,7 +10,7 @@ import { coatOf, Ledger, shade, Tint, wallOf, WHOLE, type Mark } from './ledger'
 import { roomGlass, SURFACES, type Materials, type Surface } from './materials'
 import { Chunks, type Batch, type Vec } from './mesh'
 import { reachOver } from './strip'
-import { inside, nearestOnSegment, NearRoads, type Building, type Front, type Ground, type Paint, type PaintSheet, type Place, type Point, type Shape, type Shell, type TownData, type WallPhoto } from './town'
+import { inside, nearestOnSegment, NearRoads, type Building, type Front, type Ground, type Paint, type PaintSheet, type Place, type Point, type Section, type Shape, type Shell, type TownData, type WallPhoto } from './town'
 
 const HOUSE_WALLS = ['#e4ddcf', '#cfc6b4', '#b9c0bd', '#d8cba9', '#a9b3a4', '#c9b59b', '#efebe2', '#9aa7ae']
 const SHOP_WALLS = ['#9c6552', '#b39a7d', '#d9cbb0', '#87594c', '#c7b79a', '#d6d0c2', '#7f8f8a']
@@ -26,6 +26,8 @@ const CELL = 30
 const DETAILED = 100
 const ACCENTS = ['#7d2f28', '#2b3f5c', '#34503f', '#54575a', '#8a7a62', '#3d3a38']
 const EXITS = ['#5d6265', '#7a7f80', '#4a3a30', '#8c8778', '#39434a']
+const FASCIA = new THREE.Color('#e6e2d8')
+const GRAND = 700
 const CHROME = new THREE.Color('#a9adb0')
 
 class Yards {
@@ -197,6 +199,16 @@ const above = (cover: Cover, photo: WallPhoto, floor: number): Cover => (from, t
   if (low + floor - photo.bottom >= reachOver(photo, from, to) && middle > photo.span[0] && middle < photo.span[1]) cover(from, to, work, low)
 }
 
+function lancet(frame: Frame, glass: Batch, trim: Batch, left: number, right: number, bottom: number, top: number, color: THREE.Color) {
+  const middle = (left + right) / 2
+  const spring = Math.max(bottom + (top - bottom) * 0.5, top - (right - left) * 0.9)
+  const head = (batch: Batch, out: number, wide: number, tint: THREE.Color) => batch.triangle(frame.at(left - wide, spring, out), frame.at(right + wide, spring, out), frame.at(middle, top + wide * 1.8, out), frame.way(0, 0, 1), tint)
+  frame.face(trim, left - 0.14, right + 0.14, bottom - 0.12, spring, 0.03, color)
+  head(trim, 0.03, 0.14, color)
+  frame.upstairs(glass, left, right, bottom, spring, 0.05, PANE)
+  head(glass, 0.05, 0, PANE)
+}
+
 function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, tint: THREE.Color, entry: boolean, area: number, yards: Pick<Yards, 'open'>, from: number, cover: Cover) {
   const spot = building.points[0]
   const [wall, trim, pane] = [layers.stucco.at(...spot), layers.trim.at(...spot), layers.pane.at(...spot)]
@@ -227,6 +239,7 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
       continue
     }
     cover(left, right, () => {
+      if (worship(building.use)) return lancet(frame, layers.glass.at(...spot), trim, left, right, bottom, top, shade(tint, 1.15))
       frame.upstairs(layers.glass.at(...spot), left, right, bottom, top, 0.04, PANE)
       frame.box(trim, left - 0.08, right + 0.08, bottom - 0.12, bottom, 0, 0.12, shade(tint, 1.15))
       frame.face(trim, middle - 0.03, middle + 0.03, bottom, top, 0.06, shade(tint, 0.55))
@@ -264,7 +277,7 @@ function addWalls(layers: Layers, building: Building, faces: Face[], siding: boo
   const solid = layers.concrete.at(...spot)
   const trim = layers.trim.at(...spot)
   const pane = layers.glass.at(...spot)
-  const flat = !building.gable && !building.shell
+  const flat = !sloped(building)
   const area = Math.abs(THREE.ShapeUtils.area(points.map(([x, z]) => new THREE.Vector2(x, z))))
   const house = houseStyle({ seed: building.seed, height, area, slope: floor - low })
   const color = new THREE.Color(house.frame)
@@ -358,10 +371,9 @@ function addGable(plain: Chunks, ends: Chunks, building: Building, corners: Poin
   const at = (p: Point, y: number): Vec => [p[0], y, p[1]]
   wall.triangle(at(a, eave), at(d, eave), at(start, eave + rise), [-along[0], 0, -along[1]], tint)
   wall.triangle(at(b, eave), at(c, eave), at(end, eave + rise), [along[0], 0, along[1]], tint)
-  const fascia = new THREE.Color('#e6e2d8')
   for (const [p, q, side] of [[a, b, 1], [d, c, -1]] as const) {
     const [from, to] = [corner(p, -1, side), corner(q, 1, side)]
-    wall.quad([from[0], from[1] - 0.16, from[2]], [to[0], to[1] - 0.16, to[2]], to, from, [across[0] * side, 0, across[1] * side], fascia)
+    wall.quad([from[0], from[1] - 0.16, from[2]], [to[0], to[1] - 0.16, to[2]], to, from, [across[0] * side, 0, across[1] * side], FASCIA)
   }
 }
 
@@ -384,6 +396,34 @@ function addShell(layers: Layers, building: Building, shell: Shell, roof: THREE.
   })
 }
 
+const EAVE = 0.4
+
+function addEaves(layers: Layers, building: Building, ring: Point[], shell: Shell, base: number, { slope, down, middle }: Section, roof: THREE.Color) {
+  const batch = layers.shingle.at(...ring[0])
+  const trim = layers.trim.at(...ring[0])
+  const { points } = building
+  const fall = (x: number, z: number) => -slope * Math.abs(x * down[0] + z * down[1] - middle)
+  const turn = Math.sign(THREE.ShapeUtils.area(ring.map(([x, z]) => new THREE.Vector2(x, z)))) || 1
+  ring.forEach((a, i) => {
+    const next = (i + 1) % ring.length
+    const b = ring[next]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    const outer = points.some((p, edge) => nearestOnSegment(x, z, p, points[(edge + 1) % points.length]).distance < 0.3)
+    if (long < 0.3 || !outer) return
+    const [ux, uz] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
+    const out: Point = [uz * turn, -ux * turn]
+    const at = ([px, pz]: Point, corner: number): Vec => {
+      const spot: Point = [px + out[0] * EAVE, pz + out[1] * EAVE]
+      return [spot[0], base + shell.heights[corner] + fall(...spot) - fall(px, pz), spot[1]]
+    }
+    const [from, to] = [at(a, i), at(b, next)]
+    batch.quad([a[0], base + shell.heights[i], a[1]], [b[0], base + shell.heights[next], b[1]], to, from, [0, 1, 0], roof)
+    const under = ([px, py, pz]: Vec): Vec => [px, py - 0.16, pz]
+    trim.quad(under(from), under(to), to, from, [out[0], 0, out[1]], FASCIA)
+  })
+}
+
 const CLEAR: Pick<Yards, 'open'> = { open: () => true }
 const LOWEST_WALL = 0.5
 const BARE: Dress = (_edge, _part, _from, _to, work) => work()
@@ -394,14 +434,15 @@ function addTops(layers: Layers, building: Building, skin: Surface, tint: Tint, 
   building.tops?.forEach((top, i) => {
     const base = building.floor + top.base
     const height = top.height - top.base
-    const part: Building = { ...building, id: `${building.id}^${i}`, points: top.points, floor: base, low: base, height, gable: null, shell: top.shell && { ...top.shell, heights: top.shell.heights.map((high) => high - top.base) } }
+    const part: Building = { ...building, id: `${building.id}^${i}`, points: top.points, floor: base, low: base, height, gable: null, tops: undefined, shell: top.shell && { ...top.shell, heights: top.shell.heights.map((high) => high - top.base) } }
     const own = top.wall ? new Tint(top.wall, FIXED) : tint
     const finish = top.material ? skinOf(finishOf(top.material) ?? skin, own) : skin
     const built = top.material === 'glass' ? 'glass' : style === 'glass' && top.material ? 'grid' : style
     const faces = top.points.map((): Face => ({ skin: finish, tint: own, alley: false }))
-    if (height > LOWEST_WALL) addWalls(layers, part, faces, finish === 'wood', new Set(), CLEAR, -1, false, new Map(), sheet, new Map(), { style: built, tenants: [] }, BARE)
+    if (height > LOWEST_WALL) addWalls(layers, part, faces, finish === 'wood', new Set(top.section ? top.points.keys() : []), CLEAR, -1, false, new Map(), sheet, new Map(), { style: built, tenants: [] }, BARE)
     if (part.shell) addShell(layers, part, part.shell, roof, faces)
-    else addFlatRoof(layers.flat, part, roof)
+    if (part.shell && top.section?.slope) addEaves(layers, building, top.points, part.shell, base, top.section, roof)
+    if (!part.shell) addFlatRoof(layers.flat, part, roof)
   })
 }
 
@@ -409,13 +450,16 @@ function findShops(data: TownData, matches: Map<Building, Place[]>) {
   const spots = [...matches.keys()].map((building) => middleOf(building))
   return new Set(
     data.buildings.filter((building) => {
+      if (worship(building.use)) return false
       if (matches.has(building)) return true
-      if (building.gable || building.shell) return false
+      if (sloped(building)) return false
       const [x, z] = middleOf(building)
       return isShop(false, spots.filter(([sx, sz]) => Math.hypot(sx - x, sz - z) < NEIGHBORS).length)
     }),
   )
 }
+
+const sloped = ({ gable, shell, tops }: Building) => !!gable || !!shell || !!tops?.some(({ section }) => section?.slope)
 
 function middleOf({ points }: Building): Point {
   return [points.reduce((sum, [x]) => sum + x, 0) / points.length, points.reduce((sum, [, z]) => sum + z, 0) / points.length]
@@ -426,7 +470,7 @@ function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: 
   const read = new Map(known.map((front) => [edgeKey(front.id, front.edge), front]))
   const streets = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), 45)
   data.buildings.forEach((building) => {
-    if (building.gable || !shops.has(building)) return
+    if (building.gable || (building.eave && sloped(building)) || !shops.has(building)) return
     const { points } = building
     const [fronts, spare]: Front[][] = [[], []]
     points.forEach((a, edge) => {
@@ -485,16 +529,16 @@ export function addBuildings(
     if (airy(building)) continue
     const own = (fronts.get(building.id) ?? []).filter((front) => !hung.has(edgeKey(building.id, front.edge)))
     const shop = shops.has(building)
-    const row = !building.gable && !building.shell
+    const row = !sloped(building)
     const read = seen.get(building.id)
     const roof = new THREE.Color(building.roof)
     const area = Math.abs(THREE.ShapeUtils.area(building.points.map(([x, z]) => new THREE.Vector2(x, z))))
     const inside = matches.get(building) ?? []
-    const crowned = !!building.tops?.length && building.tops.every(({ shell }) => shell)
-    const style = styleOf({ height: building.height, area, pitched: !row, use: building.use ?? null, tenants: inside.length, color: colors.get(building.id) ?? null, material: building.material, roll: roll(building.seed, 40), crowned })
+    const crowned = !!building.tops?.length && building.tops.every(({ shell, scanned }) => (shell || scanned) && (!scanned || worship(building.use)))
+    const style = styleOf({ height: building.height, area, pitched: !row, use: building.use ?? null, tenants: worship(building.use) ? 0 : inside.length, color: colors.get(building.id) ?? null, material: building.material, roll: roll(building.seed, 40), crowned })
     const hall = style === 'hall'
     const tint = new Tint(colors.get(building.id) ?? own[0]?.wall ?? read?.wall ?? brickOf(building) ?? (hall ? pick(HALL_WALLS, building.seed, 30) : colorOf(building)), coatOf(wallOf(number, WHOLE)))
-    const guess = hall ? 'stone' : shop ? (building.seed % 5 < 2 ? 'brick' : 'stucco') : pick(row ? ROW_SKINS : SKINS, building.seed, 31)
+    const guess = hall ? (area >= GRAND ? 'stone' : 'wood') : shop ? (building.seed % 5 < 2 ? 'brick' : 'stucco') : pick(row ? ROW_SKINS : SKINS, building.seed, 31)
     const skin = skinOf(own[0]?.material ?? finishOf(building.material) ?? read?.material ?? guess, tint)
     const nearby = style === 'home' ? streets : distant
     const limit = style === 'home' ? 45 : FAR
@@ -512,7 +556,7 @@ export function addBuildings(
       })
     }
     const plan: Plan = { style, tenants: [] }
-    const alleys = shop && !building.gable ? alleyEdges(building, data.buildings) : new Set<number>()
+    const alleys = shop && row ? alleyEdges(building, data.buildings) : new Set<number>()
     const base = style === 'home' || own.length ? skin : skin === 'wood' ? 'stucco' : skin
     const plains = new Set([tint.key])
     plainer.set(number, plains)

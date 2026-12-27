@@ -8,7 +8,7 @@ from PIL import Image
 
 from album import detail
 from align import Roofline, agreed
-from clean import BURNT, MOVING, glimpsed, grayed, larger, prepared, tidied
+from clean import BURNT, MOVING, daytime, glimpsed, grayed, larger, prepared, tidied, wall_below
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
@@ -152,6 +152,7 @@ class Painter:
             kinds[beyond] = SKY
         density, facing = detail(wall, photo)
         picture, color = finish(flat, margin, DENSITY, clear, beyond, grayed(seen.paving(wall, move), flat[kinds == BUILDING]))
+        color = daytime(color)
         unread = (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD
         least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
         if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:
@@ -193,6 +194,7 @@ class Painter:
             tone = larger(tone, glimpsed(view))
         if not found or not job["views"]:
             return None, tone
+        tone = wall_below(found[1], wall["bottom"], wall.get("eave")) or tone
         return {**self.entry(wall, views[found[0]], *found[1:]), "tone": tone}, tone
 
     def entry(self, wall, chosen, picture, stretch):

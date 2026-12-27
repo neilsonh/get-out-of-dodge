@@ -39,6 +39,7 @@ LEAF = 1.04
 BURNT = 250
 TINGED = 20
 LIGHTS = np.array([[0.4339, 0.3762, 0.1899], [0.2126, 0.7152, 0.0722], [0.0177, 0.1095, 0.8728]])
+DUSK, GLOOM, RAISED, NEUTRAL = 1.25, 140, 130, (1.05, 1, 0.94)
 GLARE = 225
 WHITE = 0.8
 MOSTLY = 0.6
@@ -116,6 +117,17 @@ def tinted(pixels):
     return np.column_stack([500 * (x - y), 200 * (y - z)])
 
 
+def daylit(color):
+    red, _, blue = color
+    if blue <= DUSK * red or blue >= GLOOM:
+        return color
+    return np.array(NEUTRAL) * max(RAISED, float(np.mean(color)))
+
+
+def daytime(color):
+    return "#%02x%02x%02x" % tuple(int(v) for v in daylit([int(color[at : at + 2], 16) for at in (1, 3, 5)]))
+
+
 def wall_tone(picture, solid):
     pixels = np.asarray(picture, "f4")[::THIN, ::THIN][solid[::THIN, ::THIN]]
     pixels = pixels[~skyish(pixels)]
@@ -132,7 +144,7 @@ def wall_tone(picture, solid):
     smooth = ndimage.gaussian_filter(counts, BLUR)
     common = (np.array(np.unravel_index(smooth.argmax(), smooth.shape)) + 0.5 - TINTS / 2) * TINT
     near = pixels[np.hypot(*(tints - common).T) < CLOSE]
-    return "#%02x%02x%02x" % tuple(int(v) for v in np.median(near if len(near) else pixels, axis=0))
+    return "#%02x%02x%02x" % tuple(int(v) for v in daylit(np.median(near if len(near) else pixels, axis=0)))
 
 
 def grayed(paving, wall):
@@ -197,6 +209,16 @@ def finished_tone(picture, solid):
     size = int(solid.sum())
     tone = wall_tone(picture, solid) if size >= READABLE else None
     return {"color": tone, "size": size} if tone else None
+
+
+def wall_below(picture, bottom, eave):
+    if not eave:
+        return None
+    shown = np.asarray(picture)[..., 3] > 127
+    shown[: max(0, picture.height - round((eave - bottom) * DENSITY))] = False
+    shown = upper_wall(picture.convert("RGB"), shown)
+    tone = wall_tone(picture.convert("RGB"), shown) if shown.sum() >= READABLE else None
+    return {"color": tone, "size": int(shown.sum())} if tone else None
 
 
 def odd_shares(pictures):

@@ -1,8 +1,9 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, believable, bushes, erased, faces, filled, grayed, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, voted, wall_tone
+from clean import LEVEL, SOFT, believable, bushes, daylit, erased, faces, filled, grayed, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, voted, wall_below, wall_tone
 from finder import BUILDING, SKY
+from photos import DENSITY
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -394,3 +395,18 @@ def test_only_the_area_around_the_mark_is_sent_to_be_painted():
 
 def test_pictures_to_paint_come_in_a_few_sizes():
     assert [roomy(size) for size in (5, 128, 129, 700, 2100)] == [128, 128, 256, 1024, 2176]
+
+
+def test_blue_dusk_is_not_the_wall_color():
+    dusk = daylit((76, 100, 129))
+    assert dusk[2] < dusk[0] and dusk.mean() >= 125
+    assert daylit((120, 150, 200)) == (120, 150, 200)
+    assert daylit((90, 50, 45)) == (90, 50, 45)
+
+
+def test_the_wall_color_is_read_below_the_eave():
+    picture = Image.new("RGBA", (200, 200), (220, 200, 195, 255))
+    picture.paste((120, 40, 40, 255), (0, 100, 200, 200))
+    below = wall_below(picture, 0, 100 / DENSITY)
+    assert int(below["color"][1:3], 16) > 2 * int(below["color"][3:5], 16)
+    assert wall_below(picture, 0, None) is None

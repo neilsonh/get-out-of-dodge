@@ -38,6 +38,8 @@ export interface Front {
   bays: Bay[]
 }
 
+export type Section = { level: number; slope: number; down: Point; middle: number }
+
 export interface Top {
   points: Point[]
   base: number
@@ -45,6 +47,8 @@ export interface Top {
   shell: Shell | null
   wall?: string | null
   material?: string | null
+  scanned?: boolean
+  section?: Section
 }
 
 export interface Building {
@@ -58,6 +62,7 @@ export interface Building {
   ridge: number | null
   roof: string
   gable: Point[] | null
+  eave?: number
   name: string | null
   use?: string | null
   wall?: string | null
@@ -177,7 +182,7 @@ export function settle(data: TownData, shapes: Shape[]) {
   const buildings = new Map(data.buildings.map((building) => [building.id, building]))
   for (const { id, edge, offset } of shapes) {
     const building = buildings.get(id)
-    if (!building || building.gable || building.shell) continue
+    if (!building || building.gable || building.shell || building.eave) continue
     const { points } = building
     const next = (edge + 1) % points.length
     const [a, b] = [points[edge], points[next]]
