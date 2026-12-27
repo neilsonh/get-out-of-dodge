@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { lowest } from './guess'
 import { roll } from './houses'
 import { coatOf, shade, Tint } from './ledger'
-import { Chunks, type Batch, type Vec } from './mesh'
+import { BOLD, Chunks, FINE, THIN, type Batch, type Vec } from './mesh'
 import type { Surface } from './materials'
 import type { Bay, Building, Front, Paint, Shape } from './town'
 
@@ -12,6 +12,8 @@ const GLASS = new THREE.Color('#2b3a44')
 const WHITE = new THREE.Color('#ffffff')
 const STORY = 3.1
 const SHALLOW = 0.16
+const DEEP = 0.5
+const SLIM = 0.2
 
 export type Layers = Record<Surface | 'glass' | 'pane', Chunks>
 
@@ -79,7 +81,9 @@ export class Frame {
 
   face(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, paints?: number[]) {
     if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return
+    batch.level = Math.max(u1 - u0, v1 - v0) < SLIM ? FINE : Math.min(u1 - u0, v1 - v0) < SLIM ? THIN : BOLD
     batch.quad(this.at(u0, v0, d), this.at(u1, v0, d), this.at(u1, v1, d), this.at(u0, v1, d), this.way(0, 0, 1), color, u1 - u0, v0, v1, paints)
+    batch.level = BOLD
   }
 
   pane(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, share: number) {
@@ -97,14 +101,16 @@ export class Frame {
   box(batch: Batch, u0: number, u1: number, v0: number, v1: number, d0: number, d1: number, color: THREE.Color) {
     const depth = d1 - d0
     this.face(batch, u0, u1, v0, v1, d1, color)
-    batch.fine = depth < SHALLOW
+    const levelOf = (size: number) => (size < SHALLOW ? FINE : size < DEEP ? THIN : BOLD)
+    batch.level = levelOf(Math.min(depth, v1 - v0))
     for (const [u, side] of [[u0, -1], [u1, 1]]) {
       batch.quad(this.at(u, v0, d0), this.at(u, v0, d1), this.at(u, v1, d1), this.at(u, v1, d0), this.way(side, 0, 0), color, depth, v0, v1)
     }
+    batch.level = levelOf(Math.min(depth, u1 - u0))
     for (const [v, side] of [[v0, -1], [v1, 1]]) {
       batch.quad(this.at(u0, v, d0), this.at(u1, v, d0), this.at(u1, v, d1), this.at(u0, v, d1), this.way(0, side, 0), color, u1 - u0, 0, depth)
     }
-    batch.fine = false
+    batch.level = BOLD
   }
 }
 

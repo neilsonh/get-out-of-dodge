@@ -3,8 +3,10 @@ import { COLOR, Tint, type Ledger, type Mark, type Span, type Stain } from './le
 
 export type Vec = [number, number, number]
 
+export const [BOLD, THIN, FINE] = [0, 1, 2]
 const CHUNK = 200
 const CLOSE = 110
+const MIDDLE = 300
 const STRIDE = 13
 const ZERO: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
 const PARTS: [name: string, size: number, from: number][] = [['position', 3, 0], ['normal', 3, 3], ['color', 3, COLOR], ['uv', 2, 9], ['paint', 2, 11]]
@@ -24,13 +26,13 @@ const gap = ({ min, max }: THREE.Box3, x: number, z: number) => Math.hypot(Math.
 
 export class Batch {
   private data = new Float32Array(STRIDE * 256)
-  private order = [new Uint32Array(512), new Uint32Array(512)]
+  private order = [BOLD, THIN, FINE].map(() => new Uint32Array(512))
   private count = 0
-  private corners = [0, 0]
+  private corners = [0, 0, 0]
   private marks: (Span & { mark: Mark; kind: number })[] = []
   private stains: Stain[] = []
   private ledger: Ledger | null
-  fine = false
+  level = BOLD
 
   constructor(ledger: Ledger | null = null) {
     this.ledger = ledger
@@ -76,7 +78,7 @@ export class Batch {
   }
 
   private link(a: number, b: number, c: number, flip: boolean) {
-    const kind = Number(this.fine)
+    const kind = this.level
     const from = this.corners[kind]
     if (from + 3 > this.order[kind].length) {
       const larger = new Uint32Array(this.order[kind].length * 2)
@@ -121,14 +123,14 @@ export class Batch {
     const geometry = new THREE.BufferGeometry()
     const buffer = new THREE.InterleavedBuffer(this.data.slice(0, this.count * STRIDE), STRIDE)
     for (const [name, size, from] of PARTS) geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, size, from))
-    const [plain, fine] = this.corners
-    const order = new Uint32Array(plain + fine)
-    order.set(this.order[0].subarray(0, plain))
-    order.set(this.order[1].subarray(0, fine), plain)
+    const [bold, thin, fine] = this.corners
+    const starts = [0, bold, bold + thin]
+    const order = new Uint32Array(bold + thin + fine)
+    starts.forEach((start, kind) => order.set(this.order[kind].subarray(0, this.corners[kind]), start))
     const index = new THREE.BufferAttribute(order, 1)
     geometry.setIndex(index)
-    this.ledger?.keep(index, this.marks.map(({ mark, kind, from, to }) => ({ mark, from: from + kind * plain, to: to + kind * plain })), buffer, this.stains)
-    return { mesh: new THREE.Mesh(geometry, material), plain }
+    this.ledger?.keep(index, this.marks.map(({ mark, kind, from, to }) => ({ mark, from: from + starts[kind], to: to + starts[kind] })), buffer, this.stains)
+    return { mesh: new THREE.Mesh(geometry, material), starts }
   }
 }
 
@@ -152,17 +154,20 @@ export class Chunks {
 
   addTo(scene: THREE.Object3D, material: THREE.Material, castShadow: boolean) {
     const placed = [...this.batches.values()].map((batch) => {
-      const { mesh, plain } = batch.mesh(material)
+      const { mesh, starts } = batch.mesh(material)
       mesh.castShadow = castShadow
       mesh.receiveShadow = true
       scene.add(mesh)
-      return { geometry: mesh.geometry, plain }
+      return { geometry: mesh.geometry, starts }
     })
     this.batches.clear()
-    const detailed = placed.filter(({ geometry, plain }) => plain < geometry.index!.count)
+    const detailed = placed.filter(({ geometry, starts }) => starts[THIN] < geometry.index!.count)
     for (const { geometry } of detailed) geometry.computeBoundingBox()
     return (x: number, z: number) => {
-      for (const { geometry, plain } of detailed) geometry.setDrawRange(0, gap(geometry.boundingBox!, x, z) < CLOSE ? Infinity : plain)
+      for (const { geometry, starts } of detailed) {
+        const away = gap(geometry.boundingBox!, x, z)
+        geometry.setDrawRange(0, away < CLOSE ? Infinity : starts[away < MIDDLE ? FINE : THIN])
+      }
     }
   }
 }

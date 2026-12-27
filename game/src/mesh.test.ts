@@ -1,27 +1,29 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { Chunks, type Vec } from './mesh.ts'
+import { BOLD, Chunks, FINE, THIN, type Vec } from './mesh.ts'
 
 const [WHITE, UP] = [new THREE.Color('#ffffff'), [0, 1, 0] as Vec]
 const square = (x: number): [Vec, Vec, Vec, Vec] => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]]
 
-test('fine edges are drawn near the player and left out far away', () => {
+test('fine edges go first with distance, then thin faces, and the walls stay', () => {
   const [scene, chunks] = [new THREE.Group(), new Chunks()]
   const batch = chunks.at(0, 0)
-  batch.fine = true
-  batch.quad(...square(0), UP, WHITE, 1, 0, 1)
-  batch.fine = false
-  batch.quad(...square(4), UP, WHITE, 1, 0, 1)
+  for (const [x, level] of [[0, FINE], [4, BOLD], [8, THIN]]) {
+    batch.level = level
+    batch.quad(...square(x), UP, WHITE, 1, 0, 1)
+  }
   const sharpen = chunks.addTo(scene, new THREE.MeshBasicMaterial(), false)
   const { geometry } = scene.children[0] as THREE.Mesh
-  sharpen(50, 0)
-  assert.equal(geometry.drawRange.count, Infinity)
-  sharpen(400, 0)
-  assert.equal(geometry.drawRange.count, 6)
-  const { index } = geometry
-  const kept = Array.from({ length: 6 }, (_, i) => geometry.getAttribute('position').getX(index!.getX(i)))
-  assert.ok(kept.every((x) => x >= 4))
+  const drawn = (away: number) => {
+    sharpen(away, 0)
+    const last = Math.min(geometry.index!.count, geometry.drawRange.count)
+    const spots = Array.from({ length: last }, (_, i) => geometry.getAttribute('position').getX(geometry.index!.getX(i)))
+    return [...new Set(spots.map((x) => Math.floor(x / 4) * 4))].sort((a, b) => a - b)
+  }
+  assert.deepEqual(drawn(50), [0, 4, 8])
+  assert.deepEqual(drawn(200), [4, 8])
+  assert.deepEqual(drawn(500), [4])
 })
 
 test('the working copy of a town is let go once it is drawn', () => {
