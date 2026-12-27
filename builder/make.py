@@ -1,4 +1,5 @@
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,13 @@ class Steps:
         self.finish(self.start(step, *options))
 
 
+def step_aside():
+    if hasattr(os, "PRIO_DARWIN_BG"):
+        os.setpriority(os.PRIO_DARWIN_PROCESS, 0, os.PRIO_DARWIN_BG)
+    elif hasattr(os, "nice"):
+        os.nice(19)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
@@ -62,6 +70,7 @@ def main():
     steps.run("distant", args.name)
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)
     if args.rest:
+        step_aside()
         steps.run("dress", args.name, *args.start, "--radius", REST)
 
 

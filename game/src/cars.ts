@@ -546,7 +546,7 @@ export function addConvoy(scene: THREE.Scene, room = 32) {
   }
 }
 
-export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
+export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
   const { paint, glass, trim } = materials()
   const dummy = new THREE.Object3D()
   dummy.rotation.order = 'YXZ'

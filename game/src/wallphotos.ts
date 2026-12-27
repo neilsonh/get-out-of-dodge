@@ -24,7 +24,7 @@ async function raised(file: string) {
   if (!reply.ok || !reply.headers.get('content-type')?.includes('png')) return null
   const picture = await createImageBitmap(await reply.blob())
   const canvas = new OffscreenCanvas(picture.width, picture.height)
-  const context = canvas.getContext('2d')!
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
   context.drawImage(picture, 0, 0)
   const { data, width, height } = context.getImageData(0, 0, picture.width, picture.height)
   return (share: number, rise: number) => {

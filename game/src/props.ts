@@ -22,7 +22,7 @@ export function updateProps(x: number, z: number) {
   for (const item of nearby) item.mesh.visible = Math.hypot(item.x - x, item.z - z) < item.reach + BLOCK * 0.71
 }
 
-export function spread(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift: number, reach: number) {
+export function spread(scene: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift: number, reach: number) {
   const blocks = new Map<string, Spot[]>()
   for (const spot of spots) {
     const key = `${Math.floor(spot.x / BLOCK)},${Math.floor(spot.z / BLOCK)}`
@@ -36,7 +36,7 @@ export function spread(scene: THREE.Scene, geometry: THREE.BufferGeometry, mater
   }
 }
 
-function place(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift = 0.15) {
+function place(scene: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], ground: Ground, lift = 0.15) {
   const mesh = new THREE.InstancedMesh(geometry, material, spots.length)
   const matrix = new THREE.Matrix4()
   spots.forEach(({ x, z, angle }, i) => {
@@ -60,7 +60,7 @@ export function sortObjects(objects: StreetObject[], data: TownData, index: Road
   return groups
 }
 
-async function addModels(scene: THREE.Scene, groups: Map<string, Spot[]>, ground: Ground) {
+async function addModels(scene: THREE.Object3D, groups: Map<string, Spot[]>, ground: Ground) {
   const loader = new GLTFLoader()
   await Promise.all(
     Object.entries(MODELS).map(async ([kind, { file, keep, shift }]) => {
@@ -77,7 +77,7 @@ async function addModels(scene: THREE.Scene, groups: Map<string, Spot[]>, ground
   )
 }
 
-function addPoles(scene: THREE.Scene, spots: Spot[], ground: Ground, data: TownData) {
+function addPoles(scene: THREE.Object3D, spots: Spot[], ground: Ground, data: TownData) {
   const roofed = (x: number, z: number) => data.buildings.some(({ points }) => Math.abs(points[0][0] - x) < 90 && Math.abs(points[0][1] - z) < 90 && inside(points, x, z))
   const wires: number[] = []
   const links = new Set<string>()
@@ -121,14 +121,14 @@ function addPoles(scene: THREE.Scene, spots: Spot[], ground: Ground, data: TownD
   scene.add(new THREE.LineSegments(line, new THREE.LineBasicMaterial({ color: '#1b1c1e' })))
 }
 
-function addMailboxes(scene: THREE.Scene, spots: Spot[], ground: Ground) {
+function addMailboxes(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
   const box = new THREE.CapsuleGeometry(0.1, 0.34, 4, 10).rotateX(Math.PI / 2).translate(0, 1.12, 0)
   const post = new THREE.BoxGeometry(0.09, 1.05, 0.09).translate(0, 0.52, 0)
   spread(scene, box, new THREE.MeshStandardMaterial({ color: '#34383a', roughness: 0.45, metalness: 0.5 }), spots, ground, 0, 70)
   spread(scene, post, new THREE.MeshStandardMaterial({ color: '#6b5a48', roughness: 0.95 }), spots, ground, 0, 70)
 }
 
-export async function addProps(scene: THREE.Scene, groups: Map<string, Spot[]>, ground: Ground, data: TownData) {
+export async function addProps(scene: THREE.Object3D, groups: Map<string, Spot[]>, ground: Ground, data: TownData) {
   const poles = groups.get('pole')
   if (poles) addPoles(scene, poles, ground, data)
   const mailboxes = groups.get('mailbox')

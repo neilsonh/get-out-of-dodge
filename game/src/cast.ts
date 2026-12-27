@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
+import { bounded } from './bounded'
 import { articulate } from './joints'
 import { FOLDER, handsfree, paces, Person, quietly, still } from './person'
 
@@ -215,7 +216,7 @@ export async function loadCast(patrol: number, riot: number, swat: number): Prom
   const person = (body: THREE.Object3D, moves: THREE.AnimationClip[], tall: number) => {
     const [idle, walk, run] = fitted(moves, body)
     body.scale.multiplyScalar(tall)
-    return new Person(body, [idle, walk, run, run.clone()])
+    return new Person(bounded(body), [idle, walk, run, run.clone()])
   }
   const steady = men.map(handsfree)
   const squad = (count: number, looks: Look[]) => {
