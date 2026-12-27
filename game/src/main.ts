@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { addBacks } from './backs'
-import { onward } from './breath'
+import { breathe, onward } from './breath'
 import { addBuildings } from './buildings'
 import { Faraway } from './faraway'
 import { Fixed } from './fixed'
@@ -196,7 +196,8 @@ if (eye) {
 
 for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
-  await loaded(0.62 + (0.1 * (i + 1)) / GUNS.length)
+  fill(0.62 + (0.1 * (i + 1)) / GUNS.length)
+  await breathe()
 }
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
 bustle.fill(player.position.x, player.position.z)
@@ -469,12 +470,10 @@ photoWalls.update(player.position.x, player.position.z)
 await loaded(0.73)
 await photoWalls.fill((share) => fill(0.73 + share * 0.04))
 const sheets = pictures(scene)
-let paused = performance.now()
 for (const [i, sheet] of sheets.entries()) {
   renderer.initTexture(sheet)
-  if (performance.now() - paused < 40) continue
-  await loaded(0.77 + (0.13 * i) / sheets.length)
-  paused = performance.now()
+  fill(0.77 + (0.13 * i) / sheets.length)
+  await breathe()
 }
 await loaded(0.9)
 await warm(look, renderer, scene, DESIGNED.map((_, design) => carBody(design, PAINTS[0])), () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
