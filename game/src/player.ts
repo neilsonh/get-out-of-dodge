@@ -98,6 +98,10 @@ export class Walls {
     position.z = z
   }
 
+  open(a: Point, b: Point) {
+    return [...this.near(...a), ...this.near(...b)].every(([c, d]) => !crosses(a, b, c, d))
+  }
+
   clear(x: number, z: number, radius: number) {
     return this.near(x, z).every(([a, b]) => nearestOnSegment(x, z, a, b).distance > radius)
   }

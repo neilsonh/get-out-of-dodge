@@ -5,7 +5,7 @@ import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
-import { clearance } from './flank'
+import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
@@ -51,6 +51,7 @@ const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
+const [LEAP, DRAG, AROUND, TRAIN] = [4, 0.07, 6, 3]
 const CHEW = 1.1
 const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
@@ -227,6 +228,9 @@ export class Game {
   private powered = 0
   private wait = 0
   private think = 0
+  private drift: Point = [0, 0]
+  private passed: Point = [0, 0]
+  private turned = 0
   private firing = false
   private blades = blades()
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
@@ -1121,7 +1125,7 @@ export class Game {
       for (const cop of this.cops) {
         if (!cop.standing) continue
         const posted = cop.post !== null
-        cop.look(target, field)
+        cop.look(target, field, this.world.walls)
         if (!posted || cop.post) continue
         this.known = [player.position.x, player.position.z]
         this.unseen = 0
@@ -1135,6 +1139,11 @@ export class Game {
         const lost = cop.lost(0.25) && away > 3 && !field.clear(cop.position.x, cop.position.z, player.position.x, player.position.z)
         if (away < LOST && !lost) continue
         cop.leave()
+        this.rounds.waiting++
+      }
+      const late = this.behind()
+      if (late) {
+        late.leave()
         this.rounds.waiting++
       }
       if (this.searched > TIP) this.searched = this.unseen = 0
@@ -1205,6 +1214,19 @@ export class Game {
       }
     }
     return best
+  }
+
+  private behind() {
+    const { position, yaw } = this.world.player
+    const { drift, passed } = this
+    const [mx, mz] = [position.x - passed[0], position.z - passed[1]]
+    this.passed = [position.x, position.z]
+    this.drift = Math.hypot(mx, mz) > LEAP ? [0, 0] : [drift[0] + (mx - drift[0]) * DRAG, drift[1] + (mz - drift[1]) * DRAG]
+    if (this.rounds.phase !== 'round' || this.driving || (this.turned -= 1) > 0) return
+    const late = this.cops.filter((cop) => cop.fresh && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
+    if (late.length < TRAIN) return
+    this.turned = AROUND
+    return late[0]
   }
 
   private rest() {

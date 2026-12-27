@@ -48,3 +48,11 @@ export function parted([x, z]: Point, others: { x: number; z: number; room: numb
   const part = long > most ? most / long : 1
   return [px * part, pz * part]
 }
+
+const [LEFT, FLEEING] = [24, 0.8]
+
+export function outrun(drift: Point, look: Point, cop: Point) {
+  const [fled, away] = [Math.hypot(...drift), Math.hypot(...cop)]
+  const along = (way: Point) => way[0] * cop[0] + way[1] * cop[1]
+  return fled > FLEEING && away > LEFT && along(drift) < -0.6 * fled * away && along(look) < 0
+}

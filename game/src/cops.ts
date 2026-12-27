@@ -9,6 +9,7 @@ import type { Ground, Point } from './town'
 
 const CLOSE = 1.5
 const SWIPE = 1.8
+const NEXT = 2.6
 const ELBOWS = 3
 const ROOM = 0.95
 const TOUCHING = 0.7
@@ -19,7 +20,8 @@ const [STANDS, RUNS] = [0.6, 3.4]
 const CHOPS = 1.1
 const LANE = 1.8
 const LYING = 5
-const HURRY = 6.5
+const HURRY = { pace: 6.5, from: 16, spread: 20 }
+const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
 const PLATE = 650
 const WATCH = 26
@@ -125,6 +127,9 @@ export class Cop {
   private rooted = 0
   private winding = 0
   private lane = 0
+  private trail = 0
+  private checked = false
+  private whole = 0
   strike = { wind: 0.45, rest: 1.3 }
   private flinch = 0
   private still = 0
@@ -162,6 +167,9 @@ export class Cop {
     this.health = health
     this.speed = speed * (0.88 + Math.random() * 0.3)
     this.lane = Math.random() * 2 - 1
+    this.trail = HURRY.from + Math.random() * HURRY.spread
+    this.checked = false
+    this.whole = health
     this.active = true
     this.kind = kind
     this.post = post
@@ -202,6 +210,10 @@ export class Cop {
       this.mark = [this.position.x, this.position.z]
     }
     return this.still > STUCK
+  }
+
+  get fresh() {
+    return this.standing && !this.post && this.health === this.whole
   }
 
   forget() {
@@ -323,13 +335,13 @@ export class Cop {
     return away > 2.5 && !field.solid(...wide) && field.clear(x, z, wide[0], wide[1], WALL | CAR | BARRIER) ? wide : goal
   }
 
-  private close(target: Target, away: number, others: Cop[], field: Field): Point | null {
+  private close(target: Target, away: number, others: Cop[], field: Field, walls: Walls): Point | null {
     const { x, z } = target.position
     const bearing = ({ position }: Cop) => Math.atan2(position.x - x, position.z - z)
     const mine = bearing(this)
     const front = others.filter((other) => other !== this && other.standing && Math.hypot(other.position.x - x, other.position.z - z) < Math.min(away, RING.front)).map(bearing)
     const spot = (at: number, far: number): Point => [x + Math.sin(at) * far, z + Math.cos(at) * far]
-    const off = opening(mine, front, RING.wide, (at) => !field.solid(...spot(at, RING.at)))
+    const off = opening(mine, front, RING.wide, (at) => !field.solid(...spot(at, RING.at)) || walls.clear(...spot(at, RING.at), 0.4))
     if (off === null) return away < RING.second ? null : spot(mine, RING.second - 0.3)
     return Math.abs(off) < 0.3 ? spot(mine + off, RING.at) : spot(mine + Math.sign(off) * Math.min(0.6, Math.abs(off)), Math.max(RING.second, away - 0.6))
   }
@@ -372,7 +384,7 @@ export class Cop {
     position.x += going[0] * delta
     position.z += going[1] * delta
     const near = others.filter((other) => other !== this && other.standing).map(({ position: at }) => ({ x: at.x, z: at.z, room: ROOM, share: 0.5 }))
-    const [px, pz] = parted([position.x, position.z], [...near, { x: target.position.x, z: target.position.z, room: TOUCHING, share: 1 }], YIELD * delta)
+    const [px, pz] = parted([position.x, position.z], [...near, { x: target.position.x, z: target.position.z, room: TOUCHING, share: 1.5 }], YIELD * delta)
     position.x += px
     position.z += pz
     walls.push(position, 0.4)
@@ -389,14 +401,19 @@ export class Cop {
     rotation.y += off * Math.min(1, delta * 9)
   }
 
-  look(target: Target, field: Field) {
+  private faces(target: Target, away: number, field: Field, walls: Walls) {
+    const [from, to]: Point[] = [[this.position.x, this.position.z], [target.position.x, target.position.z]]
+    return field.clear(...from, ...to) || (away < NEXT && walls.open(from, to))
+  }
+
+  look(target: Target, field: Field, walls: Walls) {
     if (this.dazed > 0) return
     if (this.post) return this.watch(target, field)
     const [dx, dz] = [target.position.x - this.position.x, target.position.z - this.position.z]
     const away = Math.hypot(dx, dz)
     const facing = this.person.body.rotation.y
     const ahead = away < (target.low ? 1.2 : 4) || (Math.sin(facing) * dx + Math.cos(facing) * dz) / away > (this.sees ? -0.3 : 0.2)
-    this.sees = away < target.sight && ahead && (target.low ? field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR, 1.3) : field.clear(this.position.x, this.position.z, target.position.x, target.position.z))
+    this.sees = away < target.sight && ahead && ((target.low && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR, 1.3)) || ((!target.low || away < NEXT) && this.faces(target, away, field, walls)))
   }
 
   private watch(target: Target, field: Field) {
@@ -525,6 +542,7 @@ export class Cop {
       this.sway(delta)
       return null
     }
+    if (this.sees) this.checked = false
     const away = this.position.distanceTo(target.position)
     const facing = Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z)
     let blow: Blow | null = null
@@ -541,20 +559,22 @@ export class Cop {
         this.rooted = board ? 0 : 0.5
         this.wait = board ? CHOPS - this.strike.wind : this.strike.rest
         if (board) blow = { harm: 'baton', from: this.position, board }
-        else if (away < SWIPE && field.clear(this.position.x, this.position.z, target.position.x, target.position.z)) blow = { harm: 'baton', from: this.position }
+        else if (away < SWIPE && this.faces(target, away, field, walls)) blow = { harm: 'baton', from: this.position }
       }
     } else if (this.sees && away < CLOSE) {
       this.turn(facing, delta)
       if (this.wait <= 0) this.swing(null)
     } else if (this.rooted <= 0) {
-      const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
+      const direct = this.sees && (away < NEXT || field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER))
       let goal: Point | null = direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null)
-      if (searching && field.distance(this.position.x, this.position.z) < 18) {
+      const left = field.distance(this.position.x, this.position.z)
+      if (left < CHECKS.near) this.checked = true
+      if (searching && left < 18 && (this.checked || Math.abs(this.lane) > CHECKS.share)) {
         if (!this.roam || (this.roam.left -= delta) < 0 || Math.hypot(this.roam.goal[0] - this.position.x, this.roam.goal[1] - this.position.z) < 1) this.roam = this.wander(field)
         goal = this.roam?.goal ?? null
       } else {
         this.roam = null
-        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field) : this.swerve(goal, direct, away, field)
+        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls) : this.swerve(goal, direct, away, field)
         if (!goal && direct) this.turn(facing, delta)
       }
       if (goal) {
@@ -564,7 +584,7 @@ export class Cop {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
           if (this.wait <= 0) this.swing(board)
         } else {
-          const pace = (this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
+          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
           this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
           walking = true
         }

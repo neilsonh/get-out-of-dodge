@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { around, clearance, opening, parted } from './flank.ts'
+import { around, clearance, opening, outrun, parted } from './flank.ts'
 
 test('opposite lanes come at the player from opposite sides', () => {
   const [left, right] = [around([0, 0], [0, 20], -1), around([0, 0], [0, 20], 1)]
@@ -38,4 +38,12 @@ test('cops standing in the same place are pushed apart, but never faster than th
   assert.ok(Math.abs(x + 0.25) < 1e-9 && z === 0)
   assert.equal(Math.hypot(...parted([0, 0], [{ x: 0.1, z: 0, room: 1, share: 1 }], 0.05)), 0.05)
   assert.deepEqual(parted([0, 0], [{ x: 2, z: 0, room: 1, share: 1 }], 1), [0, 0])
+})
+
+test('only a cop left far behind and out of view is sent around to the front', () => {
+  assert.ok(outrun([0, 1.2], [0, 1], [2, -30]))
+  assert.ok(!outrun([0, 1.2], [0, -1], [2, -30]))
+  assert.ok(!outrun([0, 1.2], [0, 1], [2, -10]))
+  assert.ok(!outrun([0, 1.2], [0, 1], [2, 30]))
+  assert.ok(!outrun([0, 0.1], [0, 1], [2, -30]))
 })
