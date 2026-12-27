@@ -70,6 +70,10 @@
     <div id="atlas" hidden>
       <div id="chart"></div>
       <h1>Get Out of Dodge</h1>
+      <form id="find" role="search">
+        <input id="find-text" type="search" placeholder="Town or address" aria-label="Town or address" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="find-list" aria-autocomplete="list" />
+        <ul id="find-list" role="listbox" aria-label="Places" hidden></ul>
+      </form>
       <ul id="legend">
         <li><i></i>Play anywhere gold</li>
       </ul>
@@ -92,7 +96,7 @@
         <button id="stop">Stop</button>
       </section>
     </div>
-    <div id="loading"><strong id="loading-name"></strong><div class="track"><i id="loading-bar"></i></div></div>
+    <div id="loading"><strong id="loading-name"></strong><div class="track"><i id="loading-bar"></i></div><span id="loading-share">0%</span></div>
     <script type="module" src="/src/open.ts"></script>
   </body>
 </html>

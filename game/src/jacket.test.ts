@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { clip, open, without } from './jacket.ts'
+import { clip, closest, open, without } from './jacket.ts'
 
 const corner = (x: number, y: number) => ({ at: new THREE.Vector3(x, y, 0), bones: new Map([[x > 0 ? 1 : 0, 1]]), shade: 1 })
 
@@ -25,4 +25,11 @@ test('hidden skin is dropped and the rest keeps its material', () => {
   const slim = without(geometry, new Set([3]))
   assert.deepEqual([...slim.index!.array], [0, 1, 2, 6, 7, 8])
   assert.deepEqual(slim.groups.map(({ start, count, materialIndex }) => [start, count, materialIndex]), [[0, 3, 0], [3, 3, 1]])
+})
+
+test('the closest points match a full sort, nearest first', () => {
+  const spots = Array.from({ length: 400 }, (_, i) => ({ i, at: new THREE.Vector3(Math.sin(i * 7.1), Math.cos(i * 3.3), Math.round(Math.sin(i) * 3)) }))
+  const at = new THREE.Vector3(0.2, 0.1, 1)
+  const sorted = spots.map((spot) => ({ spot, gap: spot.at.distanceToSquared(at) })).sort((a, b) => a.gap - b.gap).slice(0, 8)
+  assert.deepEqual(closest(spots, at, 8).map(({ i }) => i), sorted.map(({ spot }) => spot.i))
 })

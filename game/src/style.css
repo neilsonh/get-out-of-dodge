@@ -10,6 +10,7 @@ body { margin: 0; overflow: hidden; background: #14181d; color: #f3efe6; font: 5
 #loading strong { font-size: 34px; line-height: 1.1; min-height: 1.1em; }
 #loading .track { width: min(280px, 60vw); height: 6px; border-radius: 3px; background: #2b323a; overflow: hidden; }
 #loading-bar { display: block; height: 100%; background: #e5a93b; transform: scaleX(0); transform-origin: left; transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1); }
+#loading-share { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #loading[hidden] { display: none; }
 #hud[hidden], #prompt[hidden], #wheel[hidden] { display: none; }
 #hud { --accent: #e5a93b; }

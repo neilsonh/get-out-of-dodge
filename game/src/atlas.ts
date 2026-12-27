@@ -3,6 +3,7 @@ import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
 import { TRADES, tradeOf, type Trade } from './goods'
+import { addFinder } from './find'
 import { badge, icon } from './icons'
 import { apart, circle, drive, LEAST, milesApart, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { warmed, type Pack } from './trip'
@@ -12,7 +13,7 @@ const TILES = 'https://tiles.openfreemap.org/planet'
 const AERIAL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'
 const COUNTRY: [number, number, number, number] = [-125, 24.4, -66.8, 49.5]
 const LIMITS: [number, number, number, number] = [-150, 12, -42, 60]
-const [REGION, CLOSE, NEARBY, SHARP] = [9, 14.5, 12, 13]
+const [REGION, CLOSE, NEARBY, SHARP, STREET] = [9, 14.5, 12, 13, 16]
 const REACH = 150
 const [DOT, LETTER, TALL] = [9, 8.5, 20]
 const SAME = 350
@@ -305,6 +306,18 @@ map.on('click', (event: MapMouseEvent) => {
   if (store?.geometry.type === 'Point') return void choose({ lng: store.geometry.coordinates[0], lat: store.geometry.coordinates[1] })
   if (map.getZoom() < REGION - 1) map.easeTo({ center: event.lngLat, zoom: REGION, duration: still ? 0 : 700 })
   else void choose(event.lngLat)
+})
+
+addFinder(({ lon, lat, kind, box }) => {
+  if (busy) return
+  turn++
+  chosen = null
+  panel.hidden = true
+  handle.remove()
+  draw(null)
+  const fits = box ? (map.cameraForBounds(box, { padding: 60 })?.zoom ?? SHARP) : SHARP
+  map.flyTo({ center: [lon, lat], zoom: kind === 'town' ? Math.min(CLOSE, Math.max(SHARP, fits)) : STREET, duration: still ? 0 : 1600 })
+  if (kind === 'spot' && map.getSource('box')) map.once('moveend', () => void choose({ lng: lon, lat }))
 })
 
 function show(build: Build) {

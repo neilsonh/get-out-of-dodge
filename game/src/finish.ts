@@ -117,6 +117,7 @@ const texture = () => ({ value: null as THREE.Texture | null })
 
 export class Finish {
   glow = 0.35
+  scale = 1
   private size = new THREE.Vector2()
   private frame: THREE.WebGLRenderTarget
   private half = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
@@ -143,7 +144,7 @@ export class Finish {
   }
 
   private resize(renderer: THREE.WebGLRenderer) {
-    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2())
+    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(this.scale).round()
     if (x === this.size.x && y === this.size.y) return
     this.size.set(x, y)
     this.frame.setSize(x, y)
@@ -156,6 +157,14 @@ export class Finish {
     for (const [name, value] of Object.entries(values)) uniforms[name].value = value
     renderer.setRenderTarget(target)
     quad.render(renderer)
+  }
+
+  prepare(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.resize(renderer)
+    renderer.setRenderTarget(this.frame)
+    const ready = renderer.compileAsync(scene, camera)
+    renderer.setRenderTarget(null)
+    return ready
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {

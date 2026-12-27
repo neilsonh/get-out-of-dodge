@@ -19,6 +19,7 @@ export class Look {
   private skies: (THREE.Texture | null)[] = [null, null]
   private finish = new Finish()
   horizon: Horizon | null = null
+  driving = false
   static readonly SUN = new THREE.Vector3(-150, 124, 108)
   readonly closeup = new Closeup()
   private surroundings: Surroundings
@@ -37,6 +38,10 @@ export class Look {
     this.sun.shadow.radius = 3
     Object.assign(this.sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 500 })
     scene.add(this.sky, this.sun, this.sun.target, this.fill)
+  }
+
+  set scale(share: number) {
+    this.finish.scale = share
   }
 
   set(night: boolean) {
@@ -58,10 +63,14 @@ export class Look {
     this.renderer.toneMappingExposure = night ? 1.35 : 1.12
   }
 
+  prepare() {
+    return this.finish.prepare(this.renderer, this.scene, this.camera)
+  }
+
   render(focus: THREE.Vector3) {
     this.sun.target.position.copy(focus)
     this.sun.position.copy(focus).add(this.offset)
-    this.surroundings.render(this.renderer, this.scene, focus, this.closeup.casters)
+    if (!this.driving) this.surroundings.render(this.renderer, this.scene, focus, this.closeup.casters)
     this.closeup.render(this.renderer, focus, this.offset.clone().normalize())
     this.finish.render(this.renderer, this.scene, this.camera)
   }

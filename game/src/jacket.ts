@@ -286,6 +286,19 @@ export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
   return { geometry: bake([shell, lower, rims, collar, zip, ...sleeves]), covered }
 }
 
+export function closest<T extends { at: THREE.Vector3 }>(spots: T[], at: THREE.Vector3, count: number) {
+  const best: { spot: T; gap: number }[] = []
+  for (const spot of spots) {
+    const gap = spot.at.distanceToSquared(at)
+    if (best.length === count && gap >= best[count - 1].gap) continue
+    if (best.length === count) best.pop()
+    let place = best.length
+    while (place && best[place - 1].gap > gap) place--
+    best.splice(place, 0, { spot, gap })
+  }
+  return best.map(({ spot }) => spot)
+}
+
 function skirt(hips: Vertex[], top: Vertex[], names: string[]): Triangle[] {
   const middle = -1
   const polar = ({ x, z }: THREE.Vector3) => ({ angle: (Math.atan2(x, z - middle) + Math.PI * 2) % (Math.PI * 2), far: Math.hypot(x, z - middle) })
@@ -331,9 +344,8 @@ function skirt(hips: Vertex[], top: Vertex[], names: string[]): Triangle[] {
     return Array.from({ length: TURN + 1 }, (_, k): Vertex => {
       const angle = first + ((Math.PI * 2 - first * 2) * k) / TURN
       const at = new THREE.Vector3(Math.sin(angle) * far(angle), height, middle + Math.cos(angle) * far(angle))
-      const near = hips.map((vertex) => ({ vertex, gap: vertex.at.distanceToSquared(at) })).sort((a, b) => a.gap - b.gap).slice(0, 8)
       const bones = new Map<number, number>()
-      for (const { vertex } of near) {
+      for (const vertex of closest(hips, at, 8)) {
         for (const [bone, weight] of vertex.bones) {
           const leg = /Thigh|Calf|Knee/.test(names[bone]) ? 0.6 : 0
           bones.set(bone, (bones.get(bone) ?? 0) + weight * (1 - leg))

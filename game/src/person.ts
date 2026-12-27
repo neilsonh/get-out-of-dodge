@@ -45,6 +45,13 @@ export function quietly() {
   const quiet = new THREE.LoadingManager()
   quiet.setURLModifier((url) => (/\.tga$/i.test(url) ? 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=' : url))
   quiet.addHandler(/\.tga$/i, new THREE.TextureLoader(quiet))
+  for (const step of ['itemStart', 'itemEnd'] as const) {
+    const own = quiet[step]
+    quiet[step] = (url) => {
+      own(url)
+      THREE.DefaultLoadingManager[step](url)
+    }
+  }
   return new FBXLoader(quiet)
 }
 

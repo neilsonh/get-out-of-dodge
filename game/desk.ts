@@ -6,12 +6,17 @@ import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
 import { tradeOf } from './src/goods.ts'
+import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const TOWNS = join(ROOT, 'towns')
 const PYTHON = join(ROOT, '.venv', 'bin', 'python')
 const PHOTO_TILES = 'https://tiles.mapillary.com/maps/vtp/mly1_public/2'
+const PLACES = 'https://photon.komoot.io/api/'
+const ADDRESSES = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress'
+const COUNTRY = '-125,24.4,-66.8,49.5'
+const WAIT = 6000
 const LONGEST = 2000
 const FARTHEST = 200
 const NEARBY = 150
@@ -94,6 +99,21 @@ async function findTile(place: string) {
   return fetch(`${PHOTO_TILES}/${place}?access_token=${readToken()}`)
 }
 
+async function look(base: string, asked: Record<string, string>) {
+  const reply = await fetch(`${base}?${new URLSearchParams(asked)}`, { signal: AbortSignal.timeout(WAIT) })
+  if (!reply.ok) throw new Error('search unavailable')
+  return reply.json()
+}
+
+async function search(text: string) {
+  const [places, addresses] = await Promise.allSettled([
+    look(PLACES, { q: text, limit: '12', lang: 'en', bbox: COUNTRY }).then(({ features }) => readPlaces(features)),
+    numbered(text) ? look(ADDRESSES, { address: text, benchmark: 'Public_AR_Current', format: 'json' }).then(({ result }) => readAddresses(result.addressMatches)) : [],
+  ])
+  if (places.status === 'rejected' && addresses.status === 'rejected') throw places.reason
+  return merge(...[addresses, places].map((one) => (one.status === 'fulfilled' ? one.value : [])))
+}
+
 async function findCovered(asked: URLSearchParams) {
   const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked)
   if (!stores) return null
@@ -143,6 +163,10 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
   if (path === '/stores' || path === '/covered') {
     const stores = await (path === '/stores' ? findStores : findCovered)(searchParams)
     return send(reply, stores ? 200 : 400, stores)
+  }
+  if (path === '/search') {
+    const text = searchParams.get('q')?.trim().slice(0, 120) ?? ''
+    return send(reply, text.length > 2 ? 200 : 400, text.length > 2 ? await search(text) : null)
   }
   if (path === '/places') return send(reply, 200, listPlaces())
   if (path !== '/build') return send(reply, 404, null)

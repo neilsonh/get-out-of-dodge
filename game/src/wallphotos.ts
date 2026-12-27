@@ -124,8 +124,10 @@ export class WallPhotos {
     this.queue = wanted.sort((a, b) => a[0] - b[0]).map(([, view]) => view)
   }
 
-  async fill() {
-    await Promise.all(this.queue.splice(0).map((view) => this.show(view)))
+  async fill(filled: (share: number) => void) {
+    const views = this.queue.splice(0)
+    let done = 0
+    await Promise.all(views.map((view) => this.show(view).then(() => filled(++done / views.length))))
   }
 
   async trickle() {

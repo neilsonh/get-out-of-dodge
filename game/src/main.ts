@@ -14,7 +14,7 @@ import { drawMap } from './map'
 import { Lamplight } from './lamplight'
 import { Look } from './look'
 import { Player, Walls } from './player'
-import { addCars } from './cars'
+import { addCars, carBody, DESIGNED, PAINTS } from './cars'
 import { addLamps, parkingSpots, RoadIndex } from './streets'
 import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
@@ -27,8 +27,11 @@ import { icon } from './icons'
 import { keep, settings } from './settings'
 import { sounds } from './sound'
 import { addRim } from './rim'
-import { shelve } from './goods'
+import { GUNS, shelve } from './goods'
+import { modelGun } from './guns'
 import { Pumps } from './pumps'
+import { Pace } from './pace'
+import { pictures, warm } from './warm'
 import { busiest, standOff } from './gates'
 import { addCanopies } from './canopies'
 import { airy, drivable } from './roofs'
@@ -49,15 +52,34 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const canvas = element<HTMLCanvasElement>('view')
 const name = query.get('town') ?? 'sonora'
 const drawn = query.has('drawn') || query.has('hand')
-const loaded = (share: number) => (element('loading-bar').style.transform = `scaleX(${share})`)
+const fill = (share: number) => {
+  element('loading-bar').style.transform = `scaleX(${share})`
+  element('loading-share').textContent = `${Math.round(share * 100)}%`
+}
+const loaded = (share: number) => {
+  fill(share)
+  return new Promise((done) => {
+    requestAnimationFrame(() => setTimeout(done))
+    setTimeout(done, 60)
+  })
+}
+let furthest = 0
+const counting = (from: number, to: number) => {
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => {
+    furthest = Math.max(furthest, from + ((to - from) * done) / Math.max(all, 60))
+    fill(furthest)
+  }
+}
 
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
 const place = known.find(({ id }) => id === name) ?? null
 const label = place?.label ?? name
 element('loading-name').textContent = label
-loaded(0.08)
+await loaded(0.04)
 
 const { data, ground } = await loadTown(name)
+fill(0.06)
+counting(0.06, 0.42)
 const [fronts, shapes, objects, materials, person, { locals, police }, photo] = await Promise.all([
   !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
   loadList<Shape>(name, 'shapes'),
@@ -67,8 +89,9 @@ const [fronts, shapes, objects, materials, person, { locals, police }, photo] = 
   loadCast(PATROL, RIOT, SWAT),
   new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
 ])
+THREE.DefaultLoadingManager.onProgress = () => undefined
 performance.mark('files')
-loaded(0.5)
+await loaded(0.43)
 const laid = await fetch(`/${name}/street.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Street>) : null))
 const lots = await fetch(`/${name}/lots.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Lots>) : null))
 const [cover, tint] = await Promise.all(['cover.png', 'tint.jpg'].map((file) => new THREE.TextureLoader().loadAsync(`/${name}/${file}`).catch(() => null)))
@@ -78,11 +101,13 @@ const sheet = query.has('flat') || !drawn ? null : await fetch(`/${name}/paint.j
 if (sheet) setPaint(await new THREE.TextureLoader().loadAsync(`/${name}/paint.png`))
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
+renderer.debug.checkShaderErrors = import.meta.env.DEV && query.has('bench')
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200)
 const look = new Look(renderer, scene, camera)
 
 look.horizon = await addHorizon(scene, name, data, Look.SUN)
+await loaded(0.45)
 const matches = matchPlaces(data)
 const canopies = addCanopies(scene, data, ground)
 const solid = data.buildings.filter((building) => !airy(building))
@@ -90,8 +115,10 @@ const roads = new RoadIndex(data.roads)
 const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
 if (laid) ground.raised = raised([laid.walks, laid.medians, laid.lawns], data.size)
 addRoads(scene, data, ground, roads, materials, laid, earth, lots)
+await loaded(0.48)
 const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
 const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
+await loaded(0.5)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows, lamps: poles } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(scene, props, ground, data)
@@ -108,7 +135,9 @@ const bare = new Map<string, Covered>(
     return [`${data.buildings[view.building].id}:${view.edge}`, { from, to, side: view.side && view.color ? sideWall(view.color, view.grain) : undefined }]
   }),
 )
+await loaded(0.53)
 const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
+await loaded(0.57)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)
 const blocks = [...stumps(laid?.trees ?? data.trees.map(([x, z, height]) => [x, z, height, 0, 0]), props, poles, (lots?.signals ?? []).map(([x, z]) => [x, z]), cars), ...canopies]
@@ -138,6 +167,7 @@ const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ poin
 player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(streetsOnly, here), shown, here)
 player.body.rotation.y = player.yaw + Math.PI
 
+await loaded(0.61)
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
@@ -156,6 +186,10 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
+for (const [i, gun] of GUNS.entries()) {
+  modelGun(gun)
+  await loaded(0.62 + (0.1 * (i + 1)) / GUNS.length)
+}
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police })
 bustle.fill(player.position.x, player.position.z)
 const packed = sessionStorage.getItem('pack')
@@ -301,6 +335,8 @@ stats.hidden = !query.has('bench')
 let frames = 0
 let since = performance.now()
 let last = since
+let warmed = false
+const pace = new Pace()
 
 function report(now: number) {
   const near = nearestRoad(named, player.position.x, player.position.z)
@@ -323,6 +359,7 @@ renderer.setAnimationLoop((now) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
   last = now
+  if (!warmed) return
   if (!eye) {
     pad.update(delta)
     const step = held() ? 0 : delta * (game.wheel ? SLOWED : 1)
@@ -342,6 +379,9 @@ renderer.setAnimationLoop((now) => {
     storefronts.shrink(player.position.x, player.position.z)
     if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.fleet)
   }
+  look.driving = Boolean(game.driving)
+  pace.update(passed * 1000)
+  look.scale = pace.scale
   look.render(player.position)
   frames++
   if (now - since > 400) report(now)
@@ -351,9 +391,17 @@ updateTrees(player.position.x, player.position.z)
 updateCars(player.position.x, player.position.z)
 updateProps(player.position.x, player.position.z)
 photoWalls.update(player.position.x, player.position.z)
-loaded(0.75)
-await photoWalls.fill()
-loaded(1)
+await loaded(0.73)
+await photoWalls.fill((share) => fill(0.73 + share * 0.04))
+const sheets = pictures(scene)
+for (const [i, sheet] of sheets.entries()) {
+  renderer.initTexture(sheet)
+  if (i % 8 === 7) await loaded(0.77 + (0.13 * i) / sheets.length)
+}
+await loaded(0.9)
+await warm(look, renderer, scene, DESIGNED.map((_, design) => carBody(design, PAINTS[0])), () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
+warmed = true
+await loaded(1)
 element('loading').hidden = true
 if (!eye && !query.has('bench')) menu.showModal()
 ready = true
