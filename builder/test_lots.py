@@ -3,7 +3,7 @@ import math
 import numpy as np
 import shapely
 
-from lots import STALL, Space, beside_aisles, in_rows, junctions, lane_count, queues, signals
+from lots import STALL, Space, beside_aisles, in_rows, junctions, lane_count, open_lots, queues, signals, unmapped
 
 MAIN = {"name": "Main", "kind": "primary", "width": 18, "oneway": False}
 SIDE = {"name": "Side", "kind": "tertiary", "width": 9, "oneway": False}
@@ -36,6 +36,21 @@ def test_stalls_never_overlap():
     space, allowed, shape = lot()
     first = len(in_rows(space, allowed, shape))
     assert first and not in_rows(space, allowed, shape)
+
+
+def test_a_garage_is_not_an_open_lot():
+    yard, below, light = shapely.box(0, 0, 40, 40), shapely.box(50, 0, 90, 40), shapely.Point(5, 5)
+    lots, garages = open_lots([(yard, "parking", None), (below, "parking", "underground"), (light, "traffic_signals", None)])
+    assert lots == [yard] and garages == [below]
+
+
+def test_a_paved_square_marked_as_a_park_gets_no_cars():
+    space = Space(200, [])
+    cover = np.zeros((200, 200, 4), "uint8")
+    cover[..., 1] = 255
+    park, shops = shapely.box(-100, -100, 0, 100), shapely.box(-100, -100, 100, 100)
+    found = unmapped(cover, 200, space, [park], shops)
+    assert found and all(piece.intersection(park.buffer(-2)).area == 0 for piece in found)
 
 
 def test_signal_points_around_one_crossing_are_one_junction():

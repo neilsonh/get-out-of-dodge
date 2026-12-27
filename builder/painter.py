@@ -9,7 +9,7 @@ from PIL import Image
 
 from album import detail
 from align import Roofline, agreed
-from clean import MOVING, glimpsed, larger, prepared, tidied
+from clean import BURNT, MOVING, glimpsed, larger, prepared, tidied
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
@@ -22,7 +22,6 @@ UNREAD = 0.05
 HOUSE, PLAIN, FRONTAL, PARKED = 0.45, 0.5, 0.32, 0.35
 STRAIGHT, CLEAR, LEAFY = 0.8, 40, 0.3
 FACING, LONG = 0.57, 8
-BURNT = 250
 LOW, SEEN = 0.45, 0.3
 BAY = 2
 USUAL, BLOWN = 66, 0.8
@@ -188,14 +187,14 @@ class Painter:
                 continue
             views = views + fresh
             found, color = tidied(hand, hand, views)
-            tone = larger(tone, color)
+            tone = color if found and color else larger(tone, color)
             if found:
                 break
         for view in partial if tone is None else []:
             tone = larger(tone, glimpsed(view))
         if not found or not job["views"]:
             return None, tone
-        return self.entry(wall, views[found[0]], *found[1:]), tone
+        return {**self.entry(wall, views[found[0]], *found[1:]), "tone": tone}, tone
 
     def entry(self, wall, chosen, picture, stretch):
         saved(self.file(wall), picture)

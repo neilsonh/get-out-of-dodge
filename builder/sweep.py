@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from album import Album, best, detail, shared
-from clean import larger
+from clean import larger, voted
 from crew import Crew
 from drift import Drift
 from painter import minds, start
@@ -84,14 +84,22 @@ class Record:
         self.tones = read(self.folder / "tones.json", {})
         self.photos = read(self.folder / "photos.json", {})
         self.done = {tuple(cell) for cell in read(self.folder / "done.json", [])}
+        self.own = defaultdict(dict)
+        for key, entry in self.walls.items():
+            self.keep(key, entry)
+
+    def keep(self, key, entry):
+        if entry.get("tone"):
+            self.own[key[0]][key] = entry["tone"]
 
     def add(self, cell, found, photos):
         for building, entry, tone in found:
             if entry:
                 self.walls[key_of(entry)] = entry
                 self.photos[entry["photo"]] = {key: photos[entry["photo"]][key] for key in KEYS}
+                self.keep(key_of(entry), entry)
             if tone:
-                self.tones[str(building)] = larger(self.tones.get(str(building)), tone)
+                self.tones[str(building)] = voted(self.own[building].values()) or larger(self.tones.get(str(building)), tone)
         self.done.add(cell)
 
     def gone(self, photo):

@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, balanced, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, wall_tone
+from clean import LEVEL, SOFT, balanced, believable, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, voted, wall_tone
 from finder import BUILDING, SKY
 
 
@@ -59,6 +59,25 @@ def test_glaring_white_trim_does_not_outvote_brick():
     tone = wall_tone(Image.fromarray(pixels), np.ones((120, 120), bool))
     red, green, blue = (int(tone[at : at + 2], 16) for at in (1, 3, 5))
     assert red > green + 40 and red > blue + 40
+
+
+def test_even_trim_does_not_outvote_brick_of_many_shades():
+    shade = np.random.default_rng(2).uniform(0.55, 1.35, (120, 120, 1))
+    pixels = (np.array([150, 90, 72]) * shade).clip(0, 255).astype("uint8")
+    pixels[:, :40] = (205, 200, 190)
+    red, green, blue = (int(wall_tone(Image.fromarray(pixels), np.ones((120, 120), bool))[at : at + 2], 16) for at in (1, 3, 5))
+    assert red > green * 1.4 and red > blue * 1.6
+
+
+def test_the_color_most_walls_agree_on_wins_over_a_larger_odd_one():
+    brick, near, odd = {"color": "#96604a", "size": 300}, {"color": "#8f5c48", "size": 260}, {"color": "#fff4c0", "size": 500}
+    assert voted([odd, brick, near]) == brick
+    assert voted([odd, brick]) == odd and voted([]) is None
+
+
+def test_leaves_and_glare_are_not_believed_as_the_color_of_a_wall():
+    colors = {"#445d44": False, "#7b8958": False, "#ffffd6": False, "#96604a": True, "#ffffff": True, "#c9c8a7": True, "#5c7a8a": True}
+    assert {color: bool(believable({"color": color})) for color in colors} == colors
 
 
 def test_a_small_photo_blown_up_counts_as_soft():

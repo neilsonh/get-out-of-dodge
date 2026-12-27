@@ -38,6 +38,8 @@ STOP = 7
 CURB = 7
 SHOPS = 0.35
 LONGEST = 13
+GARAGES = {"underground", "multi-storey", "rooftop", "garage", "garage_boxes", "carports", "sheds"}
+CARLESS = ("park", "pedestrian", "recreation", "cemetery", "golf", "horticulture")
 
 
 class Space:
@@ -117,6 +119,14 @@ def in_rows(space, allowed, lot):
             if space.park(allowed, *spot, way):
                 found.append((*spot, way))
     return found
+
+
+def open_lots(mapped):
+    lots, garages = [], []
+    for shape, kind, style in mapped:
+        if kind == "parking":
+            (garages if style in GARAGES else lots).extend(part for part in shapely.get_parts(shape) if part.geom_type == "Polygon")
+    return [lot for lot in lots if lot.area > SMALLEST], garages
 
 
 def unmapped(cover, size, space, known, near):
@@ -261,7 +271,8 @@ def main():
         bounds, epsg = source.bounds, source.crs
     center = np.array([(bounds.left + bounds.right) / 2, (bounds.bottom + bounds.top) / 2])
     box = shapely.box(*[side * size / 2 for side in (-1, -1, 1, 1)])
-    mapped = read(raw / "infrastructure.parquet", epsg, center, box, "class FROM '{file}' WHERE class IN ('parking', 'traffic_signals')")
+    mapped = read(raw / "infrastructure.parquet", epsg, center, box, "class, source_tags['parking'] FROM '{file}' WHERE class IN ('parking', 'traffic_signals')")
+    carless = [shape for shape, _ in read(raw / "land_use.parquet", epsg, center, box, f"subtype FROM '{{file}}' WHERE subtype IN {CARLESS}")]
     aisles = [part for shape, _ in read(raw / "segment.parquet", epsg, center, box, "subclass FROM '{file}' WHERE class = 'service'") for part in shapely.get_parts(shape) if part.geom_type == "LineString"]
     roads = [(shapely.LineString([(x, -z) for x, z in road["points"]]), road) for road in town["roads"] if road["kind"] in DRIVEN and len(road["points"]) > 1]
     built = [shapely.Polygon([(x, -z) for x, z in building["points"]]).buffer(0) for building in town["buildings"]]
@@ -273,10 +284,10 @@ def main():
     space = Space(size, blocked)
     cover = np.asarray(Image.open(target / "cover.png"))
     grass = np.kron(cover[..., 0] > 0.5 * 255, np.ones((2, 2), bool))[: space.side, : space.side]
-    lots = [part for shape, kind in mapped if kind == "parking" for part in shapely.get_parts(shape) if part.geom_type == "Polygon" and part.area > SMALLEST]
+    lots, garages = open_lots(mapped)
     tree = shapely.STRtree(built)
     shops = shapely.union_all([shapely.Point(place["at"][0], -place["at"][1]).buffer(45) for place in town["places"]] or [shapely.Point()])
-    guessed = unmapped(cover, size, space, lots, shops)
+    guessed = unmapped(cover, size, space, lots + garages + carless, shops)
     stalls = []
     for lot in lots + guessed:
         if sum(built[i].intersection(lot).area for i in tree.query(lot)) > 0.6 * lot.area:
@@ -287,7 +298,7 @@ def main():
             found += in_rows(space, allowed, lot)
         stalls += found
     parked = {id(road): parked_along(line, road, tree) for line, road in roads}
-    centers = junctions([(shape.x, shape.y) for shape, kind in mapped if kind == "traffic_signals" and shape.geom_type == "Point"])
+    centers = junctions([(shape.x, shape.y) for shape, kind, _ in mapped if kind == "traffic_signals" and shape.geom_type == "Point"])
     masts, held = signals(centers, roads)
     waiting = thinned(queues(held, parked))
     result = {

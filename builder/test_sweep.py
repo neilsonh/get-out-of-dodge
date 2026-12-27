@@ -6,7 +6,7 @@ import numpy as np
 from drift import Drift
 from shelf import Shelf
 from skyline import STEPS
-from sweep import BLOCK, Record, Sweep, cell_of, covers_of, planned
+from sweep import BLOCK, KEYS, Record, Sweep, cell_of, covers_of, planned
 
 TEAMS = {"fetch": (1, 2), "hang": (1, 1)}
 
@@ -137,6 +137,20 @@ def test_a_second_run_picks_up_where_the_first_stopped(tmp_path):
     second.record.save()
     assert {entry["building"] for entry in json.loads((tmp_path / "walls.json").read_text())} == {1, 2}
     assert json.loads((tmp_path / "tones.json").read_text())["1"]["color"] == "#aabbcc"
+
+
+def test_the_picture_on_a_building_decides_its_color(tmp_path):
+    record = Record(tmp_path)
+    photos = {"a": {key: "" for key in KEYS}}
+    hung = lambda edge, color: {"building": 1, "edge": edge, "photo": "a", "length": 5, "tone": {"color": color, "size": 100}}
+    record.add((0, 0), [(1, None, {"color": "#ffffff", "size": 900})], photos)
+    assert record.tones["1"]["color"] == "#ffffff"
+    record.add((0, 1), [(1, hung(0, "#96604a"), {"color": "#96604a", "size": 100})], photos)
+    assert record.tones["1"]["color"] == "#96604a"
+    record.add((0, 2), [(1, None, {"color": "#222222", "size": 5000})], photos)
+    assert record.tones["1"]["color"] == "#96604a"
+    record.save()
+    assert Record(tmp_path).own[1][1, 0]["color"] == "#96604a"
 
 
 class Album:

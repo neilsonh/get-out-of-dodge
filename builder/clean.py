@@ -30,10 +30,15 @@ SHOWN = 0.4
 PLENTY = 0.7
 TONED = 0.05
 THIN = sized(4)
-BINS = 16
+TINTS = 60
+TINT = 3
 SHADE = 25
-ALIKE = 28
-SPREAD = 2
+CLOSE = 8
+BLUR = 2
+LEAF = 1.04
+BURNT = 250
+TINGED = 20
+LIGHTS = np.array([[0.4339, 0.3762, 0.1899], [0.2126, 0.7152, 0.0722], [0.0177, 0.1095, 0.8728]])
 GLARE = 225
 WHITE = 0.8
 MOSTLY = 0.6
@@ -104,6 +109,13 @@ def skyish(pixels):
     return (blue >= 150) & (blue - red >= 45) & (blue >= green) & (green - red >= 0.3 * (blue - red))
 
 
+def tinted(pixels):
+    share = np.asarray(pixels, "f4") / 255
+    share = np.where(share <= 0.04045, share / 12.92, ((share + 0.055) / 1.055) ** 2.4) @ LIGHTS.T
+    x, y, z = np.where(share > 0.008856, np.cbrt(share), 7.787 * share + 16 / 116).T
+    return np.column_stack([500 * (x - y), 200 * (y - z)])
+
+
 def wall_tone(picture, solid):
     pixels = np.asarray(picture, "f4")[::THIN, ::THIN][solid[::THIN, ::THIN]]
     pixels = pixels[~skyish(pixels)]
@@ -114,12 +126,12 @@ def wall_tone(picture, solid):
         pixels = pixels[~glare]
     light = pixels.mean(axis=1)
     pixels = pixels[light >= np.percentile(light, SHADE)]
-    width = 256 // BINS
-    counts = np.zeros((BINS,) * 3)
-    np.add.at(counts, tuple((pixels // width).astype(int).T), 1)
-    smooth = ndimage.gaussian_filter(counts, SPREAD)
-    common = np.array(np.unravel_index(smooth.argmax(), smooth.shape)) * width + width / 2
-    near = pixels[np.abs(pixels - common).max(axis=1) < ALIKE]
+    tints = tinted(pixels)
+    counts = np.zeros((TINTS, TINTS))
+    np.add.at(counts, tuple((tints / TINT + TINTS / 2).clip(0, TINTS - 1).astype(int).T), 1)
+    smooth = ndimage.gaussian_filter(counts, BLUR)
+    common = (np.array(np.unravel_index(smooth.argmax(), smooth.shape)) + 0.5 - TINTS / 2) * TINT
+    near = pixels[np.hypot(*(tints - common).T) < CLOSE]
     return "#%02x%02x%02x" % tuple(int(v) for v in np.median(near if len(near) else pixels, axis=0))
 
 
@@ -462,6 +474,20 @@ def larger(one, other):
     return max((tone for tone in (one, other) if tone), key=lambda tone: tone["size"], default=None)
 
 
+def bands(tone):
+    return np.array([int(tone["color"][at : at + 2], 16) for at in (1, 3, 5)], float)
+
+
+def voted(tones):
+    return min(tones, key=lambda one: sum(other["size"] * np.linalg.norm(bands(one) - bands(other)) for other in tones), default=None)
+
+
+def believable(tone):
+    red, green, blue = bands(tone)
+    high, low = max(red, green, blue), min(red, green, blue)
+    return green <= LEAF * max(red, blue) and (high < BURNT or high - low < TINGED)
+
+
 def toned(picture, found):
     if found.shown < TONED:
         return None
@@ -471,7 +497,8 @@ def toned(picture, found):
 
 def glimpsed(view):
     picture = view["picture"].convert("RGB")
-    return toned(picture, reading(picture, view["kinds"], view["margin"], view["fit"]))
+    tone = toned(picture, reading(picture, view["kinds"], view["margin"], view["fit"]))
+    return tone if tone and believable(tone) else None
 
 
 def tidied(cleaner, depth, views):
