@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import type { Ground } from './town'
+import type { Tumble } from './tumble'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
@@ -696,6 +698,20 @@ export class Person {
       }
       this.lean(from, to, goal)
     }
+  }
+
+  tumble(fall: Tumble, ground: Ground, sunk = 0) {
+    const { x, z, yaw, pitch, roll, knees, limp } = fall
+    const [fx, fz] = [Math.sin(yaw) * 0.9, Math.cos(yaw) * 0.9]
+    const slope = fall.landed ? Math.atan2(ground.floor(x + fx, z + fz) - ground.floor(x - fx, z - fz), 1.8) * Math.abs(Math.sin(pitch)) : 0
+    this.body.rotation.set(pitch - Math.max(-0.4, Math.min(0.4, slope)), yaw, roll, 'YXZ')
+    this.body.position.set(0, -0.9, 0).applyEuler(this.body.rotation)
+    this.body.position.x += x
+    this.body.position.y += ground.floor(x, z) + fall.high - sunk
+    this.body.position.z += z
+    this.update(0, 'idle')
+    this.body.updateWorldMatrix(true, true)
+    this.crumple(Math.max(0, limp), { loose: Math.min(1, limp * 1.6), buckle: knees * 0.8, forward: fall.facedown })
   }
 
   flinch(toward: THREE.Vector3, amount: number, high: number, twist: number) {

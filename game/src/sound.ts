@@ -343,6 +343,7 @@ export const sounds = {
       wails.delete(id)
     }
   },
+  flop: (at: Spot, loud: number) => (knock(11 * loud, 0.13, 420, 70, at), knock(2.5 * loud, 0.05, 1500, 500, at, 0.01)),
   door: (at: Spot) => (knock(6, 0.09, 700, 180, at), knock(2, 0.03, 2600, 1500, at, 0.02)),
   smash: (loud: number) => {
     burst(1.8 * loud, 0.22, 1500, { sweep: 160, echo: 0.3 })

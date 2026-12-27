@@ -106,6 +106,10 @@ export class Walls {
     return [...this.near(...a), ...this.near(...b)].every(([c, d]) => !crosses(a, b, c, d))
   }
 
+  beside(x: number, z: number, radius: number) {
+    return this.loose.some(([a, b]) => away(x, z, a, b) <= radius * radius)
+  }
+
   clear(x: number, z: number, radius: number) {
     const edges = this.near(x, z)
     for (let i = 0; i < edges.length; i++) if (away(x, z, edges[i][0], edges[i][1]) <= radius * radius) return false

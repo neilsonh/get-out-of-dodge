@@ -36,6 +36,7 @@ import type { Local } from './locals'
 import { Mouths } from './mouth'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
+import { fateOf, type Fate } from './tumble'
 import type { Surface } from './surface'
 import type { Ground, Point, Road } from './town'
 
@@ -66,7 +67,8 @@ const SWING = 0.55
 const STEPS = 22
 const SCREAMS = 35
 const POWERFUL = 45
-const [AGAIN, RAMMED, BATTERED] = [0.6, 0.7, 4]
+const BRUISING = 8
+const [RAMMED, BATTERED] = [0.7, 4]
 const [SMOKING, SEEN] = [0.5, 90]
 const PATROLS = { chance: 0.28, chased: 0.6, parked: 5 }
 const [WARNED, LEAST] = [0.75, 6]
@@ -265,7 +267,6 @@ export class Game {
   private rolled = false
   private clock = 0
   private climbing: { car: Car; seat: number; left: number }[] = []
-  private bumped = new Map<Cop, number>()
   private rammed = 0
   private fumes = 0
   private hurtCars = new Set<Car>()
@@ -751,24 +752,36 @@ export class Game {
     if (Math.abs(fleet.speed) > 3) {
       const [fx, fz] = [Math.sin(fleet.turn), Math.cos(fleet.turn)].map((part) => part * Math.sign(fleet.speed))
       for (const cop of this.cops) {
-        if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z) || (this.bumped.get(cop) ?? 0) > this.clock) continue
+        if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z) || cop.tumble) continue
         const fast = Math.abs(fleet.speed)
         this.pockets.disguise = 0
         sounds.thud()
-        this.bumped.set(cop, this.clock + AGAIN)
         const heavy = cop.kind !== 'patrol'
-        this.wound(cop, fast * POWERFUL, REWARD.run, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
-        if (cop.standing) cop.stagger(1.2)
+        const fate = fateOf(fast)
+        if (fate === 'knock' && this.powers.instant <= 0) cop.bruise(fast * BRUISING)
+        else this.wound(cop, fast * POWERFUL, REWARD.run, new THREE.Vector3(fx, 0, fz))
+        cop.bowl(fate, fast, [fx, fz])
+        this.bounce(fate)
         player.shake = Math.max(player.shake, 0.6)
-        this.damage((3 + fast * 0.35) * (heavy ? 1.6 : 1))
-        fleet.speed *= cop.standing ? 0.5 : heavy ? 0.6 : 0.8
+        this.damage((fate === 'knock' ? 2.5 : 3 + fast * 0.35) * (heavy ? 1.6 : 1))
+        fleet.speed *= fate === 'knock' ? 0.55 : heavy ? 0.6 : 0.8
       }
       for (const local of this.world.bustle.locals.people) {
         if (!local.standing || !fleet.runs(local.position.x, local.position.z)) continue
         this.pockets.disguise = 0
         sounds.thud()
-        this.strike(local, new THREE.Vector3(fx, 0, fz))
-        this.damage(4)
+        const fast = Math.abs(fleet.speed)
+        const fate = fateOf(fast)
+        if (fate === 'knock') {
+          this.world.bustle.scare(local.position.x, local.position.z, EARSHOT)
+          this.call()
+          fleet.speed *= 0.7
+        } else {
+          this.strike(local, new THREE.Vector3(fx, 0, fz))
+          this.damage(4)
+        }
+        local.bowl(fate, fast, [fx, fz])
+        this.bounce(fate)
       }
     }
     if (!fleet.gone) return this.leaving && fleet.slow ? this.alight() : undefined
@@ -777,6 +790,24 @@ export class Game {
     player.frozen = true
     this.towns++
     this.onAway(this.pack(false))
+  }
+
+  private bounce(fate: Fate) {
+    if (fate !== 'under') return
+    this.fleet.hop(1.5)
+    this.world.player.shake = Math.max(this.world.player.shake, 1)
+  }
+
+  private bowled(delta: number) {
+    const { ground, walls, bustle } = this.world
+    const top = (x: number, z: number) => this.fleet.top(x, z)
+    for (const body of [...this.cops, ...bustle.locals.people]) {
+      if (!body.active || !body.tumble) continue
+      const { fate } = body.tumble
+      const event = body.tumbling(delta, ground, { top, out: (x, z) => this.fleet.aside(x, z), open: (x, z, high) => walls.clear(x, z, 0.35) && (high > 1.2 || !walls.beside(x, z, 0.3)) })
+      if (event === 'land') sounds.flop(body.position, fate === 'over' ? 1 : 0.6)
+      if (event === 'roof') sounds.thud()
+    }
   }
 
   private damage(much: number) {
@@ -1235,6 +1266,7 @@ export class Game {
     this.clock += delta
     this.mouths.update(delta)
     this.climb(delta)
+    if (!this.stopped) this.bowled(delta)
     this.smoke(delta)
     const { chasing } = this.world.bustle.traffic
     sounds.wails(delta && !this.stopped ? chasing.filter(({ chase }) => !chase!.stopping).slice(0, 3).map(({ id, x, z }) => ({ id, x, z, y: this.world.ground.at(x, z) + 1.5 })) : [])
@@ -1343,7 +1375,7 @@ export class Game {
       if (this.driving) {
         const [rx, rz] = this.fleet.rim(cop.position.x, cop.position.z)
         target.position = this.rim.set(rx, player.position.y, rz)
-        if (cop.standing) this.fleet.shove(cop.position, SHOVE * delta)
+        if (cop.standing && !cop.tumble) this.fleet.shove(cop.position, SHOVE * delta)
       }
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
       const step = cop.steps(delta)

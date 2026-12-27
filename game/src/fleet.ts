@@ -46,6 +46,8 @@ export class Fleet {
   private roll = 0
   private trail = new Trail()
   slip = 0
+  private bound = 0
+  private lift = 0
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
     const ends = exits(streets, size)
@@ -225,6 +227,8 @@ export class Fleet {
     this.at.y += (this.tilt(this.at.x, this.at.z, this.turn, car.half, car.body!, this.roll) - this.at.y) * share
     Object.assign(car, { x: this.at.x, z: this.at.z, angle: this.turn })
     car.body!.position.copy(this.at)
+    car.body!.position.y += this.lift
+    car.body!.rotation.x -= this.lift * 0.35
   }
 
   private tilt(x: number, z: number, angle: number, half: number, body: THREE.Group, roll: number) {
@@ -274,6 +278,9 @@ export class Fleet {
     const crash = struck > 0.35 ? Math.abs(this.speed) * struck : 0
     if (struck > 0) this.speed *= Math.max(0, 1 - struck * Math.min(1, delta * 22))
     this.border(car)
+    this.bound -= 15 * delta
+    this.lift = Math.max(0, this.lift + this.bound * delta)
+    if (!this.lift) this.bound = 0
     this.settle(Math.min(1, delta * 14))
     return crash
   }
@@ -289,6 +296,23 @@ export class Fleet {
     }
     this.at.x = Math.min(limit + 0.5, Math.max(-limit - 0.5, this.at.x))
     this.at.z = Math.min(limit + 0.5, Math.max(-limit - 0.5, this.at.z))
+  }
+
+  top(x: number, z: number) {
+    const car = this.driving
+    if (!car || this.gap(car, x, z) > 0.25) return 0
+    const ahead = (x - car.x) * Math.sin(car.angle) + (z - car.z) * Math.cos(car.angle)
+    return Math.abs(ahead) > car.long / 2 - 1.2 ? 1 : DESIGNED[car.design].bar - 0.1
+  }
+
+  aside(x: number, z: number): Point {
+    const [sx, sz] = [Math.cos(this.turn), -Math.sin(this.turn)]
+    const side = Math.sign((x - this.at.x) * sx + (z - this.at.z) * sz) || 1
+    return [sx * side, sz * side]
+  }
+
+  hop(hard: number) {
+    this.bound = Math.max(this.bound, hard)
   }
 
   runs(x: number, z: number) {

@@ -5,6 +5,7 @@ import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
 import { lasting, swinging } from './swing'
+import { Tumble, type Fate, type Scene } from './tumble'
 import type { Ground, Point } from './town'
 
 const CLOSE = 1.5
@@ -162,6 +163,7 @@ export class Cop {
   private nimble = false
   private leap: { x: number; z: number; left: number } | null = null
   private leapt = 0
+  tumble: Tumble | null = null
   private exit: { from: Point; to: Point; left: number; long: number; high: number } | null = null
   private began = false
   private last: Point = [0, 0]
@@ -211,7 +213,7 @@ export class Cop {
     this.board = null
     this.quiet = Math.random() * 2
     this.nimble = kind === 'patrol' && Math.random() < NIMBLE
-    this.leap = this.exit = null
+    this.leap = this.exit = this.tumble = null
     this.leapt = 0
     this.voice = 0.84 + Math.random() * 0.18
     this.swung = this.waited = this.yielding = this.called = 0
@@ -254,6 +256,45 @@ export class Cop {
     return true
   }
 
+  bowl(fate: Fate, fast: number, way: Point) {
+    this.stagger(0.1)
+    this.leap = this.exit = null
+    this.rock = this.rocking = 0
+    this.tumble = new Tumble(fate, fast, way, this.person.body.rotation.y, this.position.x, this.position.z)
+  }
+
+  bruise(damage: number) {
+    this.health = Math.max(1, this.health - damage)
+    this.sees = true
+    if (this.post) this.alert()
+  }
+
+  private roll(delta: number, fall: Tumble, ground: Ground, scene: Scene) {
+    const event = fall.update(delta, this.health > 0, scene)
+    this.position.set(fall.x, ground.floor(fall.x, fall.z), fall.z)
+    this.last = [fall.x, fall.z]
+    this.dazed = 0.1
+    this.stun = this.still = 0
+    this.sign.visible = false
+    if (this.health <= 0 && fall.landed) this.lying += delta
+    this.person.tumble(fall, ground, SINK * Math.max(0, this.lying - LYING + 1))
+    if (this.lying > LYING) this.leave()
+    if (event !== 'risen') return event
+    this.tumble = null
+    this.dazed = this.rock = this.rocking = 0
+    this.fling.set(0, 0, 0)
+    this.wait = this.rooted = 0.35
+    this.person.body.rotation.set(0, fall.yaw, 0)
+    this.person.body.position.copy(this.position)
+    return event
+  }
+
+  tumbling(delta: number, ground: Ground, scene: Scene) {
+    if (!this.tumble) return null
+    this.cast(delta, ground)
+    return this.roll(delta, this.tumble, ground, scene)
+  }
+
   stagger(time: number) {
     this.dazed = Math.max(this.dazed, time)
     this.plate = this.winding = this.tread = 0
@@ -287,6 +328,7 @@ export class Cop {
 
   leave() {
     this.active = false
+    this.tumble = null
     this.person.body.visible = this.shield.visible = this.sign.visible = false
   }
 
@@ -602,6 +644,7 @@ export class Cop {
   }
 
   update(delta: number, target: Target, searching: boolean, field: Field, others: Cop[], walls: Walls, ground: Ground): Blow | null {
+    if (this.tumble) return null
     const { body } = this.person
     this.alarm = Math.max(0, this.alarm - delta)
     this.cast(delta, ground)

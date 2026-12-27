@@ -4,6 +4,7 @@ import type { Person } from './person'
 import { onward, type Stop } from './strolls.ts'
 import type { Ground, Point } from './town'
 import type { Walls } from './player'
+import { Tumble, type Fate, type Scene } from './tumble.ts'
 
 export const CROWD = 14
 const [NEAR, FAR, GONE] = [38, 95, 115]
@@ -32,6 +33,7 @@ export class Local {
   private side = 0
   private still = 0
   private mark: Point = [0, 0]
+  tumble: Tumble | null = null
 
   constructor(readonly person: Person) {
     person.body.visible = false
@@ -53,6 +55,7 @@ export class Local {
     this.pace = STROLL * (0.82 + Math.random() * 0.36)
     this.active = true
     this.hurt = false
+    this.tumble = null
     this.scared = this.lying = this.rest = 0
     this.side = (Math.random() - 0.5) * 1.1
     this.person.body.visible = true
@@ -84,6 +87,7 @@ export class Local {
   flee(x: number, z: number, ground: Ground, stops: Stop[], field: Field) {
     this.active = true
     this.hurt = false
+    this.tumble = null
     this.lying = this.rest = 0
     this.scared = 30
     this.pace = STROLL
@@ -97,6 +101,7 @@ export class Local {
 
   leave() {
     this.active = false
+    this.tumble = null
     this.person.body.visible = false
   }
 
@@ -108,6 +113,28 @@ export class Local {
     this.forward = Math.sin(y) * push.x + Math.cos(y) * push.z > 0
     const goal = Math.atan2(push.x, push.z) + (this.forward ? 0 : Math.PI)
     this.spin = Math.atan2(Math.sin(goal - y), Math.cos(goal - y))
+  }
+
+  bowl(fate: Fate, fast: number, way: Point) {
+    this.hurt = true
+    this.lying = 0
+    this.tumble = new Tumble(fate, fast, way, this.person.body.rotation.y, this.position.x, this.position.z)
+  }
+
+  tumbling(delta: number, ground: Ground, scene: Scene) {
+    const fall = this.tumble
+    if (!fall) return null
+    const event = fall.update(delta, fall.fate === 'knock', scene)
+    this.lying += delta
+    this.person.tumble(fall, ground)
+    if (event !== 'risen') return event
+    this.tumble = null
+    this.hurt = false
+    this.scared = 14
+    this.rest = 0
+    this.person.body.rotation.set(0, fall.yaw, 0)
+    this.position.set(fall.x, ground.floor(fall.x, fall.z), fall.z)
+    return event
   }
 
   private turn(goal: number, delta: number) {
@@ -131,6 +158,7 @@ export class Local {
   }
 
   update(delta: number, stops: Stop[], threat: Point, ground: Ground, field: Field, walls: Walls, close: (x: number, z: number) => boolean) {
+    if (this.tumble) return this.lying < LYING
     if (this.hurt) {
       this.collapse(delta)
       return this.lying < LYING
