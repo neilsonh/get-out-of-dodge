@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { plainTone, sideWall } from './alleys'
 import { addBacks } from './backs'
+import { onward } from './breath'
 import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
@@ -58,9 +59,9 @@ const fill = (share: number) => {
 }
 const loaded = (share: number) => {
   fill(share)
-  return new Promise((done) => {
-    requestAnimationFrame(() => setTimeout(done))
-    setTimeout(done, 60)
+  return new Promise<void>((done) => {
+    requestAnimationFrame(() => setTimeout(() => onward(done)))
+    setTimeout(() => onward(done), 60)
   })
 }
 let furthest = 0
@@ -435,9 +436,12 @@ photoWalls.update(player.position.x, player.position.z)
 await loaded(0.73)
 await photoWalls.fill((share) => fill(0.73 + share * 0.04))
 const sheets = pictures(scene)
+let paused = performance.now()
 for (const [i, sheet] of sheets.entries()) {
   renderer.initTexture(sheet)
-  if (i % 8 === 7) await loaded(0.77 + (0.13 * i) / sheets.length)
+  if (performance.now() - paused < 40) continue
+  await loaded(0.77 + (0.13 * i) / sheets.length)
+  paused = performance.now()
 }
 await loaded(0.9)
 await warm(look, renderer, scene, DESIGNED.map((_, design) => carBody(design, PAINTS[0])), () => look.render(player.position), (share) => fill(0.9 + share * 0.08))

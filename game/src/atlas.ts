@@ -5,7 +5,8 @@ import './atlas.css'
 import { TRADES, tradeOf, type Trade } from './goods'
 import { addFinder } from './find'
 import { badge, icon } from './icons'
-import { apart, circle, drive, LEAST, milesApart, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
+import * as orders from './orders'
+import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { warmed, type Pack } from './trip'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
@@ -31,7 +32,6 @@ const making = element('making')
 setWorkerUrl(worker)
 document.body.classList.add('choosing')
 element('atlas').hidden = false
-element('loading').hidden = true
 
 const places: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : []))
 const packed = sessionStorage.getItem('pack')
@@ -58,9 +58,13 @@ if (from) {
 }
 let chosen: Omit<Place, 'id'> | null = null
 let busy = false
+let entering = false
 let turn = 0
+let trip = 0
+let shown: Build | null = null
 
 function play({ id, label, lon, lat }: Place) {
+  entering = true
   if (pack) {
     const moved = !from || !same(from, { lon, lat })
     const trail = moved ? { heat: warmed(pack.heat, pack.stayed), stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
@@ -260,6 +264,7 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
   const mine = ++turn
   const spot = { lon, lat }
   chosen = null
+  delete panel.dataset.back
   panel.hidden = !moved
   draw(spot)
   handle.setLngLat([lon, lat]).addTo(map)
@@ -321,6 +326,7 @@ addFinder(({ lon, lat, kind, box }) => {
 })
 
 function show(build: Build) {
+  shown = build
   const { share, label } = progress(build.done, (Date.now() - build.started) / 1000)
   element('making-name').textContent = build.label
   element('making-step').textContent = build.stage === 'failed' ? 'Could not build this spot' : build.stage === 'ready' ? 'Ready' : label
@@ -332,40 +338,71 @@ function show(build: Build) {
 function release() {
   busy = false
   making.hidden = true
+  panel.dataset.back = 'true'
   panel.hidden = !chosen
-  if (chosen) handle.setLngLat([chosen.lon, chosen.lat]).addTo(map)
+  if (!chosen) return
+  draw(chosen)
+  handle.setLngLat([chosen.lon, chosen.lat]).addTo(map)
 }
 
-async function follow(build: Build) {
+function frameUp(build: Build) {
+  draw(build)
+  map.easeTo({ center: [build.lon, build.lat], zoom: CLOSE, duration: still ? 0 : 900 })
+}
+
+async function follow(first: Build, answer: Promise<Build | null>) {
+  const mine = ++trip
+  let now = first
   busy = true
   panel.hidden = true
   handle.remove()
   making.hidden = false
-  draw(build)
-  map.easeTo({ center: [build.lon, build.lat], zoom: CLOSE, duration: still ? 0 : 900 })
-  let now: Build | null = build
-  while (busy && now?.id === build.id) {
+  frameUp(now)
+  show(now)
+  for (let joining = true; ; joining = false) {
+    const heard = await answer
+    if (mine !== trip) return
+    if (!heard || (!joining && heard.id !== now.id)) return release()
+    if (heard.id !== now.id) frameUp(heard)
+    now = heard
     show(now)
     if (now.stage === 'ready') return play(now)
     if (now.stage === 'failed') return
     await new Promise((done) => setTimeout(done, POLL))
-    now = await fetch('/desk/build').then((reply) => reply.json()).catch(() => now)
+    if (mine !== trip) return
+    answer = orders.look()
   }
 }
 
-go.addEventListener('click', async () => {
+function stop() {
+  trip++
+  void orders.stop()
+  if (entering) {
+    window.stop()
+    if (packed) sessionStorage.setItem('pack', packed)
+    entering = false
+  }
+  const joined = busy && !chosen ? shown : null
+  release()
+  if (joined) void choose({ lng: joined.lon, lat: joined.lat })
+}
+
+go.addEventListener('click', () => {
   if (!chosen || busy) return
   const close = places.find((place) => apart(place, chosen!) < SAME)
   if (close) return play(close)
-  go.disabled = true
-  const reply = await fetch('/desk/build', { method: 'POST', body: JSON.stringify(chosen) }).catch(() => null)
-  go.disabled = false
-  if (reply?.ok || reply?.status === 409) void follow(await reply.json())
+  void follow({ id: nameTown(chosen), ...chosen, done: [], stage: 'building', started: Date.now() }, orders.drop(chosen))
 })
-element('stop').addEventListener('click', async () => {
-  await fetch('/desk/build', { method: 'DELETE' }).catch(() => undefined)
-  release()
+element('stop').addEventListener('click', stop)
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !(busy || entering)) return
+  event.preventDefault()
+  stop()
 })
 
-const running: Build | null = await fetch('/desk/build').then((reply) => reply.json()).catch(() => null)
-if (running?.stage === 'building') map.once('load', () => void follow(running))
+const running = await orders.look()
+if (running?.stage === 'building' && !busy) {
+  const join = () => void (busy || follow(running, orders.look()))
+  if (map.getSource('box')) join()
+  else map.once('load', join)
+}

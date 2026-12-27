@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { pause } from './breath'
 import type { Look } from './look'
 
 const POLL = 50
+const ROUNDS = 6
 
 export async function warm(look: Look, renderer: THREE.WebGLRenderer, scene: THREE.Scene, extras: THREE.Object3D[], draw: () => void, told: (share: number) => void) {
   scene.add(...extras)
@@ -15,10 +17,17 @@ export async function warm(look: Look, renderer: THREE.WebGLRenderer, scene: THR
   scene.traverse((item) => {
     if (item instanceof THREE.Light || (item.visible && !item.frustumCulled)) return
     changed.push([item, item.visible, item.frustumCulled])
-    item.visible = true
-    item.frustumCulled = false
   })
-  draw()
+  const frame = () => {
+    draw()
+    return pause()
+  }
+  await frame()
+  const each = Math.ceil(changed.length / ROUNDS)
+  for (let from = 0; from < changed.length; from += each) {
+    for (const [item] of changed.slice(from, from + each)) Object.assign(item, { visible: true, frustumCulled: false })
+    await frame()
+  }
   for (const [item, visible, culled] of changed) Object.assign(item, { visible, frustumCulled: culled })
   scene.remove(...extras)
 }
