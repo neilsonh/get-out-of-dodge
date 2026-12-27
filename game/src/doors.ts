@@ -25,6 +25,7 @@ const STANDS: { trade: Trade; name: string; beaten: Trade[] }[] = [
   { trade: 'stand', name: 'Lemonade stand', beaten: ['stand', 'meals', 'food', 'gas', 'coffee', 'medicine'] },
 ]
 const EMPTY = 130
+const POSTED = 500
 const [SMALL, LARGE] = [50, 380]
 
 function doorway(building: Building, x: number, z: number, step: number, streets: NearRoads, field: Field) {
@@ -58,10 +59,11 @@ export function findShops(data: TownData, matches: Map<Building, Place[]>, field
 }
 
 function findStands(data: TownData, matches: Map<Building, Place[]>, field: Field, streets: NearRoads, shops: Shop[]) {
+  const posts = data.places.filter(({ kind, what, name }) => tradeOf(kind, what, name) === 'army').map(({ at }) => at)
   const homes = data.buildings
     .filter((building) => !matches.has(building))
     .map((building) => ({ building, middle: center(building.points), area: area(building.points) }))
-    .filter((home) => home.area > SMALL && home.area < LARGE)
+    .filter((home) => home.area > SMALL && home.area < LARGE && posts.every(([x, z]) => Math.hypot(x - home.middle[0], z - home.middle[1]) > POSTED))
     .sort((a, b) => a.building.seed - b.building.seed)
   const stands: Shop[] = []
   const taken = new Set<Building>()
