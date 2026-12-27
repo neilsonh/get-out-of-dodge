@@ -1,12 +1,15 @@
 import os
 from pathlib import Path
 
+import numpy as np
+
 MODEL = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"
 MODELS = Path(__file__).parent.parent / ".venv" / "models"
-SIDE = 512
+TALL, BROAD = 384, 512
 BUILDING = 2
 GREEN = 8
 SKY = 10
+TOGETHER = 4
 
 
 def merged(head):
@@ -33,13 +36,13 @@ def merged(head):
 
 
 class Finder:
-    def __init__(self):
+    def __init__(self, device=None):
         os.environ.setdefault("HF_HOME", str(MODELS))
         import torch
         from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
 
         self.torch = torch
-        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.number = torch.float16 if self.device == "mps" else torch.float32
         self.ready = AutoImageProcessor.from_pretrained(MODEL)
         self.model = SegformerForSemanticSegmentation.from_pretrained(MODEL).to(self.device).eval().to(self.number)
@@ -47,19 +50,14 @@ class Finder:
             self.model.decode_head.forward = merged(self.model.decode_head)
         self.middle, self.spread = (torch.tensor(values, device=self.device, dtype=self.number).view(1, 3, 1, 1) for values in (self.ready.image_mean, self.ready.image_std))
 
-    def kinds(self, picture):
-        torch = self.torch
-        given = self.ready(images=picture, return_tensors="pt")["pixel_values"]
-        with torch.no_grad():
-            given = given.to(self.device, self.number)
-            scores = self.model(pixel_values=given).logits.float()
-            whole = torch.nn.functional.interpolate(scores, size=(picture.height, picture.width), mode="bilinear")
-            return whole.argmax(1)[0].cpu().numpy()
-
-    def label(self, picture):
+    def read(self, pictures):
         torch = self.torch
         with torch.no_grad():
-            given = torch.from_numpy(picture).to(self.device).permute(2, 0, 1)[None].to(self.number) / 255
+            given = torch.from_numpy(np.stack(pictures)).to(self.device).permute(0, 3, 1, 2).to(self.number) / 255
             scores = self.model(pixel_values=(given - self.middle) / self.spread).logits.float()
-            whole = torch.nn.functional.interpolate(scores, size=picture.shape[:2], mode="bilinear")
-            return whole.argmax(1)[0].to(torch.uint8).cpu().numpy()
+            whole = torch.nn.functional.interpolate(scores, size=(TALL, BROAD), mode="bilinear")
+            return whole.argmax(1).to(torch.uint8).cpu().numpy()
+
+    def labels(self, pictures):
+        full = [*pictures, *[np.zeros((TALL, BROAD, 3), "uint8")] * (-len(pictures) % TOGETHER)]
+        return [kinds for at in range(0, len(full), TOGETHER) for kinds in self.read(full[at : at + TOGETHER])][: len(pictures)]

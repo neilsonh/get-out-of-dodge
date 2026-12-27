@@ -9,6 +9,7 @@ SATELLITE_TOKEN = f"https://planetarycomputer.microsoft.com/api/sas/v1/token/{SA
 SCANS = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 SCAN_INDEX = "https://usgs.entwine.io/boundaries/resources.geojson"
 PHOTOS = "https://graph.mapillary.com/images"
+PHOTO = "https://graph.mapillary.com/{photo}"
 SURFACE_FILES = "https://api.polyhaven.com/files"
 SURFACE_INFO = "https://api.polyhaven.com/info"
 PEOPLE = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets"

@@ -111,10 +111,6 @@ def best(ranked, most):
     return picked
 
 
-def companions(ranked, trip, most):
-    return [photo for _, _, photo in ranked if photo["trip"] == trip][:most]
-
-
 def shared(lists, most, near_enough=0.6):
     wants, seeing = [], {}
     for wall, ranked in enumerate(lists):

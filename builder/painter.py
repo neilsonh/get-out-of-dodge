@@ -1,0 +1,247 @@
+import os
+import traceback
+from collections import OrderedDict
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from album import detail
+from align import Roofline, agreed, surface
+from clean import MOVING, glimpsed, larger, prepared, tidied
+from drift import lowest
+from facade import crowned, finish
+from finder import BROAD, BUILDING, GREEN, SKY, TALL
+from photos import DENSITY, MARGIN, disagrees, fetch, guesswork, link
+from seen import NOTHING, Seen, camera_of
+from sharpen import opened, sharper
+from shelf import Shelf
+
+SLIDE = 0.5
+SLIDES = np.arange(-3, 4) * SLIDE
+HOLD = 0.012
+UNREAD = 0.05
+HOUSE, PLAIN, FRONTAL, PARKED = 0.45, 0.5, 0.32, 0.35
+STRAIGHT, CLEAR, LEAFY = 0.8, 40, 0.3
+FACING, LONG = 0.57, 8
+BURNT = 250
+LOW, SEEN = 0.45, 0.3
+LIFT, FEWEST = 0.6, 50
+KEPT = 48
+QUALITY = 84
+
+
+def covered(alpha):
+    low = alpha[int(alpha.shape[0] * LOW) :] > 127
+    seen = np.flatnonzero(low.mean(axis=0) > SEEN)
+    if not len(seen):
+        return [0.0, 0.0]
+    return [round(int(seen[0]) / DENSITY, 2), round((int(seen[-1]) + 1) / DENSITY, 2)]
+
+
+def shade(pixels, cover, bottom):
+    rows = pixels.shape[0]
+    top, low = (max(0, rows - int((height - bottom) * DENSITY)) for height in (cover["top"] + LIFT, min(cover["low"], cover["top"])))
+    part = pixels[top:low, int(cover["from"] * DENSITY) : int(cover["to"] * DENSITY)]
+    seen = part[part[..., 3] > 127][:, :3]
+    return "#%02x%02x%02x" % tuple(int(value) for value in np.median(seen, axis=0)) if len(seen) >= FEWEST else None
+
+
+def saved(file, picture):
+    fresh = file.with_suffix(f".{os.getpid()}")
+    picture.save(fresh, "WEBP", quality=QUALITY)
+    os.replace(fresh, file)
+
+
+class Painter:
+    def __init__(self, target, shelf, covers):
+        self.target, self.shelf, self.covers = Path(target), Shelf(shelf), covers
+        self.kept = OrderedDict()
+
+    def tasks(self):
+        return {"fetch": self.fetch, "settle": self.settle, "hang": self.hang, "sharpen": self.sharpen}
+
+    def file(self, wall):
+        return self.target / f"{wall['building']}-{wall['edge']}-0.webp"
+
+    def fetch(self, desk, photo, walls):
+        try:
+            seen = Seen(photo, self.shelf.pixels(photo))
+        except OSError:
+            return False
+        kinds = self.shelf.read(photo)
+        wanted = set().union(*(seen.facing(wall) for wall in walls)) - kinds.keys()
+        if wanted:
+            self.shelf.write(photo, kinds | dict(zip(wanted, desk.many("label", [seen.crop(part) for part in wanted]))))
+        return True
+
+    def seen(self, photo):
+        if photo["id"] in self.kept:
+            self.kept.move_to_end(photo["id"])
+            return self.kept[photo["id"]]
+        seen = Seen(photo, self.shelf.pixels(photo))
+        seen.kinds = self.shelf.read(photo)
+        self.kept[photo["id"]] = seen
+        if len(self.kept) > KEPT:
+            self.kept.popitem(last=False)
+        return seen
+
+    def settle(self, desk, photo, walls):
+        seen = self.seen(photo)
+        lines = [Roofline(seen.pixels, wall, wall["line"], seen.built()) for wall in walls]
+        return surface(lines, (photo["east"], photo["north"]), lambda move: camera_of(photo, move))
+
+    def slid(self, job, shifts):
+        wall = job["wall"]
+        photos = {photo["id"]: photo for _, photo in job["views"]}
+        if not wall["line"] or not photos:
+            return np.zeros(2)
+        ways = np.array([wall["out"], np.subtract(wall["end"], wall["start"]) / wall["length"]])
+        costs = HOLD * len(photos) * (SLIDES[:, None] ** 2 + SLIDES**2)
+        for key, photo in photos.items():
+            seen = self.seen(photo)
+            own = Roofline(seen.pixels, wall, wall["line"], seen.built())
+            costs += [[own.slack(camera_of(photo, shifts[key] + (away, along) @ ways)) for along in SLIDES] for away in SLIDES]
+        return (lowest(costs) * SLIDE) @ ways
+
+    def corrected(self, job, moves):
+        wall, seen = job["wall"], []
+        photos = {photo["id"]: photo for _, photo in job["views"] + job["spare"]}
+        for key, photo in photos.items() if wall["line"] else ():
+            own, camera = Roofline(self.seen(photo).pixels, wall, wall["line"], self.seen(photo).built()), camera_of(photo, moves[key])
+            miss = own.lean(camera)[1]
+            if disagrees(miss):
+                seen.append(((photo["east"], photo["north"]), own.seen(camera)))
+            elif np.isfinite(miss):
+                return wall
+        line = agreed(seen)
+        return {**wall, "line": line, "crown": line, "top": max(up for _, up in line)} if line else wall
+
+    def view(self, desk, wall, sight, photo, move):
+        seen, fit, rise = self.seen(photo), None, 0
+        if wall["line"]:
+            rise, miss = Roofline(seen.pixels, wall, wall["line"], seen.built()).lean(camera_of(photo, move))
+            if disagrees(miss):
+                return None
+            fit = round(miss, 2) if np.isfinite(miss) else None
+        unsure = fit is None and guesswork(wall, photo)
+        margin = 0 if wall["crown"] else MARGIN
+        flat, kinds = seen.flat(wall, wall["top"] + margin, DENSITY, move, rise)
+        above = crowned(wall["crown"], wall["bottom"], kinds.shape, DENSITY) if wall["crown"] else None
+        if above is not None:
+            flat[above], kinds[above] = np.nan, SKY
+        density, facing = detail(wall, photo)
+        picture, color = finish(flat, margin, DENSITY, (kinds == SKY) | (kinds == NOTHING))
+        unread = (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD
+        least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
+        if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:
+            kinds = Hand(desk).kinds(picture.convert("RGB"))
+        known = facing >= FACING or wall["length"] >= LONG or fit is not None
+        whole = known and self.whole(kinds, above, margin, least)
+        burnt = float((flat[kinds == BUILDING].max(axis=1, initial=0) >= BURNT).mean()) if whole else 0
+        return {"picture": picture, "kinds": kinds, "whole": whole, "burnt": burnt, "facing": facing, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "move": move, "rise": rise}
+
+    def whole(self, kinds, above, margin, least):
+        body = kinds[round(margin * DENSITY) :]
+        body = body if above is None else body[~above]
+        return bool((body == BUILDING).mean() >= least and np.isin(body, MOVING).mean() <= PARKED)
+
+    def hang(self, desk, jobs, shifts):
+        found = []
+        for job in jobs:
+            try:
+                found.append((job["wall"]["building"], *self.paint(desk, job, shifts)))
+            except Exception:
+                traceback.print_exc()
+        return found
+
+    def paint(self, desk, job, shifts):
+        hand, slide = Hand(desk), self.slid(job, shifts)
+        moves = {photo["id"]: shifts[photo["id"]] + slide for _, photo in job["views"] + job["spare"]}
+        wall = self.corrected(job, moves)
+        found, tone, views, partial = None, None, [], []
+        for choices in (job["views"], job["spare"]):
+            seen = [view for sight, photo in choices if (view := self.view(desk, wall, sight, photo, moves[photo["id"]]))]
+            partial += [view for view in seen if not view["whole"]]
+            fresh = [view for view in seen if view["whole"]]
+            if not fresh:
+                continue
+            views = views + fresh
+            found, color = tidied(hand, hand, views)
+            tone = larger(tone, color)
+            if found:
+                break
+        for view in partial if tone is None else []:
+            tone = larger(tone, glimpsed(view))
+        if not found or not job["views"]:
+            return None, tone
+        return self.entry(wall, views[found[0]], *found[1:]), tone
+
+    def entry(self, wall, chosen, picture, stretch):
+        saved(self.file(wall), picture)
+        pixels, covers = np.asarray(picture), self.covers.get((wall["building"], wall["edge"]), ())
+        return {
+            "building": wall["building"],
+            "edge": wall["edge"],
+            "view": 0,
+            "length": round(wall["length"], 1),
+            "tall": round(picture.height / DENSITY, 2),
+            "bottom": wall["bottom"],
+            "margin": chosen["margin"],
+            "crown": wall["crown"],
+            "fit": chosen["fit"],
+            "color": chosen["color"],
+            "photo": chosen["photo"]["id"],
+            "credit": chosen["photo"]["credit"],
+            "move": [round(float(step), 2) for step in chosen["move"]],
+            "rise": round(chosen["rise"], 2),
+            "stretch": round(stretch, 3),
+            "span": covered(pixels[..., 3]),
+            "shades": [shade(pixels, cover, wall["bottom"]) for cover in covers],
+        }
+
+    def sharpen(self, desk, photo, pairs):
+        try:
+            pixels = opened(fetch(photo.get("url") or link(photo["id"])))
+        except (OSError, TypeError):
+            return False
+        for wall, entry in pairs:
+            with Image.open(self.file(wall)) as base:
+                picture, _ = sharper(base, photo, pixels, wall, entry)
+            saved(self.file(wall), picture)
+        return True
+
+
+class Hand:
+    def __init__(self, desk):
+        self.desk, self.finder = desk, self
+
+    def kinds(self, picture):
+        labels = self.desk.many("label", [np.asarray(picture.resize((BROAD, TALL), Image.BILINEAR))])[0]
+        return np.asarray(Image.fromarray(labels).resize(picture.size, Image.NEAREST))
+
+    def near(self, picture):
+        return self.desk.ask("near", picture)
+
+    def erase(self, picture, mask):
+        window, colors, hidden = prepared(picture, mask)
+        result = np.array(picture)
+        result[window] = self.desk.ask("fill", colors, hidden)[: window[0].stop - window[0].start, : window[1].stop - window[1].start]
+        return Image.fromarray(result)
+
+
+def start(*given):
+    return Painter(*given).tasks()
+
+
+def minds():
+    from clean import Eraser
+    from finder import Finder
+    from nearness import Depth
+
+    finder, depth, eraser = Finder(), Depth(), Eraser()
+    return {
+        "label": finder.labels,
+        "near": lambda asked: [depth.near(*given) for given in asked],
+        "fill": lambda asked: [eraser.fill(*given) for given in asked],
+    }

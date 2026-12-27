@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-from scipy.ndimage import map_coordinates
 from scipy.spatial.transform import Rotation
 
 
@@ -63,35 +62,6 @@ class Camera:
         return u * focal * size + width / 2, v * focal * size + height / 2
 
 
-def flatten(photo, camera, start, end, bottom, top, density):
-    start, end = np.asarray(start, float), np.asarray(end, float)
-    width = max(2, round(float(np.hypot(*(end - start))) * density))
-    height = max(2, round((top - bottom) * density))
-    across, down = np.meshgrid(
-        (np.arange(width) + 0.5) / width, (np.arange(height) + 0.5) / height
-    )
-    ground = start + across.ravel()[:, None] * (end - start)
-    points = np.column_stack([ground, top - down.ravel() * (top - bottom)])
-    rows, columns = photo.shape[:2]
-    x, y = camera.pixels(points, columns, rows)
-    around = camera.kind in ("spherical", "equirectangular")
-    if around:
-        x = x % columns
-    seen = np.isfinite(x) & np.isfinite(y) & (y >= 0) & (y < rows - 1)
-    seen &= (x >= 0) & (x < columns if around else x < columns - 1)
-    at = [np.where(seen, y, 0) - 0.5, np.where(seen, x, 0) - 0.5]
-    mode = "grid-wrap" if around else "nearest"
-    flat = np.stack(
-        [
-            map_coordinates(photo[..., band].astype("f4"), at, order=1, mode=mode)
-            for band in range(3)
-        ],
-        axis=-1,
-    )
-    flat[~seen] = np.nan
-    return flat.reshape(height, width, 3)
-
-
 def offset(reference, other, limit):
     def edges(image):
         gray = np.nan_to_num(image.mean(axis=2), nan=float(np.nanmean(image)))
@@ -117,18 +87,3 @@ def shift(image, move):
         image[max(0, -down) : height - max(0, down), max(0, -right) : width - max(0, right)]
     )
     return result
-
-
-def combine(flats, limit):
-    base = flats[0]
-    aligned = [base]
-    for flat in flats[1:]:
-        moved = shift(flat, offset(base, flat, limit))
-        level = np.nanmedian(base, axis=(0, 1)) / np.maximum(
-            np.nanmedian(moved, axis=(0, 1)), 1
-        )
-        aligned.append(np.clip(moved * np.clip(level, 0.6, 1.6), 0, 255))
-    if len(aligned) < 3:
-        return base
-    with np.errstate(all="ignore"):
-        return np.nanmedian(np.stack(aligned), axis=0)

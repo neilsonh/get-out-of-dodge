@@ -12,6 +12,6 @@ def test_walls_never_overlap_on_the_sheet():
 
 
 def test_more_walls_get_smaller_pictures():
-    few, _ = packed([(400, 400)] * 4, 256)
-    many, _ = packed([(400, 400)] * 40, 256)
+    few, _ = packed([(20, 20)] * 4, 256)
+    many, _ = packed([(20, 20)] * 40, 256)
     assert many[0][0] < few[0][0]

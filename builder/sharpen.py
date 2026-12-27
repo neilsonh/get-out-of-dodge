@@ -35,10 +35,11 @@ def grown(picture, size, how=Image.BICUBIC):
     return np.stack([np.asarray(Image.fromarray(band.astype("f4")).resize(size, how)) for band in np.moveaxis(picture, 2, 0)], axis=2)
 
 
-def sharper(base, photo, pixels, wall, move):
+def sharper(base, photo, pixels, wall, entry):
     small = np.asarray(Image.fromarray(pixels).resize((SMALL, round(pixels.shape[0] * SMALL / pixels.shape[1])), Image.BOX)) if pixels.shape[1] > SMALL else pixels
-    plain, _ = Seen(photo, small).flat(wall, wall["top"], DENSITY, move)
-    detail, _ = Seen(photo, pixels).flat(wall, wall["top"], FINE, move)
+    top, held = wall["bottom"] + entry["tall"], (entry["move"], entry["rise"], entry["stretch"])
+    plain, _ = Seen(photo, small).flat(wall, top, DENSITY, *held)
+    detail, _ = Seen(photo, pixels).flat(wall, top, FINE, *held)
     whole = np.asarray(base.convert("RGBA"), "f4")
     shown = np.isfinite(plain[..., 0]) & (whole[..., 3] >= 128)
     plain = np.nan_to_num(plain)

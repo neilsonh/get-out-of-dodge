@@ -10,7 +10,7 @@ FARTHEST = 60
 STEEPEST = 0.34
 SAMPLES = [(step + 0.5) / 16 for step in range(16)]
 FLUSH = 0.25
-LEVEL, FRONT = 0.5, 0.8
+LEVEL = 0.5
 
 
 def flipped(points):
@@ -43,9 +43,9 @@ def shell_crown(building, a, b):
     return line if len(line) > 1 else None
 
 
-def false_front(line, outline):
+def level_front(line, outline):
     heights = [up for _, up in outline]
-    return max(heights) - min(heights) < LEVEL and min(heights) - max(up for _, up in line) > FRONT
+    return max(heights) - min(heights) < LEVEL and min(heights) > float(np.median([up for _, up in line])) - LEVEL
 
 
 def crown(building, a, b):
@@ -104,7 +104,7 @@ class Walls:
                 shape = self.shapes_by_wall.get((building["id"], edge))
                 top = building["floor"] + building["height"]
                 line = crown(building, a, b)
-                if line and shape and building["shell"] and false_front(line, shape["outline"]):
+                if line and shape and building["shell"] and level_front(line, shape["outline"]):
                     line = None
                 if line or shape:
                     top = max(up for _, up in line or shape["outline"])
@@ -119,38 +119,7 @@ class Walls:
                         "bottom": building["floor"],
                         "top": top,
                         "crown": line,
+                        "line": shape["outline"] if shape else None,
                     }
                 )
         return result
-
-    def open_at(self, wall, east, north, along):
-        x = wall["start"][0] + along * (wall["end"][0] - wall["start"][0])
-        y = wall["start"][1] + along * (wall["end"][1] - wall["start"][1])
-        sight = shapely.LineString([(x + wall["out"][0] * 0.4, y + wall["out"][1] * 0.4), (east, north)])
-        return not len(self.index.query(sight, predicate="intersects"))
-
-    def clear(self, wall, east, north):
-        return all(self.open_at(wall, east, north, along) for along in (0.15, 0.5, 0.85))
-
-    def open_share(self, wall, east, north):
-        return float(np.mean([self.open_at(wall, east, north, along) for along in SAMPLES]))
-
-
-def score(wall, photo):
-    middle = np.add(wall["start"], wall["end"]) / 2
-    toward = np.subtract((photo["east"], photo["north"]), middle)
-    distance = float(np.hypot(*toward))
-    if not NEAREST <= distance <= FARTHEST:
-        return 0
-    facing = float(np.dot(toward, wall["out"])) / distance
-    if facing < STEEPEST:
-        return 0
-    if not photo["around"]:
-        angle = math.radians(photo["compass"])
-        ahead = -np.dot(toward, (math.sin(angle), math.cos(angle))) / distance
-        if ahead < 0.5:
-            return 0
-    ideal = max(7, wall["length"] * 0.7)
-    closeness = math.exp(-((math.log(distance / ideal)) ** 2))
-    fresh = 0.5 ** (max(0, photo["age"]) / 6)
-    return facing**2 * closeness * (0.5 + 0.5 * fresh) * (0.5 + photo["quality"] / 2)

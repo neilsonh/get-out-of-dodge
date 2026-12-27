@@ -63,9 +63,9 @@ def stretched(pixels, clear, above):
     rate = (rows - top) / np.maximum(rows - np.maximum(seen, top), 1)
     middle = float(np.median(rate))
     if not 1 < middle <= MOST_STRETCH or np.median(np.abs(rate - middle)) > UNEVEN:
-        return pixels, clear | above
+        return pixels, clear | above, 1.0
     source = np.clip(rows - (rows - np.arange(rows) - 0.5) / middle, 0, rows - 1).astype(int)
-    return pixels[source], clear[source] | above
+    return pixels[source], clear[source] | above, middle
 
 
 def skyline(clear):

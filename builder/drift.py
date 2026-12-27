@@ -2,9 +2,10 @@ import numpy as np
 
 from align import STEPS
 
-NEARBY = 80
+NEARBY, ENOUGH = 80, 8
 OTHERS = 0.2
 CALM = 0.004
+PARTS = ("spots", "trips", "costs", "weights")
 SIDE = round(len(STEPS) ** 0.5)
 
 
@@ -21,9 +22,16 @@ def lowest(costs):
 
 
 class Drift:
-    def __init__(self):
+    def __init__(self, file=None):
         self.spots, self.trips, self.costs, self.weights = [], [], [], []
         self.pull = CALM * (np.array(STEPS) ** 2).sum(axis=1)
+        self.file = file
+        if file and file.exists():
+            with np.load(file) as known:
+                self.spots, self.trips, self.costs, self.weights = (list(known[part]) for part in PARTS)
+
+    def save(self):
+        np.savez_compressed(self.file, **{part: np.array(getattr(self, part)) for part in PARTS})
 
     def __len__(self):
         return len(self.spots)
@@ -35,6 +43,10 @@ class Drift:
             self.trips.append(photo["trip"])
             self.costs.append(costs)
             self.weights.append(weight)
+
+    def sure(self, photo):
+        near = [spot for spot, trip in zip(self.spots, self.trips) if trip == photo["trip"]]
+        return len(near) >= ENOUGH and int((np.hypot(*np.subtract(near, (photo["east"], photo["north"])).T) < NEARBY).sum()) >= ENOUGH
 
     def of(self, photo):
         if not self.spots:

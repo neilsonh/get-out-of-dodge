@@ -8,7 +8,7 @@ from scipy import ndimage
 from camera import offset, shift
 from facade import squared, stretched
 from finder import BUILDING, GREEN, SKY
-from photos import DARK, DENSITY, WHOLE
+from photos import DENSITY
 
 FINEST = 40
 
@@ -55,7 +55,9 @@ BESIDE = sized(28)
 FEWEST = sized(60, 2)
 PATCH = sized(16)
 ODD = 0.3
-BURNT = 243
+ASIDE, UNSURE = 0.7, 0.15
+DARK = 24
+WHOLE = 0.92
 CRISP = 0.25
 COARSE = 4
 SOFT = 0.305
@@ -91,7 +93,6 @@ FOOT = sized(100)
 LONG = 20
 FLAT = 0.6
 STEEP = 2.0
-SMALLER = sized(4)
 LEAST = 0.2
 BLOCK = 8
 CONTEXT = 48
@@ -206,10 +207,6 @@ def crispness(picture):
     return float(np.abs(np.diff(gray, axis=1)).mean())
 
 
-def burnt(picture):
-    return float((np.asarray(picture).min(axis=2) > BURNT).mean())
-
-
 def sharpness(picture, shown):
     if shown.sum() < FEWEST:
         return 0.0
@@ -300,12 +297,12 @@ def reading(picture, kinds, margin, fit):
 
 
 class Eraser:
-    def __init__(self):
+    def __init__(self, device=None):
         import torch
         import torch.jit._serialization as scripted
 
         self.torch = torch
-        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.model = scripted.load(str(ERASER), map_location="cpu").to(self.device).eval()
 
     def fill(self, colors, hidden):
@@ -450,7 +447,7 @@ def weighed(depth, views, pictures):
     odd = odd_shares(pictures)
     crisp = [crispness(picture) for picture in pictures]
     sharpest = max(max(crisp), 1e-6)
-    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - burnt(pictures[number]) - 2 * (1 - view["open"]) for number, view in enumerate(views)}
+    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - view["burnt"] - ASIDE * (1 - view["facing"]) - UNSURE * (view["fit"] is None) - 2 * (1 - view["open"]) for number, view in enumerate(views)}
     if len(views) > 1 and views[0]["length"] > LONG:
         for number in worth:
             worth[number] -= float(np.clip(slant(depth, pictures[number], views[number]["kinds"]) - FLAT, 0, STEEP))
@@ -530,9 +527,9 @@ def tidied(cleaner, depth, views):
     small = bushes(labels, ~clear)
     picture = erased(cleaner, picture, moving, small, np.isin(labels, SOLID) & ~clear)
     labels = np.where(moving, BUILDING, labels)
-    picture = lifted(picture, found.solid)
+    picture, stretch = lifted(picture, found.solid), 1.0
     if above is not None:
-        pixels, clear = stretched(np.asarray(picture), clear, above)
+        pixels, clear, stretch = stretched(np.asarray(picture), clear, above)
         picture = Image.fromarray(pixels)
     elif views[best]["fit"] is None:
         pixels, clear = squared(np.asarray(picture), clear, margin, DENSITY)
@@ -540,4 +537,4 @@ def tidied(cleaner, depth, views):
     picture = balanced(picture, labels, ~clear)
     done = finished_tone(picture, np.isin(labels, SOLID) & ~clear)
     picture.putalpha(Image.fromarray(np.where(clear, 0, 255).astype("uint8")))
-    return (best, picture), done or tone
+    return (best, picture, stretch), done or tone

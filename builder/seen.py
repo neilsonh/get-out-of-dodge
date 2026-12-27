@@ -2,10 +2,9 @@ import numpy as np
 from PIL import Image
 
 from camera import Camera
-from finder import BUILDING
+from finder import BROAD, BUILDING, TALL
 
 PARTS = 4
-TALL, BROAD = 384, 512
 WIDE = 110
 UP, DOWN = 55, 30
 NOTHING = 255
@@ -113,8 +112,9 @@ class Seen:
         inside = np.isfinite(x) & np.isfinite(y) & (y >= 0) & (y < rows - 1) & (x >= 0) & (x < (columns if self.around else columns - 1))
         return np.where(inside, x, np.nan), np.where(inside, y, np.nan)
 
-    def flat(self, wall, top, density, move=(0, 0), rise=0):
-        points, size = grid(wall["start"], wall["end"], wall["bottom"] + rise, top + rise, density)
+    def flat(self, wall, top, density, move=(0, 0), rise=0, stretch=1):
+        points, size = grid(wall["start"], wall["end"], wall["bottom"], top, density)
+        points[:, 2] = wall["bottom"] + rise + (points[:, 2] - wall["bottom"]) / stretch
         x, y = self.project(points, move)
         shown = np.isfinite(x)
         picture = np.full((len(points), 3), np.nan, "f4")

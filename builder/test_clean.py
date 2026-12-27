@@ -1,11 +1,8 @@
-import json
-import time
-
 import numpy as np
 from PIL import Image, ImageDraw
 
-from finder import BUILDING
-from clean import LEVEL, SOFT, balanced, faces, filled, steepness, tidy, hollow, level_share, lifted, skyish, odd_shares, open_sky, patched, sharpness, treetops, tried, trimmed, upper_wall, usable, wall_tone
+from clean import LEVEL, SOFT, balanced, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, wall_tone
+from finder import BUILDING, SKY
 
 
 def test_sky_behind_a_wire_is_opened():
@@ -180,44 +177,6 @@ def test_a_repeating_wall_is_left_alone():
     assert filled(Image.fromarray(part), Image.fromarray(whole)) is None
 
 
-class Picky:
-    def __init__(self, building):
-        self.building = building
-        self.finder = self
-
-    def kinds(self, picture):
-        return np.full((picture.height, picture.width), 2)
-
-    def read(self, picture, margin, fit):
-        nothing = np.zeros((picture.height, picture.width), bool)
-        whole = np.asarray(picture).sum(axis=2)[:, -1].any()
-        return 0.9, ~nothing, nothing, nothing, nothing, self.building, nothing, not whole
-
-
-def rejected(folder, building):
-    whole, part = blocks(3), blocks(3)
-    part[:, 500:] = 0
-    entries = []
-    for view, pixels in enumerate((whole, part)):
-        Image.fromarray(pixels).save(folder / f"7-2-{view}.webp", lossless=True)
-        entries.append({"building": 7, "edge": 2, "view": view, "length": 15, "margin": 1.5, "photo": str(view), "credit": "", "color": None, "fit": None, "open": 1})
-    (folder / "walls.json").write_text(json.dumps(entries))
-    tidy(folder, Picky(building), None, time.time())
-    return json.loads((folder / "walls.json").read_text())
-
-
-def test_a_wall_with_no_usable_photo_leaves_the_list_with_its_pictures(tmp_path):
-    assert rejected(tmp_path, 0.1) == []
-    assert json.loads((tmp_path / "skipped.json").read_text()) == [[7, 2]]
-    assert not list(tmp_path.glob("*.webp"))
-
-
-def test_a_good_photo_of_part_of_a_wall_beats_none(tmp_path):
-    left = rejected(tmp_path, 0.9)
-    assert left[0]["photo"] == "1"
-    assert all((tmp_path / f"7-2-{entry['view']}.webp").exists() for entry in left)
-
-
 def test_a_dim_wall_is_lifted_and_keeps_its_color():
     solid = np.ones((60, 60), bool)
     dim = np.full((60, 60, 3), (50, 25, 20), "uint8")
@@ -277,14 +236,14 @@ def test_a_photo_of_a_different_wall_never_patches():
 def test_a_tall_building_is_colored_from_above_its_shopfront():
     solid = np.ones((400, 200), bool)
     picture = Image.new("RGB", (200, 400), (180, 90, 70))
-    assert not upper_wall(picture, solid)[-150:].any()
-    assert upper_wall(picture, solid)[:200].all()
+    assert not upper_wall(picture, solid)[-75:].any()
+    assert upper_wall(picture, solid)[:300].all()
 
 
 def test_a_low_building_still_gets_a_color_without_its_dark_windows():
-    pixels = np.full((150, 200, 3), 150, "uint8")
+    pixels = np.full((75, 200, 3), 150, "uint8")
     pixels[:, :80] = 10
-    kept = upper_wall(Image.fromarray(pixels), np.ones((150, 200), bool))
+    kept = upper_wall(Image.fromarray(pixels), np.ones((75, 200), bool))
     assert kept[:, 80:].all() and not kept[:, :80].any()
 
 
@@ -318,6 +277,10 @@ class Gardener:
         return np.full((picture.height, picture.width), self.after)
 
 
+def trimmed(cleaner, picture, kinds, shown):
+    return erased(cleaner, picture, np.zeros_like(shown), bushes(kinds, shown), (kinds == BUILDING) & shown)
+
+
 def planted(size):
     wall = np.random.default_rng(1).integers(120, 180, (300, 300, 3), "uint8")
     pixels, kinds = wall.copy(), np.full((300, 300), 2)
@@ -337,3 +300,73 @@ def test_a_big_tree_a_smear_and_a_patch_that_is_not_wall_stay_as_they_were():
     picture, kinds, shown, wall = planted(20)
     assert trimmed(Gardener(np.full_like(wall, 150)), picture, kinds, shown) is picture
     assert trimmed(Gardener(wall, after=8), picture, kinds, shown) is picture
+
+
+class Painter:
+    finder = property(lambda self: self)
+
+    def kinds(self, picture):
+        return np.full((picture.height, picture.width), BUILDING)
+
+    def erase(self, picture, mask):
+        return Image.fromarray(np.where(mask[..., None], (10, 200, 10), np.asarray(picture)).astype("uint8"))
+
+    def near(self, picture):
+        return np.full((picture.height // 4, picture.width // 4), 3.0)
+
+
+def front():
+    pixels = blocks(3)
+    pixels[..., :3] = np.clip(pixels[..., :3] + np.random.default_rng(6).integers(-60, 60, (200, 800, 1)), 0, 255)
+    return pixels
+
+
+def shown(pixels, **changes):
+    picture = Image.fromarray(pixels)
+    kinds = np.where(pixels[..., 3] > 0, BUILDING, SKY)
+    return {"picture": picture, "kinds": kinds, "burnt": 0, "facing": 1, "margin": 0, "above": None, "fit": 0.1, "open": 1, "length": 40, **changes}
+
+
+def test_the_whole_photo_is_chosen_over_the_partial_one():
+    whole, part = front(), front()
+    part[:, 300:] = 0
+    (chosen, picture, _), tone = tidied(Painter(), Painter(), [shown(part), shown(whole)])
+    assert chosen == 1 and tone["size"] > 0
+    assert (np.asarray(picture)[..., 3] == 255).all()
+
+
+def test_a_straight_photo_is_chosen_over_a_slanted_or_burnt_one():
+    views = [shown(front(), facing=0.4), shown(front(), burnt=0.5), shown(front()), shown(front(), fit=None)]
+    assert tidied(Painter(), Painter(), views)[0][0] == 2
+
+
+def test_a_wall_with_no_usable_photo_gets_no_picture_but_keeps_its_color():
+    found, tone = tidied(Painter(), Painter(), [shown(np.full((200, 800, 4), (150, 90, 70, 255), "uint8"), fit=None)])
+    assert found is None
+    assert tone["color"] == "#965a46"
+
+
+def test_a_car_in_front_is_painted_over():
+    pixels = front()
+    kinds = np.full(pixels.shape[:2], BUILDING)
+    kinds[140:200, 300:420] = 13
+    found, _ = tidied(Painter(), Painter(), [shown(pixels, kinds=kinds)])
+    assert tuple(np.asarray(found[1])[175, 360, :3]) == (10, 200, 10)
+    assert (np.asarray(found[1])[60, 100, :3] == pixels[60, 100, :3]).all()
+
+
+def test_the_sky_above_a_known_roofline_is_cut():
+    above = np.zeros((200, 800), bool)
+    above[:50, :400] = True
+    found, _ = tidied(Painter(), Painter(), [shown(front(), above=above)])
+    alpha = np.asarray(found[1])[..., 3]
+    assert (alpha[above] == 0).all() and (alpha[~above] == 255).all()
+
+
+def test_only_the_area_around_the_mark_is_sent_to_be_painted():
+    mask = np.zeros((400, 900), bool)
+    mask[200:220, 500:530] = True
+    window, part, spot = prepared(Image.new("RGB", (900, 400)), mask)
+    assert part.shape[:2] == spot.shape and part.shape[0] % 8 == part.shape[1] % 8 == 0
+    assert part.shape[0] < 200 and part.shape[1] < 200
+    assert window[0].start < 200 and window[1].stop > 530

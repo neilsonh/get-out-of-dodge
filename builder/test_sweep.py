@@ -1,0 +1,138 @@
+import json
+from collections import deque
+
+import numpy as np
+
+from drift import Drift
+from shelf import Shelf
+from sweep import BLOCK, Record, Sweep, cell_of, covers_of, planned
+
+TEAMS = {"fetch": (1, 2), "hang": (1, 1)}
+
+
+def wall(number, east, **changes):
+    return {"building": number, "edge": 0, "start": (east, 0), "end": (east + 10, 0), "length": 10, "out": (0, -1), "bottom": 0, "top": 5, "line": None, **changes}
+
+
+def photo(key):
+    return {"id": key, "east": 0, "north": 0, "up": 2, "kind": "spherical", "around": True, "lens": None, "compass": 0, "rotation": None, "trip": "t", "credit": "", "size": (4, 2), "url": "u"}
+
+
+def job(number, east, views, spare=(), **changes):
+    return {"wall": wall(number, east, **changes), "views": [(1.0, photo(key)) for key in views], "spare": [(1.0, photo(key)) for key in spare]}
+
+
+class Crew:
+    def __init__(self, painted):
+        self.painted, self.idle, self.busy, self.orders = painted, {"fetch": deque([1, 2]), "hang": deque([1])}, {}, []
+
+    def give(self, team, name, given, key):
+        self.busy[len(self.orders)] = team, name, given, key
+        self.idle[team].popleft()
+        self.orders.append((name, key))
+
+    def answers(self):
+        team, name, given, key = self.busy.pop(min(self.busy))
+        self.idle[team].append(1)
+        yield name, key, getattr(self, name)(*given)
+
+    def fetch(self, one, walls):
+        return one["id"] != "gone"
+
+    def settle(self, one, walls):
+        return np.zeros(81), 1.0
+
+    def hang(self, jobs, shifts):
+        found = []
+        for one in jobs:
+            entry = {"building": one["wall"]["building"], "edge": 0, "length": 10, "photo": one["views"][0][1]["id"]} if one["views"] and one["wall"]["building"] in self.painted else None
+            found.append((one["wall"]["building"], entry, {"color": "#aabbcc", "size": 5}))
+        return found
+
+    def sharpen(self, one, pairs):
+        return True
+
+
+def swept(folder, jobs, painted, measured=()):
+    sweep = Sweep(jobs, dict.fromkeys(measured, []), Record(folder), Shelf(folder / "seen"), Drift(), TEAMS)
+    sweep.crew, told = Crew(painted), []
+    while (news := sweep.step(lambda spot: float(np.hypot(*spot)))) is not None:
+        told += news
+    return sweep, told
+
+
+def test_the_nearest_block_is_painted_first(tmp_path):
+    sweep, told = swept(tmp_path, [job(1, 200, ["far"]), job(2, 0, ["near"])], {1, 2})
+    assert [key for name, key in sweep.crew.orders if name == "hang"] == [cell_of(wall(2, 0)), cell_of(wall(1, 200))]
+    assert told[0]["walls"][0]["building"] == 2 and told[0]["walls"][0]["stamp"] > 0
+    assert sweep.record.done == {cell_of(wall(1, 200)), cell_of(wall(2, 0))}
+
+
+def test_only_near_walls_are_sharpened(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 200, ["far"]), job(2, 0, ["near"])], {1, 2})
+    assert [key for name, key in sweep.crew.orders if name == "sharpen"] == ["near"]
+    assert sweep.record.walls[2, 0]["sharp"] and "sharp" not in sweep.record.walls[1, 0]
+
+
+def test_a_photo_that_is_gone_does_not_hold_a_block_up(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["gone", "here"])], {1})
+    assert sweep.record.walls[1, 0]["photo"] == "here"
+
+
+def test_a_wall_whose_photos_failed_waits_for_its_spare_ones(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["a"], ["b"]), job(2, 200, ["b"])], {2})
+    hung = [key for name, key in sweep.crew.orders if name == "hang"]
+    assert hung.count(cell_of(wall(1, 0))) == 2
+
+
+def test_measured_photos_are_settled_before_they_are_used(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["a"])], {1}, ["a"])
+    assert [name for name, _ in sweep.crew.orders] == ["fetch", "settle", "hang", "sharpen"]
+
+
+def test_a_block_that_failed_is_not_marked_done(tmp_path):
+    jobs = [job(1, 0, ["a"])]
+    sweep = Sweep(jobs, {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    assert sweep.take("hang", cell_of(jobs[0]["wall"]), None) is None
+    assert not sweep.record.done
+
+
+def test_a_second_run_picks_up_where_the_first_stopped(tmp_path):
+    jobs = [job(1, 0, ["a"]), job(2, 200, ["b"])]
+    first, _ = swept(tmp_path, jobs[:1], {1})
+    first.record.save()
+    second, _ = swept(tmp_path, jobs, {1, 2})
+    assert [key for name, key in second.crew.orders if name == "hang"] == [cell_of(wall(2, 200))]
+    second.record.save()
+    assert {entry["building"] for entry in json.loads((tmp_path / "walls.json").read_text())} == {1, 2}
+    assert json.loads((tmp_path / "tones.json").read_text())["1"]["color"] == "#aabbcc"
+
+
+class Album:
+    def __init__(self, found):
+        self.found = found
+
+    def ranked(self, one):
+        return [(score, 1.0, {**photo(key), "size": (4000, 2000), "east": one["start"][0] + 5, "north": -8, "trip": key}) for key, score in self.found[one["building"]]]
+
+    def seeing(self, walls, keys):
+        return {}
+
+
+def test_far_walls_only_get_photos_already_wanted_as_spares():
+    walls = [wall(1, 0), wall(2, 400)]
+    jobs, _ = planned(Album({1: [("a", 9), ("b", 8)], 2: [("c", 9), ("d", 8), ("e", 1)]}), walls, [True, False])
+    assert [photo["id"] for _, photo in jobs[0]["views"]] == ["a", "b"]
+    assert {photo["id"] for _, photo in jobs[1]["views"]} == {"c", "d"} and jobs[1]["spare"] == []
+
+
+def test_awnings_are_listed_by_building_number():
+    class Walls:
+        town = {"buildings": [{"id": "x"}, {"id": "y"}]}
+        shapes_by_wall = {("y", 3): {"covers": [1]}, ("y", 4): {"covers": []}, ("gone", 0): {"covers": [2]}}
+
+    assert covers_of(Walls) == {(1, 3): [1]}
+
+
+def test_a_block_is_as_wide_as_its_name():
+    assert cell_of(wall(1, -10)) == (-1, 0) and cell_of(wall(1, BLOCK * 3)) == (3, 0)

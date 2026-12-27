@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.ndimage import median_filter
 
 DENSITY = 5
 ABOVE = 3.5
@@ -9,10 +10,9 @@ UNDER = 2
 MOST_LEAN = 0.8
 CUT, TILT, HELD = 0.5, 0.6, 1
 CLOSEST = 8
+APART, MOSTLY, ALIKE = 2.5, 0.7, 0.25
+STEADY, FLAT = 5, 0.15
 STEPS = [(east, north) for east in range(-4, 5) for north in range(-4, 5)]
-WORST = 1.5
-COARSE = [(out, along) for out in range(-4, 5) for along in range(-3, 4)]
-FINE = [(out / 4, along / 4) for out in range(-3, 4) for along in range(-3, 4)]
 
 
 def sky(pixels):
@@ -63,27 +63,20 @@ class Roofline:
             found &= self.built[down // 2, over // 2]
         return np.where(found, self.top - edge / DENSITY, np.nan)
 
-    def gaps(self, camera, signed=False):
+    def gaps(self, camera):
         heights = self.seen(camera)
         found = np.isfinite(heights)
-        if found.mean() < ENOUGH:
-            return None
-        gaps = heights[found] - self.known[found]
-        return gaps if signed else np.abs(gaps)
-
-    def miss(self, camera):
-        gaps = self.gaps(camera)
-        return np.inf if gaps is None else float(np.median(gaps))
+        return heights[found] - self.known[found] if found.mean() >= ENOUGH else None
 
     def lean(self, camera):
-        gaps = self.gaps(camera, True)
+        gaps = self.gaps(camera)
         if gaps is None:
             return 0.0, np.inf
         rise = float(np.clip(np.median(gaps), -MOST_LEAN, MOST_LEAN))
         return rise, float(np.median(np.abs(gaps - rise)))
 
     def slack(self, camera):
-        gaps = self.gaps(camera, True)
+        gaps = self.gaps(camera)
         if gaps is None:
             return CUT
         rise = float(np.clip(np.median(gaps), -TILT, TILT))
@@ -94,36 +87,21 @@ class Roofline:
         away = float(np.hypot(*toward))
         return self.count * max(0.0, float(toward @ self.out) / away) / max(away, CLOSEST)
 
-    def cost(self, camera):
-        gaps = self.gaps(camera)
-        return np.inf if gaps is None else float(np.minimum(gaps, WORST).mean())
 
-    def fit(self, camera_at):
-        def miss(shift):
-            move = self.out * shift[0] + self.along * shift[1]
-            return self.cost(camera_at(move)) + 0.02 * float(np.hypot(*shift))
-
-        best = min(COARSE, key=miss)
-        best = min(((best[0] + a, best[1] + b) for a, b in FINE), key=miss)
-        move = self.out * best[0] + self.along * best[1]
-        return move, self.miss(camera_at(move))
+def agreed(seen):
+    for number, (spot, line) in enumerate(seen):
+        for other, second in seen[number + 1 :]:
+            both = np.isfinite(line) & np.isfinite(second)
+            if np.hypot(*np.subtract(spot, other)) < APART or both.mean() < MOSTLY or np.median(np.abs(line - second)[both]) > ALIKE:
+                continue
+            known = np.flatnonzero(both)
+            smooth = median_filter(np.interp(np.arange(len(line)), known, (line + second)[known] / 2), STEADY, mode="nearest")
+            ends = np.r_[0, np.flatnonzero(np.abs(np.diff(smooth)) > FLAT) + 1, len(line)]
+            return [[round(float(side) / DENSITY, 2), round(float(np.median(smooth[first:last])), 2)] for first, last in zip(ends, ends[1:]) for side in (first, last - 0.1)]
+    return None
 
 
 def surface(lines, spot, camera_at):
     worth = np.array([line.worth(spot) for line in lines])
     costs = np.array([[line.slack(camera_at(step)) for line in lines] for step in STEPS])
     return costs @ worth, float(worth[(costs < CUT).any(axis=0)].sum())
-
-
-def together(lines, camera_at):
-    out, along = lines[0].out, lines[0].along
-    weights = np.array([line.count for line in lines], float)
-
-    def miss(shift):
-        camera = camera_at(out * shift[0] + along * shift[1])
-        costs = np.minimum([line.cost(camera) for line in lines], WORST)
-        return float(costs @ weights / weights.sum()) + 0.02 * float(np.hypot(*shift))
-
-    best = min(COARSE, key=miss)
-    best = min(((best[0] + a, best[1] + b) for a, b in FINE), key=miss)
-    return out * best[0] + along * best[1]
