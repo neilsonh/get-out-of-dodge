@@ -248,7 +248,6 @@ let ready = query.has('bench') || eye !== null
 let away = false
 const held = () => !ready || menu.open || pause.open || landing < 1 || away
 const rest = () => {
-  player.keys.clear()
   player.sighting = false
   game.trigger(false)
   game.drop()

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
-import { around, opening, parted, Side } from './flank'
+import { around, longest, opening, parted, Side } from './flank'
 import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
@@ -15,6 +15,7 @@ const ROOM = 0.95
 const TOUCHING = 0.7
 const YIELD = 2.2
 const RING = { from: 5, at: 1.3, front: 2, wide: 0.7, second: 2.6 }
+const SPELL = { swings: 2, waits: 2, lasts: 2, most: 6, room: 0.75, near: 6 }
 const [GRIP, TREAD] = [12, 14]
 const [STANDS, RUNS] = [0.6, 3.4]
 const CHOPS = 1.1
@@ -140,6 +141,12 @@ export class Cop {
   private stun = 0
   private shed = 0
   private board: Point | null = null
+  private swung = 0
+  private waited = 0
+  private yielding = 0
+  private called = 0
+  private relief: Cop | null = null
+  private aside: Point = [0, 0]
   private going: Point = [0, 0]
   private around = new Side()
   private past = new Side()
@@ -189,6 +196,7 @@ export class Cop {
     this.winding = this.tread = this.stun = this.shed = 0
     this.clock = Infinity
     this.board = null
+    this.swung = this.waited = this.yielding = this.called = 0
     this.going = [0, 0]
     this.last = [x, z]
     this.dazed = this.flinch = this.still = 0
@@ -343,14 +351,43 @@ export class Cop {
     const { x, z } = target.position
     const bearing = ({ position }: Cop) => Math.atan2(position.x - x, position.z - z)
     const mine = bearing(this)
-    const front = others.filter((other) => other !== this && other.standing && Math.hypot(other.position.x - x, other.position.z - z) < Math.min(away, RING.front)).map(bearing)
+    const front = others.filter((other) => other !== this && other.standing && other.yielding <= 0 && Math.hypot(other.position.x - x, other.position.z - z) < Math.min(away, RING.front)).map(bearing)
     const spot = (at: number, far: number): Point => [x + Math.sin(at) * far, z + Math.cos(at) * far]
     const off = opening(mine, front, RING.wide, (at) => !field.solid(...spot(at, RING.at)) || walls.clear(...spot(at, RING.at), 0.4))
-    if (off === null) return away < RING.second ? null : spot(mine, RING.second - 0.3)
+    const queued = away > CLOSE && this.called <= 0 && others.some((other) => other.standing && other.called > 0)
+    if (off === null || queued) return away < RING.second ? null : spot(mine, RING.second - 0.3)
     return Math.abs(off) < 0.3 ? spot(mine + off, RING.at) : spot(mine + this.around.pick(Math.sign(off), delta) * Math.min(0.6, Math.abs(off)), Math.max(RING.second, away - 0.6))
   }
 
-  private walk(goal: Point, pace: number, delta: number, others: Cop[], elbows = 0) {
+  private relieve(target: Target, others: Cop[], field: Field) {
+    if (this.swung < SPELL.swings) return
+    const waiting = others.filter((other) => other !== this && other.standing && other.yielding <= 0)
+    const relief = waiting[longest(waiting.map(({ waited }) => waited), others.filter(({ standing, yielding }) => standing && yielding > 0).length, SPELL.waits)]
+    if (!relief) return
+    const { x, z } = this.position
+    const spots = Array.from({ length: 24 }, (_, i): Point => [x + Math.sin((i * Math.PI) / 6) * (i < 12 ? 2 : 3.2), z + Math.cos((i * Math.PI) / 6) * (i < 12 ? 2 : 3.2)])
+      .filter((spot) => Math.hypot(spot[0] - target.position.x, spot[1] - target.position.z) > RING.second && !field.solid(...spot) && field.clear(x, z, ...spot, WALL | CAR | BARRIER))
+      .map((spot) => ({ spot, room: Math.min(3, ...waiting.map(({ position }) => Math.hypot(position.x - spot[0], position.z - spot[1]))) }))
+      .sort((a, b) => b.room - a.room)
+    if (!spots.length) return
+    this.aside = spots[0].spot
+    this.relief = relief
+    relief.called = SPELL.most
+    this.yielding = SPELL.most
+    this.swung = 0
+  }
+
+  private retreat(facing: number, delta: number, others: Cop[]) {
+    this.yielding -= delta
+    const { relief, aside, position } = this
+    if (this.yielding < SPELL.most - SPELL.lasts && (!relief?.standing || relief.waited < SPELL.waits)) this.yielding = 0
+    const back = Math.hypot(aside[0] - position.x, aside[1] - position.z) > 0.3
+    if (back) this.walk(aside, this.speed * 0.8, delta, others, 0, facing)
+    else this.turn(facing, delta)
+    return back
+  }
+
+  private walk(goal: Point, pace: number, delta: number, others: Cop[], elbows = 0, facing: number | null = null) {
     const { position } = this
     let [dx, dz] = [goal[0] - position.x, goal[1] - position.z]
     let step = delta
@@ -376,7 +413,7 @@ export class Cop {
     const grip = Math.min(1, delta * GRIP)
     this.going[0] += ((dx / strong) * speed - this.going[0]) * grip
     this.going[1] += ((dz / strong) * speed - this.going[1]) * grip
-    this.turn(Math.atan2(dx, dz), delta)
+    this.turn(facing ?? Math.atan2(dx, dz), delta)
   }
 
   private advance(delta: number, walking: boolean, target: Target, others: Cop[], walls: Walls, ground: Ground): 'idle' | 'walk' | 'run' {
@@ -389,7 +426,7 @@ export class Cop {
     }
     position.x += going[0] * delta
     position.z += going[1] * delta
-    const near = others.filter((other) => other !== this && other.standing).map(({ position: at }) => ({ x: at.x, z: at.z, room: ROOM, share: 0.5 }))
+    const near = others.filter((other) => other !== this && other.standing).map(({ position: at, yielding, called }) => ({ x: at.x, z: at.z, room: yielding > 0 || called > 0 || this.yielding > 0 || this.called > 0 ? SPELL.room : ROOM, share: 0.5 }))
     const [px, pz] = parted([position.x, position.z], [...near, { x: target.position.x, z: target.position.z, room: TOUCHING, share: 1.5 }], YIELD * delta)
     position.x += px
     position.z += pz
@@ -559,6 +596,8 @@ export class Cop {
     const facing = Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z)
     let blow: Blow | null = null
     let walking = false
+    this.waited = this.yielding > 0 || this.winding > 0 || away > SPELL.near ? 0 : this.waited + delta
+    this.called = this.waited ? this.called - delta : 0
     this.wait -= delta
     this.rooted -= delta
     this.flinch -= delta
@@ -568,11 +607,17 @@ export class Cop {
       this.winding -= delta
       if (this.winding <= 0) {
         this.winding = 0
+        if (!board) {
+          this.swung++
+          this.relieve(target, others, field)
+        }
         this.rooted = board ? 0 : 0.5
         this.wait = board ? CHOPS - this.strike.wind : this.strike.rest
         if (board) blow = { harm: 'baton', from: this.position, board }
         else if (away < SWIPE && this.faces(target, away, field, walls)) blow = { harm: 'baton', from: this.position }
       }
+    } else if (this.yielding > 0 && this.rooted <= 0) {
+      walking = this.retreat(facing, delta, others)
     } else if (this.sees && away < CLOSE) {
       this.turn(facing, delta)
       if (this.wait <= 0) this.swing(null)

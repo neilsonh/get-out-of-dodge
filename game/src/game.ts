@@ -11,6 +11,7 @@ import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { drawing, DRAWN } from './draw'
 import { eased, hold, type Away } from './hold'
+import { Passing } from './passing'
 import { between, level, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
@@ -247,6 +248,7 @@ export class Game {
   private raise = 1
   private drawn: Gun | null = null
   private throwing = 0
+  private readonly passing = { L: new Passing(), R: new Passing() }
   private gripped: Thrown | null = null
   private hand = { frag: modelThrown('frag'), flash: modelThrown('flash'), strike: modelThrown('strike') }
   private raids: Raids
@@ -1676,6 +1678,7 @@ export class Game {
         hand.updateWorldMatrix(false, true)
         person.curl('L', 0.55 * guard + (0.9 - 0.55 * guard) * share)
       }
+      this.pass(person, true, ahead, left)
       this.clutch(person)
       return
     }
@@ -1733,7 +1736,17 @@ export class Game {
     hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })
     person.settle(SETTLE * this.lapse)
     this.carry(person, held)
+    this.pass(person, false, ahead, left)
     this.clutch(person)
+  }
+
+  private pass(person: Person, bare: boolean, ahead: THREE.Vector3, left: THREE.Vector3) {
+    for (const [side, out] of [['L', 0.7], ['R', -0.7]] as const) {
+      const root = person.shoulder(side, new THREE.Vector3())
+      const off = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3()).sub(root)
+      const at = this.passing[side].mix(bare, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse)
+      if (at && (bare || side === 'L')) person.grasp(side, root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y), left.clone().multiplyScalar(out).setY(-1))
+    }
   }
 
   private work(gun: Gun, travel: number) {

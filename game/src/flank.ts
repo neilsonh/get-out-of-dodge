@@ -36,6 +36,11 @@ export function opening(mine: number, taken: number[], wide: number, free: (bear
   return null
 }
 
+export function longest(waits: number[], leaving: number, patience: number) {
+  const most = Math.max(...waits)
+  return most > patience && leaving < Math.ceil(waits.filter((waited) => waited > patience).length / 2) ? waits.indexOf(most) : -1
+}
+
 export function parted([x, z]: Point, others: { x: number; z: number; room: number; share: number }[], most: number): Point {
   let [px, pz] = [0, 0]
   for (const { x: ox, z: oz, room, share } of others) {

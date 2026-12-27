@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { around, clearance, edge, opening, Side, outrun, parted } from './flank.ts'
+import { around, clearance, edge, longest, opening, outrun, parted, Side } from './flank.ts'
 
 test('opposite lanes come at the player from opposite sides', () => {
   const [left, right] = [around([0, 0], [0, 20], -1), around([0, 0], [0, 20], 1)]
@@ -65,4 +65,12 @@ test('a cop keeps to the side it chose instead of flipping between two', () => {
     last = now
   }
   assert.ok(flips > 0 && flips <= 13)
+})
+
+test('a cop gives up its place to whoever waited longest, and only while enough others wait', () => {
+  assert.equal(longest([0, 3, 5], 0, 2), 2)
+  assert.equal(longest([0, 3, 5], 1, 2), -1)
+  assert.equal(longest([3, 3, 5], 1, 2), 2)
+  assert.equal(longest([0, 0.5], 0, 2), -1)
+  assert.equal(longest([], 0, 2), -1)
 })
