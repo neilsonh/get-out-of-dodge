@@ -56,3 +56,11 @@ export function outrun(drift: Point, look: Point, cop: Point) {
   const along = (way: Point) => way[0] * cop[0] + way[1] * cop[1]
   return fled > FLEEING && away > LEFT && along(drift) < -0.6 * fled * away && along(look) < 0
 }
+
+export function edge([x, z]: Point, angle: number, ahead: number, across: number, [px, pz]: Point): Point {
+  const [fx, fz] = [Math.sin(angle), Math.cos(angle)]
+  const inside = (value: number, most: number) => Math.min(most, Math.max(-most, value))
+  const along = inside((px - x) * fx + (pz - z) * fz, ahead)
+  const over = inside((px - x) * fz - (pz - z) * fx, across)
+  return [x + fx * along + fz * over, z + fz * along - fx * over]
+}

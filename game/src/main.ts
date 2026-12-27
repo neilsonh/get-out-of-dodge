@@ -370,9 +370,9 @@ addEventListener('keydown', ({ code, repeat }) => game.pedals.press(code, repeat
 addEventListener('keyup', ({ code }) => game.pedals.lift(code))
 const pad = new Pad({ game, player, held, pause: hold, map: toggleMap })
 addEventListener('keydown', (event) => {
-  if (event.code === 'KeyM') toggleMap()
   if (game.stopped) return
-  if (event.code === 'KeyN') {
+  if (event.code === 'KeyM' && !event.repeat) toggleMap()
+  if (event.code === 'KeyN' && !event.repeat) {
     night = !night
     setLight()
   }

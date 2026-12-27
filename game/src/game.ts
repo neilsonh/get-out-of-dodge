@@ -52,6 +52,7 @@ const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
+const SHOVE = 4
 const [LEAP, DRAG, AROUND, TRAIN] = [4, 0.07, 6, 3]
 const CHEW = 1.1
 const MARKED = 1.4
@@ -264,6 +265,7 @@ export class Game {
   private flash = new THREE.PointLight('#ffd08a', 0, 14)
   private ray = new THREE.Vector3()
   private side = new THREE.Vector3()
+  private rim = new THREE.Vector3()
 
   pedal: [throttle: number, steer: number] = [0, 0]
   readonly pedals = new Pedals()
@@ -574,6 +576,7 @@ export class Game {
     this.world.player.yaw = this.fleet.turn + Math.PI
     this.world.player.pitch = LEVEL
     this.world.player.low = this.world.player.sighting = false
+    this.world.player.seated = true
     this.primed = null
     this.stow()
     for (const { body } of Object.values(this.guns)) body.visible = false
@@ -656,6 +659,7 @@ export class Game {
     if (!spot) return sounds.empty()
     const { player, ground } = this.world
     this.filling = null
+    player.seated = false
     sounds.engine(null)
     sounds.thud()
     player.position.set(spot[0], ground.floor(...spot), spot[1])
@@ -1158,6 +1162,11 @@ export class Game {
     }
     for (const cop of this.cops) {
       if (!cop.active) continue
+      if (this.driving) {
+        const [rx, rz] = this.fleet.rim(cop.position.x, cop.position.z)
+        target.position = this.rim.set(rx, player.position.y, rz)
+        if (cop.standing) this.fleet.shove(cop.position, SHOVE * delta)
+      }
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
       if (!blow) continue
       if (blow.board) {
