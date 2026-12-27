@@ -592,13 +592,19 @@ export class Person {
     for (const [bone, was] of held) bone.quaternion.slerpQuaternions(was, /Finger0/.test(bone.name) ? this.fingers.get(bone)! : bone.quaternion.clone(), share)
   }
 
-  shield() {
+  shield(share = 1) {
     const face = this.bone('Head').getWorldPosition(new THREE.Vector3())
     this.body.getWorldQuaternion(turned)
     const ahead = new THREE.Vector3(0, 0.02, 0.17).applyQuaternion(turned)
     const wide = new THREE.Vector3(1, 0, 0).applyQuaternion(turned)
     for (const [side, sign] of [['L', 1], ['R', -1]] as const) this.grasp(side, face.clone().add(ahead).addScaledVector(wide, sign * 0.07), wide.clone().multiplyScalar(sign).add(new THREE.Vector3(0, -0.6, 0)))
-    this.bend('Head', 0.35)
+    for (const side of ['L', 'R']) {
+      for (const name of ['Clavicle', 'UpperArm', 'Forearm']) {
+        const bone = this.bone(side + name)
+        bone.quaternion.slerpQuaternions(this.bent.get(bone)!, bone.quaternion.clone(), share)
+      }
+    }
+    this.bend('Head', 0.35 * share)
   }
 
   shoulder(side: 'L' | 'R', into: THREE.Vector3) {

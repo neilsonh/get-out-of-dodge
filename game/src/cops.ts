@@ -20,6 +20,7 @@ const [STANDS, RUNS] = [0.6, 3.4]
 const CHOPS = 1.1
 const LANE = 1.8
 const LYING = 5
+const SINK = 0.4
 const HURRY = { pace: 6.5, from: 16, spread: 20 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
@@ -136,6 +137,8 @@ export class Cop {
   private mark: Point = [0, 0]
   private clock = Infinity
   private force = 0
+  private stun = 0
+  private shed = 0
   private board: Point | null = null
   private going: Point = [0, 0]
   private tread = 0
@@ -181,7 +184,7 @@ export class Cop {
     this.lying = this.rock = this.rocking = this.high = this.rising = 0
     this.fling.set(0, 0, 0)
     this.wait = this.rooted = 0.8
-    this.winding = this.tread = 0
+    this.winding = this.tread = this.stun = this.shed = 0
     this.clock = Infinity
     this.board = null
     this.going = [0, 0]
@@ -199,7 +202,9 @@ export class Cop {
 
   stagger(time: number) {
     this.dazed = Math.max(this.dazed, time)
-    this.winding = 0
+    this.plate = this.winding = this.tread = 0
+    this.going = [0, 0]
+    if (this.shield.visible) this.shed ||= 0.001
     this.sees = false
   }
 
@@ -252,10 +257,7 @@ export class Cop {
     const facing = this.person.body.rotation.y
     if (this.plate <= 0 || this.dazed > 0 || high < 0.4 || high > 1.74 || (ray.x * Math.sin(facing) + ray.z * Math.cos(facing)) / (Math.hypot(ray.x, ray.z) || 1) > -0.5) return false
     this.plate -= damage
-    if (this.plate <= 0) {
-      this.shield.visible = false
-      this.stagger(1.2)
-    }
+    if (this.plate <= 0) this.stagger(1.2)
     return true
   }
 
@@ -314,7 +316,7 @@ export class Cop {
     const bounce = since > 0 && since < 0.2 ? Math.sin((since / 0.2) * Math.PI) * 0.03 : 0
     body.rotation.set((angle - Math.max(-0.35, Math.min(0.35, slope)) * share) * (forward ? 1 : -1), from + spin * turned * (2 - turned), 0)
     body.position.copy(this.position)
-    body.position.y += this.high + 0.27 * share - 0.3 * share * (1 - share) - 0.27 * knees + bounce
+    body.position.y += this.high + 0.27 * share - 0.3 * share * (1 - share) - 0.27 * knees + bounce - SINK * Math.max(0, this.lying - LYING + 1)
     this.person.update(0, this.move)
     body.updateWorldMatrix(true, true)
     this.person.crumple(share, { loose: Math.min(1, this.lying / 0.16), buckle: knees, forward })
@@ -466,10 +468,20 @@ export class Cop {
     return true
   }
 
+  private cast(delta: number, ground: Ground) {
+    if (!this.shed) return
+    this.shed += delta
+    const { position, rotation } = this.shield
+    const drop = Math.min(1, this.shed / 0.5) ** 2
+    position.y = ground.floor(position.x, position.z) + 1.13 - drop * 1.08 - SINK * Math.max(0, this.shed - LYING + 1)
+    rotation.x = drop * 1.5
+    if (this.shed > LYING) this.shield.visible = false
+  }
+
   private carry() {
     const { body } = this.person
     const [fx, fz] = [Math.sin(body.rotation.y), Math.cos(body.rotation.y)]
-    if (this.shield.visible) {
+    if (this.shield.visible && !this.shed) {
       this.shield.position.set(this.position.x + fx * 0.52 + fz * 0.1, this.position.y + 1.13, this.position.z + fz * 0.52 - fx * 0.1)
       this.shield.rotation.set(0, body.rotation.y, 0)
       body.updateWorldMatrix(true, true)
@@ -507,14 +519,12 @@ export class Cop {
   update(delta: number, target: Target, searching: boolean, field: Field, others: Cop[], walls: Walls, ground: Ground): Blow | null {
     const { body } = this.person
     this.alarm = Math.max(0, this.alarm - delta)
+    this.cast(delta, ground)
+    this.stun = Math.min(1, Math.max(0, this.stun + (this.dazed > 0 ? delta / 0.16 : -delta / 0.28)))
     if (this.health <= 0) {
       this.lying += delta
       this.sign.visible = false
-      if (this.shield.visible) {
-        const drop = Math.min(1, this.lying / 0.5) ** 2
-        this.shield.position.y = this.position.y + 1.13 - drop * 1.08
-        this.shield.rotation.x = drop * 1.5
-      }
+      if (this.shield.visible) this.shed ||= 0.001
       this.fly(delta, walls, ground)
       if (this.lying < LYING) {
         this.topple(delta, walls, ground)
@@ -527,9 +537,7 @@ export class Cop {
       this.dazed -= delta
       body.position.copy(this.position)
       this.person.update(delta, 'idle')
-      this.person.shield()
-      this.shield.visible = false
-      this.plate = 0
+      this.person.shield(this.stun)
       this.sway(delta)
       return null
     }
@@ -593,12 +601,13 @@ export class Cop {
     this.move = this.advance(delta, walking, target, others, walls, ground)
     body.position.copy(this.position)
     this.person.update(delta * (1 - Math.min(0.7, Math.abs(this.rock) * 0.7)), this.move, this.tread)
-    this.clock += delta
+    if (this.force === 1) this.clock += delta
     this.force = this.winding > 0 || this.clock > this.strike.wind - 0.02 ? 1 : Math.max(0, this.force - delta * 7)
     if (this.clock < lasting(this.strike.wind) && this.force > 0) {
       const pose = swinging(this.clock, this.strike.wind)
       this.person.strike({ ...pose, share: pose.share * this.force })
     }
+    if (this.stun > 0) this.person.shield(this.stun)
     this.carry()
     this.sway(delta)
     return blow
