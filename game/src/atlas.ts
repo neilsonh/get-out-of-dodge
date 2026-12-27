@@ -121,7 +121,7 @@ map.on('load', () => {
   map.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', minzoom: 11, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.85], 'raster-saturation': -0.35 } }, words)
   map.addLayer({ id: 'dots', type: 'circle', source: 'photos', 'source-layer': 'overview', maxzoom: 6, paint: { 'circle-color': '#e5a93b', 'circle-radius': 1.4, 'circle-opacity': 0.6 } }, words)
   map.addLayer({ id: 'photos', type: 'line', source: 'photos', 'source-layer': 'sequence', minzoom: 6, paint: { 'line-color': '#e5a93b', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 14, 2.5], 'line-opacity': 0.75 } }, words)
-  map.addLayer({ id: 'unscanned', type: 'fill', source: 'unscanned', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.35 } }, words)
+  map.addLayer({ id: 'unscanned', type: 'fill', source: 'unscanned', paint: { 'fill-opacity': 0 } }, words)
   map.addLayer({ id: 'abroad', type: 'fill', source: 'abroad', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.85 } }, words)
   map.addLayer({ id: 'towns', type: 'circle', source: 'towns', 'source-layer': 'place', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
   map.addLayer({ id: 'structures', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: { 'fill-opacity': 0 } })
