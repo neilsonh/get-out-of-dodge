@@ -49,12 +49,15 @@ class Crew:
             found.append((one["wall"]["building"], entry, {"color": "#aabbcc", "size": 5}))
         return found
 
+    def enlarge(self, one):
+        return {"lost": False, "offline": None}.get(one["id"], True)
+
     def sharpen(self, one, pairs):
         return True
 
 
-def swept(folder, jobs, painted, measured=()):
-    sweep = Sweep(jobs, dict.fromkeys(measured, []), Record(folder), Shelf(folder / "seen"), Drift(), TEAMS)
+def swept(folder, jobs, painted, measured=(), **options):
+    sweep = Sweep(jobs, dict.fromkeys(measured, []), Record(folder), Shelf(folder / "seen"), Drift(), TEAMS, **options)
     sweep.crew, told = Crew(painted), []
     while (news := sweep.step(lambda spot: float(np.hypot(*spot)))) is not None:
         told += news
@@ -74,6 +77,28 @@ def test_only_near_walls_are_sharpened(tmp_path):
     assert sweep.record.walls[2, 0]["sharp"] and "sharp" not in sweep.record.walls[1, 0]
 
 
+def test_a_wall_keeps_its_picture_when_the_large_photo_cannot_be_had(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["lost"]), job(2, 0, ["near"]), job(3, 0, ["offline"])], {1, 2, 3})
+    assert [key for name, key in sweep.crew.orders if name == "sharpen"] == ["near"]
+    assert sweep.record.walls[1, 0]["sharp"] is False and "sharp" not in sweep.record.walls[3, 0] and not sweep.honing
+
+
+def test_a_town_is_finished_once_every_picture_is_sharp(tmp_path):
+    jobs = [job(1, 200, ["far"]), job(2, 0, ["near"])]
+    assert not swept(tmp_path / "some", jobs, {1, 2})[0].finished
+    assert swept(tmp_path / "all", jobs, {1, 2}, sharp=np.inf)[0].finished
+
+
+def test_a_busy_game_gets_one_block_at_a_time(tmp_path):
+    sweep = Sweep([job(number, number * 100, ["near"]) for number in range(4)], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (1, 2), "hang": (4, 1)})
+    sweep.crew, most = Crew({0, 1, 2, 3}), []
+    sweep.crew.idle["hang"].extend([1, 1, 1])
+    for sweep.most in (1, 1, 3, 3):
+        sweep.step(lambda spot: float(np.hypot(*spot)))
+        most.append(sum(order[0] == "hang" for order in sweep.crew.busy.values()))
+    assert max(most[:2]) <= 1 and max(most[2:]) > 1
+
+
 def test_a_photo_that_is_gone_does_not_hold_a_block_up(tmp_path):
     sweep, _ = swept(tmp_path, [job(1, 0, ["gone", "here"])], {1})
     assert sweep.record.walls[1, 0]["photo"] == "here"
@@ -87,7 +112,7 @@ def test_a_wall_whose_photos_failed_waits_for_its_spare_ones(tmp_path):
 
 def test_measured_photos_are_settled_before_they_are_used(tmp_path):
     sweep, _ = swept(tmp_path, [job(1, 0, ["a"])], {1}, ["a"])
-    assert [name for name, _ in sweep.crew.orders] == ["fetch", "settle", "hang", "sharpen"]
+    assert [name for name, _ in sweep.crew.orders] == ["fetch", "settle", "hang", "enlarge", "sharpen"]
 
 
 def test_a_block_that_failed_is_not_marked_done(tmp_path):

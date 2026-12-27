@@ -1,5 +1,7 @@
 import argparse
 import json
+import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,13 @@ SIDE = 4096
 FINEST = 10
 RIM = 2
 QUALITY = 82
+
+
+@contextmanager
+def fresh(file):
+    beside = file.with_suffix(".new")
+    yield beside
+    os.replace(beside, file)
 
 
 def shelves(sizes, side=SIDE):
@@ -35,11 +44,7 @@ def packed(sizes, side=SIDE):
     raise ValueError("too many walls for one sheet")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("name")
-    args = parser.parse_args()
-    folder = ROOT / "towns" / args.name / "walls"
+def spread(folder):
     record = [entry for entry in json.loads((folder / "walls.json").read_text()) if entry["view"] == 0]
     files = [folder / f"{entry['building']}-{entry['edge']}-0.webp" for entry in record]
     full = [(entry["length"], entry["tall"]) for entry in record]
@@ -50,13 +55,23 @@ def main():
         with Image.open(file) as picture:
             small = np.asarray(picture.convert("RGBA").resize(size, Image.BOX))
         sheet.paste(Image.fromarray(np.pad(small, ((RIM, RIM), (RIM, RIM), (0, 0)), mode="edge")), (x - RIM, y - RIM))
-    sheet.save(folder / "distant.webp", quality=QUALITY)
+    with fresh(folder / "distant.webp") as file:
+        sheet.save(file, "WEBP", quality=QUALITY)
     placed = [
         {"building": entry["building"], "edge": entry["edge"], "at": [x, y, *size], "tall": entry["tall"]}
         for entry, size, (x, y) in zip(record, sizes, spots)
     ]
-    (folder / "distant.json").write_text(json.dumps({"size": [SIDE, height], "walls": placed}))
-    print(f"{len(placed)} walls on one {SIDE}x{height} sheet")
+    with fresh(folder / "distant.json") as file:
+        file.write_text(json.dumps({"size": [SIDE, height], "walls": placed}))
+    return f"{len(placed)} walls on one {SIDE}x{height} sheet"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("--folder", default="walls")
+    args = parser.parse_args()
+    print(spread(ROOT / "towns" / args.name / args.folder))
 
 
 if __name__ == "__main__":

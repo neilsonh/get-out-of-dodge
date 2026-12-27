@@ -153,6 +153,11 @@ class Crew:
                 line.send(None)
         for person in self.people:
             person.join()
-        self.mind.terminate()
-        self.mind.join()
+        self.dismiss()
+
+    def dismiss(self):
+        for person in (*self.people, self.mind):
+            person.terminate()
+        for person in (*self.people, self.mind):
+            person.join()
         shutil.rmtree(self.folder)

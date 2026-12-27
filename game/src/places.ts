@@ -55,11 +55,11 @@ const STEPS: [string, number, string][] = [
   ['pull outskirts', 131, 'Outskirts'],
   ['build', 134, 'Streets'],
   ['depth', 146, 'Building shapes'],
-  ['photos', 195, 'Street photos'],
-  ['street', 205, 'Sidewalks'],
-  ['lots', 208, 'Parking lots'],
-  ['clean', 230, 'Storefronts'],
-  ['relief', 234, 'Storefronts'],
+  ['photos', 150, 'Street photos'],
+  ['street', 170, 'Sidewalks'],
+  ['lots', 175, 'Parking lots'],
+  ['sweep', 215, 'Storefronts'],
+  ['distant', 218, 'Storefronts'],
 ]
 
 export function progress(done: string[], seconds: number) {

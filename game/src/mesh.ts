@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { COLOR, Tint, type Ledger, type Mark, type Span, type Stain } from './ledger.ts'
 
 export type Vec = [number, number, number]
 
@@ -6,7 +7,7 @@ const CHUNK = 200
 const CLOSE = 110
 const STRIDE = 13
 const ZERO: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
-const PARTS: [name: string, size: number, from: number][] = [['position', 3, 0], ['normal', 3, 3], ['color', 3, 6], ['uv', 2, 9], ['paint', 2, 11]]
+const PARTS: [name: string, size: number, from: number][] = [['position', 3, 0], ['normal', 3, 3], ['color', 3, COLOR], ['uv', 2, 9], ['paint', 2, 11]]
 
 function normalOf(a: Vec, b: Vec, c: Vec, facing: Vec): [Vec, boolean] | null {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2]
@@ -26,7 +27,14 @@ export class Batch {
   private order = [new Uint32Array(512), new Uint32Array(512)]
   private count = 0
   private corners = [0, 0]
+  private marks: (Span & { mark: Mark; kind: number })[] = []
+  private stains: Stain[] = []
+  private ledger: Ledger | null
   fine = false
+
+  constructor(ledger: Ledger | null = null) {
+    this.ledger = ledger
+  }
 
   private vertex(at: Vec, normal: Vec, color: THREE.Color, u: number, v: number, s: number, t: number) {
     let i = this.count * STRIDE
@@ -49,7 +57,22 @@ export class Batch {
     data[i++] = v
     data[i++] = s
     data[i] = t
+    if (this.ledger && color instanceof Tint) this.stain(color)
     return this.count++
+  }
+
+  private stain({ key, amount }: Tint) {
+    const last = this.stains.at(-1)
+    if (last?.key === key && last.amount === amount && last.to === this.count) last.to++
+    else this.stains.push({ key, amount, from: this.count, to: this.count + 1 })
+  }
+
+  private note(kind: number, from: number) {
+    const mark = this.ledger?.mark
+    if (!mark) return
+    const last = this.marks.at(-1)
+    if (last?.mark === mark && last.kind === kind && last.to === from) last.to += 3
+    else this.marks.push({ mark, kind, from, to: from + 3 })
   }
 
   private link(a: number, b: number, c: number, flip: boolean) {
@@ -61,6 +84,7 @@ export class Batch {
       this.order[kind] = larger
     }
     this.order[kind].set(flip ? [a, c, b] : [a, b, c], from)
+    this.note(kind, from)
     this.corners[kind] += 3
   }
 
@@ -101,7 +125,9 @@ export class Batch {
     const order = new Uint32Array(plain + fine)
     order.set(this.order[0].subarray(0, plain))
     order.set(this.order[1].subarray(0, fine), plain)
-    geometry.setIndex(new THREE.BufferAttribute(order, 1))
+    const index = new THREE.BufferAttribute(order, 1)
+    geometry.setIndex(index)
+    this.ledger?.keep(index, this.marks.map(({ mark, kind, from, to }) => ({ mark, from: from + kind * plain, to: to + kind * plain })), buffer, this.stains)
     return { mesh: new THREE.Mesh(geometry, material), plain }
   }
 }
@@ -110,15 +136,17 @@ export class Chunks {
   private batches = new Map<string, Batch>()
 
   private size: number
+  private ledger: Ledger | null
 
-  constructor(size = CHUNK) {
+  constructor(size = CHUNK, ledger: Ledger | null = null) {
     this.size = size
+    this.ledger = ledger
   }
 
   at(x: number, z: number) {
     const key = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`
     let batch = this.batches.get(key)
-    if (!batch) this.batches.set(key, (batch = new Batch()))
+    if (!batch) this.batches.set(key, (batch = new Batch(this.ledger)))
     return batch
   }
 

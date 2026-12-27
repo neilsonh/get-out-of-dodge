@@ -41,6 +41,17 @@ test('a screen that is slow at every size keeps the full picture', () => {
   assert.ok(full > 2500)
 })
 
+test('a smaller picture that is a little faster is kept when something else slows the game down', () => {
+  const pace = new Pace()
+  run(pace, 25, 5)
+  let small = 0
+  for (let i = 0; i < 3000; i++) {
+    pace.update(30 + 15 * pace.scale)
+    small += Number(pace.scale === 0.6)
+  }
+  assert.ok(small > 2600)
+})
+
 test('a zoomed out page draws no more dots than a full screen at normal zoom', () => {
   assert.equal(sharpness(1920, 992, 2), 1.5)
   assert.equal(sharpness(1200, 800, 1), 1)

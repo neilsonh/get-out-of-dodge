@@ -1,15 +1,18 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
 import { endGroup } from './ending.ts'
+import { Painter } from './painter.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
 import type { Answer, Order } from './src/orders.ts'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
+import type { Whereabouts } from './src/roam.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const TOWNS = join(ROOT, 'towns')
@@ -20,6 +23,8 @@ const ADDRESSES = 'https://geocoding.geo.census.gov/geocoder/locations/onelinead
 const COUNTRY = '-125,24.4,-66.8,49.5'
 const WAIT = 6000
 const LONGEST = 2000
+const LISTED = 'photos.json'
+const KEPT = new Set([LISTED, 'seen'])
 const FARTHEST = 200
 const NEARBY = 150
 const run = promisify(execFile)
@@ -28,6 +33,7 @@ let job: { build: Build; child: ChildProcess; over: Promise<void> } | null = nul
 let last: Build | null = null
 let ending = Promise.resolve()
 let wanted = 0
+let painter: Painter | null = null
 
 function send(reply: ServerResponse, code: number, body: unknown) {
   reply.statusCode = code
@@ -67,14 +73,14 @@ async function drop(asked: unknown) {
   const built = listPlaces().find(({ id }) => id === nameTown(place))
   if (built) return { ...built, done: [], stage: 'ready' as const, started: Date.now() }
   const mine = ++wanted
-  await halt()
+  await Promise.all([halt(), painter?.stop()])
   return mine === wanted ? begin(place) : null
 }
 
 function begin(place: Omit<Place, 'id'>) {
   const id = nameTown(place)
   const build: Build = { id, ...place, done: [], stage: 'building', started: Date.now() }
-  const child = spawn(PYTHON, [join(ROOT, 'builder', 'make.py'), id, String(place.lon), String(place.lat), '--rest'], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(PYTHON, [join(ROOT, 'builder', 'make.py'), id, String(place.lon), String(place.lat)], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const { promise: over, resolve: finish } = Promise.withResolvers<void>()
   const mine = { build, child, over }
   job = mine
@@ -102,7 +108,9 @@ function begin(place: Omit<Place, 'id'>) {
       rmSync(join(TOWNS, id), { recursive: true, force: true })
       if (problem) console.error(problem)
     }
-    rmSync(join(ROOT, 'raw', id), { recursive: true, force: true })
+    const raw = join(ROOT, 'raw', id)
+    if (build.stage === 'failed') rmSync(raw, { recursive: true, force: true })
+    else for (const name of readdirSync(raw)) if (!KEPT.has(name)) rmSync(join(raw, name), { recursive: true, force: true })
     if (job === mine) job = null
     finish()
   })
@@ -174,6 +182,14 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
     }
     return reply.end(found.ok ? Buffer.from(await found.arrayBuffer()) : undefined)
   }
+  const hung = path.match(/^\/walls\/([a-z0-9-]+)\/([a-z0-9-]+\.(json|webp))$/)
+  if (hung) {
+    const found = await readFile(join(TOWNS, hung[1], 'walls', hung[2])).catch(() => null)
+    if (!found) return send(reply, 404, null)
+    reply.setHeader('content-type', hung[3] === 'json' ? 'application/json' : 'image/webp')
+    reply.setHeader('cache-control', searchParams.has('v') ? 'max-age=31536000, immutable' : 'no-store')
+    return reply.end(found)
+  }
   if (path === '/stores' || path === '/covered') {
     const stores = await (path === '/stores' ? findStores : findCovered)(searchParams)
     return send(reply, stores ? 200 : 400, stores)
@@ -198,7 +214,17 @@ export function desk(): Plugin {
         const build = order.kind === 'drop' ? await drop(order.place).catch(() => null) : last
         page.send('desk:answer', { turn: order.turn, build } satisfies Answer)
       })
-      server.httpServer?.on('close', halt)
+      painter = new Painter(
+        (town) => spawn(PYTHON, ['-W', 'ignore', join(ROOT, 'builder', 'follow.py'), town], { cwd: ROOT, detached: true, stdio: ['pipe', 'pipe', 'ignore'] }),
+        (news) => server.ws.send('desk:walls', news),
+      )
+      server.ws.on('desk:near', (where: Whereabouts, page) => {
+        if (listPlaces().some(({ id }) => id === where.town && existsSync(join(ROOT, 'raw', id, LISTED)))) painter!.near(where, page)
+      })
+      server.httpServer?.on('close', () => {
+        void halt()
+        void painter?.stop()
+      })
     },
   }
 }

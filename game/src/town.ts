@@ -98,9 +98,13 @@ export interface WallPhoto {
   building: number
   edge: number
   length: number
-  margin: number
+  bottom: number
+  tall: number
+  crown: Point[] | null
+  span: [number, number]
   color: string
-  credit: string | null
+  shades: (string | null)[]
+  stamp: number
 }
 
 export interface Cover {
@@ -110,7 +114,6 @@ export interface Cover {
   low: number
   reach: number
   bay?: number
-  color?: string
 }
 
 export interface Shape {

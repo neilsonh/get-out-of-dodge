@@ -1,173 +1,92 @@
 import * as THREE from 'three'
-import type { Point, Shape, TownData } from './town'
+import { codeOf, Faraway, paper, picture, read } from './faraway'
+import { patch, skyline } from './strip'
+import type { Point, TownData, WallPhoto } from './town'
 
-const DENSITY = 40
 const PROUD = 0.04
-const BARELY = 0.015
-const CELL = 0.25
-const DEEPEST = 1.6
 const NEAR = 130
 const FAR = 170
-const GENTLE = '0.5'
-const SHEER = '0.8'
+const HANDFUL = 12
 
-async function picture(file: string) {
-  const reply = await fetch(file)
-  const map = new THREE.Texture(await createImageBitmap(await reply.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
-  map.flipY = false
-  map.needsUpdate = true
-  return map
+export type Tones = Record<string, { color: string }>
+
+interface Spot {
+  view: WallPhoto
+  ends: [Point, Point]
+  x: number
+  z: number
+  mesh: THREE.Mesh | null
+  shown: number
 }
 
-async function raised(file: string) {
-  const reply = await fetch(file)
-  if (!reply.ok || !reply.headers.get('content-type')?.includes('png')) return null
-  const picture = await createImageBitmap(await reply.blob())
-  const canvas = new OffscreenCanvas(picture.width, picture.height)
-  const context = canvas.getContext('2d', { willReadFrequently: true })!
-  context.drawImage(picture, 0, 0)
-  const { data, width, height } = context.getImageData(0, 0, picture.width, picture.height)
-  return (share: number, rise: number) => {
-    const x = Math.min(width - 1, Math.floor(share * (width - 1)))
-    const y = Math.min(height - 1, Math.floor((1 - rise) * (height - 1)))
-    return (data[(y * width + x) * 4] / 255) * DEEPEST
-  }
+const folder = (name: string) => `/desk/walls/${name}`
+
+export const loadWallPhotos = async (name: string) => (await read<WallPhoto[]>(`${folder(name)}/walls.json`)) ?? []
+
+export const loadTones = async (name: string) => (await read<Tones>(`${folder(name)}/tones.json`)) ?? {}
+
+function discard(map: THREE.Texture | null) {
+  ;(map?.image as ImageBitmap | undefined)?.close()
+  map?.dispose()
 }
 
-function smooth(shader: THREE.WebGLProgramParametersWithUniforms) {
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float steep;\nvarying float vSteep;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSteep = steep;')
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vSteep;')
-    .replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-      diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv, 5.0).rgb * 0.85, smoothstep(${GENTLE}, ${SHEER}, vSteep));`,
-    )
-}
-
-export interface WallPhoto {
-  building: number
-  edge: number
-  view: number
-  length: number
-  bottom: number
-  tall?: number
-  span?: [number, number]
-  side?: boolean
-  color?: string
-  grain?: number
-}
-
-export async function loadWallPhotos(name: string) {
-  const reply = await fetch(`/${name}/walls/walls.json`)
-  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return []
-  return ((await reply.json()) as WallPhoto[]).filter((view) => view.view === 0)
-}
-
-interface Distant {
-  size: [number, number]
-  walls: { building: number; edge: number; at: [number, number, number, number]; tall: number }[]
-}
-
-export async function hangDistant(name: string, data: TownData, views: WallPhoto[]) {
-  const reply = await fetch(`/${name}/walls/distant.json`)
-  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return null
-  const { size, walls } = (await reply.json()) as Distant
-  const known = new Map(views.map((view) => [`${view.building}:${view.edge}`, view]))
-  const places: number[] = []
-  const spots: number[] = []
-  const order: number[] = []
-  for (const { building, edge, at, tall } of walls) {
-    const view = known.get(`${building}:${edge}`)
-    if (!view) continue
-    const [a, b] = ends(data, view)
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
-    const [ox, oz] = [(-(b[1] - a[1]) / long) * BARELY, ((b[0] - a[0]) / long) * BARELY]
-    const [left, right, top, bottom] = [at[0] / size[0], (at[0] + at[2]) / size[0], 1 - at[1] / size[1], 1 - (at[1] + at[3]) / size[1]]
-    const first = places.length / 3
-    places.push(a[0] + ox, view.bottom, a[1] + oz, b[0] + ox, view.bottom, b[1] + oz, b[0] + ox, view.bottom + tall, b[1] + oz, a[0] + ox, view.bottom + tall, a[1] + oz)
-    spots.push(left, bottom, right, bottom, right, top, left, top)
-    order.push(first, first + 1, first + 2, first, first + 2, first + 3)
-  }
-  const map = await picture(`/${name}/walls/distant.webp`)
-  map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 4
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spots, 2))
-  geometry.setIndex(order)
-  geometry.computeVertexNormals()
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
-  mesh.receiveShadow = true
-  return mesh
-}
-
-export async function loadSides(name: string) {
-  const reply = await fetch(`/${name}/walls/sides.json`)
-  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return []
-  return (await reply.json()) as { building: number; edge: number; color: string; grain: number }[]
-}
-
-export async function loadTones(name: string) {
-  const reply = await fetch(`/${name}/walls/tones.json`)
-  if (!reply.ok || !reply.headers.get('content-type')?.includes('json')) return new Map<number, string>()
-  const tones = (await reply.json()) as Record<string, { color: string }>
-  return new Map(Object.entries(tones).map(([building, { color }]) => [Number(building), color]))
-}
-
-function ends(data: TownData, view: WallPhoto) {
-  const { points } = data.buildings[view.building]
-  return [points[view.edge], points[(view.edge + 1) % points.length]]
-}
+const paint = (mesh: THREE.Mesh) => mesh.material as THREE.MeshStandardMaterial
 
 export class WallPhotos {
-  private shown = new Map<WallPhoto, THREE.Mesh | null>()
-  private middles: [WallPhoto, number, number][]
-  readonly lines: [Point, Point][]
   added: (mesh: THREE.Mesh) => void = () => undefined
-  private queue: WallPhoto[] = []
+  arrived: (view: WallPhoto) => void = () => undefined
+  private spots = new Map<string, Spot>()
+  private queue: Spot[] = []
+  private busy = new Set<Spot>()
   private pumping = false
+  private at: Point = [0, 0]
+  private line = Promise.resolve()
 
   constructor(
     private scene: THREE.Scene,
     private name: string,
     private data: TownData,
+    private faraway: Faraway,
     views: WallPhoto[],
-    private shapes: Map<string, Shape>,
-    private flat: boolean,
   ) {
-    this.lines = views.map((view) => ends(data, view) as [Point, Point])
-    this.middles = views.map((view) => {
-      const [a, b] = ends(data, view)
-      return [view, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    })
+    for (const view of views) this.place(view)
+  }
+
+  get lines() {
+    return [...this.spots.values()].map(({ ends }) => ends)
+  }
+
+  async spread() {
+    await this.faraway.load(folder(this.name), this.spots)
+    const missed = [...this.spots.values()].filter(({ view }) => !this.faraway.has(view)).map(({ view }) => view)
+    this.hear(missed)
+  }
+
+  hear(views: WallPhoto[]) {
+    const known = (view: WallPhoto) => this.spots.get(codeOf(view))
+    for (const view of views) {
+      const spot = known(view)
+      if (spot && view.stamp > spot.view.stamp) spot.view = view
+    }
+    const fresh = views.filter((view) => !known(view) || !this.faraway.has(view))
+    for (let from = 0; from < fresh.length; from += HANDFUL) this.line = this.line.then(() => this.arrive(fresh.slice(from, from + HANDFUL)))
   }
 
   update(x: number, z: number) {
-    const wanted: [number, WallPhoto][] = []
-    for (const [view, mx, mz] of this.middles) {
-      const away = Math.hypot(mx - x, mz - z)
-      const mesh = this.shown.get(view)
-      if (away < NEAR && mesh === undefined) wanted.push([away, view])
-      if (away > FAR && mesh) {
-        this.scene.remove(mesh)
-        mesh.geometry.dispose()
-        const material = mesh.material as THREE.MeshStandardMaterial
-        ;(material.map?.image as ImageBitmap | undefined)?.close()
-        material.map?.dispose()
-        material.dispose()
-        this.shown.delete(view)
-      }
+    this.at = [x, z]
+    const wanted: [number, Spot][] = []
+    for (const spot of this.spots.values()) {
+      const away = Math.hypot(spot.x - x, spot.z - z)
+      if (away < NEAR && spot.shown !== spot.view.stamp && !this.busy.has(spot)) wanted.push([away, spot])
+      if (away > FAR && spot.mesh) this.drop(spot)
     }
-    this.queue = wanted.sort((a, b) => a[0] - b[0]).map(([, view]) => view)
+    this.queue = wanted.sort((a, b) => a[0] - b[0]).map(([, spot]) => spot)
   }
 
   async fill(filled: (share: number) => void) {
-    const views = this.queue.splice(0)
+    const spots = this.queue.splice(0)
     let done = 0
-    await Promise.all(views.map((view) => this.show(view).then(() => filled(++done / views.length))))
+    await Promise.all(spots.map((spot) => this.show(spot).then(() => filled(++done / spots.length))))
   }
 
   async trickle() {
@@ -183,67 +102,79 @@ export class WallPhotos {
     }
   }
 
-  private async show(view: WallPhoto) {
-    this.shown.set(view, null)
-    const mesh = await this.build(view)
-    this.shown.set(view, mesh)
-    this.added(mesh)
-    this.scene.add(mesh)
+  private file({ building, edge, stamp }: WallPhoto) {
+    return `${folder(this.name)}/${building}-${edge}-0.webp?v=${stamp}`
   }
 
-  private async build(view: WallPhoto) {
-    const { data, shapes, name, flat } = this
-    {
-      const map = await picture(`/${name}/walls/${view.building}-${view.edge}-0.webp`)
-      map.colorSpace = THREE.SRGBColorSpace
-      map.anisotropy = 8
-      const [a, b] = ends(data, view)
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-      const out = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length]
-      const tall = view.tall ?? (map.image as ImageBitmap).height / DENSITY
-      const shape = shapes.get(`${data.buildings[view.building].id}:${view.edge}`)
-      const line = shape ? shape.outline : [[0, view.bottom + tall], [view.length, view.bottom + tall]]
-      const roof = (u: number) => {
-        let i = 1
-        while (i < line.length - 1 && line[i][0] < u) i++
-        const [[u0, h0], [u1, h1]] = [line[i - 1], line[i]]
-        return Math.min(view.bottom + tall, h0 + ((h1 - h0) * Math.min(1, Math.max(0, (u - u0) / Math.max(u1 - u0, 0.001)))))
-      }
-      const raise = flat ? null : await raised(`/${name}/walls/${view.building}-${view.edge}-0.depth.png`)
-      const [across, up] = [Math.max(1, Math.round(view.length / CELL)), Math.max(1, Math.round(tall / CELL))]
-      const places: number[] = []
-      const spots: number[] = []
-      const order: number[] = []
-      for (let j = 0; j <= up; j++) {
-        for (let i = 0; i <= across; i++) {
-          const share = i / across
-          const high = Math.min(view.bottom + (j / up) * tall, roof(share * view.length))
-          const rise = (high - view.bottom) / tall
-          const edge = i === 0 || i === across || j === 0 || high >= roof(share * view.length) - 0.01
-          const d = PROUD + (raise && !edge ? raise(share, rise) : 0)
-          places.push(a[0] + (b[0] - a[0]) * share + out[0] * d, high, a[1] + (b[1] - a[1]) * share + out[1] * d)
-          spots.push(share, rise)
-          if (i && j) {
-            const at = j * (across + 1) + i
-            order.push(at - across - 2, at - across - 1, at, at - across - 2, at, at - 1)
-          }
+  private place(view: WallPhoto) {
+    const { points } = this.data.buildings[view.building]
+    const ends: [Point, Point] = [points[view.edge], points[(view.edge + 1) % points.length]]
+    const spot: Spot = { view, ends, x: (ends[0][0] + ends[1][0]) / 2, z: (ends[0][1] + ends[1][1]) / 2, mesh: null, shown: 0 }
+    this.spots.set(codeOf(view), spot)
+    return spot
+  }
+
+  private async arrive(views: WallPhoto[]) {
+    const ready = await Promise.all(
+      views.map(async (view) => {
+        try {
+          const map = await picture(this.file(view))
+          return { view, map, small: await this.faraway.shrink(map, view) }
+        } catch {
+          return null
         }
-      }
-      const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3))
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spots, 2))
-      geometry.setIndex(order)
-      geometry.computeVertexNormals()
-      const normals = geometry.getAttribute('normal')
-      const steep = new Float32Array(normals.count)
-      for (let i = 0; i < normals.count; i++) steep[i] = 1 - Math.abs(normals.getX(i) * out[0] + normals.getZ(i) * out[1])
-      geometry.setAttribute('steep', new THREE.BufferAttribute(steep, 1))
-      const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
-      material.onBeforeCompile = smooth
-      material.customProgramCacheKey = () => 'wall-photo'
-      const mesh = new THREE.Mesh(geometry, material)
-      mesh.receiveShadow = true
-      return mesh
+      }),
+    )
+    await new Promise(requestAnimationFrame)
+    const found = ready.filter((one) => one !== null)
+    this.faraway.add(found.map(({ view, small }) => {
+      const { points } = this.data.buildings[view.building]
+      return { view, small, ends: [points[view.edge], points[(view.edge + 1) % points.length]] }
+    }))
+    for (const { view, map } of found) {
+      const known = this.spots.get(codeOf(view))
+      const spot = known ?? this.place(view)
+      if (!known) this.arrived(view)
+      if (!spot.mesh && Math.hypot(spot.x - this.at[0], spot.z - this.at[1]) < NEAR) this.hang(spot, view, map)
+      else discard(map)
     }
+  }
+
+  private async show(spot: Spot) {
+    const { view } = spot
+    this.busy.add(spot)
+    const map = await picture(this.file(view)).catch(() => null)
+    this.busy.delete(spot)
+    if (map) this.hang(spot, view, map)
+    else spot.shown = view.stamp
+  }
+
+  private hang(spot: Spot, view: WallPhoto, map: THREE.Texture) {
+    map.anisotropy = 8
+    spot.shown = view.stamp
+    if (spot.mesh) {
+      discard(paint(spot.mesh).map)
+      paint(spot.mesh).map = map
+      return
+    }
+    const { places, spots, facing, order } = patch(skyline(view), view, spot.ends, PROUD)
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(facing, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spots, 2))
+    geometry.setIndex(order)
+    spot.mesh = new THREE.Mesh(geometry, paper(map, 2))
+    spot.mesh.receiveShadow = true
+    this.added(spot.mesh)
+    this.scene.add(spot.mesh)
+  }
+
+  private drop(spot: Spot) {
+    const mesh = spot.mesh!
+    this.scene.remove(mesh)
+    mesh.geometry.dispose()
+    discard(paint(mesh).map)
+    paint(mesh).dispose()
+    Object.assign(spot, { mesh: null, shown: 0 })
   }
 }

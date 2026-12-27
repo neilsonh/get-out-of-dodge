@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alleyEdges, alleyOpenings, leftovers, plainTone, sideWall, streetFronts } from './alleys.ts'
+import { alleyEdges, alleyOpenings, leftovers, sideWall, streetFronts } from './alleys.ts'
 import type { Building } from './town'
 
 const block = (x: number, z: number, wide: number, deep: number) => ({ points: [[x, z], [x, z + deep], [x + wide, z + deep], [x + wide, z]] }) as unknown as Building
@@ -45,10 +45,9 @@ test('alley openings stay inside the wall', () => {
 })
 
 test('a side wall seen in a photo keeps its color and is brick only when it is red', () => {
-  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f', alley: true })
-  assert.equal(sideWall('#b9a48c').skin, 'stucco')
+  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f' })
+  assert.deepEqual(sideWall('#b9a48c'), { skin: 'stucco', color: '#b9a48c' })
   assert.equal(sideWall('#8fa09b').skin, 'stucco')
-  assert.equal(sideWall('#a08c74', 0.09).skin, 'stone')
 })
 
 const seeded = (building: Building, seed: number) => Object.assign(building, { seed, height: 5 })
@@ -70,10 +69,4 @@ test('a tight alley and a blocked spot are left empty', () => {
 test('tables only stand outside places that serve food', () => {
   assert.ok(strewn(6, true).some(({ kind }) => kind === 'table'))
   assert.ok(strewn(6, false).every(({ kind }) => kind !== 'table'))
-})
-
-test('a green or blue front gives way to the color seen on the side of the building', () => {
-  assert.equal(plainTone('#a8c890', '#9f999b'), '#9f999b')
-  assert.equal(plainTone('#96553f', '#9f999b'), '#96553f')
-  assert.equal(plainTone('#a8c890'), '#a8c890')
 })

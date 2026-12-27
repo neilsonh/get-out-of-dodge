@@ -61,8 +61,8 @@ def fetch(url, token=None):
             with urllib.request.urlopen(request, timeout=60) as reply:
                 return reply.read()
         except urllib.error.HTTPError as error:
-            if token and error.code in (400, 401, 403):
-                sys.exit(f"Mapillary refused ({error.code}): {error.read()[:300]}")
+            if error.code < 500 and error.code != 429:
+                raise
             problem = error
         except OSError as error:
             problem = error
@@ -78,7 +78,7 @@ def list_photos(bounds, token, depth=0):
         found = json.loads(fetch(f"{PHOTOS}?{query}", token))["data"]
     except urllib.error.HTTPError as problem:
         if problem.code < 500:
-            raise
+            sys.exit(f"Mapillary refused ({problem.code}): {problem.read()[:300]}")
         if depth >= DEEPEST:
             print(f"skipped a map square the photo service would not list ({problem.code})")
             return []

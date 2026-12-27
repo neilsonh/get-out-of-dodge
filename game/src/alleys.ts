@@ -60,27 +60,16 @@ const STONES = ['#8f8778', '#7f776a', '#9b907d']
 export interface SideWall {
   skin: 'brick' | 'stone' | 'stucco'
   color: string
-  alley: boolean
 }
 
-const COARSE = 0.055
-const PALE = 200
-
-export function sideWall(color: string, grain = 0, alley = true): SideWall {
+export function sideWall(color: string): SideWall {
   const [red, green, blue] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
-  const rough = grain > COARSE && red < PALE ? 'stone' : 'stucco'
-  return { skin: red > green * 1.3 && red > blue * 1.45 ? 'brick' : rough, color, alley }
-}
-
-export function plainTone(front: string, side?: string) {
-  if (!side) return front
-  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(front.slice(at, at + 2), 16))
-  return Math.max(green, blue) > red * 1.08 ? side : front
+  return { skin: red > green * 1.3 && red > blue * 1.45 ? 'brick' : 'stucco', color }
 }
 
 export function alleyWall(seed: number): SideWall {
   const brick = roll(seed, 80) < 0.6
-  return { skin: brick ? 'brick' : 'stone', color: pick(brick ? BRICKS : STONES, seed, 81), alley: true }
+  return { skin: brick ? 'brick' : 'stone', color: pick(brick ? BRICKS : STONES, seed, 81) }
 }
 
 export function alleyEdges(building: Building, others: Building[]) {

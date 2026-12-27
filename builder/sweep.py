@@ -95,6 +95,11 @@ class Record:
                 self.tones[str(building)] = larger(self.tones.get(str(building)), tone)
         self.done.add(cell)
 
+    def gone(self, photo):
+        for entry in self.walls.values():
+            if entry["photo"] == photo:
+                entry["sharp"] = False
+
     def save(self):
         replace(self.folder / "walls.json", sorted(self.walls.values(), key=lambda entry: entry["length"]))
         replace(self.folder / "tones.json", self.tones)
@@ -103,7 +108,7 @@ class Record:
 
 
 class Sweep:
-    def __init__(self, jobs, measured, record, shelf, drift, teams=TEAMS, tidy=False):
+    def __init__(self, jobs, measured, record, shelf, drift, teams=TEAMS, tidy=False, sharp=SHARP):
         self.jobs, self.photos, self.faces, self.cells = defaultdict(list), {}, defaultdict(list), defaultdict(set)
         for job in jobs:
             cell = cell_of(job["wall"])
@@ -113,11 +118,11 @@ class Sweep:
                     self.photos[key] = photo
                     self.faces[key].append(job["wall"])
                     self.cells[key].add(cell)
-        self.measured, self.record, self.shelf, self.drift, self.tidy = measured, record, shelf, drift, tidy
+        self.measured, self.record, self.shelf, self.drift, self.tidy, self.sharp = measured, record, shelf, drift, tidy, sharp
         self.left = set(self.jobs)
         self.asked, self.settled, self.missing, self.tried, self.waiting, self.had = set(), set(), set(), set(), {}, {}
-        self.fetching, self.settling, self.hanging, self.blurry, self.honing = deque(), deque(), [], {}, {}
-        self.hands = teams["fetch"][0] * teams["fetch"][1]
+        self.fetching, self.settling, self.hanging, self.blurry, self.honing, self.enlarged = deque(), deque(), [], {}, {}, set()
+        self.hands, self.most = teams["fetch"][0] * teams["fetch"][1], teams["hang"][0] * teams["hang"][1]
         self.teams, self.given, self.crew = teams, None, None
 
     def hire(self, covers, quiet=False):
@@ -148,6 +153,10 @@ class Sweep:
         jobs = [{**job, **{name: [one for one in job[name] if one[1]["id"] in self.settled - self.missing] for name in ("views", "spare")}} for job in self.jobs[cell]]
         return jobs, {key: self.drift.of(photo) for job in jobs for key, photo in needed(job).items()}
 
+    @property
+    def finished(self):
+        return not (self.left or self.blurry or self.crew.busy)
+
     def step(self, rank, until=lambda: False):
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
         while self.left and len(self.fetching) < self.hands and not until():
@@ -155,22 +164,28 @@ class Sweep:
             if not np.isfinite(spot(cell)):
                 break
             self.open(cell)
+        soft = {key: min(rank(middle(wall)) for wall, _ in pairs) for key, pairs in self.blurry.items()}
+        for key in sorted((key for key, away in soft.items() if away < self.sharp), key=soft.get)[: max(0, self.hands // 2 - len(self.honing))]:
+            if not self.crew.idle["fetch"]:
+                break
+            photo = {**self.record.photos[key], "url": self.photos.get(key, {}).get("url")}
+            self.honing[key] = photo, self.blurry.pop(key)
+            self.crew.give("fetch", "enlarge", (photo,), key)
         while self.fetching and self.crew.idle["fetch"]:
             key = self.fetching.popleft()
             self.crew.give("fetch", "fetch", (self.photos[key], self.faces[key]), key)
-        soft = {key: min(rank(middle(wall)) for wall, _ in pairs) for key, pairs in self.blurry.items()}
-        soft = {key: away for key, away in soft.items() if away < SHARP}
-        while self.settling and self.crew.idle["hang"]:
+        ready = {key: min(rank(middle(wall)) for wall, _ in self.honing[key][1]) for key in self.enlarged}
+        spare = lambda: self.crew.idle["hang"] and sum(order[0] == "hang" for order in self.crew.busy.values()) < self.most
+        while self.settling and spare():
             key = self.settling.popleft()
             self.crew.give("hang", "settle", (self.photos[key], self.measured[key]), key)
-        while self.crew.idle["hang"]:
+        while spare():
             cell = min(self.hanging, key=spot) if self.hanging and (len(self.drift) >= STEADY or not (self.settling or self.fetching)) else None
-            key = min(soft, key=soft.get, default=None)
-            if key and (cell is None or soft[key] + LATER < spot(cell)):
-                soft.pop(key)
-                photo = {**self.record.photos[key], "url": self.photos.get(key, {}).get("url")}
-                self.honing[key] = self.blurry.pop(key)
-                self.crew.give("hang", "sharpen", (photo, self.honing[key]), key)
+            key = min(ready, key=ready.get, default=None)
+            if key and (cell is None or ready[key] + LATER < spot(cell)):
+                ready.pop(key)
+                self.enlarged.discard(key)
+                self.crew.give("hang", "sharpen", self.honing[key], key)
             elif cell:
                 self.hanging.remove(cell)
                 self.crew.give("hang", "hang", self.block(cell), cell)
@@ -192,8 +207,14 @@ class Sweep:
             self.ready(key)
         elif name == "hang":
             return self.hung(key, result) if result is not None else None
+        elif name == "enlarge":
+            if result:
+                self.enlarged.add(key)
+            elif self.honing.pop(key) and result is False:
+                self.record.gone(key)
         elif name == "sharpen":
-            return self.honed(self.honing.pop(key)) if result else None
+            _, pairs = self.honing.pop(key)
+            return self.honed(pairs) if result else None
         return None
 
     def hung(self, cell, found):
@@ -234,6 +255,7 @@ def main():
     parser.add_argument("--radius", type=float, default=NEAR)
     parser.add_argument("--seconds", type=float, default=0)
     parser.add_argument("--start", type=float, nargs=2, default=(0, 0))
+    parser.add_argument("--sharp", type=float, default=SHARP)
     parser.add_argument("--folder", default="walls")
     parser.add_argument("--labels", default="seen")
     args = parser.parse_args()
@@ -247,7 +269,7 @@ def main():
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")
     record = Record(ROOT / "towns" / args.name / args.folder)
     drift = Drift(record.folder / "drift.npz")
-    sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift)
+    sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift, sharp=args.sharp)
     sweep.hire(covers_of(walls))
     saved = began
     late = lambda: time.time() - began > args.seconds and not any(away((np.array(cell) + 0.5) * BLOCK) < args.radius for cell in sweep.left)

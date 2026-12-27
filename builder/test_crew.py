@@ -1,7 +1,12 @@
 import ctypes
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 from crew import Crew
+
+CHILD = "import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0) if hasattr(os, 'PRIO_DARWIN_BG') else 1)"
 
 
 def painter():
@@ -39,3 +44,8 @@ def test_a_crew_shares_one_mind_and_survives_its_death(tmp_path, monkeypatch):
     crew.give("hands", "trip", (), "trip")
     assert drain(crew) == {("burn", "burn"): "alive", ("double", "after"): 42, ("trip", "trip"): None}
     crew.leave()
+
+
+def test_someone_who_steps_aside_gives_way_to_the_game():
+    told = subprocess.run([sys.executable, "-c", f"import crew; crew.step_aside(); {CHILD}"], cwd=Path(__file__).parent, capture_output=True, text=True, check=True).stdout
+    assert int(told) == 1

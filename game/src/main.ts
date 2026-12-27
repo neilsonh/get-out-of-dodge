@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { plainTone, sideWall } from './alleys'
 import { addBacks } from './backs'
 import { onward } from './breath'
-import { addBuildings, type Covered } from './buildings'
+import { addBuildings } from './buildings'
+import { Faraway } from './faraway'
 import { Fixed } from './fixed'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
@@ -22,7 +22,8 @@ import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
 import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
-import { hangDistant, loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { roam } from './roam'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { icon } from './icons'
@@ -46,7 +47,7 @@ import type { Pack } from './trip'
 import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
 import { hush, KEYS, LANDING, swoop } from './arrive'
-import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Point, type Shape, type Street, type StreetObject } from './town'
+import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Point, type Shape, type Street, type StreetObject, type WallPhoto } from './town'
 import { bestStreet, seen, streets } from './view'
 
 const query = new URLSearchParams(location.search)
@@ -127,22 +128,18 @@ const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows, lamps: poles } = addLamps(town, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(town, props, ground, data)
 const backs = addBacks(town, data, matches, cars, roads, ground)
-const wallPhotos = !drawn ? (await loadWallPhotos(name)).filter(({ building }) => !airy(data.buildings[building])) : []
-const tones = !drawn ? await loadTones(name) : new Map<number, string>()
-const seenSides = !drawn ? await loadSides(name) : []
-const sideTones = new Map(seenSides.map((side) => [`${data.buildings[side.building].id}:${side.edge}`, side]))
-const besides = new Map([...wallPhotos.filter(({ side }) => side), ...seenSides].map(({ building, color }) => [building, color]))
-const colors = new Map([...tones].map(([building, color]) => [data.buildings[building].id, plainTone(color, besides.get(building))]))
-const bare = new Map<string, Covered>(
-  wallPhotos.map((view) => {
-    const [from, to] = view.span ?? [0, view.length]
-    return [`${data.buildings[view.building].id}:${view.edge}`, { from, to, side: view.side && view.color ? sideWall(view.color, view.grain) : undefined }]
-  }),
-)
+const walled = ({ building }: WallPhoto) => !airy(data.buildings[building])
+const wallPhotos = drawn ? [] : (await loadWallPhotos(name)).filter(walled)
+const colors = new Map(Object.entries(drawn ? {} : await loadTones(name)).map(([building, { color }]) => [data.buildings[Number(building)].id, color]))
 await loaded(0.53)
-const { glow, detail } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
+const { glow, detail, hang, recolor } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
 await loaded(0.57)
-const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
+const faraway = new Faraway(renderer, (mesh) => {
+  photoWalls.added(mesh)
+  town.add(mesh)
+})
+const photoWalls = new WallPhotos(scene, name, data, faraway, wallPhotos)
+photoWalls.arrived = hang
 const signs = new Signs(scene, data, ground)
 const blocks = [...stumps(laid?.trees ?? data.trees.map(([x, z, height]) => [x, z, height, 0, 0]), props, poles, (lots?.signals ?? []).map(([x, z]) => [x, z]), cars), ...canopies]
 const walls = new Walls([...blocks, ...cars, ...backs, ...solid])
@@ -204,11 +201,7 @@ const hud = new Hud(game)
 const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
 lamplight.reach(scene)
 photoWalls.added = (mesh) => lamplight.reach(mesh)
-const distant = await hangDistant(name, data, wallPhotos)
-if (distant) {
-  lamplight.reach(distant)
-  scene.add(distant)
-}
+await photoWalls.spread()
 game.onOutfit = () => person.change()
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !query.has('bench')
@@ -474,6 +467,12 @@ element('loading').hidden = true
 if (!eye && !query.has('bench')) menu.showModal()
 ready = true
 performance.mark('ready')
+if (!eye && !drawn && (!query.has('bench') || query.has('paint'))) {
+  roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
+    for (const [building, { color }] of Object.entries(tones)) recolor(Number(building), color)
+    photoWalls.hear(walls.filter(walled))
+  })
+}
 if (query.has('bench')) {
   Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
   const context = renderer.getContext()

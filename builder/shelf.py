@@ -30,13 +30,18 @@ class Shelf:
     def labels(self, key):
         return self.folder / f"{key}.npz"
 
-    def pixels(self, photo):
-        file = self.picture(photo["id"])
+    def original(self, key):
+        return self.folder / f"{key}.original"
+
+    def store(self, file, address):
         if not file.exists():
             fresh = file.with_suffix(f".{os.getpid()}")
-            fresh.write_bytes(fetch(photo["small"]))
+            fresh.write_bytes(fetch(address))
             os.replace(fresh, file)
-        return np.asarray(Image.open(file).convert("RGB"))
+        return file
+
+    def pixels(self, photo):
+        return np.asarray(Image.open(self.store(self.picture(photo["id"]), photo["small"])).convert("RGB"))
 
     def read(self, photo):
         file = self.labels(photo["id"])

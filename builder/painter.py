@@ -2,6 +2,7 @@ import os
 import traceback
 from collections import OrderedDict
 from pathlib import Path
+from urllib.error import HTTPError
 
 import numpy as np
 from PIL import Image
@@ -12,7 +13,7 @@ from clean import MOVING, glimpsed, larger, prepared, tidied
 from drift import lowest
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
-from photos import DENSITY, MARGIN, disagrees, fetch, guesswork, link
+from photos import DENSITY, MARGIN, disagrees, guesswork, link
 from seen import NOTHING, Seen, camera_of
 from sharpen import opened, sharper
 from shelf import Shelf
@@ -59,7 +60,7 @@ class Painter:
         self.kept = OrderedDict()
 
     def tasks(self):
-        return {"fetch": self.fetch, "settle": self.settle, "hang": self.hang, "sharpen": self.sharpen}
+        return {"fetch": self.fetch, "enlarge": self.enlarge, "settle": self.settle, "hang": self.hang, "sharpen": self.sharpen}
 
     def file(self, wall):
         return self.target / f"{wall['building']}-{wall['edge']}-0.webp"
@@ -73,6 +74,15 @@ class Painter:
         wanted = set().union(*(seen.facing(wall) for wall in walls)) - kinds.keys()
         if wanted:
             self.shelf.write(photo, kinds | dict(zip(wanted, desk.many("label", [seen.crop(part) for part in wanted]))))
+        return True
+
+    def enlarge(self, desk, photo):
+        try:
+            self.shelf.store(self.shelf.original(photo["id"]), photo.get("url") or link(photo["id"]))
+        except (HTTPError, TypeError):
+            return False
+        except OSError:
+            return None
         return True
 
     def seen(self, photo):
@@ -201,10 +211,9 @@ class Painter:
         }
 
     def sharpen(self, desk, photo, pairs):
-        try:
-            pixels = opened(fetch(photo.get("url") or link(photo["id"])))
-        except (OSError, TypeError):
-            return False
+        file = self.shelf.original(photo["id"])
+        pixels = opened(file)
+        file.unlink()
         for wall, entry in pairs:
             with Image.open(self.file(wall)) as base:
                 picture, _ = sharper(base, photo, pixels, wall, entry)

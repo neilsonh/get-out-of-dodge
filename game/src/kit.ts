@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { lowest } from './guess'
 import { roll } from './houses'
+import { coatOf, shade, Tint } from './ledger'
 import { Chunks, type Batch, type Vec } from './mesh'
 import type { Surface } from './materials'
 import type { Bay, Building, Front, Paint, Shape } from './town'
@@ -18,10 +19,6 @@ export function skinOf(finish: string, color: THREE.Color): Surface {
   if (finish !== 'brick') return finish as Surface
   const { h, s, l } = color.getHSL({ h: 0, s: 0, l: 0 })
   return s < 0.16 || l > 0.62 || (h > 0.13 && h < 0.94) ? 'painted' : 'brick'
-}
-
-function shade(color: THREE.Color, amount: number) {
-  return color.clone().multiplyScalar(amount)
 }
 
 function curtain(x: number, y: number, z: number) {
@@ -132,8 +129,10 @@ class Facade {
 
   private shape: Shape | null
   private floor: number
+  private wall: Tint
 
-  constructor(layers: Layers, building: Building, front: Front, floor: number, shape: Shape | null, paint: Paint | null, sheet: [number, number]) {
+  constructor(layers: Layers, building: Building, front: Front, wall: number, floor: number, shape: Shape | null, paint: Paint | null, sheet: [number, number]) {
+    this.wall = new Tint(front.wall, coatOf(wall))
     this.shape = shape
     this.floor = floor
     this.frame = new Frame(building, front.edge, floor, paint, sheet)
@@ -147,6 +146,10 @@ class Facade {
     this.trim = new THREE.Color(front.trim)
   }
 
+  private tint({ wall }: Bay) {
+    return wall ? new THREE.Color(wall) : this.wall
+  }
+
   private skin(finish: string, color: THREE.Color) {
     return this.layers[skinOf(finish, color)].at(...this.spot)
   }
@@ -156,7 +159,7 @@ class Facade {
     const total = this.front.bays.reduce((sum, bay) => sum + bay.share, 0)
     this.front.bays.forEach((bay, i) => {
       const end = start + (bay.share / total) * this.frame.length
-      const wall = new THREE.Color(bay.wall ?? this.front.wall)
+      const wall = this.tint(bay)
       const height = this.height + (this.shape ? 0 : (bay.extra ?? 0))
       this.shop(start, end, bay)
       this.upper(start, end, height, wall, bay.finish ?? this.front.material, i === 0 || !bay.wall ? this.windows(start, end, height, i) : [])
@@ -284,7 +287,7 @@ class Facade {
     const sill = bay.sill ?? 0.55
     const fascia = new THREE.Color(bay.fascia ?? bay.front)
     const pier = Math.min(0.32, (end - start) * 0.08)
-    const wall = new THREE.Color(bay.wall ?? this.front.wall)
+    const wall = this.tint(bay)
     const skin = this.skin(bay.finish ?? this.front.material, wall)
     frame.box(skin, start, start + pier, -1.2, SHOP, -0.3, 0.04, wall)
     frame.box(skin, end - pier, end, -1.2, SHOP, -0.3, 0.04, wall)
@@ -380,7 +383,7 @@ class Facade {
 
   private measuredBay(from: number, to: number, bottom: number, top: number, reach: number) {
     const { frame, plain, glass, trim } = this
-    const wall = new THREE.Color(this.front.wall)
+    const { wall } = this
     const skin = this.skin(this.front.material, wall)
     frame.box(skin, from, to, bottom, top, 0, reach, wall)
     frame.box(plain, from - 0.08, to + 0.08, top - 0.18, top + 0.06, 0, reach + 0.1, trim)
@@ -504,29 +507,31 @@ class Facade {
   }
 }
 
-export function buildFront(layers: Layers, building: Building, front: Front, floor: number, shape: Shape | null, paint: Paint | null, sheet: [number, number]) {
-  new Facade(layers, building, front, floor, shape, paint, sheet).build()
+export function buildFront(layers: Layers, building: Building, front: Front, wall: number, floor: number, shape: Shape | null, paint: Paint | null, sheet: [number, number]) {
+  new Facade(layers, building, front, wall, floor, shape, paint, sheet).build()
 }
 
-export function addPorches(layers: Layers, building: Building, shape: Shape, floor: number, roof: THREE.Color) {
+export function addPorches(layers: Layers, building: Building, shape: Shape, wall: number, floor: number, roof: THREE.Color, shades: (string | null)[] = []) {
   const frame = new Frame(building, shape.edge, floor)
   const batch = layers.shingle.at(...building.points[0])
   const plain = layers.trim.at(...building.points[0])
   const white = new THREE.Color('#d9d4c8')
-  for (const cover of shape.covers) {
+  for (const [i, cover] of shape.covers.entries()) {
     const [top, low] = [cover.top - floor, cover.low - floor]
     if (low < 1.9 || low > 4.2 || cover.to - cover.from < 1.5) continue
     const reach = cover.reach + shape.offset
-    const own = cover.color ? new THREE.Color(cover.color) : null
-    const edge = own ? shade(own, 0.85) : white
+    const own = shades[i] ? new THREE.Color(shades[i]) : null
+    const coat = coatOf(wall, i + 1)
+    const edge = new Tint(own ? shade(own, 0.85) : white, coat, 0.85)
+    const post = new Tint(own ? shade(own, 0.6) : white, coat, 0.6)
     const deep = own && reach > 1.6 ? 0.42 : 0.2
-    batch.quad(frame.at(cover.from, low, reach), frame.at(cover.to, low, reach), frame.at(cover.to, top, 0), frame.at(cover.from, top, 0), frame.way(0, 1, 0.3), own ?? roof)
+    batch.quad(frame.at(cover.from, low, reach), frame.at(cover.to, low, reach), frame.at(cover.to, top, 0), frame.at(cover.from, top, 0), frame.way(0, 1, 0.3), new Tint(own ?? roof, coat))
     frame.box(plain, cover.from, cover.to, low - deep, low - 0.01, reach - 0.12, reach, edge)
     if (reach < 1.3) continue
     const count = Math.max(1, Math.round((cover.to - cover.from) / 2.8))
     for (let i = 0; i <= count; i++) {
       const u = cover.from + 0.05 + ((cover.to - cover.from - 0.22) * i) / count
-      frame.box(plain, u, u + 0.12, -1, low - deep, reach - 0.14, reach - 0.02, own ? shade(own, 0.6) : white)
+      frame.box(plain, u, u + 0.12, -1, low - deep, reach - 0.14, reach - 0.02, post)
     }
   }
 }

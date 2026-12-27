@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import shutil
 import sys
 import time
 from collections import deque
@@ -9,13 +10,15 @@ from threading import Thread
 import numpy as np
 
 from album import Album
+from distant import spread
 from drift import Drift
-from photos import REACH, survey
+from photos import LISTED, REACH, survey
 from shelf import Shelf
 from sweep import NEAR, ROOT, Record, Sweep, covers_of, key_of, middle, planned
 
 TEAMS = {"fetch": (1, 8), "hang": (4, 1)}
 CALM = 10
+ROOM = 1, 2, 4
 AHEAD, FURTHEST = 10, 120
 AROUND = 450
 PAUSE, SAVE = 0.5, 5
@@ -31,12 +34,13 @@ def aim(steps):
 
 class Player:
     def __init__(self, lines):
-        self.steps, self.gone = deque([(0, 0.0, 0.0)], maxlen=4), False
+        self.steps, self.room, self.gone = deque([(0, 0.0, 0.0)], maxlen=4), 0, False
         Thread(target=self.listen, args=(lines,), daemon=True).start()
 
     def listen(self, lines):
         for line in lines:
-            east, north = map(float, line.split())
+            east, north, room = map(float, line.split())
+            self.room = int(room)
             if not self.steps[0][0]:
                 self.steps.clear()
             self.steps.append((time.monotonic(), east, north))
@@ -67,11 +71,12 @@ def main():
     sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift, TEAMS, True)
     for wall in everyone:
         entry = record.walls.get(key_of(wall))
-        if entry and not entry.get("sharp"):
+        if entry and "sharp" not in entry:
             sweep.blur(wall, entry)
     sweep.hire(covers_of(walls), True)
     saved, fresh = time.monotonic(), False
-    while not player.gone:
+    while not (player.gone or sweep.finished):
+        sweep.most = ROOM[player.room]
         told = sweep.step(player.look(), lambda: player.gone)
         for news in told or ():
             print(json.dumps(news, separators=(",", ":")), flush=True)
@@ -82,8 +87,13 @@ def main():
             drift.save()
         if told is None:
             time.sleep(PAUSE)
+    sweep.crew.dismiss()
     record.save()
     drift.save()
+    spread(record.folder)
+    shutil.rmtree(sweep.shelf.folder, ignore_errors=True)
+    if sweep.finished:
+        (ROOT / "raw" / args.name / LISTED).unlink()
     os._exit(0)
 
 

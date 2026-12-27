@@ -1,5 +1,3 @@
-import io
-
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -53,5 +51,5 @@ def sharper(base, photo, pixels, wall, entry):
     return Image.fromarray(np.dstack([result, clear * 255]).astype("uint8")), float(trust[clear].mean()) if clear.any() else 0.0
 
 
-def opened(data):
-    return np.asarray(Image.open(io.BytesIO(data)).convert("RGB"))
+def opened(file):
+    return np.asarray(Image.open(file).convert("RGB"))
