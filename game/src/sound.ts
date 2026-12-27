@@ -11,6 +11,33 @@ let street: AudioNode | null = null
 let drone: GainNode | null = null
 let motor: { wave: OscillatorNode; soft: BiquadFilterNode } | null = null
 
+let stale = false
+let heard = { at: 0, time: 0 }
+
+function renew() {
+  const old = context
+  context = hiss = master = output = street = drone = motor = null
+  stale = false
+  heard = { at: performance.now(), time: 0 }
+  ready()
+  void old?.close().catch(() => undefined)
+}
+
+function wake() {
+  if (!context || stale) return renew()
+  const now = performance.now()
+  if (now - heard.at > 1000) {
+    if (context.state === 'running' && context.currentTime === heard.time) return renew()
+    heard = { at: now, time: context.currentTime }
+  }
+  if (context.state !== 'running') void context.resume().catch(() => undefined)
+}
+
+export function listen() {
+  for (const kind of ['pointerdown', 'keydown'] as const) addEventListener(kind, wake, { capture: true })
+  navigator.mediaDevices?.addEventListener('devicechange', () => (stale = true))
+}
+
 function ready() {
   context ??= new AudioContext()
   if (!hiss) {
@@ -38,7 +65,7 @@ function ready() {
     room.connect(level).connect(squeeze)
     street = room
   }
-  void context.resume()
+  if (context.state !== 'running') void context.resume().catch(() => undefined)
   return context
 }
 
@@ -138,6 +165,7 @@ export const sounds = {
   horn: (loud: number) => [0, 0.32].forEach((at) => [415, 523].forEach((tone) => note(tone, tone * 0.99, at ? 0.5 : 0.2, 0.09 * loud, 'sawtooth', at))),
   spot: () => (note(620, 940, 0.16, 0.16, 'triangle'), note(940, 930, 0.2, 0.12, 'triangle', 0.14)),
   crank: () => [0, 0.17, 0.34, 0.51, 0.68].forEach((at) => (burst(0.35, 0.12, 420, { after: at }), note(70, 95, 0.13, 0.4, 'sawtooth', at))),
+  renew,
   engine: (level: number | null) => {
     const audio = ready()
     if (level === null) {

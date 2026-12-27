@@ -25,7 +25,7 @@ import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { icon } from './icons'
 import { keep, settings } from './settings'
-import { sounds } from './sound'
+import { listen, sounds } from './sound'
 import { addRim } from './rim'
 import { GUNS, shelve } from './goods'
 import { modelGun } from './guns'
@@ -218,6 +218,7 @@ menu.addEventListener('change', () => {
   setLight()
 })
 element('go').addEventListener('click', () => {
+  sounds.renew()
   sessionStorage.removeItem('pack')
   player.first = picked('view') === 'first'
   keep({ night, first: player.first })
@@ -248,6 +249,7 @@ const hold = () => {
   document.exitPointerLock()
   pause.showModal()
 }
+listen()
 hush(held)
 let locked = false
 document.addEventListener('pointerlockchange', () => {
@@ -265,6 +267,7 @@ addEventListener('keydown', (event) => {
 })
 pause.addEventListener('close', grab)
 element('resume').addEventListener('click', () => {
+  sounds.renew()
   pause.close()
   grab()
 })
