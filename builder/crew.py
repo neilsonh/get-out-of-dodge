@@ -15,6 +15,7 @@ from threading import Thread
 from finder import TOGETHER
 
 LIVES = 6
+PATIENCE = 40
 SOON = 0.1
 SINGLE = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 
@@ -73,9 +74,17 @@ def staff(lines, door, start, given):
         thread.join()
 
 
-def think(door, start, quiet):
+def limited(seconds, work, *given):
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return work(*given)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def think(door, start, quiet, patience):
     end_quietly()
-    minds, over = start(), multiprocessing.parent_process().sentinel
+    minds, over = limited(patience, start), multiprocessing.parent_process().sentinel
     if quiet:
         step_aside()
     Path(door).unlink(missing_ok=True)
@@ -99,7 +108,9 @@ def think(door, start, quiet):
                 name, some = asked[0][1], []
                 while asked and asked[0][1] == name and (not some or sum(len(wanted) for *_, wanted in some) < TOGETHER):
                     some.append(asked.pop(0))
-                found = iter(minds[name]([given for *_, wanted in some for given in wanted]))
+                given = [one for *_, wanted in some for one in wanted]
+                parts = [given[at : at + TOGETHER] for at in range(0, len(given), TOGETHER)]
+                found = iter([answer for part in parts for answer in limited(patience, minds[name], part)])
                 for line, _, wanted in some:
                     line.send([next(found) for _ in wanted])
 
@@ -109,7 +120,7 @@ class Crew:
         self.context = multiprocessing.get_context("spawn")
         self.idle, self.busy, self.people, self.lives = {}, {}, [], LIVES
         self.folder = tempfile.mkdtemp()
-        self.minds = str(Path(self.folder) / "door"), minds, quiet
+        self.minds = str(Path(self.folder) / "door"), minds, quiet, PATIENCE
         before = {name: os.environ.get(name) for name in SINGLE}
         os.environ.update(dict.fromkeys(SINGLE, "1"))
         for team, (people, hands) in teams.items():
@@ -145,6 +156,7 @@ class Crew:
             name, content = line.recv()
             team, key = self.busy.pop(line)
             self.idle[team].append(line)
+            self.lives = LIVES
             yield name, key, content
 
     def leave(self):
