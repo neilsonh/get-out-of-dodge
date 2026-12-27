@@ -4,6 +4,10 @@ import { addBacks } from './backs'
 import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
+import { Bustle } from './bustle'
+import { CROWD } from './locals'
+import { network } from './routes'
+import { pavement, strolls } from './strolls'
 import { addSignals } from './signals'
 import { addTrees } from './trees'
 import { drawMap } from './map'
@@ -86,7 +90,6 @@ const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
 addRoads(scene, data, ground, roads, materials, laid, earth, lots)
 const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
 const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
-addSignals(scene, lots?.signals ?? [], ground)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows, lamps: poles } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(scene, props, ground, data)
@@ -133,6 +136,12 @@ const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ poin
 player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(streetsOnly, here), shown, here)
 player.body.rotation.y = player.yaw + Math.PI
 
+const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
+const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
+const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
+const bustle = new Bustle(scene, net, walks, person.townsfolk(CROWD), shops, ground, field, walls)
+bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
+
 const eye = query.get('eye')?.split(',').map(Number)
 if (eye) {
   const [x, z, heading, pitch = 0, fov = 75] = eye
@@ -145,7 +154,8 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle })
+bustle.fill(player.position.x, player.position.z)
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (pack) game.unpack(pack)
@@ -244,6 +254,7 @@ player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(l
 function setLight() {
   look.set(night)
   lamplight.set(night)
+  bustle.night = night
   game.effects.dim = night ? 0.3 : 1
   glow(night)
   lamps.emissiveIntensity = night ? 5 : 0
@@ -317,6 +328,7 @@ renderer.setAnimationLoop((now) => {
     if (game.driving) game.fleet.chase(camera, player, step)
     else player.aim(camera)
     game.update(step)
+    signalTime.value = bustle.traffic.time
     posts.update(step, player.position.x, player.position.z, game.driving)
     player.body.visible = !game.scoped && !game.driving
     if (landing < 1 && !menu.open) {
@@ -345,7 +357,7 @@ if (!eye && !query.has('bench')) menu.showModal()
 ready = true
 performance.mark('ready')
 if (query.has('bench')) {
-  Object.assign(window, { dodge: { THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
+  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
   const context = renderer.getContext()
   const pixels = new Uint8Array(4)
   const draw = () => {

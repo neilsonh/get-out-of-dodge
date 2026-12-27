@@ -75,7 +75,7 @@ export function parkingSpots(data: TownData, index: RoadIndex, lots: Lots | null
   const stalls = lots.stalls
     .map(([x, z, angle]) => ({ x, z, angle: chance(z, x) < 0.14 ? angle + Math.PI : angle, pick: chance(x, z) }))
     .filter((spot) => chance(spot.z + 7, spot.x) < FILLED)
-  return spotsOf(data, [...beside, ...stalls, ...lots.queue.map(([x, z, angle]) => ({ x, z, angle, pick: chance(x, z) }))])
+  return spotsOf(data, [...beside, ...stalls])
 }
 
 const MAST = 6.5

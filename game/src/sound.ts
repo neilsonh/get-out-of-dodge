@@ -135,6 +135,7 @@ export const sounds = {
     burst(0.6, 0.18, 3800, { type: 'highpass' })
     for (let i = 0; i < 6; i++) note(i % 2 ? 520 : 690, i % 2 ? 515 : 685, 0.24, 0.16, 'square', 0.15 + i * 0.27)
   },
+  horn: (loud: number) => [0, 0.32].forEach((at) => [415, 523].forEach((tone) => note(tone, tone * 0.99, at ? 0.5 : 0.2, 0.09 * loud, 'sawtooth', at))),
   spot: () => (note(620, 940, 0.16, 0.16, 'triangle'), note(940, 930, 0.2, 0.12, 'triangle', 0.14)),
   crank: () => [0, 0.17, 0.34, 0.51, 0.68].forEach((at) => (burst(0.35, 0.12, 420, { after: at }), note(70, 95, 0.13, 0.4, 'sawtooth', at))),
   engine: (level: number | null) => {

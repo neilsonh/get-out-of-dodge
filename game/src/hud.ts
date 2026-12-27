@@ -143,7 +143,7 @@ export class Hud {
 
   private pay() {
     for (const gain of this.game.gains.splice(0)) {
-      const pop = Object.assign(document.createElement('i'), { textContent: `+${gain}`, className: 'gain' })
+      const pop = Object.assign(document.createElement('i'), { textContent: gain > 0 ? `+${gain}` : `−${-gain}`, className: 'gain' })
       pop.style.setProperty('--drift', `${Math.round(Math.random() * 50 - 25)}px`)
       pop.addEventListener('animationend', () => pop.remove())
       this.money.parentElement!.append(pop)

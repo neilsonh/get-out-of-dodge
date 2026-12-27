@@ -47,6 +47,11 @@ export class Walls {
   }
 
   private loose: [Point, Point][] = []
+  moving: { x: number; z: number; reach: number; points: Point[] }[] = []
+
+  private passing(x: number, z: number) {
+    return this.moving.filter((box) => Math.hypot(box.x - x, box.z - z) < box.reach).flatMap(({ points }) => points.map((a, i): [Point, Point] => [a, points[(i + 1) % points.length]]))
+  }
 
   add(a: Point, b: Point) {
     const edge: [Point, Point] = [a, b]
@@ -61,8 +66,9 @@ export class Walls {
   }
 
   push(position: THREE.Vector3, radius: number) {
+    const passing = this.moving.length ? this.passing(position.x, position.z) : []
     for (let pass = 0; pass < 2; pass++) {
-      for (const [a, b] of [...this.near(position.x, position.z), ...this.loose]) {
+      for (const [a, b] of [...this.near(position.x, position.z), ...this.loose, ...passing]) {
         const hit = nearestOnSegment(position.x, position.z, a, b)
         if (hit.distance >= radius || hit.distance === 0) continue
         const scale = radius / hit.distance

@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { CYCLE, GREEN, YELLOW } from './routes'
 import type { Ground, Lots } from './town'
 
 const HIGH = 5.9
-const LIGHTS = ['#ff2a1c', '#3a2c08', '#0c2c17']
+const LIGHTS = ['#ff2a1c', '#ffb01c', '#2cf07a']
 
 function tinted(geometry: THREE.BufferGeometry, color: string) {
   const plain = geometry.index ? geometry.toNonIndexed() : geometry
@@ -24,12 +25,14 @@ function head(x: number, y: number) {
   }
 }
 
-export function addSignals(scene: THREE.Scene, signals: Lots['signals'], ground: Ground) {
-  if (!signals.length) return
+export function addSignals(scene: THREE.Scene, signals: Lots['signals'], ground: Ground, lamps: { side: number; offset: number }[]) {
+  const time = { value: 0 }
+  if (!signals.length) return time
   const steel: THREE.BufferGeometry[] = []
   const frames: THREE.BufferGeometry[] = []
   const lights: THREE.BufferGeometry[] = []
-  for (const [x, z, angle, arm, lanes] of signals) {
+  signals.forEach(([x, z, angle, arm, lanes], k) => {
+    const { side, offset } = lamps[k]
     const move = new THREE.Matrix4().makeRotationY(angle).setPosition(x, ground.at(x, z) + 0.05, z)
     const lift = arm * 0.035
     const beam = new THREE.CylinderGeometry(0.06, 0.11, arm, 10).rotateZ(-Math.PI / 2 + 0.035).translate(arm / 2, HIGH + lift / 2, 0)
@@ -39,9 +42,12 @@ export function addSignals(scene: THREE.Scene, signals: Lots['signals'], ground:
     for (const [at, high] of [...spots.map((spot) => [spot, HIGH - 0.05]), [0.42, 3.1]]) {
       const made = head(at, high)
       frames.push(...made.frame.map((part) => part.applyMatrix4(move)))
-      lights.push(...made.lights.map((part) => part.applyMatrix4(move)))
+      made.lights.forEach((part, i) => {
+        const turns = Array.from({ length: part.getAttribute('position').count }, () => [offset - (side * CYCLE) / 2, i]).flat()
+        lights.push(part.applyMatrix4(move).setAttribute('turn', new THREE.Float32BufferAttribute(turns, 2)))
+      })
     }
-  }
+  })
   const add = (geometry: THREE.BufferGeometry[], material: THREE.Material, cast: boolean) => {
     const mesh = new THREE.Mesh(mergeGeometries(geometry), material)
     mesh.castShadow = cast
@@ -51,5 +57,17 @@ export function addSignals(scene: THREE.Scene, signals: Lots['signals'], ground:
   add(frames, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), true)
   const lamp = new THREE.MeshBasicMaterial({ vertexColors: true })
   lamp.color.setScalar(1.8)
+  lamp.onBeforeCompile = (shader) => {
+    shader.uniforms.time = time
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 turn;\nuniform float time;\nvarying float vLit;\nvoid main() {').replace(
+      '#include <color_vertex>',
+      `#include <color_vertex>
+      float at = mod(time + turn.x, ${CYCLE.toFixed(1)});
+      float shown = at < ${GREEN.toFixed(1)} ? 2.0 : at < ${(GREEN + YELLOW).toFixed(1)} ? 1.0 : 0.0;
+      vLit = abs(shown - turn.y) < 0.5 ? 1.0 : 0.09;`,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vLit;\nvoid main() {').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vLit;')
+  }
   add(lights, lamp, false)
+  return time
 }

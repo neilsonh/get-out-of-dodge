@@ -23,6 +23,9 @@ import { LEAVE, type Pack } from './trip'
 import type { Player, Walls } from './player'
 import { Rounds, wave } from './rounds'
 import { Sentries, SQUAD } from './sentries'
+import type { Bustle } from './bustle'
+import type { Local } from './locals'
+import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
 import type { Ground, Point, Road } from './town'
 
@@ -68,6 +71,7 @@ export interface World {
   trees: Point[]
   cars: Parked[]
   size: number
+  bustle: Bustle
 }
 
 function blades(): Record<Melee, THREE.Object3D> {
@@ -144,6 +148,7 @@ const FLOW = 8
 const TIPPED = 0.07
 const LURE = 3
 const PRY = 2.5
+const [CALLED, FINE, EARSHOT, STEAL] = [8, 200, 45, 1.3]
 const ALARM = 2
 const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
 const PAID = 10
@@ -267,6 +272,8 @@ export class Game {
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
+    world.bustle.onBail = (mover) => this.fleet.adopt(mover)
+    world.bustle.onTow = (car) => car !== this.fleet.mine && this.fleet.tow(car)
     this.known = [player.position.x, player.position.z]
     this.street = roads.flatMap(({ points }) =>
       points.slice(1).flatMap((b, i) => {
@@ -436,6 +443,7 @@ export class Game {
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
     if (this.boxed && this.box.state === 'offer') return { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
     if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
+    if (this.jackable) return { key: 'E', icons: ['car', 'cops'], label: 'Take car' }
     const car = this.fleet.near(x, z)
     if (car) return car.locked ? { key: 'E', icons: ['car', 'lock'], label: 'Break into car' } : { key: 'E', icons: ['car'], note: car.known ? `${Math.floor(car.gas)} mi` : undefined, label: 'Drive', lacking: car.known && car.gas < 1 }
     return Math.max(Math.abs(x), Math.abs(z)) > this.world.player.limit - BESIDE ? { icons: ['car', 'way'], label: 'Leave by car', lacking: true } : null
@@ -466,6 +474,8 @@ export class Game {
     player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
     this.effects.blast(at)
     this.effects.scorch(at)
+    if (this.world.bustle.scare(at.x, at.z, EARSHOT * 1.5)) this.call()
+    for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
     this.rouse(at, HEARD * 1.5)
     sounds.blast()
     this.flash.position.copy(at).setY(at.y + 1)
@@ -511,6 +521,53 @@ export class Game {
     else sounds.crank()
   }
 
+  private call() {
+    const { rounds } = this
+    if (rounds.phase === 'round') rounds.waiting += ALARM
+    else if (rounds.left > CALLED) rounds.left = CALLED
+    else return
+    this.say('Cops called', 'cops')
+  }
+
+  private get jackable() {
+    const { x, z } = this.world.player.position
+    const mover = this.world.bustle.stopped(x, z, STEAL)
+    const parked = mover && this.fleet.near(x, z)
+    return parked && this.fleet.away(parked, x, z) <= apart(mover, x, z) ? null : mover
+  }
+
+  private jack(mover: Mover) {
+    this.world.bustle.pull(mover)
+    sounds.thud()
+    this.board(this.fleet.adopt(mover))
+    this.call()
+  }
+
+  private strike(local: Local, push: THREE.Vector3) {
+    local.drop(push)
+    const { x, z } = local.position
+    this.world.bustle.scare(x, z, EARSHOT)
+    const lost = Math.min(FINE, this.pockets.money)
+    this.pockets.money -= lost
+    if (lost) this.gains.push(-lost)
+    sounds.hit()
+    this.call()
+  }
+
+  private mingle(delta: number) {
+    const { player, camera, bustle } = this.world
+    const { fleet } = this
+    const { x, z } = player.position
+    const cops = this.cops.filter(({ standing }) => standing).map(({ position }): Point => [position.x, position.z])
+    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn }, cops, camera })
+    if (this.driving || !delta) return
+    const struck = bustle.shove(player.position)
+    if (!struck || this.dented > 0) return
+    this.dented = 1
+    sounds.thud()
+    this.take('crash', dent(struck.speed + 5), struck.from)
+  }
+
   private pry(delta: number) {
     if (!this.forcing) return
     const { car } = this.forcing
@@ -551,6 +608,7 @@ export class Game {
     const crash = fleet.drive(delta, this.filling ? new Set(['Space']) : player.keys, this.filling ? [0, 0] : this.pedal)
     if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
+      this.world.bustle.bump(fleet.at.x + Math.sin(fleet.turn) * 2.6 * Math.sign(fleet.speed), fleet.at.z + Math.cos(fleet.turn) * 2.6 * Math.sign(fleet.speed))
       sounds.thud()
       player.shake = 1
     }
@@ -569,6 +627,11 @@ export class Game {
         sounds.thud()
         this.wound(cop, fast * 110, REWARD.kill, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
         fleet.speed *= 0.94
+      }
+      for (const local of this.world.bustle.locals.people) {
+        if (!local.standing || !fleet.runs(local.position.x, local.position.z)) continue
+        sounds.thud()
+        this.strike(local, new THREE.Vector3(fx, 0, fz))
       }
     }
     if (!fleet.gone) return
@@ -605,6 +668,8 @@ export class Game {
     const barrier = this.broken
     if (!barrier) {
       const car = this.fleet.near(x, z)
+      const { jackable } = this
+      if (jackable) return this.jack(jackable)
       return car ? this.board(car) : undefined
     }
     if (this.nailing > 0) return
@@ -965,6 +1030,7 @@ export class Game {
     for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => kind !== 'boards' || this.pockets.fits(1))) this.gather(kind)
     this.pour(delta)
     this.pry(delta)
+    this.mingle(delta)
     this.barriers.update(delta)
     this.nailing -= delta
     if (this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
@@ -1189,6 +1255,7 @@ export class Game {
     sounds.shot(gun)
     this.unseen = Math.min(this.unseen, 1)
     this.rouse(player.position, HEARD)
+    if (this.world.bustle.scare(player.position.x, player.position.z, EARSHOT)) this.call()
     this.known = [player.position.x, player.position.z]
     camera.updateMatrixWorld()
     this.ready = this.eager = 1
@@ -1216,10 +1283,14 @@ export class Game {
       const passed = new Set<Cop>()
       let end = 0
       for (let k = 0; k < (shot.pierce ?? 1); k++) {
-        const { cop, away, head, wall } = this.along(camera.position, this.ray, shot.reach, passed)
+        const { cop, away, head, wall, local } = this.along(camera.position, this.ray, shot.reach, passed)
         end = away
         const at = camera.position.clone().addScaledVector(this.ray, away)
         if (wall) this.effects.impact(at.addScaledVector(this.ray, -0.12))
+        if (local) {
+          this.effects.hit(at)
+          this.strike(local, this.ray)
+        }
         if (!cop) break
         passed.add(cop)
         const force = shot.damage * (pockets.tuned.has(gun) ? 2 : 1)
@@ -1364,7 +1435,8 @@ export class Game {
       for (let back = 0.4; back > 0; back -= 0.1) if (shut(t - back)) { stop = t - back; break }
       break
     }
-    let found: { cop: Cop | null; away: number; head: boolean; wall: boolean } = { cop: null, away: stop, head: false, wall }
+    const met = this.world.bustle.along(from, ray, past, stop)
+    let found: { cop: Cop | null; away: number; head: boolean; wall: boolean; local: Local | null } = { cop: null, away: met.away, head: false, wall: met.away < stop ? !met.local : wall, local: met.local }
     for (const cop of this.cops) {
       if (!cop.standing || passed.has(cop)) continue
       const [dx, dz] = [cop.position.x - from.x, cop.position.z - from.z]
@@ -1373,7 +1445,7 @@ export class Game {
       if (Math.hypot(from.x + ray.x * t - cop.position.x, from.z + ray.z * t - cop.position.z) > 0.38) continue
       const high = from.y + ray.y * t - cop.position.y
       if (high < 0 || high > 1.9) continue
-      found = { cop, away: t, head: high > 1.52, wall: false }
+      found = { cop, away: t, head: high > 1.52, wall: false, local: null }
     }
     return found
   }

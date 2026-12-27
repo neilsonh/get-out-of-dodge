@@ -138,6 +138,50 @@ function fashioned(cloth: THREE.Texture, { shirt, legs }: Outfit) {
   }, SHARP)
 }
 
+interface Look extends Outfit {
+  own: string | null
+  skin: string
+  hair: string
+  mustache: boolean
+  tall: number
+  wide: number
+}
+
+const LOCALS: (Omit<Look, 'jacket'> & { jacket: string | null })[] = [
+  { jacket: null, own: '#8f4a3f', shirt: '', legs: '#5a6b8c', cap: null, shades: false, skin: '#ffffff', hair: '#5a3c1c', mustache: false, tall: 0.98, wide: 1 },
+  { jacket: '#565f50', own: null, shirt: '#b9b4a6', legs: '#a99672', cap: '#7d7a70', shades: false, skin: '#ffe9dd', hair: '#2a1a0c', mustache: true, tall: 1.03, wide: 1.06 },
+  { jacket: null, own: '#e6e1d4', shirt: '', legs: '#7a6d58', cap: null, shades: true, skin: '#a98468', hair: '#000000', mustache: false, tall: 0.95, wide: 0.95 },
+  { jacket: null, own: '#b8924e', shirt: '', legs: '#4c4f57', cap: null, shades: false, skin: '#8f7462', hair: '#000000', mustache: false, tall: 1.04, wide: 0.98 },
+  { jacket: '#5e403b', own: null, shirt: '#8d8a84', legs: '#5d6d86', cap: null, shades: false, skin: '#fff3ea', hair: '#7d6a4e', mustache: false, tall: 0.94, wide: 0.93 },
+  { jacket: null, own: '#6b8587', shirt: '', legs: '#b7a88a', cap: '#54403a', shades: false, skin: '#ffffff', hair: '#3a2614', mustache: true, tall: 1, wide: 1.12 },
+  { jacket: '#82765c', own: null, shirt: '#6f7f8c', legs: '#6a7488', cap: null, shades: true, skin: '#cda890', hair: '#0a0604', mustache: true, tall: 1.01, wide: 1.02 },
+  { jacket: null, own: '#a8848e', shirt: '', legs: '#606a80', cap: null, shades: false, skin: '#e8cdb8', hair: '#120a06', mustache: false, tall: 0.93, wide: 0.92 },
+]
+
+function clothed(cloth: THREE.Texture, look: (typeof LOCALS)[number]) {
+  const base = drawn(cloth, (pen) => {
+    pen.fillStyle = '#25252b'
+    pen.fillRect(306, 374, 106, 100)
+    pen.fillRect(376, 548, 56, 36)
+    pen.fillStyle = '#d09f7c'
+    pen.fillRect(60, 512, 32, 74)
+    const wash = (mode: GlobalCompositeOperation, color: string, areas: number[][]) => {
+      pen.globalCompositeOperation = mode
+      pen.fillStyle = color
+      for (const [x, y, wide, tall] of areas) pen.fillRect(x, y, wide, tall)
+    }
+    wash('saturation', '#777', JEANS)
+    wash('multiply', look.legs, JEANS)
+    if (look.own) {
+      wash('screen', '#a8a8a8', SHIRT)
+      wash('multiply', look.own, SHIRT)
+    } else wash('screen', look.shirt, SHIRT)
+    wash('multiply', look.skin, [[0, 405, 150, 295], [550, 405, 150, 295], [150, 405, 62, 85], [488, 405, 62, 85]])
+    pen.globalCompositeOperation = 'source-over'
+  })
+  return base
+}
+
 function ballcap(color: string) {
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
   const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.94, 0.86, 1.08), cloth)
@@ -374,6 +418,43 @@ export class Person {
     })
   }
 
+  townsfolk(count: number) {
+    const looks = LOCALS.slice(0, count).map((look) => {
+      const cloth = this.cloth!.clone()
+      cloth.map = clothed(this.plain!, look)
+      enliven(cloth, { detail: this.details.body, close: false, face: false })
+      const head = this.head!.clone()
+      head.map = faced(this.head!.map!, { skin: look.skin, hair: look.hair, mustache: look.mustache, shades: false, tall: 1 })
+      head.alphaTest = 0.5
+      enliven(head, { detail: this.details.head, close: false, face: true })
+      const jacket = this.jacket!.clone()
+      jacket.color.set(look.jacket ?? '#ffffff')
+      enliven(jacket, { detail: this.weave!, close: false, face: false })
+      sewn(jacket)
+      return { cloth, head, jacket }
+    })
+    const unseen = new THREE.MeshBasicMaterial({ visible: false })
+    return Array.from({ length: count }, (_, i) => {
+      const look = LOCALS[i % LOCALS.length]
+      const { cloth, head, jacket } = looks[i % LOCALS.length]
+      const dress = (material: THREE.Material) => (material === this.cloth ? cloth : material === this.head ? head : material === this.jacket ? jacket : material === this.hair ? unseen : material)
+      const body = clone(this.body)
+      if (!look.jacket) body.getObjectByName('jacket')?.removeFromParent()
+      body.traverse((node) => {
+        if (node instanceof THREE.SkinnedMesh && !look.jacket) node.geometry = this.bare!
+        if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(dress) : dress(node.material)
+      })
+      const local = new Person(body, this.clips)
+      local.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
+      if (look.cap) local.wear(ballcap(look.cap), 'Head', new THREE.Vector3(0, 0.138, 0.008))
+      if (look.shades) local.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
+      body.scale.multiply(new THREE.Vector3(look.tall * look.wide, look.tall, look.tall * look.wide))
+      return local
+    })
+  }
+
+  private weave: THREE.Texture | null = null
+
   private darkened(cloth: THREE.MeshStandardMaterial) {
     const dark = cloth.clone()
     dark.map = drawn(cloth.map!, (pen) => {
@@ -427,6 +508,7 @@ export class Person {
     const { color, normal, detail } = fabric()
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })
     enliven(this.jacket, { detail, close: true, face: false })
+    this.weave = detail
     sewn(this.jacket)
     const { geometry, covered } = tailor(mesh, this.cloth!)
     const jacket = new THREE.SkinnedMesh(geometry, this.jacket)

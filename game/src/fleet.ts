@@ -124,6 +124,26 @@ export class Fleet {
     this.gates.visible = true
   }
 
+  away(car: Car, x: number, z: number) {
+    return this.gap(car, x, z)
+  }
+
+  adopt({ design, color, x, z, angle, long, half }: Omit<Parked, 'points' | 'hide'>) {
+    const car: Car = { design, color, x, z, angle, long, half, points: [], gas: gasIn(Math.random()), locked: false, known: true, body: null, free: [] }
+    this.park(car)
+    this.wear(car)
+    return car
+  }
+
+  tow(car: Car) {
+    if (car === this.driving) return
+    this.unlist(car)
+    this.field.unblock(car.points)
+    for (const release of car.free) release()
+    car.free = []
+    if (car.body) this.scene.remove(car.body)
+  }
+
   get slow() {
     return Math.abs(this.speed) < PARKED
   }

@@ -29,6 +29,7 @@ const STEP = 0.06
 const ROUGH = 0.24
 const BLOCKY = 0.5
 const NEAR = 40
+const ROLLING = 32
 const CAST = 95
 const SECTOR = 400
 const GLASS = '#18211f'
@@ -113,7 +114,7 @@ const DESIGNS: Design[] = [
   },
 ]
 
-export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half }))
+export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, tail: keys[1][3] - 0.19, nose: keys[keys.length - 2][3] - 0.17 }))
 
 function stations(design: Design, step: number) {
   const keys = design.keys.map((key) => [...key] as Key)
@@ -328,7 +329,9 @@ function build(design: Design, close: boolean) {
   const { body, windows, lights, rows } = shell(design, close ? STEP : ROUGH)
   const row = (z: number) => rows.reduce((best, next) => (Math.abs(next[0] - z) < Math.abs(best[0] - z) ? next : best))
   const [back, front] = [rows[0][0], rows[rows.length - 1][0]]
-  const trim = [...wheels(design, close), ...cabin(design, rows, close)]
+  const round = wheels(design, close)
+  const rolls = round.reduce((sum, part) => sum + part.getAttribute('position').count, 0)
+  const trim = [...round, ...cabin(design, rows, close)]
   const nose = row(front - 0.16)
   const tail = row(back + 0.16)
   const [grille, tall] = [nose[1] * 1.02, design.wheel > 0.35 ? 0.2 : 0.14]
@@ -367,7 +370,7 @@ function build(design: Design, close: boolean) {
   }
   const well = design.axles.map((z) => box(0, design.wheel + 0.12, z, half * 1.6, design.wheel * 1.5, design.wheel * 2.1, '#070708'))
   trim.push(...well)
-  return { paint: body, glass: windows, trim: mergeGeometries(trim.map((part) => (part.index ? part.toNonIndexed() : part))), long: front - back, reach: design.axles[1] }
+  return { paint: body, glass: windows, trim: mergeGeometries(trim.map((part) => (part.index ? part.toNonIndexed() : part))), long: front - back, reach: design.axles[1], rolls }
 }
 
 function speck(design: Design) {
@@ -423,6 +426,124 @@ export function carBody(design: number, color: string) {
     body.add(mesh)
   }
   return body
+}
+
+export interface Rolling {
+  design: number
+  color: string
+  matrix: THREE.Matrix4
+  away: number
+  far: number
+  who: number
+}
+
+function rolling(trim: THREE.BufferGeometry, design: Design, rolls: number, room: number) {
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, attribute] of Object.entries(trim.attributes)) geometry.setAttribute(name, attribute)
+  const places = trim.getAttribute('position')
+  const hubs = new Float32Array(places.count)
+  for (let i = 0; i < rolls; i++) hubs[i] = design.axles.reduce((best, z) => (Math.abs(places.getZ(i) - z) < Math.abs(places.getZ(i) - best) ? z : best))
+  geometry.setAttribute('hub', new THREE.BufferAttribute(hubs, 1))
+  geometry.setAttribute('spun', new THREE.InstancedBufferAttribute(new Float32Array(room), 1))
+  return geometry
+}
+
+function spinning(trim: THREE.MeshStandardMaterial, high: number) {
+  const material = trim.clone()
+  const turn = (name: string, center: string) => `if (hub != 0.0) { float s = sin(spun), c = cos(spun); ${name}.yz = mat2(c, s, -s, c) * (${name}.yz - ${center}) + ${center}; }`
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute float hub;\nattribute float spun;\nvoid main() {')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${turn('objectNormal', 'vec2(0.0)')}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${turn('transformed', `vec2(${high.toFixed(3)}, hub)`)}`)
+  }
+  material.customProgramCacheKey = () => `wheels-${high.toFixed(3)}`
+  return material
+}
+
+const SKINS = ['#d9a683', '#c58d68', '#8a5b3f', '#e3b797', '#6b4631', '#b98260']
+const SHIRTS = ['#39485c', '#7a2f2a', '#c9c4b6', '#4f5f49', '#23262b', '#8d7748', '#5b7f92', '#a4a6a6']
+
+function driver() {
+  const smooth = (geometry: THREE.BufferGeometry, color: string) => tinted(geometry, color)
+  const arm = (side: number) => smooth(new THREE.CapsuleGeometry(0.048, 0.4, 3, 8).rotateX(1.28).translate(side * 0.19, -0.02, 0.24), '#ffffff')
+  return {
+    skin: mergeGeometries([
+      smooth(new THREE.SphereGeometry(0.1, 16, 12).scale(0.86, 1.18, 1).translate(0, 0.36, 0.02), '#ffffff'),
+      smooth(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 10).translate(0, 0.22, 0), '#ffffff'),
+      smooth(new THREE.SphereGeometry(0.108, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.9, 1.1, 1.04).rotateX(-0.42).translate(0, 0.375, 0.005), '#2a1d14'),
+      ...[-1, 1].map((side) => smooth(new THREE.SphereGeometry(0.05, 8, 6).translate(side * 0.17, 0.05, 0.46), '#ffffff')),
+    ]),
+    shirt: mergeGeometries([smooth(new THREE.CapsuleGeometry(0.15, 0.32, 4, 14).scale(1.28, 1, 0.82).translate(0, -0.06, 0), '#ffffff'), arm(1), arm(-1)]),
+  }
+}
+
+function seat(design: Design) {
+  const open = design.keys.filter((key) => key[4] - key[3] > 0.14)
+  const middle = open[Math.floor(open.length / 2)]
+  return new THREE.Vector3(design.half * 0.4, Math.min(middle[3] + 0.02, middle[4] - 0.53), design.pillars[design.pillars.length - 1] - 0.6)
+}
+
+export function addConvoy(scene: THREE.Scene, room = 32) {
+  const { paint, glass, trim } = materials()
+  const color = new THREE.Color()
+  const seats = DESIGNS.map(seat)
+  const { skin, shirt } = driver()
+  const drivers = [skin, shirt].map((geometry) => {
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), room)
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
+    mesh.frustumCulled = false
+    scene.add(mesh)
+    return mesh
+  })
+  const ranks = DESIGNS.map((design) =>
+    [detailed(design), build(design, false)].map((parts) =>
+      ([[parts.paint, paint], [parts.glass, glass], [rolling(parts.trim, design, parts.rolls, room), spinning(trim, design.wheel)]] as const).map(([geometry, material]) => {
+        const mesh = new THREE.InstancedMesh(geometry, material, room)
+        if (material === paint) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
+        mesh.castShadow = mesh.receiveShadow = true
+        mesh.frustumCulled = false
+        mesh.visible = false
+        scene.add(mesh)
+        return mesh
+      }),
+    ),
+  )
+  return (rolling: Rolling[]) => {
+    const seated = new THREE.Matrix4()
+    rolling.forEach(({ design, matrix, who }, i) => {
+      seated.copy(matrix).multiply(new THREE.Matrix4().setPosition(seats[design]))
+      drivers.forEach((mesh, part) => {
+        const tones = part ? SHIRTS : SKINS
+        mesh.setMatrixAt(i, seated)
+        mesh.setColorAt(i, color.set(tones[who % tones.length]))
+      })
+    })
+    for (const mesh of drivers) {
+      mesh.count = rolling.length
+      mesh.visible = rolling.length > 0
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
+    }
+    ranks.forEach((ranked, design) =>
+      ranked.forEach((meshes, far) => {
+        const mine = rolling.filter((car) => car.design === design && Number(car.away > ROLLING) === far)
+        for (const mesh of meshes) {
+          mesh.count = mine.length
+          mesh.visible = mine.length > 0
+          if (!mine.length) continue
+          const spun = mesh.geometry.getAttribute('spun') as THREE.InstancedBufferAttribute | undefined
+          mine.forEach((car, i) => {
+            mesh.setMatrixAt(i, car.matrix)
+            spun?.setX(i, (car.far / DESIGNS[design].wheel) % (Math.PI * 2))
+            if (mesh.instanceColor) mesh.setColorAt(i, color.set(car.color))
+          })
+          mesh.instanceMatrix.needsUpdate = true
+          if (spun) spun.needsUpdate = true
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+        }
+      }),
+    )
+  }
 }
 
 export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
