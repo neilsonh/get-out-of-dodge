@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { overlaps, uncrowded } from './crowd.ts'
 import { crosses } from './inside.ts'
-import { busiest } from './gates.ts'
 import { spaced } from './porch.ts'
 import { airy, drivable, pillars } from './roofs.ts'
 import { stumps } from './stumps.ts'
@@ -65,12 +64,4 @@ test('a trunk blocks the way unless a car is parked over it', () => {
   const tree = [[0, 0, 10, 3, 0]] as [number, number, number, number, number][]
   assert.equal(stumps(tree, new Map(), [], [], []).length, 1)
   assert.equal(stumps(tree, new Map(), [], [], [{ x: 0.5, z: 0, angle: 0, long: 4.7, half: 0.95 }]).length, 0)
-})
-
-test('a quiet start moves to the shops and a busy one stays', () => {
-  const road = { points: [[0, 0], [200, 0]], name: null, kind: 'primary', width: 11 } as Road
-  const start = { road, x: 0, z: 0, distance: 0, dx: 200, dz: 0 }
-  const doors = Array.from({ length: 5 }, (_, i): Point => [150 + i * 3, 8])
-  assert.ok(busiest(start, [road], doors, () => true).x > 90)
-  assert.equal(busiest(start, [road], doors.map(([x, z]): Point => [x - 150, z]), () => true), start)
 })

@@ -18,6 +18,7 @@ from outline import trace
 from parts import STORY, assemble, belongs
 from pits import without_pits
 from roofs import scanned_roof
+from start import start
 from widths import measure
 
 ROOT = Path(__file__).parent.parent
@@ -438,6 +439,7 @@ def main():
                 "roads": roads,
                 "places": places,
                 "trees": trees,
+                "start": start({"buildings": buildings, "roads": roads, "places": places}),
             },
             separators=(",", ":"),
         )

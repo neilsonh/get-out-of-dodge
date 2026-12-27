@@ -92,6 +92,7 @@ export interface TownData {
   roads: Road[]
   places: Place[]
   trees: [number, number, number][]
+  start?: Point
 }
 
 export interface WallPhoto {

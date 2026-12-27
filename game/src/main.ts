@@ -35,7 +35,7 @@ import { modelGun } from './guns'
 import { Pumps } from './pumps'
 import { Pace, sharpness } from './pace'
 import { pictures, warm } from './warm'
-import { busiest, standOff } from './gates'
+import { standOff } from './gates'
 import { addCanopies } from './canopies'
 import { airy, drivable } from './roofs'
 import { stumps } from './stumps'
@@ -151,10 +151,9 @@ for (const { points } of blocks) field.block(points)
 const storefronts = new Storefronts(scene, shops, ground)
 scene.add(player.body)
 
-const main = data.roads.filter((road) => road.kind === 'primary' || road.kind === 'secondary')
 const streetsOnly = data.roads.filter(drivable)
-let start = nearestRoad(query.has('any') ? streetsOnly : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
-if (!query.has('x')) start = busiest(start, main.length ? main : streetsOnly, shops.map(({ door }) => door), (x, z) => !field.solid(x, z))
+const [startX, startZ] = data.start ?? [0, 0]
+let start = nearestRoad(streetsOnly.length ? streetsOnly : data.roads, Number(query.get('x') ?? startX), Number(query.get('z') ?? startZ))
 const reached = field.reachable(start.x, start.z)
 const posts = addPosts(scene, data, ground, walls, field, roads, reached)
 shops.push(...posts.shops)

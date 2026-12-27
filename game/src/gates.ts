@@ -24,32 +24,6 @@ interface Start {
   dz: number
 }
 
-const [LIVELY, BUSY, WANDER] = [60, 5, 220]
-
-export function busiest(start: Start, roads: Road[], doors: Point[], open: (x: number, z: number) => boolean): Start {
-  const count = (x: number, z: number) => Math.min(BUSY, doors.filter((door) => Math.hypot(door[0] - x, door[1] - z) < LIVELY).length)
-  let best = start
-  let most = count(start.x, start.z)
-  if (most >= BUSY) return start
-  for (const road of roads) {
-    for (let i = 1; i < road.points.length; i++) {
-      const [a, b] = [road.points[i - 1], road.points[i]]
-      const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
-      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / SPACED))
-      for (let k = 0; k <= steps; k++) {
-        const [x, z] = [a[0] + (dx * k) / steps, a[1] + (dz * k) / steps]
-        const away = Math.hypot(x - start.x, z - start.z)
-        if (away > WANDER || !open(x, z)) continue
-        const score = count(x, z) - away / WANDER
-        if (score <= most) continue
-        most = score
-        best = { road, x, z, distance: 0, dx, dz }
-      }
-    }
-  }
-  return best
-}
-
 export function standOff(start: Start, gates: Point[], roads: Road[], reached: (at: Point) => boolean): Start {
   const near = (x: number, z: number) => gates.some((gate) => Math.hypot(gate[0] - x, gate[1] - z) < AWAY)
   if (!near(start.x, start.z)) return start
