@@ -174,3 +174,12 @@ def test_blocks_out_of_reach_wait_without_holding_up_the_end(tmp_path):
     while sweep.step(away) is not None:
         pass
     assert sweep.record.done == {cell_of(wall(1, 0)), cell_of(wall(2, 400))}
+
+
+def test_a_photo_used_by_two_blocks_is_sharpened_for_one_at_a_time(tmp_path):
+    sweep = Sweep([job(1, 0, ["a"]), job(2, 100, ["a"])], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (2, 2), "hang": (1, 1)}, sharp=np.inf)
+    sweep.crew = Crew({1, 2})
+    sweep.crew.idle["fetch"].extend([3, 4])
+    while sweep.step(lambda spot: float(np.hypot(*spot))) is not None:
+        assert len([order for order in sweep.crew.busy.values() if order[1] in ("enlarge", "sharpen")]) <= 1
+    assert sweep.record.walls[1, 0]["sharp"] and sweep.record.walls[2, 0]["sharp"]

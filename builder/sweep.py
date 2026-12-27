@@ -165,7 +165,7 @@ class Sweep:
                 break
             self.open(cell)
         soft = {key: min(rank(middle(wall)) for wall, _ in pairs) for key, pairs in self.blurry.items()}
-        for key in sorted((key for key, away in soft.items() if away < self.sharp), key=soft.get)[: max(0, self.hands // 2 - len(self.honing))]:
+        for key in sorted((key for key, away in soft.items() if away < self.sharp and key not in self.honing), key=soft.get)[: max(0, self.hands // 2 - len(self.honing))]:
             if not self.crew.idle["fetch"]:
                 break
             photo = {**self.record.photos[key], "url": self.photos.get(key, {}).get("url")}
