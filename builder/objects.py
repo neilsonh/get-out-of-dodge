@@ -57,7 +57,7 @@ def main():
                 "limit": 2000,
             }
         )
-        return json.loads(fetch(f"{MAP_FEATURES}?{query}", token))["data"]
+        return [item for item in json.loads(fetch(f"{MAP_FEATURES}?{query}", token))["data"] if item.get("geometry")]
 
     with ThreadPoolExecutor(8) as pool:
         found = {item["id"]: item for batch in pool.map(pull, tiles) for item in batch}

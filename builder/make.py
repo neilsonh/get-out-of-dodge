@@ -12,6 +12,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 PAINTING = 100
 BEYOND = "far", "outskirts"
+OPTIONAL = "pull far", "pull outskirts", "sweep", "objects", "street", "lots", "horizon", "distant"
 
 
 class Steps:
@@ -27,7 +28,10 @@ class Steps:
         for label, job in jobs:
             _, problem = job.communicate()
             if job.returncode:
-                sys.exit(f"{label} failed\n{problem[-2000:]}")
+                trouble = f"{label} failed\n{problem[-2000:]}"
+                if label not in OPTIONAL:
+                    sys.exit(trouble)
+                print(trouble, file=sys.stderr, flush=True)
             print(f"{time.time() - self.started:4.0f}s {label}", flush=True)
 
     def run(self, step, *options):

@@ -140,7 +140,7 @@ def describe(raw, project, walls, lean=0):
         "lens": raw.get("camera_parameters"),
         "compass": (raw.get("computed_compass_angle") or raw.get("compass_angle") or 0) + lean,
         "rotation": turned(rotation, lean) if solved else None,
-        "age": (time.time() - raw["captured_at"] / 1000) / YEAR,
+        "age": (time.time() - (raw.get("captured_at") or 0) / 1000) / YEAR,
         "quality": raw.get("quality_score") or 0.5,
         "trust": trusted(raw, around),
         "credit": (raw.get("creator") or {}).get("username"),
@@ -204,7 +204,7 @@ def survey(name):
     project = projection(crs, center)
     lean = lean_of(crs, *Transformer.from_crs(crs, 4326, always_xy=True).transform(*center))
     middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(0, 0, REACH)]).reshape(-1, 2)
-    return walls, [describe(item, project, walls, lean) for item in listed(name, crs, center, middles).values()]
+    return walls, [describe(item, project, walls, lean) for item in listed(name, crs, center, middles).values() if item.get("computed_geometry") or item.get("geometry")]
 
 
 def main():

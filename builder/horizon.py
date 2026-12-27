@@ -101,7 +101,6 @@ def main():
     x, z, scale = spots(AROUND, RINGS, size / 2)
     edge = sample(np.fromfile(target / "terrain.bin", "<f4").reshape(side, side), size * side / (side - 1), x[0], z[0])
     heights = joined(nested(far["near_ground"], far["wide_ground"], x, z), edge, scale)
-    heights.astype("<f4").tofile(target / "horizon.bin")
     wide, high = PIXELS
     x, z, _ = spots(wide, high, size / 2)
     bands = [nested(far["near_color"][band], far["wide_color"][band], x, z) for band in range(3)]
@@ -112,6 +111,7 @@ def main():
     around = outskirts(raw / "outskirts.parquet", center, epsg, size)
     trees = woods(far["near_color"], size, FRINGE, around)
     (target / "outskirts.json").write_text(json.dumps({"buildings": around, "trees": trees}, separators=(",", ":")))
+    heights.astype("<f4").tofile(target / "horizon.bin")
     rise = heights.max() - edge.mean()
     print(f"highest land {rise:.0f} m above town, {len(around)} buildings and {len(trees)} trees outside, {time.time() - started:.0f}s")
 

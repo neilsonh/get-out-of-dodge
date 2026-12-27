@@ -106,8 +106,8 @@ function begin(place: Omit<Place, 'id'>) {
     if (build.stage === 'building') {
       build.stage = 'failed'
       rmSync(join(TOWNS, id), { recursive: true, force: true })
-      if (problem) console.error(problem)
     }
+    if (problem) console.error(problem)
     const raw = join(ROOT, 'raw', id)
     if (build.stage === 'failed') rmSync(raw, { recursive: true, force: true })
     else for (const name of readdirSync(raw)) if (!KEPT.has(name)) rmSync(join(raw, name), { recursive: true, force: true })
