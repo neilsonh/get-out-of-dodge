@@ -4,7 +4,8 @@ import { Cop, type Kind, type Target } from './cops'
 import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
-import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock } from './goods'
+import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
+import { dent, GRACE, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { eased, hold, type Away } from './hold'
@@ -42,7 +43,10 @@ const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
-const CALM = 4.5
+const CHEW = 1.1
+const MARKED = 1.4
+const CAUSES: Record<Harm, Icon> = { baton: 'baton', pistol: 'ammo', rifle: 'ammo', blast: 'frag', crash: 'car' }
+const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
 const POWER = 30
 const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
@@ -179,6 +183,11 @@ export class Game {
   gains: number[] = []
   unseen = FORGET
   hurt = 0
+  wounds: { from: THREE.Vector3 | null; lost: number; left: number }[] = []
+  change: { icon: Icon; amount: number; left: number } = { icon: 'food', amount: 0, left: 0 }
+  meal: { good: Good; left: number } | null = null
+  private grace = 0
+  private dented = 0
   struck = 0
   loading: Reload | null = null
   locked = false
@@ -279,16 +288,16 @@ export class Game {
   }
 
   pack(night: boolean): Pack {
-    const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, revive, gas } = this.pockets
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, revive, perks: [...perks], gas, towns: this.towns, first: this.world.player.first, night }
+    const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, gas } = this.pockets
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], gas, towns: this.towns, first: this.world.player.first, night }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, revive, perks, gas, towns, first }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, towns, first }: Pack) {
     const { pockets } = this
     this.rounds.round = this.arrived = round
     this.downed = downed
     this.towns = towns
-    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...thrown }, boards, revive, gas })
+    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, gas })
     pockets.health = pockets.most
     this.world.player.first = first
     for (const { gun, loaded, spare, tuned } of guns) {
@@ -381,7 +390,7 @@ export class Game {
 
   toss(kind: Thrown) {
     const { pockets } = this
-    if (this.stopped || this.driving || this.throwing > 0 || !pockets.thrown[kind]) return
+    if (this.stopped || this.driving || this.throwing > 0 || this.meal || !pockets.thrown[kind]) return
     pockets.thrown[kind]--
     this.throwing = THROW
     this.gripped = kind
@@ -414,7 +423,7 @@ export class Game {
       const push = cop.position.clone().sub(at).setY(0).normalize().multiplyScalar(2 + near * 6).setY(2.5 + near * 4)
       this.wound(cop, most * (0.25 + 0.75 * near), REWARD.kill, push)
     }
-    if (away < range * 0.7 && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take(60 * (1 - away / (range * 0.7)))
+    if (away < range * 0.7 && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take('blast', 1 - away / (range * 0.7), at)
   }
 
   private explode(kind: Thrown, at: THREE.Vector3) {
@@ -477,6 +486,10 @@ export class Game {
     if (crash > 3) {
       sounds.thud()
       player.shake = 1
+    }
+    if (dent(crash) > 0 && this.dented <= 0) {
+      this.dented = 0.8
+      this.take('crash', dent(crash))
     }
     sounds.engine(Math.abs(getaway.speed) / 23)
     player.position.copy(getaway.at)
@@ -561,13 +574,38 @@ export class Game {
 
   private purchase() {
     const { good } = this
+    const { health } = this.pockets
     if (!good || !this.pockets.buy(good)) return sounds.empty()
+    if (good.heal && !good.bag) this.mended(good, this.pockets.health - health)
     this.pick = Math.max(0, this.shelf.indexOf(good))
     this.stow()
     this.queue = 0
     this.since = 9
     if (good.disguise) this.vanish()
     sounds.buy()
+  }
+
+  private mended({ icon = 'meals' }: Good, amount: number) {
+    this.change = { icon, amount, left: MARKED }
+  }
+
+  heal() {
+    if (this.stopped || this.browsing || this.meal || this.swing > 0 || this.throwing > 0) return
+    const good = this.pockets.unwrap()
+    if (!good) return sounds.empty()
+    this.stow()
+    this.queue = 0
+    this.meal = { good, left: CHEW }
+    if (good.stops) sounds.wrap()
+    else sounds.chew()
+  }
+
+  private swallow(delta: number) {
+    if (!this.meal || (this.meal.left -= delta) > 0) return
+    const { good } = this.meal
+    this.meal = null
+    this.mended(good, this.pockets.eat(good))
+    sounds.gulp()
   }
 
   private vanish() {
@@ -632,7 +670,7 @@ export class Game {
   reload() {
     const { pockets } = this
     const gun = pockets.held
-    if (this.driving || !gun || this.loading || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === SHOTS[gun].clip) return
+    if (this.driving || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === SHOTS[gun].clip) return
     const { feed: usual, strip, reload: time, racks, clip } = SHOTS[gun]
     this.queue = 0
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
@@ -737,6 +775,9 @@ export class Game {
     const { player, field, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
     this.struck = Math.max(0, this.struck - delta)
+    this.change.left = Math.max(0, this.change.left - delta)
+    for (const wound of this.wounds) wound.left -= delta
+    this.wounds = this.wounds.filter(({ left }) => left > 0)
     sounds.hum(delta && !this.stopped && !this.driving ? this.box.sense(player.position.x, player.position.z) : 0)
     if (this.stopped) return
     player.chased = this.rounds.phase === 'round' || this.standing > 0
@@ -747,6 +788,9 @@ export class Game {
       this.browse(false)
     }
     this.safe = Math.max(0, this.safe - delta)
+    this.grace = Math.max(0, this.grace - delta)
+    this.dented = Math.max(0, this.dented - delta)
+    this.swallow(delta)
     this.swing = Math.max(0, this.swing - delta)
     const before = THROW - this.throwing
     this.throwing = Math.max(0, this.throwing - delta)
@@ -765,7 +809,7 @@ export class Game {
     this.powers.instant = Math.max(0, this.powers.instant - delta)
     this.powers.double = Math.max(0, this.powers.double - delta)
     this.calm += delta
-    if (this.calm > CALM && this.pockets.health < this.pockets.most / 2) this.pockets.health = Math.min(this.pockets.most / 2, this.pockets.health + delta * 20)
+    this.pockets.rest(delta, this.calm)
     for (const kind of this.loot.update(delta, player.position.x, player.position.z)) this.gather(kind)
     if (this.getaway.stage === 'warming') this.rounds.waiting = Math.max(this.rounds.waiting, CROWD)
     if (this.getaway.update(delta)) {
@@ -829,7 +873,11 @@ export class Game {
         this.trace(tip, end)
         this.effects.spit(tip, end.clone().sub(tip).normalize())
       }
-      if (blow.hit) this.take(blow.damage * (this.driving ? 0.35 : 1))
+      if (blow.harm === 'baton' && this.grace > 0) {
+        cop.again(this.grace)
+        continue
+      }
+      if (blow.hit) this.take(blow.harm, this.driving ? 0.35 : 1, blow.from)
     }
     if (this.driving) {
       this.ride(delta)
@@ -851,7 +899,7 @@ export class Game {
     this.eager += (Number(up) - this.eager) * Math.min(1, delta * (up ? 19 : 13))
     this.ready += (this.eager - this.ready) * Math.min(1, delta * (up ? 19 : 13))
     this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
-    if (this.drawn !== held) this.raise = 0
+    if (this.drawn !== held || this.meal) this.raise = 0
     this.drawn = held
     this.raise = Math.min(1, this.raise + delta / 0.38)
     runner.armed = held !== null && this.swing <= 0
@@ -909,13 +957,17 @@ export class Game {
     return true
   }
 
-  private take(damage: number) {
+  private take(harm: Harm, share = 1, from: THREE.Vector3 | null = null) {
     if (this.safe > 0) return
+    if (harm === 'baton') this.grace = GRACE
     this.calm = 0
-    this.pockets.health = Math.max(0, this.pockets.health - damage * (this.pockets.perks.has('numb') ? 0.67 : 1))
-    this.hurt = 1
+    const lost = this.pockets.suffer(harm, share)
+    this.hurt = Math.max(this.hurt, Math.min(1, 0.35 + lost / 50))
+    this.wounds = [...this.wounds.slice(-3), { from: from && from.clone(), lost, left: MARKED }]
+    this.change = { icon: CAUSES[harm], amount: -lost, left: MARKED }
+    if (!STEADY) this.world.player.shake = Math.max(this.world.player.shake, lost / 18)
     if (this.browsing) this.browse(false)
-    sounds.hurt()
+    sounds.hurt(harm)
     if (this.pockets.health > 0) return
     if (this.pockets.rise()) {
       this.safe = 3
@@ -931,7 +983,7 @@ export class Game {
   }
 
   punch() {
-    if (this.stopped || this.driving || this.swing > 0) return
+    if (this.stopped || this.driving || this.meal || this.swing > 0) return
     const { player } = this.world
     const { melee } = this.pockets
     const quiet = this.mark
@@ -971,7 +1023,7 @@ export class Game {
     }
     const shot = SHOTS[gun]
     if (this.loading && pockets.loaded[gun]) this.loading.finish()
-    if (this.loading || this.swing > 0 || this.throwing > 0) return
+    if (this.loading || this.meal || this.swing > 0 || this.throwing > 0) return
     player.face()
     if (!shot.auto) this.firing = false
     if (!pockets.loaded[gun]) {

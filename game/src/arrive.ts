@@ -17,6 +17,7 @@ export const KEYS = [
   ['G', 'Grenade'],
   ['T', 'Flashbang'],
   ['F', 'Barricade'],
+  ['H', 'Heal'],
   ['X', 'Change view'],
   ['M', 'Town map'],
   ['Enter', 'Start round'],

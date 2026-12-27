@@ -81,13 +81,8 @@ test('gas costs money and stops when the tank is full or the money runs out', ()
   assert.deepEqual([pockets.gas, pockets.money], [3, 0])
 })
 
-test('food heals and furniture becomes barricades', () => {
+test('furniture becomes barricades', () => {
   const pockets = new Pockets()
-  assert.equal(pockets.buy(find('meals', 'Meal')), false)
-  pockets.health = 30
-  assert.equal(pockets.buy(find('meals', 'Meal')), true)
-  assert.equal(pockets.health, 100)
-  pockets.money = 250
   assert.equal(pockets.buy(find('furniture', 'Table and shelves')), true)
   assert.equal(pockets.boards, 3)
 })

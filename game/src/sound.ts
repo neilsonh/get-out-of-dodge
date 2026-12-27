@@ -1,3 +1,4 @@
+import type { Harm } from './harm'
 import { SHOTS, type Gun, type Voice } from './goods'
 import type { Beat } from './reload'
 
@@ -107,7 +108,14 @@ export const sounds = {
   rise: () => note(90, 520, 0.9, 0.2, 'triangle'),
   swing: () => burst(0.22, 0.16, 700, { type: 'bandpass', sweep: 1900 }),
   thud: () => (burst(0.45, 0.1, 600), note(110, 45, 0.12, 0.5)),
-  hurt: () => note(160, 70, 0.2, 0.35, 'triangle'),
+  hurt: (harm: Harm) => {
+    note(160, 70, 0.2, 0.35, 'triangle')
+    if (harm === 'baton') burst(0.5, 0.09, 420)
+    if (harm === 'pistol' || harm === 'rifle') burst(0.45, 0.06, 2600, { type: 'bandpass', sweep: 700 })
+  },
+  chew: () => [0, 0.22, 0.44, 0.66].forEach((after) => burst(0.2, 0.07, 1500, { type: 'bandpass', sweep: 600, after })),
+  wrap: () => [0, 0.3, 0.6].forEach((after) => burst(0.16, 0.2, 2600, { type: 'bandpass', sweep: 4200, after })),
+  gulp: () => (note(190, 330, 0.12, 0.25, 'sine'), note(420, 620, 0.16, 0.12, 'sine', 0.1)),
   pin: () => (click(0, 4200, 0.3), note(3300, 3100, 0.12, 0.05), click(0.07, 2900, 0.35)),
   clang: () => (note(1450, 1380, 0.16, 0.12, 'triangle'), click(0, 1900, 0.35)),
   spot: () => (note(620, 940, 0.16, 0.16, 'triangle'), note(940, 930, 0.2, 0.12, 'triangle', 0.14)),

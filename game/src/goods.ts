@@ -1,3 +1,5 @@
+import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
+import type { Icon } from './icons'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -92,12 +94,16 @@ export interface Good {
   label: string
   price: number
   detail: string
+  icon?: Icon
   gun?: Gun
   melee?: Melee
   perk?: Perk
   thrown?: Thrown
   revive?: boolean
   heal?: number
+  least?: number
+  bag?: boolean
+  stops?: boolean
   boards?: number
   tune?: boolean
   disguise?: boolean
@@ -120,41 +126,355 @@ const SHOES: Good = { label: 'Running shoes', price: 2000, detail: PERKS.wind, p
 const LUMBER: Good = { label: 'Lumber', price: 150, detail: 'One barricade', boards: 1 }
 
 const SHELVES: Good = { label: 'Table and shelves', price: 250, detail: 'Two barricades', boards: 2 }
-const BANDAGES: Good = { label: 'Bandages', price: 150, detail: 'Full health', heal: 200 }
 const OUTFIT: Good = { label: 'New outfit', price: 400, detail: `Disguise, ${DISGUISE} s, until you attack`, disguise: true }
 const ARMOR: Good = { label: 'Body armor', price: 2000, detail: PERKS.numb, perk: 'numb' }
-const SNACK: Good = { label: 'Snack', price: 50, detail: '+50 health', heal: 50 }
 const ENERGY: Good = { label: 'Energy drink', price: 2000, detail: PERKS.wind, perk: 'wind' }
 
 const SOLD: Record<Trade, Good[]> = {
   guns: [FRAG, { label: 'Speed loader', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, TUNE],
   outdoors: [BAT, SHOES],
-  mart: [BAT, LUMBER, BANDAGES, OUTFIT],
+  mart: [BAT, LUMBER, OUTFIT],
   army: [FRAG, FLASH, ARMOR, TUNE],
   surplus: [FRAG, FLASH, ARMOR],
-  gas: [SNACK, ENERGY],
+  gas: [ENERGY],
   used: [BAT, SHELVES],
   sport: [BAT, SHOES],
   tools: [LUMBER, { label: 'Crowbar', price: 2000, detail: '700 damage', melee: 'crowbar' }],
   furniture: [SHELVES],
   pawn: [FLASH, BAT],
-  medicine: [
-    BANDAGES,
-    { label: 'First aid kit', price: 1500, detail: 'One revive', revive: true },
-  ],
-  meals: [
-    { label: 'Meal', price: 100, detail: 'Full health', heal: 200 },
-    { label: 'Big meal', price: 2500, detail: PERKS.tough, perk: 'tough' },
-  ],
-  coffee: [
-    { label: 'Pastry', price: 50, detail: '+50 health', heal: 50 },
-    { label: 'Coffee', price: 3000, detail: PERKS.quick, perk: 'quick' },
-  ],
+  medicine: [{ label: 'First aid kit', price: 1500, detail: 'One revive', revive: true }],
+  meals: [{ label: 'Big meal', price: 2500, detail: PERKS.tough, perk: 'tough' }],
+  coffee: [{ label: 'Coffee', price: 3000, detail: PERKS.quick, perk: 'quick' }],
   bar: [{ label: 'Stiff drink', price: 2000, detail: PERKS.numb, perk: 'numb' }],
-  food: [SNACK, ENERGY],
+  food: [ENERGY],
   clothes: [OUTFIT],
   garage: [{ ...LUMBER, label: 'Old door' }, BAT],
-  stand: [{ label: 'Lemonade', price: 40, detail: '+50 health', heal: 50 }],
+  stand: [],
+}
+
+interface Bite {
+  icon: Icon
+  price: number
+  heal: number
+  least?: number
+  bag?: boolean
+  stops?: boolean
+}
+
+const EATEN = {
+  'Fountain soda': { icon: 'soda', price: 15, heal: 10 },
+  Apple: { icon: 'apple', price: 15, heal: 10 },
+  'Tea egg': { icon: 'egg', price: 15, heal: 10 },
+  'Ginger ale': { icon: 'soda', price: 15, heal: 10 },
+  'Drip coffee': { icon: 'coffee', price: 15, heal: 10 },
+  'Pickled egg': { icon: 'egg', price: 15, heal: 10 },
+  'Pickle spear': { icon: 'jar', price: 15, heal: 10 },
+  Slushie: { icon: 'soda', price: 20, heal: 15 },
+  'Yogurt cup': { icon: 'jar', price: 20, heal: 15 },
+  Peach: { icon: 'apple', price: 20, heal: 15 },
+  'Cheese cubes': { icon: 'cake', price: 20, heal: 15 },
+  'Rice crispy square': { icon: 'candy', price: 20, heal: 15 },
+  Latte: { icon: 'coffee', price: 20, heal: 15 },
+  Edamame: { icon: 'rice', price: 20, heal: 15 },
+  'Side salad': { icon: 'salad', price: 20, heal: 15 },
+  'Gas station sushi': { icon: 'sushi', price: 25, heal: 70, least: 5 },
+  'Roasted corn': { icon: 'corn', price: 25, heal: 20 },
+  'Sesame balls': { icon: 'dumpling', price: 25, heal: 20 },
+  'Cheap wine': { icon: 'bottle', price: 25, heal: 20 },
+  Lemonade: { icon: 'soda', price: 25, heal: 20 },
+  Scone: { icon: 'bread', price: 25, heal: 20 },
+  'Pint of beer': { icon: 'beer', price: 25, heal: 20 },
+  Elote: { icon: 'corn', price: 25, heal: 20 },
+  'Garlic bread': { icon: 'bread', price: 25, heal: 20 },
+  'Garlic knots': { icon: 'dumpling', price: 25, heal: 20 },
+  'Egg roll': { icon: 'dumpling', price: 25, heal: 20 },
+  'Miso soup': { icon: 'soup', price: 25, heal: 20 },
+  'Garlic naan': { icon: 'bread', price: 25, heal: 20 },
+  Cornbread: { icon: 'bread', price: 25, heal: 20 },
+  'Hush puppies': { icon: 'dumpling', price: 25, heal: 20 },
+  'Hash browns': { icon: 'fries', price: 25, heal: 20 },
+  'Potato salad': { icon: 'salad', price: 25, heal: 20 },
+  'Glazed donut': { icon: 'rings', price: 25, heal: 20 },
+  'Single scoop': { icon: 'icecream', price: 25, heal: 20 },
+  'Basket of strawberries': { icon: 'apple', price: 30, heal: 25 },
+  'Pork bun': { icon: 'dumpling', price: 30, heal: 25 },
+  'Soup in a can': { icon: 'soup', price: 30, heal: 25 },
+  'Pink lemonade': { icon: 'soda', price: 30, heal: 25 },
+  Croissant: { icon: 'croissant', price: 30, heal: 25 },
+  Fries: { icon: 'fries', price: 30, heal: 25 },
+  'Soup of the day': { icon: 'soup', price: 30, heal: 25 },
+  'Wedge salad': { icon: 'salad', price: 30, heal: 25 },
+  Churros: { icon: 'bread', price: 30, heal: 25 },
+  'Caprese salad': { icon: 'salad', price: 30, heal: 25 },
+  Breadsticks: { icon: 'bread', price: 30, heal: 25 },
+  'Spring rolls': { icon: 'dumpling', price: 30, heal: 25 },
+  'Mango lassi': { icon: 'soda', price: 30, heal: 25 },
+  Baklava: { icon: 'cake', price: 30, heal: 25 },
+  'Collard greens': { icon: 'salad', price: 30, heal: 25 },
+  Oatmeal: { icon: 'soup', price: 30, heal: 25 },
+  'Cup of soup': { icon: 'soup', price: 30, heal: 25 },
+  'Fruit smoothie': { icon: 'soda', price: 30, heal: 25 },
+  'Homemade brownie': { icon: 'candy', price: 35, heal: 30 },
+  'Blueberry muffin': { icon: 'muffin', price: 35, heal: 30 },
+  Pretzel: { icon: 'pretzel', price: 35, heal: 30 },
+  'House salad': { icon: 'salad', price: 35, heal: 30 },
+  'Onion rings': { icon: 'rings', price: 35, heal: 30 },
+  'Baked potato': { icon: 'bread', price: 35, heal: 30 },
+  Minestrone: { icon: 'soup', price: 35, heal: 30 },
+  'Wonton soup': { icon: 'soup', price: 35, heal: 30 },
+  'Greek salad': { icon: 'salad', price: 35, heal: 30 },
+  'Sweet crepe': { icon: 'burrito', price: 35, heal: 30 },
+  'Bear claw': { icon: 'rings', price: 35, heal: 30 },
+  'Waffle cone': { icon: 'icecream', price: 35, heal: 30 },
+  'Roller hot dog': { icon: 'hotdog', price: 40, heal: 35 },
+  Tamale: { icon: 'burrito', price: 40, heal: 35 },
+  Milkshake: { icon: 'soda', price: 40, heal: 35 },
+  'Chips and guacamole': { icon: 'nachos', price: 40, heal: 35 },
+  Tiramisu: { icon: 'cake', price: 40, heal: 35 },
+  'Cheese slice': { icon: 'pizza', price: 40, heal: 35 },
+  'Mango sticky rice': { icon: 'rice', price: 40, heal: 35 },
+  Samosas: { icon: 'nachos', price: 40, heal: 35 },
+  'Hummus and pita': { icon: 'soup', price: 40, heal: 35 },
+  'Mac and cheese': { icon: 'noodles', price: 40, heal: 35 },
+  'Clam chowder': { icon: 'soup', price: 40, heal: 35 },
+  'Onion soup': { icon: 'soup', price: 40, heal: 35 },
+  'Cinnamon roll': { icon: 'muffin', price: 40, heal: 35 },
+  'Lentil soup': { icon: 'soup', price: 40, heal: 35 },
+  'Nachos with pump cheese': { icon: 'nachos', price: 45, heal: 40 },
+  'Tub of potato salad': { icon: 'salad', price: 45, heal: 40 },
+  'Shrimp cocktail': { icon: 'shrimp', price: 45, heal: 40 },
+  'Slice of pie': { icon: 'cake', price: 45, heal: 40 },
+  'Grilled cheese': { icon: 'sandwich', price: 45, heal: 40 },
+  'Chili dog': { icon: 'hotdog', price: 45, heal: 40 },
+  'Pepperoni slice': { icon: 'pizza', price: 45, heal: 40 },
+  Gyoza: { icon: 'dumpling', price: 45, heal: 40 },
+  'Slice of cake': { icon: 'cake', price: 45, heal: 40 },
+  'Microwave burrito': { icon: 'burrito', price: 50, heal: 45 },
+  'Watermelon half': { icon: 'melon', price: 50, heal: 45 },
+  'Pint of whiskey': { icon: 'bottle', price: 50, heal: 45 },
+  'Avocado toast': { icon: 'salad', price: 50, heal: 45 },
+  Potstickers: { icon: 'dumpling', price: 50, heal: 45 },
+  'California roll': { icon: 'sushi', price: 50, heal: 45 },
+  'Lentil dal': { icon: 'soup', price: 50, heal: 45 },
+  Falafel: { icon: 'dumpling', price: 50, heal: 45 },
+  'Short stack': { icon: 'pancakes', price: 50, heal: 45 },
+  'Hot fudge sundae': { icon: 'sundae', price: 50, heal: 45 },
+  'Big salad': { icon: 'salad', price: 50, heal: 45 },
+  'Deli sandwich': { icon: 'sandwich', price: 60, heal: 50 },
+  'Smoked sausage': { icon: 'hotdog', price: 60, heal: 50 },
+  'Six-pack': { icon: 'beer', price: 60, heal: 50 },
+  Quiche: { icon: 'cake', price: 60, heal: 50 },
+  'Bar nachos': { icon: 'nachos', price: 60, heal: 50 },
+  'Club sandwich': { icon: 'sandwich', price: 60, heal: 50 },
+  'Steak bites': { icon: 'steak', price: 60, heal: 50 },
+  'Street tacos': { icon: 'taco', price: 60, heal: 50 },
+  'Banh mi': { icon: 'sandwich', price: 60, heal: 50 },
+  'Fish tacos': { icon: 'taco', price: 60, heal: 50 },
+  'Ham crepe': { icon: 'burrito', price: 60, heal: 50 },
+  'Waffle with berries': { icon: 'pancakes', price: 60, heal: 50 },
+  'Turkey club': { icon: 'sandwich', price: 60, heal: 50 },
+  'Bento box': { icon: 'sushi', price: 70, heal: 60 },
+  'Breakfast sandwich': { icon: 'sandwich', price: 70, heal: 60 },
+  'Hot wings': { icon: 'chicken', price: 70, heal: 60 },
+  "Chef's surprise": { icon: 'dish', price: 95, heal: 150, least: 15 },
+  Cheeseburger: { icon: 'burger', price: 70, heal: 60 },
+  Quesadilla: { icon: 'taco', price: 70, heal: 60 },
+  'Fried rice': { icon: 'rice', price: 70, heal: 60 },
+  Gyro: { icon: 'burrito', price: 70, heal: 60 },
+  'Croque monsieur': { icon: 'sandwich', price: 70, heal: 60 },
+  'Bacon and eggs': { icon: 'egg', price: 70, heal: 60 },
+  'Bagel with lox': { icon: 'rings', price: 70, heal: 60 },
+  'Banana split': { icon: 'sundae', price: 70, heal: 60 },
+  'Veggie burger': { icon: 'burger', price: 70, heal: 60 },
+  'Smoked salmon': { icon: 'fish', price: 80, heal: 70 },
+  Sliders: { icon: 'burger', price: 80, heal: 70 },
+  'Personal pizza': { icon: 'pizza', price: 80, heal: 70 },
+  'Poke bowl': { icon: 'rice', price: 80, heal: 70 },
+  'Pad thai': { icon: 'noodles', price: 80, heal: 70 },
+  'Pulled pork sandwich': { icon: 'sandwich', price: 80, heal: 70 },
+  'Biscuits and gravy': { icon: 'steak', price: 80, heal: 70 },
+  'Meatball sub': { icon: 'sandwich', price: 80, heal: 70 },
+  'Grain bowl': { icon: 'rice', price: 80, heal: 70 },
+  'Bar burger': { icon: 'burger', price: 95, heal: 80 },
+  'Roast chicken': { icon: 'chicken', price: 95, heal: 80 },
+  'Bacon burger': { icon: 'burger', price: 95, heal: 80 },
+  'Enchilada plate': { icon: 'taco', price: 95, heal: 80 },
+  'Spaghetti and meatballs': { icon: 'noodles', price: 95, heal: 80 },
+  Calzone: { icon: 'taco', price: 95, heal: 80 },
+  'Orange chicken': { icon: 'rice', price: 95, heal: 80 },
+  'Chicken teriyaki': { icon: 'chicken', price: 95, heal: 80 },
+  'Green curry': { icon: 'rice', price: 95, heal: 80 },
+  Bibimbap: { icon: 'rice', price: 95, heal: 80 },
+  Biryani: { icon: 'rice', price: 95, heal: 80 },
+  'Chicken shawarma': { icon: 'burrito', price: 95, heal: 80 },
+  'Fish and chips': { icon: 'fish', price: 95, heal: 80 },
+  'Mussels and fries': { icon: 'fries', price: 95, heal: 80 },
+  'Country omelet': { icon: 'egg', price: 95, heal: 80 },
+  'Hot pastrami': { icon: 'sandwich', price: 95, heal: 80 },
+  'Rotisserie chicken': { icon: 'chicken', price: 110, heal: 90 },
+  'Half roast duck': { icon: 'chicken', price: 110, heal: 90 },
+  'Meatloaf plate': { icon: 'steak', price: 110, heal: 90 },
+  'Chicken fried steak': { icon: 'steak', price: 110, heal: 90 },
+  Sirloin: { icon: 'steak', price: 110, heal: 90 },
+  'Carne asada burrito': { icon: 'burrito', price: 110, heal: 90 },
+  Lasagna: { icon: 'noodles', price: 110, heal: 90 },
+  'Kung pao beef': { icon: 'rice', price: 110, heal: 90 },
+  'Pork ramen': { icon: 'noodles', price: 110, heal: 90 },
+  'Bowl of pho': { icon: 'noodles', price: 110, heal: 90 },
+  'Tikka masala': { icon: 'rice', price: 110, heal: 90 },
+  'Grilled salmon': { icon: 'fish', price: 110, heal: 90 },
+  'Foot-long Italian': { icon: 'sandwich', price: 110, heal: 90 },
+  'Stuffed squash': { icon: 'salad', price: 110, heal: 90 },
+  'Pot roast': { icon: 'steak', price: 120, heal: 100 },
+  'Chicken parmesan': { icon: 'chicken', price: 120, heal: 100 },
+  'Lamb vindaloo': { icon: 'rice', price: 120, heal: 100 },
+  'Lamb kebab plate': { icon: 'skewer', price: 120, heal: 100 },
+  'Brisket plate': { icon: 'steak', price: 120, heal: 100 },
+  'Duck confit': { icon: 'chicken', price: 120, heal: 100 },
+  'Sheet cake': { icon: 'cake', price: 145, heal: 120 },
+  'Slab of ribs': { icon: 'ribs', price: 145, heal: 120 },
+  'Triple burger': { icon: 'burger', price: 145, heal: 120 },
+  Ribeye: { icon: 'steak', price: 145, heal: 120 },
+  'Sizzling fajitas': { icon: 'skewer', price: 145, heal: 120 },
+  'Crab boil': { icon: 'crab', price: 145, heal: 120 },
+  'Steak frites': { icon: 'steak', price: 145, heal: 120 },
+  'Lumberjack breakfast': { icon: 'egg', price: 145, heal: 120 },
+  'Dozen donuts': { icon: 'rings', price: 145, heal: 120 },
+  'Surf and turf': { icon: 'steak', price: 180, heal: 150 },
+  'Prime rib': { icon: 'steak', price: 180, heal: 150 },
+  'Family-style pasta': { icon: 'noodles', price: 180, heal: 150 },
+  'Deep dish pie': { icon: 'pizza', price: 180, heal: 150 },
+  'Peking duck': { icon: 'chicken', price: 180, heal: 150 },
+  'Sushi boat': { icon: 'sushi', price: 180, heal: 150 },
+  'Table grill feast': { icon: 'skewer', price: 180, heal: 150 },
+  'Tandoori platter': { icon: 'skewer', price: 180, heal: 150 },
+  'Mixed grill platter': { icon: 'skewer', price: 180, heal: 150 },
+  'Bucket of fried chicken': { icon: 'chicken', price: 180, heal: 150 },
+  'Lobster dinner': { icon: 'crab', price: 180, heal: 150 },
+  'T-bone for two': { icon: 'steak', price: 240, heal: 200 },
+  'Large supreme': { icon: 'pizza', price: 240, heal: 200 },
+} satisfies Record<string, Bite>
+
+const PACKED = {
+  'Candy bar': { icon: 'candy', price: 20, heal: 10 },
+  'Cough drops': { icon: 'candy', price: 20, heal: 10 },
+  Cookie: { icon: 'cookie', price: 20, heal: 10 },
+  Chips: { icon: 'packet', price: 30, heal: 15 },
+  'Granola bar': { icon: 'chocolate', price: 30, heal: 15 },
+  'Jar of pickles': { icon: 'jar', price: 30, heal: 15 },
+  'Rice crackers': { icon: 'packet', price: 30, heal: 15 },
+  Peanuts: { icon: 'packet', price: 30, heal: 15 },
+  Biscotti: { icon: 'chocolate', price: 30, heal: 15 },
+  'Honey bun': { icon: 'muffin', price: 40, heal: 20 },
+  'Dried apricots': { icon: 'packet', price: 40, heal: 20 },
+  'Meat stick': { icon: 'jerky', price: 40, heal: 20 },
+  'Dried mango': { icon: 'packet', price: 40, heal: 20 },
+  'Pork rinds': { icon: 'packet', price: 40, heal: 20 },
+  Vitamins: { icon: 'pills', price: 40, heal: 20 },
+  'Homemade cookies': { icon: 'cookie', price: 40, heal: 20 },
+  'Ration chocolate': { icon: 'chocolate', price: 40, heal: 20 },
+  'Caramel corn': { icon: 'packet', price: 40, heal: 20 },
+  Bandages: { icon: 'bandage', price: 50, heal: 20, stops: true },
+  'Beef jerky': { icon: 'jerky', price: 50, heal: 25 },
+  'Dried squid': { icon: 'packet', price: 50, heal: 25 },
+  'Crackers and peanut butter': { icon: 'chocolate', price: 50, heal: 25 },
+  'Trail mix': { icon: 'packet', price: 60, heal: 30 },
+  Honeycomb: { icon: 'jar', price: 60, heal: 30 },
+  'Instant noodles': { icon: 'noodles', price: 60, heal: 30 },
+  'Banana bread': { icon: 'bread', price: 60, heal: 30 },
+  'Bag of fudge': { icon: 'candy', price: 60, heal: 30 },
+  'Protein bar': { icon: 'chocolate', price: 80, heal: 40 },
+  'Goat cheese': { icon: 'cake', price: 80, heal: 40 },
+  'Loaf of sourdough': { icon: 'bread', price: 80, heal: 40 },
+  'Peanut butter jar': { icon: 'jar', price: 100, heal: 50 },
+  Painkillers: { icon: 'pills', price: 100, heal: 50 },
+  'Pound of jerky': { icon: 'jerky', price: 120, heal: 60 },
+  'Freeze-dried stew': { icon: 'packet', price: 120, heal: 60 },
+  'Field ration': { icon: 'packet', price: 160, heal: 80 },
+  'Trauma kit': { icon: 'kit', price: 250, heal: 100, stops: true },
+} satisfies Record<string, Bite>
+
+type Food = keyof typeof EATEN | keyof typeof PACKED
+
+const FOODS = new Map<string, Good>(
+  Object.entries({ ...EATEN, ...Object.fromEntries(Object.entries(PACKED).map(([label, bite]) => [label, { ...bite, bag: true }])) } as Record<string, Bite>).map(([label, bite]) => [
+    label,
+    { label, ...bite, detail: [bite.least ? `+${bite.least} to +${bite.heal} health` : `+${bite.heal} health`, bite.stops ? 'stops bleeding' : '', bite.bag ? 'to go' : ''].filter(Boolean).join(', ') },
+  ]),
+)
+
+export const foodNamed = (label: string) => FOODS.get(label) ?? null
+
+export const MENUS = {
+  corner: { count: 4, always: ['Bandages'], foods: ['Roller hot dog', 'Fountain soda', 'Nachos with pump cheese', 'Slushie', 'Microwave burrito', 'Gas station sushi', 'Chips', 'Candy bar', 'Beef jerky', 'Honey bun', 'Trail mix'] },
+  grocery: { count: 5, always: ['Bandages'], foods: ['Apple', 'Yogurt cup', 'Deli sandwich', 'Rotisserie chicken', 'Tub of potato salad', 'Sheet cake', 'Granola bar', 'Trail mix', 'Beef jerky', 'Protein bar', 'Chips', 'Peanut butter jar'] },
+  produce: { count: 5, foods: ['Apple', 'Peach', 'Basket of strawberries', 'Watermelon half', 'Roasted corn', 'Tamale', 'Honeycomb', 'Dried apricots', 'Goat cheese', 'Jar of pickles'] },
+  butcher: { count: 4, foods: ['Smoked sausage', 'Smoked salmon', 'Shrimp cocktail', 'Slab of ribs', 'Cheese cubes', 'Meat stick', 'Beef jerky', 'Pound of jerky'] },
+  eastern: { count: 5, foods: ['Pork bun', 'Tea egg', 'Sesame balls', 'Half roast duck', 'Bento box', 'Dried mango', 'Rice crackers', 'Instant noodles', 'Dried squid'] },
+  liquor: { count: 3, foods: ['Cheap wine', 'Pint of whiskey', 'Six-pack', 'Peanuts', 'Pork rinds', 'Beef jerky', 'Chips'] },
+  medicine: { count: 3, always: ['Bandages', 'Trauma kit'], foods: ['Ginger ale', 'Soup in a can', 'Cough drops', 'Protein bar', 'Painkillers', 'Granola bar', 'Vitamins'] },
+  stand: { count: 3, foods: ['Lemonade', 'Pink lemonade', 'Homemade brownie', 'Rice crispy square', 'Slice of pie', 'Homemade cookies'] },
+  trail: { count: 3, always: ['Bandages'], foods: ['Trail mix', 'Beef jerky', 'Protein bar', 'Granola bar', 'Freeze-dried stew', 'Pound of jerky'] },
+  field: { count: 2, always: ['Bandages', 'Trauma kit'], foods: ['Field ration', 'Crackers and peanut butter', 'Ration chocolate', 'Freeze-dried stew'] },
+  coffee: { count: 5, foods: ['Drip coffee', 'Latte', 'Blueberry muffin', 'Croissant', 'Avocado toast', 'Breakfast sandwich', 'Quiche', 'Scone', 'Biscotti', 'Banana bread'] },
+  bar: { count: 4, foods: ['Pickled egg', 'Pint of beer', 'Pretzel', 'Bar nachos', 'Hot wings', 'Sliders', 'Bar burger', 'Fries', 'Peanuts'] },
+  house: { count: 4, foods: ['Soup of the day', 'House salad', 'Fries', 'Grilled cheese', 'Club sandwich', 'Roast chicken', 'Meatloaf plate', 'Pot roast', 'Surf and turf', "Chef's surprise"] },
+  grill: { count: 4, foods: ['Fries', 'Onion rings', 'Milkshake', 'Chili dog', 'Cheeseburger', 'Bacon burger', 'Chicken fried steak', 'Triple burger'] },
+  steak: { count: 4, foods: ['Baked potato', 'Wedge salad', 'Steak bites', 'Sirloin', 'Ribeye', 'Prime rib', 'T-bone for two'] },
+  mexican: { count: 4, foods: ['Churros', 'Elote', 'Chips and guacamole', 'Street tacos', 'Quesadilla', 'Enchilada plate', 'Carne asada burrito', 'Sizzling fajitas'] },
+  italian: { count: 4, foods: ['Garlic bread', 'Minestrone', 'Tiramisu', 'Caprese salad', 'Spaghetti and meatballs', 'Lasagna', 'Chicken parmesan', 'Family-style pasta'] },
+  pizza: { count: 4, foods: ['Garlic knots', 'Cheese slice', 'Pepperoni slice', 'Breadsticks', 'Calzone', 'Personal pizza', 'Deep dish pie', 'Large supreme'] },
+  chinese: { count: 4, foods: ['Egg roll', 'Wonton soup', 'Pork bun', 'Potstickers', 'Fried rice', 'Orange chicken', 'Kung pao beef', 'Peking duck'] },
+  japanese: { count: 4, foods: ['Miso soup', 'Edamame', 'Gyoza', 'California roll', 'Chicken teriyaki', 'Poke bowl', 'Pork ramen', 'Sushi boat'] },
+  southeast: { count: 4, foods: ['Spring rolls', 'Mango sticky rice', 'Banh mi', 'Pad thai', 'Green curry', 'Bowl of pho', 'Bibimbap', 'Table grill feast'] },
+  indian: { count: 4, foods: ['Garlic naan', 'Samosas', 'Mango lassi', 'Lentil dal', 'Biryani', 'Tikka masala', 'Lamb vindaloo', 'Tandoori platter'] },
+  mediterranean: { count: 4, foods: ['Baklava', 'Hummus and pita', 'Falafel', 'Greek salad', 'Gyro', 'Chicken shawarma', 'Lamb kebab plate', 'Mixed grill platter'] },
+  barbecue: { count: 4, foods: ['Cornbread', 'Mac and cheese', 'Collard greens', 'Hot wings', 'Pulled pork sandwich', 'Brisket plate', 'Slab of ribs', 'Bucket of fried chicken'] },
+  seafood: { count: 4, foods: ['Hush puppies', 'Clam chowder', 'Shrimp cocktail', 'Fish tacos', 'Fish and chips', 'Grilled salmon', 'Crab boil', 'Lobster dinner'] },
+  french: { count: 4, foods: ['Croissant', 'Onion soup', 'Sweet crepe', 'Ham crepe', 'Croque monsieur', 'Mussels and fries', 'Steak frites', 'Duck confit'] },
+  breakfast: { count: 4, foods: ['Hash browns', 'Short stack', 'Bacon and eggs', 'Oatmeal', 'Biscuits and gravy', 'Waffle with berries', 'Country omelet', 'Lumberjack breakfast'] },
+  deli: { count: 4, foods: ['Pickle spear', 'Cup of soup', 'Potato salad', 'Turkey club', 'Meatball sub', 'Hot pastrami', 'Foot-long Italian', 'Chips', 'Cookie'] },
+  bakery: { count: 4, foods: ['Glazed donut', 'Croissant', 'Cinnamon roll', 'Bagel with lox', 'Slice of pie', 'Bear claw', 'Dozen donuts', 'Cookie', 'Loaf of sourdough'] },
+  dessert: { count: 4, foods: ['Single scoop', 'Waffle cone', 'Milkshake', 'Hot fudge sundae', 'Banana split', 'Slice of cake', 'Bag of fudge', 'Caramel corn'] },
+  green: { count: 4, foods: ['Fruit smoothie', 'Lentil soup', 'Big salad', 'Veggie burger', 'Grain bowl', 'Side salad', 'Stuffed squash', 'Granola bar'] },
+} satisfies Record<string, { count: number; always?: Food[]; foods: Food[] }>
+export type Menu = keyof typeof MENUS
+
+const CUISINES: [Menu, RegExp][] = [
+  ['pizza', /pizz/i],
+  ['mexican', /mexic|taco|burrito|tex_?-?mex|taqueria|cantina|latin_american|honduran/i],
+  ['dessert', /ice_?.?cream|gelato|frozen_yogurt|dessert|candy|chocolat|shaved_ice|popcorn|creamery|\byogurt/i],
+  ['bakery', /baker|donut|doughnut|bagel|cupcake|pretzel|pastr/i],
+  ['japanese', /sushi|japanese|ramen|poke_|\bpoke\b|izakaya|teriyaki|hibachi/i],
+  ['chinese', /chinese|dim_?.?sum|dumpling|hunan|sichuan|szechuan|cantonese|taiwanese|mongolian|\bwok\b/i],
+  ['southeast', /thai|vietnam|\bpho\b|cambodia|malaysia|filipino|asian|korean/i],
+  ['indian', /indian_|\bindian (cuisine|restaurant|grill|kitchen)|nepal|pakistan|tandoor|\bcurry\b/i],
+  ['mediterranean', /mediterranean|greek|turkish|middle_eastern|halal|persian|moroccan|kebab|falafel|\bgyros?\b/i],
+  ['barbecue', /barbecue|\bbbq\b|smokehouse|southern|cajun|chicken|\bwings\b/i],
+  ['seafood', /seafood|fish_and|\bfish\b|oyster|lobster|\bcrab\b/i],
+  ['deli', /sandwich|delicatessen|\bdeli\b|\bsubs\b|cheesesteak/i],
+  ['steak', /steak|chop_?.?house|argentine|brazilian/i],
+  ['italian', /italian|trattoria|ristorante|osteria|\bpasta\b/i],
+  ['french', /french|brasserie|cr[eê]pe/i],
+  ['breakfast', /breakfast|brunch|pancake|waffle|diner$/i],
+  ['green', /vegetarian|vegan|salad|health_food|smoothie|soup/i],
+  ['grill', /burger|american|fast_food|hot_dog|grill|gastropub/i],
+]
+
+const KEPT: Partial<Record<Trade, Menu>> = { gas: 'corner', food: 'grocery', mart: 'grocery', medicine: 'medicine', meals: 'house', coffee: 'coffee', bar: 'bar', stand: 'stand', garage: 'stand', outdoors: 'trail', army: 'field', surplus: 'field' }
+
+const SPECIAL = new Map<string, Menu>(Object.entries({ convenience_store: 'corner', market: 'produce', farmers_market: 'produce', produce_store: 'produce', health_food_store: 'produce', butcher_shop: 'butcher', seafood_market: 'butcher', asian_grocery_store: 'eastern', international_grocery_store: 'eastern', liquor_store: 'liquor', beer_wine_spirits_store: 'liquor' }))
+
+export function menuOf(trade: Trade, what: string | null = null, name = ''): Menu | null {
+  if (trade === 'meals') for (const text of [what ?? '', name]) for (const [menu, words] of CUISINES) if (words.test(text)) return menu
+  return (trade === 'food' || trade === 'bar' ? SPECIAL.get(what ?? '') : null) ?? KEPT[trade] ?? null
+}
+
+export function serve(menu: Menu, luck: () => number) {
+  const { count, always = [], foods }: { count: number; always?: Food[]; foods: Food[] } = MENUS[menu]
+  const [first, ...rest] = foods.map((label) => FOODS.get(label)!).sort((a, b) => a.price - b.price)
+  const [cheap, other] = shuffled([first, rest[0]], luck)
+  return [...always.map((label) => FOODS.get(label)!), cheap, ...shuffled([other, ...rest.slice(1)], luck).slice(0, count - 1)].sort((a, b) => a.price - b.price)
 }
 
 export const TRADES: Record<Trade, { label: string; color: string; gear: boolean }> = {
@@ -239,6 +559,8 @@ interface Stocked {
   trade: Trade
   door: [number, number]
   goods: Good[]
+  what?: string | null
+  name?: string
 }
 
 export function shuffled<T>(items: readonly T[], luck: () => number) {
@@ -255,7 +577,8 @@ export function shelve(shops: Stocked[], from: [number, number], reached: (door:
   for (const shop of shops) {
     const { racks, from: least = 0, to: most = Infinity, count } = ARMED[shop.trade] ?? { racks: [], count: 0 }
     const fits = RACK.filter(({ gun, price }) => racks.includes(SHOTS[gun!].rack) && price >= least && price <= most)
-    shop.goods = [...shuffled(fits, luck).slice(0, count), ...SOLD[shop.trade]]
+    const menu = menuOf(shop.trade, shop.what, shop.name)
+    shop.goods = [...shuffled(fits, luck).slice(0, count), ...SOLD[shop.trade], ...(menu ? serve(menu, luck) : [])]
   }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
@@ -277,6 +600,7 @@ const zero = () => Object.fromEntries(GUNS.map((gun) => [gun, 0])) as Record<Gun
 export const TANK = 200
 export const CAN = 60
 export const MILE = 4
+export const BAG = 3
 
 export class Pockets {
   money = 500
@@ -293,6 +617,8 @@ export class Pockets {
   boards = 1
   disguise = 0
   gas = 40
+  bag: Good[] = []
+  bleeding = 0
 
   get most() {
     return this.perks.has('tough') ? 200 : 100
@@ -312,6 +638,47 @@ export class Pockets {
     this.spare[gun] = SHOTS[gun].spare
   }
 
+  suffer(harm: Harm, share = 1, luck: () => number = Math.random) {
+    const { bleeds, spares } = HARM[harm]
+    const before = this.health
+    const lost = force(harm, share, luck()) * (this.perks.has('numb') ? 0.67 : 1)
+    this.health = Math.max(Math.min(before, spares), before - lost)
+    if (bleeds && luck() < bleeds * share) this.bleeding = BLEED.lasts
+    return before - this.health
+  }
+
+  rest(delta: number, calm: number) {
+    if (this.bleeding > 0) {
+      this.bleeding = Math.max(0, this.bleeding - delta)
+      this.health = Math.max(Math.min(this.health, BLEED.spares), this.health - BLEED.drip * delta)
+      return
+    }
+    const enough = this.most * REST.share
+    if (calm > REST.after && this.health < enough) this.health = Math.min(enough, this.health + delta * REST.rate)
+  }
+
+  get ration(): Good | null {
+    const missing = this.most - this.health
+    const [aid, food] = [true, false].map((stops) => this.bag.filter((good) => Boolean(good.stops) === stops).sort((a, b) => a.heal! - b.heal!))
+    if (this.bleeding > 0 && aid.length) return aid[0]
+    if (missing < 1) return null
+    const kept = food.length ? food : aid
+    return kept.filter(({ heal }) => heal! <= missing).at(-1) ?? kept[0] ?? null
+  }
+
+  unwrap() {
+    const { ration } = this
+    if (ration) this.bag.splice(this.bag.indexOf(ration), 1)
+    return ration
+  }
+
+  eat({ heal = 0, least = heal, stops }: Good, luck = Math.random()) {
+    const before = this.health
+    this.health = Math.min(this.most, before + Math.round(least + (heal - least) * luck))
+    if (stops) this.bleeding = 0
+    return this.health - before
+  }
+
   pump() {
     if (this.gas >= TANK || this.money < MILE) return false
     this.gas++
@@ -327,12 +694,12 @@ export class Pockets {
     const ammo = good.gun && this.guns.includes(good.gun)
     const price = ammo ? good.price / 2 : good.price
     const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && BLOWS[this.melee].damage >= BLOWS[good.melee].damage) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0)
-    const full = (ammo && this.spare[good.gun!] >= SHOTS[good.gun!].spare) || (good.thrown && this.thrown[good.thrown] >= CARRY)
+    const full = (ammo && this.spare[good.gun!] >= SHOTS[good.gun!].spare) || (good.thrown && this.thrown[good.thrown] >= CARRY) || (good.bag && this.bag.length >= BAG)
     return {
       label: ammo ? `${good.label} ammo` : good.label,
       price,
       detail: ammo ? `${SHOTS[good.gun!].spare} rounds` : good.detail,
-      blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : good.heal && this.health >= this.most ? 'Full health' : full ? 'Full' : price > this.money ? 'Not enough' : null,
+      blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : good.heal && !good.bag && this.health >= this.most ? 'Full health' : full ? 'Full' : price > this.money ? 'Not enough' : null,
     }
   }
 
@@ -348,7 +715,8 @@ export class Pockets {
     if (good.perk) this.perks.add(good.perk)
     if (good.perk === 'tough') this.health = this.most
     if (good.revive) this.revive = true
-    if (good.heal) this.health = Math.min(this.most, this.health + good.heal)
+    if (good.bag) this.bag.push(good)
+    else if (good.heal) this.eat(good)
     if (good.boards) this.boards += good.boards
     if (good.disguise) this.disguise = DISGUISE
     return true
@@ -373,6 +741,7 @@ export class Pockets {
     if (!this.revive) return false
     this.revive = false
     this.perks.clear()
+    this.bleeding = 0
     this.health = this.most
     return true
   }

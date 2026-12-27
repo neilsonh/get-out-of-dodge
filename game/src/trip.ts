@@ -49,6 +49,7 @@ export interface Pack {
   held: Gun | null
   thrown: Record<Thrown, number>
   boards: number
+  bag: string[]
   revive: boolean
   perks: Perk[]
   gas: number
