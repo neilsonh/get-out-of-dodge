@@ -1,12 +1,10 @@
 import numpy as np
 
-from align import STEPS
+from skyline import SIDE, STEPS
 
-NEARBY, ENOUGH = 80, 8
-OTHERS = 0.2
-CALM = 0.004
-PARTS = ("spots", "trips", "costs", "weights")
-SIDE = round(len(STEPS) ** 0.5)
+NEARBY = 15
+HOLD = 0.05
+PARTS = ("spots", "trips", "costs")
 
 
 def dip(line):
@@ -23,38 +21,25 @@ def lowest(costs):
 
 class Drift:
     def __init__(self, file=None):
-        self.spots, self.trips, self.costs, self.weights = [], [], [], []
-        self.pull = CALM * (np.array(STEPS) ** 2).sum(axis=1)
+        self.spots, self.trips, self.costs = [], [], []
+        self.hold = HOLD * (STEPS**2).sum(axis=1)
         self.file = file
         if file and file.exists():
             with np.load(file) as known:
-                self.spots, self.trips, self.costs, self.weights = (list(known[part]) for part in PARTS)
+                self.spots, self.trips, self.costs = (list(known[part]) for part in PARTS)
 
     def save(self):
         np.savez_compressed(self.file, **{part: np.array(getattr(self, part)) for part in PARTS})
 
-    def __len__(self):
-        return len(self.spots)
-
-    def learn(self, photo, found):
-        costs, weight = found
-        if weight > 0:
-            self.spots.append((photo["east"], photo["north"]))
-            self.trips.append(photo["trip"])
-            self.costs.append(costs)
-            self.weights.append(weight)
-
-    def sure(self, photo):
-        near = [spot for spot, trip in zip(self.spots, self.trips) if trip == photo["trip"]]
-        return len(near) >= ENOUGH and int((np.hypot(*np.subtract(near, (photo["east"], photo["north"])).T) < NEARBY).sum()) >= ENOUGH
+    def learn(self, photo, costs):
+        self.spots.append((photo["east"], photo["north"]))
+        self.trips.append(photo["trip"])
+        self.costs.append(costs.astype("f4"))
 
     def of(self, photo):
-        if not self.spots:
+        own = [number for number, trip in enumerate(self.trips) if trip == photo["trip"]]
+        if not own:
             return np.zeros(2)
-        away = np.hypot(*(np.array(self.spots) - (photo["east"], photo["north"])).T)
-        same = np.array([trip == photo["trip"] for trip in self.trips])
-        share = np.exp(-((away / NEARBY) ** 2) / 2) * np.where(same, 1, OTHERS)
-        total = float(share @ self.weights)
-        if total < 1e-6:
-            return np.zeros(2)
-        return lowest((share @ np.array(self.costs) / total + self.pull).reshape(SIDE, SIDE))
+        away = np.hypot(*(np.array(self.spots)[own] - (photo["east"], photo["north"])).T)
+        costs = np.exp(-((away / NEARBY) ** 2) / 2) @ np.array(self.costs)[own]
+        return lowest((costs + self.hold).reshape(SIDE, SIDE))

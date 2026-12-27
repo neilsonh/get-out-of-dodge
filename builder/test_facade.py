@@ -1,6 +1,6 @@
 import numpy as np
 
-from facade import finish, sky_mask, squared, steps
+from facade import crowned, finish, sky_mask, squared, steps
 
 
 def street():
@@ -46,3 +46,14 @@ def test_a_short_photo_is_cut_level_and_columns_without_photo_stay_open():
     _, cut = squared(np.zeros((400, 300, 3), "uint8"), clear, 1.5, 40)
     assert cut[:, :20].all()
     assert len(np.unique(cut[:, 20:].sum(axis=0))) == 1
+
+
+def test_sky_goes_down_to_the_measured_roof_even_when_it_was_read_as_a_building():
+    flat = np.full((100, 60, 3), (150.0, 90.0, 70.0))
+    flat[:35] = (120, 170, 235)
+    flat[:35, 40:50] = (60, 60, 60)
+    roof = [[0, 7], [6, 7]]
+    clear, beyond = (crowned(roof, 0, (100, 60), 10, over) for over in (0, 0.6))
+    kept = np.asarray(finish(flat, 1.5, 10, clear, beyond)[0].getchannel("A")) > 0
+    assert not kept[:24].any() and not kept[:30, :34].any() and kept[36:].all()
+    assert np.asarray(finish(flat, 1.5, 10, np.zeros((100, 60), bool))[0].getchannel("A")).all()

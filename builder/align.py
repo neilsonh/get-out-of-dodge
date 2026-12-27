@@ -8,11 +8,8 @@ CLOSE = 0.4
 ENOUGH = 0.35
 UNDER = 2
 MOST_LEAN = 0.8
-CUT, TILT, HELD = 0.5, 0.6, 1
-CLOSEST = 8
 APART, MOSTLY, ALIKE = 2.5, 0.7, 0.25
 STEADY, FLAT = 5, 0.15
-STEPS = [(east, north) for east in range(-4, 5) for north in range(-4, 5)]
 
 
 def sky(pixels):
@@ -28,9 +25,7 @@ class Roofline:
         self.built = built
         self.start = np.asarray(wall["start"], float)
         self.end = np.asarray(wall["end"], float)
-        self.out = np.asarray(wall["out"], float)
         length = wall["length"]
-        self.along = (self.end - self.start) / length
         line = np.asarray(outline, float)
         count = max(4, round(length * DENSITY))
         spots = (np.arange(count) + 0.5) / count
@@ -75,18 +70,6 @@ class Roofline:
         rise = float(np.clip(np.median(gaps), -MOST_LEAN, MOST_LEAN))
         return rise, float(np.median(np.abs(gaps - rise)))
 
-    def slack(self, camera):
-        gaps = self.gaps(camera)
-        if gaps is None:
-            return CUT
-        rise = float(np.clip(np.median(gaps), -TILT, TILT))
-        return float(np.minimum(np.abs(gaps - rise), CUT).mean()) + HELD * abs(rise)
-
-    def worth(self, spot):
-        toward = np.asarray(spot) - (self.start + self.end) / 2
-        away = float(np.hypot(*toward))
-        return self.count * max(0.0, float(toward @ self.out) / away) / max(away, CLOSEST)
-
 
 def agreed(seen):
     for number, (spot, line) in enumerate(seen):
@@ -99,9 +82,3 @@ def agreed(seen):
             ends = np.r_[0, np.flatnonzero(np.abs(np.diff(smooth)) > FLAT) + 1, len(line)]
             return [[round(float(side) / DENSITY, 2), round(float(np.median(smooth[first:last])), 2)] for first, last in zip(ends, ends[1:]) for side in (first, last - 0.1)]
     return None
-
-
-def surface(lines, spot, camera_at):
-    worth = np.array([line.worth(spot) for line in lines])
-    costs = np.array([[line.slack(camera_at(step)) for line in lines] for step in STEPS])
-    return costs @ worth, float(worth[(costs < CUT).any(axis=0)].sum())

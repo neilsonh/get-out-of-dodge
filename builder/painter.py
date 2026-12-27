@@ -8,19 +8,16 @@ import numpy as np
 from PIL import Image
 
 from album import detail
-from align import Roofline, agreed, surface
+from align import Roofline, agreed
 from clean import MOVING, glimpsed, larger, prepared, tidied
-from drift import lowest
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
 from seen import NOTHING, Seen, camera_of
 from sharpen import opened, sharper
 from shelf import Shelf
+from skyline import land_of, skyline
 
-SLIDE = 0.5
-SLIDES = np.arange(-3, 4) * SLIDE
-HOLD = 0.012
 UNREAD = 0.05
 HOUSE, PLAIN, FRONTAL, PARKED = 0.45, 0.5, 0.32, 0.35
 STRAIGHT, CLEAR, LEAFY = 0.8, 40, 0.3
@@ -28,6 +25,7 @@ FACING, LONG = 0.57, 8
 BURNT = 250
 LOW, SEEN = 0.45, 0.3
 LIFT, FEWEST = 0.6, 50
+SURE, OVER = 0.6, 1.0
 KEPT = 48
 QUALITY = 84
 
@@ -57,7 +55,7 @@ def saved(file, picture):
 class Painter:
     def __init__(self, target, shelf, covers):
         self.target, self.shelf, self.covers = Path(target), Shelf(shelf), covers
-        self.kept = OrderedDict()
+        self.kept, self.land = OrderedDict(), None
 
     def tasks(self):
         return {"fetch": self.fetch, "enlarge": self.enlarge, "settle": self.settle, "hang": self.hang, "sharpen": self.sharpen}
@@ -96,23 +94,10 @@ class Painter:
             self.kept.popitem(last=False)
         return seen
 
-    def settle(self, desk, photo, walls):
-        seen = self.seen(photo)
-        lines = [Roofline(seen.pixels, wall, wall["line"], seen.built()) for wall in walls]
-        return surface(lines, (photo["east"], photo["north"]), lambda move: camera_of(photo, move))
-
-    def slid(self, job, shifts):
-        wall = job["wall"]
-        photos = {photo["id"]: photo for _, photo in job["views"]}
-        if not wall["line"] or not photos:
-            return np.zeros(2)
-        ways = np.array([wall["out"], np.subtract(wall["end"], wall["start"]) / wall["length"]])
-        costs = HOLD * len(photos) * (SLIDES[:, None] ** 2 + SLIDES**2)
-        for key, photo in photos.items():
-            seen = self.seen(photo)
-            own = Roofline(seen.pixels, wall, wall["line"], seen.built())
-            costs += [[own.slack(camera_of(photo, shifts[key] + (away, along) @ ways)) for along in SLIDES] for away in SLIDES]
-        return (lowest(costs) * SLIDE) @ ways
+    def settle(self, desk, photo):
+        if self.land is None:
+            self.land = land_of(self.shelf.folder.parent)
+        return skyline(self.land, self.seen(photo), photo)
 
     def corrected(self, job, moves):
         wall, seen = job["wall"], []
@@ -138,10 +123,15 @@ class Painter:
         margin = 0 if wall["crown"] else MARGIN
         flat, kinds = seen.flat(wall, wall["top"] + margin, DENSITY, move, rise)
         above = crowned(wall["crown"], wall["bottom"], kinds.shape, DENSITY) if wall["crown"] else None
+        clear, beyond = (kinds == SKY) | (kinds == NOTHING), None
         if above is not None:
-            flat[above], kinds[above] = np.nan, SKY
+            flat[above], kinds[above], clear[above] = np.nan, SKY, True
+        elif wall["line"]:
+            clear |= crowned(wall["line"], wall["bottom"], kinds.shape, DENSITY)
+            beyond = crowned(wall["line"], wall["bottom"], kinds.shape, DENSITY, OVER if fit is None else SURE)
+            kinds[beyond] = SKY
         density, facing = detail(wall, photo)
-        picture, color = finish(flat, margin, DENSITY, (kinds == SKY) | (kinds == NOTHING))
+        picture, color = finish(flat, margin, DENSITY, clear, beyond)
         unread = (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD
         least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
         if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:
@@ -166,12 +156,10 @@ class Painter:
         return found
 
     def paint(self, desk, job, shifts):
-        hand, slide = Hand(desk), self.slid(job, shifts)
-        moves = {photo["id"]: shifts[photo["id"]] + slide for _, photo in job["views"] + job["spare"]}
-        wall = self.corrected(job, moves)
+        hand, wall = Hand(desk), self.corrected(job, shifts)
         found, tone, views, partial = None, None, [], []
         for choices in (job["views"], job["spare"]):
-            seen = [view for sight, photo in choices if (view := self.view(desk, wall, sight, photo, moves[photo["id"]]))]
+            seen = [view for sight, photo in choices if (view := self.view(desk, wall, sight, photo, shifts[photo["id"]]))]
             partial += [view for view in seen if not view["whole"]]
             fresh = [view for view in seen if view["whole"]]
             if not fresh:

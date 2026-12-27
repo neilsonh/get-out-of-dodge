@@ -35,12 +35,14 @@ def sky_mask(image, lowest):
     return np.isin(regions, touching[touching > 0])
 
 
-def finish(flat, margin, density, sky_near=None):
+def finish(flat, margin, density, sky_near=None, cut=None):
     empty = ~np.isfinite(flat).all(axis=2)
     lit = even_light(flat)
     sky = sky_mask(flat, round((margin + SKY_REACH) * density))
     if sky_near is not None:
         sky &= binary_dilation(sky_near, iterations=round(HALO * density))
+    if cut is not None:
+        empty |= cut
     body = lit[round(margin * density) :]
     keep = ~sky[round(margin * density) :] & ~empty[round(margin * density) :]
     color = np.median(body[keep], axis=0) if keep.any() else np.array([150, 145, 135])
@@ -49,11 +51,11 @@ def finish(flat, margin, density, sky_near=None):
     return Image.fromarray(pixels), "#%02x%02x%02x" % tuple(int(v) for v in color)
 
 
-def crowned(crown, bottom, size, density):
+def crowned(crown, bottom, size, density, over=0):
     rows, columns = size
     line = np.asarray(crown, float)
     tops = np.interp((np.arange(columns) + 0.5) / density, line[:, 0], line[:, 1])
-    return bottom + (rows - np.arange(rows)[:, None] - 0.5) / density > tops
+    return bottom + (rows - np.arange(rows)[:, None] - 0.5) / density > tops + over
 
 
 def stretched(pixels, clear, above):

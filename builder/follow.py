@@ -14,6 +14,7 @@ from distant import spread
 from drift import Drift
 from photos import LISTED, REACH, survey
 from shelf import Shelf
+from skyline import GROUND, SCAN
 from sweep import NEAR, ROOT, Record, Sweep, covers_of, key_of, middle, planned
 
 TEAMS = {"fetch": (1, 8), "hang": (4, 1)}
@@ -65,10 +66,11 @@ def main():
     player = Player(sys.stdin)
     walls, photos = survey(args.name)
     everyone = walls.near(0, 0, REACH)
-    jobs, measured = planned(Album(photos, walls.index), everyone, [np.hypot(*middle(wall)) < NEAR for wall in everyone])
+    jobs = planned(Album(photos, walls.index), everyone, [np.hypot(*middle(wall)) < NEAR for wall in everyone])
     record = Record(ROOT / "towns" / args.name / args.folder)
     drift = Drift(record.folder / "drift.npz")
-    sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift, TEAMS, True)
+    raw = ROOT / "raw" / args.name
+    sweep = Sweep(jobs, (raw / SCAN).exists(), record, Shelf(raw / args.labels), drift, TEAMS, True)
     for wall in everyone:
         entry = record.walls.get(key_of(wall))
         if entry and "sharp" not in entry:
@@ -92,8 +94,8 @@ def main():
     drift.save()
     spread(record.folder)
     shutil.rmtree(sweep.shelf.folder, ignore_errors=True)
-    if sweep.finished:
-        (ROOT / "raw" / args.name / LISTED).unlink()
+    for name in (LISTED, SCAN, GROUND) if sweep.finished else ():
+        (raw / name).unlink(missing_ok=True)
     os._exit(0)
 
 

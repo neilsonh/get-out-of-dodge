@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import sys
 import time
 import urllib.error
@@ -13,6 +14,7 @@ import numpy as np
 import rasterio
 import shapely
 from pyproj import Transformer
+from scipy.spatial.transform import Rotation
 from shapely import wkb
 
 from align import CLOSE
@@ -41,6 +43,7 @@ REACH = 1130
 LISTED = "photos.json"
 FRESH = 21 * 86400
 YEAR = 365.25 * 86400
+SATELLITE, SURVEY, EPOCH = 7912, 6319, 2020
 
 
 def read_token():
@@ -91,7 +94,27 @@ def list_photos(bounds, token, depth=0):
     return [item for quarter in quarters for item in list_photos(quarter, token, depth + 1)]
 
 
-def describe(raw, project, walls):
+def lean_of(crs, lon, lat):
+    east, north = Transformer.from_crs(4326, crs, always_xy=True).transform([lon, lon], [lat, lat + 0.001])
+    return math.degrees(math.atan2(east[1] - east[0], north[1] - north[0]))
+
+
+def projection(crs, center):
+    to_town = Transformer.from_crs(4326, crs, always_xy=True)
+    to_survey = Transformer.from_crs(SATELLITE, SURVEY, always_xy=True)
+
+    def project(lon, lat):
+        x, y = to_town.transform(*to_survey.transform(lon, lat, 0, EPOCH)[:2])
+        return x - center[0], y - center[1]
+
+    return project
+
+
+def turned(rotation, lean):
+    return (Rotation.from_rotvec(rotation) * Rotation.from_euler("z", lean, degrees=True)).as_rotvec().tolist()
+
+
+def describe(raw, project, walls, lean=0):
     spot = raw.get("computed_geometry") or raw["geometry"]
     east, north = project(*spot["coordinates"])
     kind = raw.get("camera_type") or "perspective"
@@ -105,8 +128,8 @@ def describe(raw, project, walls):
         "kind": kind,
         "around": kind in ("spherical", "equirectangular"),
         "lens": raw.get("camera_parameters"),
-        "compass": raw.get("computed_compass_angle") or raw.get("compass_angle") or 0,
-        "rotation": rotation if solved else None,
+        "compass": (raw.get("computed_compass_angle") or raw.get("compass_angle") or 0) + lean,
+        "rotation": turned(rotation, lean) if solved else None,
         "age": (time.time() - raw["captured_at"] / 1000) / YEAR,
         "quality": raw.get("quality_score") or 0.5,
         "credit": (raw.get("creator") or {}).get("username"),
@@ -167,14 +190,10 @@ def survey(name):
     file = town / "shapes.json"
     walls = Walls(town, json.loads(file.read_text()) if file.exists() else ())
     crs, center = placed(name, walls.town["size"])
-    to_town = Transformer.from_crs(4326, crs, always_xy=True)
-
-    def project(lon, lat):
-        x, y = to_town.transform(lon, lat)
-        return x - center[0], y - center[1]
-
+    project = projection(crs, center)
+    lean = lean_of(crs, *Transformer.from_crs(crs, 4326, always_xy=True).transform(*center))
     middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(0, 0, REACH)]).reshape(-1, 2)
-    return walls, [describe(item, project, walls) for item in listed(name, crs, center, middles).values()]
+    return walls, [describe(item, project, walls, lean) for item in listed(name, crs, center, middles).values()]
 
 
 def main():

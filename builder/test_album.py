@@ -70,9 +70,3 @@ def test_a_much_worse_photo_is_not_shared():
     first = ranked(("own", 10, "x"), ("both", 2, "y"))
     second = ranked(("both", 9, "y"))
     assert [names(found) for found in shared([first, second], [1, 1])] == [["own"], ["both"]]
-
-
-def test_photos_that_see_a_whole_wall_are_listed_for_it():
-    side = {**WALL, "start": (0, 20), "end": (0, 10), "out": (-1, 0), "length": 10}
-    pictures = album(photo("front"), photo("corner", east=-8, north=2))
-    assert {key: len(walls) for key, walls in pictures.seeing([WALL, side], {"front", "corner"}).items()} == {"front": 1, "corner": 2}

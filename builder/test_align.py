@@ -1,8 +1,7 @@
 import numpy as np
 
-from align import CUT, STEPS, Roofline, agreed, surface
+from align import Roofline, agreed
 from camera import Camera
-from drift import SIDE, lowest
 
 WALL = {"start": (0, 10), "end": (12, 10), "length": 12, "out": (0, -1)}
 OUTLINE = [[0, 6], [5, 6], [6, 8], [12, 8]]
@@ -41,7 +40,6 @@ def test_a_photo_that_sits_too_high_reports_how_much():
 def test_a_photo_without_sky_above_the_wall_says_nothing():
     line = Roofline(np.full((SIZE, SIZE, 3), 90, "uint8"), WALL, OUTLINE)
     assert line.lean(camera_at((0, 0))) == (0.0, np.inf)
-    assert line.slack(camera_at((0, 0))) == CUT
 
 
 def test_only_a_building_can_make_a_roofline():
@@ -49,18 +47,6 @@ def test_only_a_building_can_make_a_roofline():
     half = SIZE // 2 + 1
     assert Roofline(picture, WALL, OUTLINE, np.ones((half, half), bool)).lean(camera_at((0, 0)))[1] < 0.25
     assert Roofline(picture, WALL, OUTLINE, np.zeros((half, half), bool)).lean(camera_at((0, 0)))[1] == np.inf
-
-
-def test_a_misplaced_camera_is_pulled_back():
-    costs, weight = surface([Roofline(photo(camera_at((1.5, 2))), WALL, OUTLINE)], (6, 0), camera_at)
-    move = lowest((costs / weight + 0.004 * (np.array(STEPS) ** 2).sum(axis=1)).reshape(SIDE, SIDE))
-    assert abs(move[0] - 1.5) < 0.7 and abs(move[1] - 2) < 1.1
-
-
-def test_a_wall_seen_edge_on_does_not_count():
-    line = Roofline(photo(camera_at((0, 0))), WALL, OUTLINE)
-    assert line.worth((6, 0)) > line.worth((30, 5)) > 0
-    assert line.worth((6, 20)) == 0
 
 
 def test_two_photos_from_different_spots_correct_a_roofline():

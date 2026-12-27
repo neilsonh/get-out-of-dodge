@@ -70,17 +70,6 @@ class Album:
         blocked[self.index.query(sights, predicate="intersects")[0]] = True
         return ~blocked.reshape(len(near), len(SAMPLES))
 
-    def seeing(self, walls, keys):
-        chosen = np.array([photo["id"] in keys for photo in self.photos], bool)
-        found = {}
-        for wall in walls:
-            near, _ = self.scores(wall)
-            near = near[chosen[near]]
-            if len(near):
-                for at in near[self.openings(wall, near)[:, MIDDLES].all(axis=1)]:
-                    found.setdefault(self.photos[at]["id"], []).append(wall)
-        return found
-
     def ranked(self, wall):
         near, scores = self.scores(wall)
         order = np.argsort(-scores, kind="stable")[:LIKELY]

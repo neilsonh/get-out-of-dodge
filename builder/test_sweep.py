@@ -5,6 +5,7 @@ import numpy as np
 
 from drift import Drift
 from shelf import Shelf
+from skyline import STEPS
 from sweep import BLOCK, Record, Sweep, cell_of, covers_of, planned
 
 TEAMS = {"fetch": (1, 2), "hang": (1, 1)}
@@ -39,8 +40,8 @@ class Crew:
     def fetch(self, one, walls):
         return one["id"] != "gone"
 
-    def settle(self, one, walls):
-        return np.zeros(81), 1.0
+    def settle(self, one):
+        return None if one["id"] == "cloudy" else np.zeros(len(STEPS))
 
     def hang(self, jobs, shifts):
         found = []
@@ -56,8 +57,8 @@ class Crew:
         return True
 
 
-def swept(folder, jobs, painted, measured=(), **options):
-    sweep = Sweep(jobs, dict.fromkeys(measured, []), Record(folder), Shelf(folder / "seen"), Drift(), TEAMS, **options)
+def swept(folder, jobs, painted, scanned=False, **options):
+    sweep = Sweep(jobs, scanned, Record(folder), Shelf(folder / "seen"), Drift(), TEAMS, **options)
     sweep.crew, told = Crew(painted), []
     while (news := sweep.step(lambda spot: float(np.hypot(*spot)))) is not None:
         told += news
@@ -90,7 +91,7 @@ def test_a_town_is_finished_once_every_picture_is_sharp(tmp_path):
 
 
 def test_a_busy_game_gets_one_block_at_a_time(tmp_path):
-    sweep = Sweep([job(number, number * 100, ["near"]) for number in range(4)], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (1, 2), "hang": (4, 1)})
+    sweep = Sweep([job(number, number * 100, ["near"]) for number in range(4)], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (1, 2), "hang": (4, 1)})
     sweep.crew, most = Crew({0, 1, 2, 3}), []
     sweep.crew.idle["hang"].extend([1, 1, 1])
     for sweep.most in (1, 1, 3, 3):
@@ -110,14 +111,19 @@ def test_a_wall_whose_photos_failed_waits_for_its_spare_ones(tmp_path):
     assert hung.count(cell_of(wall(1, 0))) == 2
 
 
-def test_measured_photos_are_settled_before_they_are_used(tmp_path):
-    sweep, _ = swept(tmp_path, [job(1, 0, ["a"])], {1}, ["a"])
+def test_photos_of_a_scanned_town_are_settled_before_they_are_used(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["a"])], {1}, True)
     assert [name for name, _ in sweep.crew.orders] == ["fetch", "settle", "hang", "enlarge", "sharpen"]
+
+
+def test_a_photo_with_no_skyline_is_still_used(tmp_path):
+    sweep, _ = swept(tmp_path, [job(1, 0, ["cloudy"])], {1}, True)
+    assert sweep.record.walls[1, 0]["photo"] == "cloudy" and not sweep.drift.spots
 
 
 def test_a_block_that_failed_is_not_marked_done(tmp_path):
     jobs = [job(1, 0, ["a"])]
-    sweep = Sweep(jobs, {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    sweep = Sweep(jobs, False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
     assert sweep.take("hang", cell_of(jobs[0]["wall"]), None) is None
     assert not sweep.record.done
 
@@ -140,13 +146,10 @@ class Album:
     def ranked(self, one):
         return [(score, 1.0, {**photo(key), "size": (4000, 2000), "east": one["start"][0] + 5, "north": -8, "trip": key}) for key, score in self.found[one["building"]]]
 
-    def seeing(self, walls, keys):
-        return {}
-
 
 def test_far_walls_only_get_photos_already_wanted_as_spares():
     walls = [wall(1, 0), wall(2, 400)]
-    jobs, _ = planned(Album({1: [("a", 9), ("b", 8)], 2: [("c", 9), ("d", 8), ("e", 1)]}), walls, [True, False])
+    jobs = planned(Album({1: [("a", 9), ("b", 8)], 2: [("c", 9), ("d", 8), ("e", 1)]}), walls, [True, False])
     assert [photo["id"] for _, photo in jobs[0]["views"]] == ["a", "b"]
     assert {photo["id"] for _, photo in jobs[1]["views"]} == {"c", "d"} and jobs[1]["spare"] == []
 
@@ -164,7 +167,7 @@ def test_a_block_is_as_wide_as_its_name():
 
 
 def test_blocks_out_of_reach_wait_without_holding_up_the_end(tmp_path):
-    sweep = Sweep([job(1, 0, ["a"]), job(2, 400, ["a"])], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    sweep = Sweep([job(1, 0, ["a"]), job(2, 400, ["a"])], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
     sweep.crew, reach = Crew({1, 2}), 1000
     away = lambda spot: float(np.hypot(*spot)) if np.hypot(*spot) < reach else np.inf
     while sweep.step(away) is not None:
@@ -177,7 +180,7 @@ def test_blocks_out_of_reach_wait_without_holding_up_the_end(tmp_path):
 
 
 def test_a_photo_used_by_two_blocks_is_sharpened_for_one_at_a_time(tmp_path):
-    sweep = Sweep([job(1, 0, ["a"]), job(2, 100, ["a"])], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (2, 2), "hang": (1, 1)}, sharp=np.inf)
+    sweep = Sweep([job(1, 0, ["a"]), job(2, 100, ["a"])], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (2, 2), "hang": (1, 1)}, sharp=np.inf)
     sweep.crew = Crew({1, 2})
     sweep.crew.idle["fetch"].extend([3, 4])
     while sweep.step(lambda spot: float(np.hypot(*spot))) is not None:

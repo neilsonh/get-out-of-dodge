@@ -12,6 +12,7 @@ from drift import Drift
 from painter import minds, start
 from photos import REACH, survey
 from shelf import Shelf, read, replace
+from skyline import SCAN
 
 ROOT = Path(__file__).parent.parent
 NEAR = 150
@@ -19,7 +20,6 @@ VIEWS, FAR_VIEWS = 5, 2
 CLOSE_ENOUGH = 0.5
 SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
-STEADY = 60
 BLOCK = 40
 SHARP, LATER = 75, 60
 TEAMS = {"fetch": (3, 8), "hang": (8, 1)}
@@ -66,8 +66,7 @@ def planned(album, walls, near):
             open_to = [(sight, photo) for _, sight, photo in (found if chosen else seen) if photo["id"] in used]
             spare = [(sight, photo) for sight, photo in open_to if photo["id"] not in taken][:SPARE]
             jobs.append({"wall": wall, "views": chosen, "spare": spare})
-    lined = [wall for wall in walls if wall["line"]]
-    return jobs, album.seeing(lined, {key for job in jobs for key in needed(job)})
+    return jobs
 
 
 def stamped(entries):
@@ -108,7 +107,7 @@ class Record:
 
 
 class Sweep:
-    def __init__(self, jobs, measured, record, shelf, drift, teams=TEAMS, tidy=False, sharp=SHARP):
+    def __init__(self, jobs, scanned, record, shelf, drift, teams=TEAMS, tidy=False, sharp=SHARP):
         self.jobs, self.photos, self.faces, self.cells = defaultdict(list), {}, defaultdict(list), defaultdict(set)
         for job in jobs:
             cell = cell_of(job["wall"])
@@ -118,7 +117,7 @@ class Sweep:
                     self.photos[key] = photo
                     self.faces[key].append(job["wall"])
                     self.cells[key].add(cell)
-        self.measured, self.record, self.shelf, self.drift, self.tidy, self.sharp = measured, record, shelf, drift, tidy, sharp
+        self.scanned, self.record, self.shelf, self.drift, self.tidy, self.sharp = scanned, record, shelf, drift, tidy, sharp
         self.left = set(self.jobs)
         self.asked, self.settled, self.missing, self.tried, self.waiting, self.had = set(), set(), set(), set(), {}, {}
         self.fetching, self.settling, self.hanging, self.blurry, self.honing, self.enlarged = deque(), deque(), [], {}, {}, set()
@@ -178,10 +177,9 @@ class Sweep:
         spare = lambda: self.crew.idle["hang"] and sum(order[0] == "hang" for order in self.crew.busy.values()) < self.most
         while self.settling and spare():
             key = self.settling.popleft()
-            self.crew.give("hang", "settle", (self.photos[key], self.measured[key]), key)
+            self.crew.give("hang", "settle", (self.photos[key],), key)
         while spare():
-            within = [cell for cell in self.hanging if np.isfinite(spot(cell))] if len(self.drift) >= STEADY or not (self.settling or self.fetching) else ()
-            cell = min(within, key=spot, default=None)
+            cell = min((cell for cell in self.hanging if np.isfinite(spot(cell))), key=spot, default=None)
             key = min(ready, key=ready.get, default=None)
             if key and (cell is None or ready[key] + LATER < spot(cell)):
                 ready.pop(key)
@@ -198,12 +196,12 @@ class Sweep:
         if name == "fetch":
             if not result:
                 self.missing.add(key)
-            if result and key in self.measured and not self.drift.sure(self.photos[key]):
+            if result and self.scanned:
                 self.settling.append(key)
             else:
                 self.ready(key)
         elif name == "settle":
-            if result:
+            if result is not None:
                 self.drift.learn(self.photos[key], result)
             self.ready(key)
         elif name == "hang":
@@ -266,11 +264,11 @@ def main():
     lap(f"{len(photos)} photos")
     everyone = walls.near(*args.start, REACH if args.seconds else args.radius + 2 * BLOCK)
     away = lambda spot: float(np.hypot(*(spot - args.start)))
-    jobs, measured = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
+    jobs = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")
     record = Record(ROOT / "towns" / args.name / args.folder)
     drift = Drift(record.folder / "drift.npz")
-    sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift, sharp=args.sharp)
+    sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(ROOT / "raw" / args.name / args.labels), drift, sharp=args.sharp)
     sweep.hire(covers_of(walls))
     saved = began
     while sweep.step(lambda spot: away(spot) if away(spot) < args.radius or time.time() - began < args.seconds else np.inf) is not None:
