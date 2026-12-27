@@ -77,7 +77,7 @@ def main():
     saved, fresh = time.monotonic(), False
     while not (player.gone or sweep.finished):
         sweep.most = ROOM[player.room]
-        told = sweep.step(player.look(), lambda: player.gone)
+        told = sweep.step(player.look())
         for news in told or ():
             print(json.dumps(news, separators=(",", ":")), flush=True)
         fresh = fresh or bool(told)

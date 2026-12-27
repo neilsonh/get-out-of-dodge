@@ -161,3 +161,16 @@ def test_awnings_are_listed_by_building_number():
 
 def test_a_block_is_as_wide_as_its_name():
     assert cell_of(wall(1, -10)) == (-1, 0) and cell_of(wall(1, BLOCK * 3)) == (3, 0)
+
+
+def test_blocks_out_of_reach_wait_without_holding_up_the_end(tmp_path):
+    sweep = Sweep([job(1, 0, ["a"]), job(2, 400, ["a"])], {}, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    sweep.crew, reach = Crew({1, 2}), 1000
+    away = lambda spot: float(np.hypot(*spot)) if np.hypot(*spot) < reach else np.inf
+    while sweep.step(away) is not None:
+        reach = 100
+    assert sweep.record.done == {cell_of(wall(1, 0))} and not sweep.finished
+    reach = 1000
+    while sweep.step(away) is not None:
+        pass
+    assert sweep.record.done == {cell_of(wall(1, 0)), cell_of(wall(2, 400))}

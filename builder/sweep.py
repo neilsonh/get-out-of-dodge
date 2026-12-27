@@ -155,11 +155,11 @@ class Sweep:
 
     @property
     def finished(self):
-        return not (self.left or self.blurry or self.crew.busy)
+        return not (self.left or self.hanging or self.blurry or self.crew.busy)
 
-    def step(self, rank, until=lambda: False):
+    def step(self, rank):
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
-        while self.left and len(self.fetching) < self.hands and not until():
+        while self.left and len(self.fetching) < self.hands:
             cell = min(self.left, key=spot)
             if not np.isfinite(spot(cell)):
                 break
@@ -180,7 +180,8 @@ class Sweep:
             key = self.settling.popleft()
             self.crew.give("hang", "settle", (self.photos[key], self.measured[key]), key)
         while spare():
-            cell = min(self.hanging, key=spot) if self.hanging and (len(self.drift) >= STEADY or not (self.settling or self.fetching)) else None
+            within = [cell for cell in self.hanging if np.isfinite(spot(cell))] if len(self.drift) >= STEADY or not (self.settling or self.fetching) else ()
+            cell = min(within, key=spot, default=None)
             key = min(ready, key=ready.get, default=None)
             if key and (cell is None or ready[key] + LATER < spot(cell)):
                 ready.pop(key)
@@ -272,8 +273,7 @@ def main():
     sweep = Sweep(jobs, measured, record, Shelf(ROOT / "raw" / args.name / args.labels), drift, sharp=args.sharp)
     sweep.hire(covers_of(walls))
     saved = began
-    late = lambda: time.time() - began > args.seconds and not any(away((np.array(cell) + 0.5) * BLOCK) < args.radius for cell in sweep.left)
-    while sweep.step(away, late) is not None:
+    while sweep.step(lambda spot: away(spot) if away(spot) < args.radius or time.time() - began < args.seconds else np.inf) is not None:
         if time.time() - saved > 5:
             saved = time.time()
             record.save()

@@ -1,5 +1,6 @@
 import math
 import re
+from collections import defaultdict
 
 SURE = 0.6
 OPEN = 0.5
@@ -20,13 +21,15 @@ def listed(rows):
             continue
         name = FILING.sub("", place["name"])
         found.append(({**place, "name": name}, name != place["name"], sure))
-    kept = []
+    kept, named, doors = [], defaultdict(list), defaultdict(list)
     for place, filing, _ in sorted(found, key=lambda one: (one[1], -one[2], one[0]["name"])):
-        key = plain(place["name"])
-        near = [(plain(other["name"]), math.dist(other["at"], place["at"])) for other in kept]
-        if any(key == other and far < SAME for other, far in near):
-            continue
-        if filing and any(far < DOOR for _, far in near):
+        spot = place["at"]
+        same = named[plain(place["name"])]
+        east, north = (math.floor(side / DOOR) for side in spot)
+        beside = (other for across in (-1, 0, 1) for up in (-1, 0, 1) for other in doors.get((east + across, north + up), ()))
+        if any(math.dist(other, spot) < SAME for other in same) or (filing and any(math.dist(other, spot) < DOOR for other in beside)):
             continue
         kept.append(place)
+        same.append(spot)
+        doors[east, north].append(spot)
     return kept
