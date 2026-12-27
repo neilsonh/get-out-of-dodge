@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Feel } from './feel'
 import type { Person } from './person'
+import { crosses } from './inside'
 import { nearestOnSegment, type Ground, type Point } from './town'
 
 const STEADY = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -69,6 +70,16 @@ export class Walls {
         position.z = hit.z + (position.z - hit.z) * scale
       }
     }
+  }
+
+  step(position: THREE.Vector3, dx: number, dz: number, radius: number) {
+    const { x, z } = position
+    position.x += dx
+    position.z += dz
+    this.push(position, radius)
+    if (![...this.near(x, z), ...this.loose].some(([a, b]) => crosses([x, z], [position.x, position.z], a, b))) return
+    position.x = x
+    position.z = z
   }
 
   clear(x: number, z: number, radius: number) {
@@ -198,9 +209,7 @@ export class Player {
       const dz = (-Math.cos(this.yaw) * ahead - Math.sin(this.yaw) * right) / amount
       const steps = Math.ceil((speed * delta) / 0.25)
       for (let i = 0; i < steps; i++) {
-        this.position.x += (dx * speed * delta) / steps
-        this.position.z += (dz * speed * delta) / steps
-        this.walls.push(this.position, RADIUS)
+        this.walls.step(this.position, (dx * speed * delta) / steps, (dz * speed * delta) / steps, RADIUS)
       }
       heading = Math.atan2(dx, dz)
       if (locked) {

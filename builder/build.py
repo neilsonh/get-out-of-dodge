@@ -13,6 +13,7 @@ from rasterio.features import rasterize
 from shapely import wkb
 
 from grade import grade
+from listing import listed
 from outline import trace
 from roofs import scanned_roof
 from widths import measure
@@ -266,15 +267,15 @@ class Town:
 
     def places(self):
         result = []
-        for shape, name, kind, what in read_layer(
-            self.folder, "place", "names.primary, basic_category, taxonomy.primary"
+        for shape, name, kind, what, sure, status in read_layer(
+            self.folder, "place", "names.primary, basic_category, taxonomy.primary, confidence, operating_status"
         ):
             point = self.project(shape)
             if name and self.box.contains(point):
                 result.append(
-                    {"at": self.local(point.coords)[0], "name": name, "kind": kind, "what": what}
+                    ({"at": self.local(point.coords)[0], "name": name, "kind": kind, "what": what}, sure, status)
                 )
-        return result
+        return listed(result)
 
     def trees(self, buildings, roads):
         red, _, _, infrared = self.aerial.astype(np.float32)

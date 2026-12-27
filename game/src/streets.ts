@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { uncrowded } from './crowd'
 import { nearestOnSegment, nearestRoad, type Ground, type Lots, type Point, type Road, type TownData } from './town'
 
 export const STREETS = new Set(['trunk', 'primary', 'secondary', 'tertiary'])
@@ -65,14 +66,16 @@ function alongside(data: TownData, index: RoadIndex, step: number, offset: (road
 
 const chance = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
 
+const spotsOf = (data: TownData, spots: Spot[]) => uncrowded(spots, data.buildings.map(({ points }) => points))
+
 export function parkingSpots(data: TownData, index: RoadIndex, lots: Lots | null) {
   const curbs = lots && new Set(lots.parked.map((i) => data.roads[i]))
   const beside = alongside(data, index, 6.1, (road) => road.width / 2 - 1.2, 5, curbs).filter((spot) => spot.pick < 0.68)
-  if (!lots) return beside
+  if (!lots) return spotsOf(data, beside)
   const stalls = lots.stalls
     .map(([x, z, angle]) => ({ x, z, angle: chance(z, x) < 0.14 ? angle + Math.PI : angle, pick: chance(x, z) }))
     .filter((spot) => chance(spot.z + 7, spot.x) < FILLED)
-  return [...beside, ...stalls, ...lots.queue.map(([x, z, angle]) => ({ x, z, angle, pick: chance(x, z) }))]
+  return spotsOf(data, [...beside, ...stalls, ...lots.queue.map(([x, z, angle]) => ({ x, z, angle, pick: chance(x, z) }))])
 }
 
 const MAST = 6.5
@@ -136,5 +139,5 @@ export function addLamps(scene: THREE.Scene, data: TownData, ground: Ground, ind
     const turn = Math.atan2(road.x - x, road.z - z)
     return { x: x + Math.sin(turn) * 2.4, z: z + Math.cos(turn) * 2.4, reach: 21, bright: 1.1 }
   })
-  return { glow, glows }
+  return { glow, glows, lamps: spots.map(({ x, z }): Point => [x, z]) }
 }

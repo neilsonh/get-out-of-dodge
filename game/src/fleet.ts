@@ -195,7 +195,8 @@ export class Fleet {
     this.at.y += ((ahead + behind) / 2 + 0.11 - this.at.y) * share
     Object.assign(car, { x: this.at.x, z: this.at.z, angle: this.turn })
     car.body!.position.copy(this.at)
-    car.body!.rotation.set(-Math.atan2(ahead - behind, 2.8), this.turn, this.roll, 'YXZ')
+    const [left, right] = [1, -1].map((side) => this.ground.at(this.at.x + fz * side * car.half, this.at.z - fx * side * car.half))
+    car.body!.rotation.set(-Math.atan2(ahead - behind, 2.8), this.turn, this.roll + Math.atan2(left - right, car.half * 2), 'YXZ')
   }
 
   drive(delta: number, keys: Set<string>, [push, bend]: [number, number] = [0, 0]) {

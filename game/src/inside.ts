@@ -9,3 +9,7 @@ export function inside(points: Point[], x: number, z: number) {
   }
   return result
 }
+
+const side = (a: Point, b: Point, [x, z]: Point) => Math.sign((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]))
+
+export const crosses = (a: Point, b: Point, c: Point, d: Point) => side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b)

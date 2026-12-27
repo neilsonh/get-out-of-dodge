@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, post } from './backs'
 import type { Field } from './field'
 import { badge } from './icons'
+import { drivable } from './roofs'
 import type { Walls } from './player'
 import { pumpSpots } from './stations'
 import type { RoadIndex } from './streets'
@@ -38,8 +39,8 @@ export class Pumps {
   readonly spots: Point[]
 
   constructor(scene: THREE.Scene, data: TownData, ground: Ground, walls: Walls, field: Field, roads: RoadIndex, reached: (at: Point) => boolean) {
-    const drivable = data.roads.filter(({ width }) => width >= 5)
-    const streets = new NearRoads(drivable, 60)
+    const streetList = data.roads.filter(drivable)
+    const streets = new NearRoads(streetList, 60)
     this.spots = pumpSpots(data.places, (x, z) => !field.solid(x, z) && reached([x, z]) && !roads.covers(x, z, MARGIN), (x, z) => streets.nearest(x, z).distance)
     if (!this.spots.length) return
     const geometry = shape()
@@ -47,7 +48,7 @@ export class Pumps {
     const map = new THREE.CanvasTexture(badge('gas'))
     map.colorSpace = THREE.SRGBColorSpace
     for (const [x, z] of this.spots) {
-      const road = nearestRoad(drivable, x, z)
+      const road = nearestRoad(streetList, x, z)
       const long = Math.hypot(road.dx, road.dz) || 1
       const [dx, dz] = [road.dx / long, road.dz / long]
       const body = new THREE.Mesh(geometry, material)

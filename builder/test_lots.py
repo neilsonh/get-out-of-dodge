@@ -56,6 +56,15 @@ def test_waiting_cars_stop_before_the_crossing_in_their_own_lane():
         assert (math.sin(angle) * -x + math.cos(angle) * -z) > 0
 
 
+def test_one_lane_is_always_open_at_a_light():
+    _, held = signals([(0, 0)], [ACROSS, UP])
+    for line, road, at, turn in held:
+        lanes = lane_count(road, False)
+        cars = queues([(line, road, at, turn)], {})
+        across = {round(z if abs(math.sin(angle)) > 0.5 else x) for x, z, angle in cars}
+        assert lanes == 1 or len(across) < lanes
+
+
 def test_lanes_follow_the_width():
     assert lane_count(MAIN, False) == 2
     assert lane_count({**MAIN, "width": 13, "oneway": True}, False) == 4

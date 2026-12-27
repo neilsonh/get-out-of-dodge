@@ -9,6 +9,18 @@ export const NARROW = 3
 
 type Block = Pick<Building, 'points'>
 
+const boxes = new WeakMap<Block['points'], [number, number, number, number]>()
+
+function bounds({ points }: Block) {
+  let box = boxes.get(points)
+  if (!box) {
+    const [xs, zs] = [points.map(([x]) => x), points.map(([, z]) => z)]
+    box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]
+    boxes.set(points, box)
+  }
+  return box
+}
+
 export function span({ points }: Block, edge: number) {
   const [a, b] = [points[edge], points[(edge + 1) % points.length]]
   return Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -18,10 +30,16 @@ export function opposite({ points }: Block, edge: number, others: Block[]) {
   const [a, b] = [points[edge], points[(edge + 1) % points.length]]
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const out = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length]
+  const [left, right] = [Math.min(a[0], b[0]) - TIGHT, Math.max(a[0], b[0]) + TIGHT]
+  const [back, front] = [Math.min(a[1], b[1]) - TIGHT, Math.max(a[1], b[1]) + TIGHT]
+  const close = others.filter((other) => {
+    const [x0, z0, x1, z1] = bounds(other)
+    return x1 > left && x0 < right && z1 > back && z0 < front
+  })
   const gaps = [0.2, 0.5, 0.8].map((along) => {
     const [x, z] = [a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along]
     for (let far = STEP; far <= TIGHT; far += STEP) {
-      if (others.some((other) => inside(other.points, x + out[0] * far, z + out[1] * far))) return far
+      if (close.some((other) => inside(other.points, x + out[0] * far, z + out[1] * far))) return far
     }
     return Infinity
   })

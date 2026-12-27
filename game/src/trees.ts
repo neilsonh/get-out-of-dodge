@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Herd, type Part } from './herd'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { trunk } from './stumps'
 import type { Ground, Tree, TownData } from './town'
 
 const SECTOR = 400
@@ -390,7 +391,7 @@ export function addTrees(scene: THREE.Scene, data: TownData, ground: Ground, mea
       if (kind) color.setHSL(0.25 + variety * 0.04, 0.18, 0.2 + variety * 0.07)
       else color.setHSL(0.19 + variety * 0.06, 0.25, 0.27 + variety * 0.1)
       color.toArray(crown.colors, i * 3)
-      const thick = Math.min(0.5, 0.06 + height * 0.0125)
+      const thick = trunk(height)
       const tall = height - deep * (kind ? 0.12 : 0.38)
       matrix.compose(at.set(x, base + tall / 2 - 0.2, z), turn, scale.set(thick, tall + 0.4, thick)).toArray(stem.matrices, i * 16)
       color.setHSL(0.07 + variety * 0.03, 0.12 + variety * 0.08, 0.3 + variety * 0.12).toArray(stem.colors, i * 3)

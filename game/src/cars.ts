@@ -451,7 +451,8 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
       const ahead = ground.at(x + Math.sin(angle) * reach, z + Math.cos(angle) * reach)
       const behind = ground.at(x - Math.sin(angle) * reach, z - Math.cos(angle) * reach)
       dummy.position.set(x, (ahead + behind) / 2 + 0.11, z)
-      dummy.rotation.set(-Math.atan2(ahead - behind, reach * 2), angle, 0)
+      const [left, right] = [1, -1].map((side) => ground.at(x + Math.cos(angle) * side * design.half, z - Math.sin(angle) * side * design.half))
+      dummy.rotation.set(-Math.atan2(ahead - behind, reach * 2), angle, Math.atan2(left - right, design.half * 2))
       dummy.updateMatrix()
       dummy.matrix.toArray(matrices, i * 16)
       const coat = PAINTS[Math.floor(pick * 997) % PAINTS.length]

@@ -1,17 +1,20 @@
 import * as THREE from 'three'
+import { tradeOf } from './goods'
+import { airy } from './roofs'
 import { inside, nearestOnSegment, type Building, type Ground, type Place, type TownData } from './town'
 
 const REACH = 110
+const [NEAREST, FARTHEST] = [10, 25]
 
 export function matchPlaces(data: TownData) {
   const matches = new Map<Building, Place[]>()
+  const blocks = data.buildings.filter((building) => !airy(building)).map((building) => ({ building, box: new THREE.Box2().setFromPoints(building.points.map(([x, z]) => new THREE.Vector2(x, z))) }))
   for (const place of data.places) {
     const [x, z] = place.at
     let best: Building | null = null
-    let distance = 10
-    for (const building of data.buildings) {
-      const [bx, bz] = building.points[0]
-      if (Math.abs(bx - x) > 90 || Math.abs(bz - z) > 90) continue
+    let distance = tradeOf(place.kind, place.what, place.name) ? FARTHEST : NEAREST
+    for (const { building, box } of blocks) {
+      if (x < box.min.x - distance || x > box.max.x + distance || z < box.min.y - distance || z > box.max.y + distance) continue
       if (inside(building.points, x, z)) {
         best = building
         break

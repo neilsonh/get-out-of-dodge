@@ -32,7 +32,8 @@ APART = 40
 WIDE = 17
 LANE = 3.5
 LINE = 7.5
-QUEUED = 5
+QUEUED = 3
+ALONE = 0.35
 STOP = 7
 CURB = 7
 SHOPS = 0.35
@@ -209,7 +210,10 @@ def queues(held, parked):
         if road["kind"] not in MAINS:
             continue
         lanes = lane_count(road, parked.get(id(road), False))
+        empty = int(rng.integers(lanes)) if lanes > 1 or rng.random() > ALONE else -1
         for lane in range(lanes):
+            if lane == empty:
+                continue
             middle = (lane + 0.5) * LANE
             off = middle - lanes * LANE / 2 if road.get("oneway") else middle + (LANE / 2 if road["width"] >= WIDE else 0.2)
             for place in range(int(rng.integers(1, QUEUED + 1))):

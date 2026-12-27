@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
 import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideWall, streetFronts, type SideWall } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
+import { airy } from './roofs'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
 import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
 import { roomGlass, SURFACES, type Materials, type Surface } from './materials'
@@ -439,6 +440,7 @@ export function addBuildings(
   const streets = new NearRoads(data.roads.filter((road) => road.width >= 4), 45)
   const distant = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), FAR)
   for (const building of data.buildings) {
+    if (airy(building)) continue
     const own = (fronts.get(building.id) ?? []).filter((front) => !bare.has(edgeKey(building.id, front.edge)))
     const shop = shops.has(building)
     const row = !building.gable && !building.shell

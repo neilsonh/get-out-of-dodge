@@ -25,7 +25,10 @@ import { sounds } from './sound'
 import { addRim } from './rim'
 import { shelve } from './goods'
 import { Pumps } from './pumps'
-import { standOff } from './gates'
+import { busiest, standOff } from './gates'
+import { addCanopies } from './canopies'
+import { airy, drivable } from './roofs'
+import { stumps } from './stumps'
 import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game } from './game'
@@ -76,6 +79,8 @@ const look = new Look(renderer, scene, camera)
 
 look.horizon = await addHorizon(scene, name, data, Look.SUN)
 const matches = matchPlaces(data)
+const canopies = addCanopies(scene, data, ground)
+const solid = data.buildings.filter((building) => !airy(building))
 const roads = new RoadIndex(data.roads)
 const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
 addRoads(scene, data, ground, roads, materials, laid, earth, lots)
@@ -83,10 +88,10 @@ const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shr
 const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
 addSignals(scene, lots?.signals ?? [], ground)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
-const { glow: lamps, glows } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
+const { glow: lamps, glows, lamps: poles } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
 await addProps(scene, props, ground, data)
 const backs = addBacks(scene, data, matches, cars, roads, ground)
-const wallPhotos = !drawn ? await loadWallPhotos(name) : []
+const wallPhotos = !drawn ? (await loadWallPhotos(name)).filter(({ building }) => !airy(data.buildings[building])) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const seenSides = !drawn ? await loadSides(name) : []
 const sideTones = new Map(seenSides.map((side) => [`${data.buildings[side.building].id}:${side.edge}`, side]))
@@ -101,28 +106,31 @@ const bare = new Map<string, Covered>(
 const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)
-const walls = new Walls([...data.buildings, ...cars, ...backs])
+const blocks = [...stumps(laid?.trees ?? data.trees.map(([x, z, height]) => [x, z, height, 0, 0]), props, poles, (lots?.signals ?? []).map(([x, z]) => [x, z]), cars), ...canopies]
+const walls = new Walls([...blocks, ...cars, ...backs, ...solid])
 const player = new Player(ground, walls, data.size, canvas, person)
-const field = new Field(data.size, data.buildings.map(({ points }) => points), [...cars, ...backs].map(({ points }) => points))
+const field = new Field(data.size, solid.map(({ points }) => points), [...cars, ...backs].map(({ points }) => points))
 addRim(scene, ground, data.size, (x, z) => field.solid(x, z))
 const shops = findShops(data, matches, field)
+for (const { points } of blocks) field.block(points)
 const storefronts = new Storefronts(scene, shops, ground)
 scene.add(player.body)
 
 const main = data.roads.filter((road) => road.kind === 'primary' || road.kind === 'secondary')
-const drivable = data.roads.filter((road) => road.width >= 5)
-let start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
+const streetsOnly = data.roads.filter(drivable)
+let start = nearestRoad(query.has('any') ? streetsOnly : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
+if (!query.has('x')) start = busiest(start, main.length ? main : streetsOnly, shops.map(({ door }) => door), (x, z) => !field.solid(x, z))
 const reached = field.reachable(start.x, start.z)
 const posts = addPosts(scene, data, ground, walls, field, roads, reached)
 shops.push(...posts.shops)
-if (!query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), drivable, reached)
+if (!query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
 shelve(shops, [start.x, start.z], reached)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
-player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(drivable, here), shown, here)
+player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(streetsOnly, here), shown, here)
 player.body.rotation.y = player.yaw + Math.PI
 
 const eye = query.get('eye')?.split(',').map(Number)
@@ -137,7 +145,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size })
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (pack) game.unpack(pack)
