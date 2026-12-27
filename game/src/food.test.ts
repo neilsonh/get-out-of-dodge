@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BAG, foodNamed, menuOf, MENUS, Pockets, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
+import { BAG, foodNamed, kitchen, menuOf, MENUS, Pockets, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
 import { ICONS } from './icons.ts'
 
 const seeded = (seed: number) => {
@@ -40,7 +40,8 @@ test('every shelf has something cheap, differs between games, and never repeats 
 
 test('restaurants cook what they are, by category and then by name', () => {
   const cooks = (what: string, name = '') => menuOf('meals', what, name)
-  assert.deepEqual(['mexican_restaurant', 'sushi_restaurant', 'dim_sum_restaurant', 'thai_restaurant', 'pizza_restaurant', 'steakhouse', 'cheesesteak_restaurant', 'southern_american_restaurant', 'american_restaurant', 'bakery', 'ice_cream_shop', 'diner', 'delicatessen', 'indian_restaurant'].map((what) => cooks(what)), ['mexican', 'japanese', 'chinese', 'southeast', 'pizza', 'steak', 'deli', 'barbecue', 'grill', 'bakery', 'dessert', 'breakfast', 'deli', 'indian'])
+  assert.deepEqual(['mexican_restaurant', 'sushi_restaurant', 'dim_sum_restaurant', 'thai_restaurant', 'pizza_restaurant', 'steakhouse', 'cheesesteak_restaurant', 'southern_american_restaurant', 'american_restaurant', 'bakery', 'ice_cream_shop', 'diner', 'delicatessen', 'indian_restaurant'].map((what) => cooks(what)), ['mexican', 'japanese', 'chinese', 'thai', 'pizza', 'steak', 'deli', 'barbecue', 'grill', 'bakery', 'dessert', 'breakfast', 'deli', 'indian'])
+  assert.deepEqual(['vietnamese_restaurant', 'korean_restaurant', 'poke_restaurant', 'peruvian_restaurant', 'german_restaurant', 'basque_restaurant', 'argentine_restaurant', 'pan_asian_restaurant'].map((what) => cooks(what)), ['vietnamese', 'korean', 'hawaiian', 'latin', 'german', 'spanish', 'latin', 'asian'])
   assert.equal(cooks('restaurant', 'El Taco Loco'), 'mexican')
   assert.equal(cooks('italian_restaurant', 'Pizza Palace'), 'italian')
   assert.equal(cooks('restaurant', 'The Diggins'), 'house')
@@ -48,6 +49,15 @@ test('restaurants cook what they are, by category and then by name', () => {
   assert.equal(menuOf('food', 'grocery_store'), 'grocery')
   assert.equal(menuOf('bar', 'liquor_store'), 'liquor')
   assert.equal(menuOf('clothes', 'clothing_store'), null)
+})
+
+test('each kind of restaurant has its own name and its own giant meal', () => {
+  const kinds = ['thai_restaurant', 'chinese_restaurant', 'american_restaurant', 'restaurant'].map((what) => kitchen({ trade: 'meals', what, name: 'Moon' }))
+  assert.deepEqual(kinds.map(({ label }) => label), ['Thai', 'Chinese', 'Burgers', 'American'])
+  assert.equal(new Set(kinds.map(({ feast }) => feast)).size, 4)
+  const shop = { trade: 'meals' as Trade, what: 'thai_restaurant', name: 'Moon', door: [0, 0] as [number, number], goods: [] as Good[] }
+  shelve([shop], [0, 0], undefined, seeded(3))
+  assert.equal(shop.goods.filter(({ perk }) => perk === 'tough').length, 1)
 })
 
 test('bandages are always at the places that would have them', () => {

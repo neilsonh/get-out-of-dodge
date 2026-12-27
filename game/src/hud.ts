@@ -2,7 +2,7 @@ import type { Game } from './game'
 import { picture } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
-import { BLOWS, SHOTS, TRADES, type Thrown } from './goods'
+import { BLOWS, kitchen, SHOTS, TRADES, type Thrown } from './goods'
 import { bearing } from './harm'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -113,7 +113,7 @@ export class Hud {
       row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
       list.append(row)
     })
-    const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
+    const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : kitchen(near).label ?? TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
     const keys = document.createElement('footer')
     for (const [press, shape, does] of [['Choose', 'choose', 'Choose'], ...(rows.length > SHOWN ? [['Kind', 'next', 'Next kind']] : []), ['Buy', 'buy', 'Buy'], ['Close', 'close', 'Close']]) {
       const hint = document.createElement('span')
