@@ -18,6 +18,7 @@ from outline import trace
 from parts import STORY, assemble, belongs, dressed, painted
 from pits import without_pits
 from roofs import scanned_roof
+from scan import levels
 from start import start
 from widths import measure
 
@@ -217,7 +218,7 @@ class Town:
         whole = roof[0] and roof[1] and not pieces
         if whole:
             pieces = [(polygon, height, None, floors, *roof, *look)]
-        measured = None if whole or self.under_trees(key, height) else self.measured.get(key, {}).get("middle")
+        measured = None if whole or self.under_trees(key, height) else (self.measured.get(key) or {}).get("middle")
         body, tops = assemble(polygon, pieces, height, measured)
         return body, [
             {
@@ -238,6 +239,12 @@ class Town:
             "faces": faces.ravel().tolist(),
             "rim": [round(float(h), 2) for h in heights[:edge]],
         }
+
+    def measure_apart(self, found, ids):
+        shared = {key for (_, key, *_), own in zip(found, ids) if own != key}
+        for (polygon, key, *_), own in zip(found, ids):
+            if key in shared and self.scan is not None:
+                self.measured[own] = levels(polygon, self.scan, self.bounds)
 
     def buildings(self):
         found = []
@@ -270,6 +277,7 @@ class Town:
             ]
         result = []
         ids = distinct([key for _, key, *_ in found])
+        self.measure_apart(found, ids)
         for (polygon, key, height, name, use, floors, roof, look), drawn, own in zip(found, mapped, ids):
             ring = list(polygon.exterior.coords)[:-1]
             around = self.heights(ring)
@@ -282,14 +290,15 @@ class Town:
                 and polygon.area < 380
                 and polygon.area / rectangle.area > 0.8
             )
-            wall, ridge = self.shape_height(key, height, polygon.area, gabled, floors)
+            wall, ridge = self.shape_height(own, height, polygon.area, gabled, floors)
             in_row = neighbors >= 2
-            shell = (
-                None if gabled or in_row else self.shell(key, height, polygon)
-            )
+            own_parts = pieces.get(key, [])
+            body, tops = self.risen(own, drawn, height, floors, roof, look, own_parts) if own_parts and not gabled else (None, [])
+            shell = None if gabled or in_row or tops else self.shell(own, height, polygon)
             if shell:
                 wall = min(shell["rim"])
-            body, tops = (None, []) if gabled or shell else self.risen(key, drawn, height, floors, roof, look, pieces.get(key, []))
+            if not own_parts and not gabled and not shell:
+                body, tops = self.risen(own, drawn, height, floors, roof, look, own_parts)
             if tops:
                 wall, ridge = body, None
             result.append(

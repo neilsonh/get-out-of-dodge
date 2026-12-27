@@ -25,9 +25,11 @@ from endpoints import (
 )
 from far import pull_far, squares
 from overture import connect, files
+from settled import COARSE, settled
 
 ATTEMPTS = 5
 PIECES = 5
+YEARS_BACK = 3
 QUICK = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_CHUNK_SIZE": 524288, "GDAL_HTTP_MAX_RETRY": 3, "GDAL_HTTP_RETRY_DELAY": 1}
 LAYERS = "building", "building_part", "segment", "place", "water", "land_use", "infrastructure"
 FRINGE = 4000
@@ -106,11 +108,11 @@ def pull_fine_elevation(area, folder):
     return f"{area.size}x{area.size}"
 
 
-def newest_photos(area):
+def photos_by_year(area):
     search = {
         "collections": ["naip"],
         "bbox": area.degrees,
-        "limit": 50,
+        "limit": 100,
         "sortby": [{"field": "datetime", "direction": "desc"}],
     }
     request = urllib.request.Request(
@@ -121,22 +123,22 @@ def newest_photos(area):
     photos = json.loads(fetch(request))["features"]
     if not photos:
         raise RuntimeError("no aerial photos here")
-    year = photos[0]["properties"]["datetime"][:4]
-    return [
-        photo["assets"]["image"]["href"]
-        for photo in photos
-        if photo["properties"]["datetime"].startswith(year)
-    ]
+    years = {}
+    for photo in photos:
+        years.setdefault(photo["properties"]["datetime"][:4], []).append(photo["assets"]["image"]["href"])
+    return [years[year] for year in sorted(years, reverse=True)]
 
 
-def pull_aerial(area, folder):
-    token = json.loads(fetch(AERIAL_TOKEN))["token"]
-    side = area.size * 2
+def photographed(area, links, token, side, rows=None, columns=None):
     transform = from_bounds(*area.meters, side, side)
-    pixels = np.zeros((4, side, side), "uint8")
-    links = newest_photos(area)
+    rows, columns = rows or slice(0, side), columns or slice(0, side)
+    pixels = np.zeros((4, rows.stop - rows.start, columns.stop - columns.start), "uint8")
     step = side // PIECES
-    windows = [Window(column, row, step, step) for row in range(0, side, step) for column in range(0, side, step)]
+    windows = [
+        Window(column, row, min(step, columns.stop - column), min(step, rows.stop - row))
+        for row in range(rows.start, rows.stop, step)
+        for column in range(columns.start, columns.stop, step)
+    ]
 
     def read(link, window):
         with rasterio.Env(**QUICK), rasterio.open(f"{link}?{token}") as photo:
@@ -144,8 +146,8 @@ def pull_aerial(area, folder):
                 return view.read(window=window)
 
     def fill(window):
-        rows, columns = window.toslices()
-        spot = pixels[:, rows, columns]
+        top, left = window.row_off - rows.start, window.col_off - columns.start
+        spot = pixels[:, top : top + window.height, left : left + window.width]
         for link in links:
             empty = spot.max(axis=0) == 0
             if not empty.any():
@@ -154,6 +156,32 @@ def pull_aerial(area, folder):
 
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(fill, windows))
+    return pixels
+
+
+def shrunk(pixels):
+    bands, high, wide = pixels.shape
+    return pixels.reshape(bands, high // COARSE, COARSE, wide // COARSE, COARSE).mean((2, 4)).astype("uint8")
+
+
+def pull_aerial(area, folder):
+    token = json.loads(fetch(AERIAL_TOKEN))["token"]
+    side = area.size * 2
+    newest, *older = photos_by_year(area)
+    pixels = photographed(area, newest, token, side)
+
+    def earlier(links):
+        return (
+            lambda: photographed(area, links, token, side // COARSE),
+            lambda rows, columns: photographed(area, links, token, side, rows, columns),
+        )
+
+    note = ""
+    try:
+        pixels, mended = settled(pixels, map(earlier, older[:YEARS_BACK]), shrunk)
+        note = f", {mended} square metres of digging replaced"
+    except (OSError, RasterioIOError) as problem:
+        note = f", older photos unread: {type(problem).__name__}"
     with rasterio.open(
         folder / "aerial.tif",
         "w",
@@ -163,11 +191,11 @@ def pull_aerial(area, folder):
         count=4,
         dtype="uint8",
         crs=area.epsg,
-        transform=transform,
+        transform=from_bounds(*area.meters, side, side),
     ) as target:
         target.write(pixels)
     missing = (pixels.max(axis=0) == 0).mean()
-    return f"{side}x{side}, {missing:.1%} missing, from {links[0].split('/')[-1]}"
+    return f"{side}x{side}, {missing:.1%} missing, from {newest[0].split('/')[-1]}{note}"
 
 
 def pull_outskirts(area, folder):

@@ -17,7 +17,9 @@ import shapely
 from pyproj import Transformer
 from shapely import wkb
 
+from cranes import without_cranes
 from endpoints import SCAN_INDEX, SCANS
+from surface import utah
 
 ROOT = Path(__file__).parent.parent
 SPACING = 0.6
@@ -133,20 +135,42 @@ def measure(folder, project):
     keys = scan.nodes(window, scale)
     side = int((bounds.right - bounds.left) / CELL)
     surface = np.full(side * side, -np.inf, "f4")
-    classes = np.zeros(32, int)
     with ThreadPoolExecutor(8) as pool:
-        for x, y, z, kind in pool.map(scan.points, keys):
+        for x, y, z, _ in pool.map(scan.points, keys):
             x, y = to_town.transform(x, y)
             column = ((x - bounds.left) / CELL).astype(int)
             row = ((bounds.top - y) / CELL).astype(int)
             keep = (column >= 0) & (column < side) & (row >= 0) & (row < side)
             np.maximum.at(surface, row[keep] * side + column[keep], z[keep])
-            classes += np.bincount(np.minimum(kind[keep], 31), minlength=32)
     surface = surface.reshape(side, side)
     repeat = round(1 / CELL)
     height = surface - ground.repeat(repeat, 0).repeat(repeat, 1)
     height[~np.isfinite(height)] = np.nan
-    return height, bounds, crs, classes, len(keys)
+    return height, bounds, crs
+
+
+def levels(shape, height, bounds):
+    inner = shape.buffer(-0.7)
+    if inner.is_empty:
+        return None
+    left, bottom, right, top = inner.bounds
+    x, y = (grid.ravel() for grid in np.meshgrid(np.arange(left, right, CELL), np.arange(bottom, top, CELL)))
+    within = shapely.contains_xy(inner, x, y)
+    column = ((x[within] - bounds.left) / CELL).astype(int)
+    row = ((bounds.top - y[within]) / CELL).astype(int)
+    valid = (column >= 0) & (column < height.shape[1]) & (row >= 0) & (row < height.shape[0])
+    values = height[row[valid], column[valid]]
+    values = values[np.isfinite(values) & (values > 1.5)]
+    if len(values) < 12:
+        return None
+    low, middle, high, peak = np.percentile(values, [15, 50, 90, 99])
+    return {
+        "eave": round(float(low), 2),
+        "middle": round(float(middle), 2),
+        "high": round(float(high), 2),
+        "peak": round(float(peak), 2),
+        "samples": len(values),
+    }
 
 
 def building_heights(folder, height, bounds, crs):
@@ -162,35 +186,20 @@ def building_heights(folder, height, bounds, crs):
             wkb.loads(bytes(data)),
             lambda xy: np.column_stack(to_town.transform(xy[:, 0], xy[:, 1])),
         )
-        inner = shape.buffer(-0.7)
-        if inner.is_empty:
-            continue
-        left, bottom, right, top = inner.bounds
-        xs = np.arange(left, right, CELL)
-        ys = np.arange(bottom, top, CELL)
-        x, y = (grid.ravel() for grid in np.meshgrid(xs, ys))
-        within = shapely.contains_xy(inner, x, y)
-        column = ((x[within] - bounds.left) / CELL).astype(int)
-        row = ((bounds.top - y[within]) / CELL).astype(int)
-        valid = (
-            (column >= 0)
-            & (column < height.shape[1])
-            & (row >= 0)
-            & (row < height.shape[0])
-        )
-        values = height[row[valid], column[valid]]
-        values = values[np.isfinite(values) & (values > 1.5)]
-        if len(values) < 12:
-            continue
-        low, middle, high, peak = np.percentile(values, [15, 50, 90, 99])
-        result[key] = {
-            "eave": round(float(low), 2),
-            "middle": round(float(middle), 2),
-            "high": round(float(high), 2),
-            "peak": round(float(peak), 2),
-            "samples": len(values),
-        }
+        found = levels(shape, height, bounds)
+        if found:
+            result[key] = found
     return result, len(rows)
+
+
+def surveys(folder, chosen=None):
+    for project in [chosen] if chosen else find_projects(folder):
+        yield project, project, *measure(folder, project)
+    if not chosen:
+        with rasterio.open(folder / "elevation.tif") as source:
+            side = int((source.bounds.right - source.bounds.left) / CELL)
+        for name, *found in utah(folder, folder / STORE, fetch, side):
+            yield name, "", *found
 
 
 def main():
@@ -201,29 +210,27 @@ def main():
     folder = ROOT / "raw" / args.name
     start = time.time()
     (folder / STORE).mkdir(exist_ok=True)
-    for project in [args.project] if args.project else find_projects(folder):
-        height, bounds, crs, classes, tiles = measure(folder, project)
+    for name, points, height, bounds, crs in surveys(folder, args.project):
+        height = without_cranes(height)
         result, total = building_heights(folder, height, bounds, crs)
         if not stripped(len(result), total):
             break
-        print(f"{project} only holds bare ground")
+        print(f"{name} only holds bare ground")
         shutil.rmtree(folder / STORE)
         (folder / STORE).mkdir()
     else:
-        for name in ("height.npy", "heights.json"):
-            (folder / name).unlink(missing_ok=True)
+        for stale in ("height.npy", "heights.json"):
+            (folder / stale).unlink(missing_ok=True)
         (folder / "scan.txt").write_text("")
         print("no usable laser scan covers this place")
         return
-    (folder / "scan.txt").write_text(project)
+    (folder / "scan.txt").write_text(points)
     np.save(folder / "height.npy", height.astype("f2"))
     (folder / "heights.json").write_text(json.dumps(result))
     print(
-        f"{tiles} tiles, {classes.sum():,} points, "
-        f"{np.isfinite(height).mean():.0%} of cells filled, "
+        f"{name}: {np.isfinite(height).mean():.0%} of cells filled, "
         f"{len(result)}/{total} buildings measured in {time.time() - start:.0f}s"
     )
-    print("classes", {i: int(n) for i, n in enumerate(classes) if n})
 
 
 if __name__ == "__main__":
