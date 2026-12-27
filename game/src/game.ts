@@ -24,6 +24,7 @@ import type { Player, Walls } from './player'
 import { Rounds, wave } from './rounds'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
+import type { Police } from './cast'
 import type { Local } from './locals'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
@@ -40,8 +41,7 @@ export interface Prompt {
 const ASSISTED = 45
 const CHEST = 1.3
 const DOOR = 3.5
-const POOL = 28
-const SWAT = 4
+export const [PATROL, RIOT, SWAT] = [24, 4, 4]
 const HEARD = 60
 const FORGET = 6
 const TIP = 22
@@ -72,6 +72,7 @@ export interface World {
   cars: Parked[]
   size: number
   bustle: Bustle
+  police: Police
 }
 
 function blades(): Record<Melee, THREE.Object3D> {
@@ -254,9 +255,9 @@ export class Game {
   constructor(private world: World) {
     const { person, scene, player, roads } = world
     const gates = world.shops.filter(({ trade }) => trade === 'army')
-    const squad = gates.length ? person.officers(SQUAD, 0, true).map((officer) => new Cop(officer)) : []
+    const squad = gates.length ? person.soldiers(SQUAD).map((officer) => new Cop(officer)) : []
     this.sentries = new Sentries(squad, gates, world.ground, world.walls, world.field)
-    this.cops = [...person.officers(POOL, SWAT).map((officer) => new Cop(officer)), ...squad]
+    this.cops = [...[world.police.patrol, world.police.riot, world.police.swat].flat().map((officer) => new Cop(officer)), ...squad]
     for (const { person: officer, shield, sign, guns } of this.cops) scene.add(officer.body, shield, sign, guns.glock.model.body, guns.mp5.model.body)
     for (const item of Object.values(this.blades)) {
       person.wield(item)
@@ -1148,9 +1149,10 @@ export class Game {
     const { health, runners, walk, run, armed, shield, swat } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
-    const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT, POOL)) : undefined
-    const cop = heavy ?? free(this.cops.slice(0, POOL - SWAT))
-    const kind: Kind = heavy ? 'swat' : luck < swat + shield ? 'shield' : 'patrol'
+    const heavy = luck < swat ? free(this.cops.slice(PATROL + RIOT, PATROL + RIOT + SWAT)) : undefined
+    const riot = !heavy && luck < swat + shield ? free(this.cops.slice(PATROL, PATROL + RIOT)) : undefined
+    const cop = heavy ?? riot ?? free(this.cops.slice(0, PATROL))
+    const kind: Kind = heavy ? 'swat' : riot ? 'shield' : 'patrol'
     if (!cop) return false
     const { x, z } = player.position
     const fair = ([sx, sz]: Point) => {

@@ -5,6 +5,7 @@ import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { Bustle } from './bustle'
+import { loadCast } from './cast'
 import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
@@ -34,7 +35,7 @@ import { airy, drivable } from './roofs'
 import { stumps } from './stumps'
 import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
-import { Game } from './game'
+import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
 import type { Pack } from './trip'
 import type { Place } from './places'
@@ -57,13 +58,13 @@ element('loading-name').textContent = label
 loaded(0.08)
 
 const { data, ground } = await loadTown(name)
-const [fronts, shapes, objects, materials, person, crowd, photo] = await Promise.all([
+const [fronts, shapes, objects, materials, person, { locals, police }, photo] = await Promise.all([
   !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
   loadList<Shape>(name, 'shapes'),
   loadList<StreetObject>(name, 'objects'),
   loadMaterials(),
   Person.load(),
-  Person.crowd(),
+  loadCast(PATROL, RIOT, SWAT),
   new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
 ])
 performance.mark('files')
@@ -140,7 +141,7 @@ player.body.rotation.y = player.yaw + Math.PI
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
-const bustle = new Bustle(scene, net, walks, crowd, shops, ground, field, walls)
+const bustle = new Bustle(scene, net, walks, locals, shops, ground, field, walls)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
 const eye = query.get('eye')?.split(',').map(Number)
@@ -155,7 +156,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police })
 bustle.fill(player.position.x, player.position.z)
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null

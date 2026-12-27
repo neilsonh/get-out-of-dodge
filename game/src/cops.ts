@@ -155,7 +155,7 @@ export class Cop {
   constructor(readonly person: Person) {
     person.body.visible = this.shield.visible = this.sign.visible = false
     this.sign.scale.setScalar(0.42)
-    person.grip(this.stick)
+    person.wield(this.stick)
   }
 
   get standing() {
@@ -185,8 +185,8 @@ export class Cop {
     this.dropped = null
     this.guns.glock.model.body.visible = armed && kind !== 'swat'
     this.guns.mp5.model.body.visible = armed && kind === 'swat'
-    this.person.curl('R', 0)
-    this.person.curl('L', 0)
+    this.person.curl('R', armed ? 1 : 1.25, armed ? 0.7 : 1.25)
+    this.person.curl('L', kind === 'shield' ? 1.25 : armed ? 0.9 : 0.35)
     this.stick.visible = !armed
     const { body } = this.person
     body.visible = true

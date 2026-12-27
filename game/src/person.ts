@@ -8,19 +8,15 @@ import { wrap, type Hold } from './fingers'
 import { articulate, flex } from './joints'
 import { smooth } from './smooth'
 
-const FOLDER = '/shared/people'
+export const FOLDER = '/shared/people'
 const SHARP = 2048
 const MOVES = ['idle', 'walk', 'run', 'sprint'] as const
 type Point3 = [number, number, number]
 export type Move = (typeof MOVES)[number]
 
-const CAST = ['f001', 'm007', 'f008', 'm012', 'f006', 'm006', 'f005', 'm004', 'f003', 'm110', 'f009', 'm112', 'f012', 'm009', 'f016', 'm010']
-const TALL = [1, 1.05, 0.95, 0.98, 1.02, 1.03, 0.97, 1, 0.94, 1.02, 1.03, 1.06, 0.96, 0.97, 0.99, 1.01]
-const BALD = ['m007', 'm012', 'm110', 'm112', 'm010']
+export const paces = new WeakMap<THREE.AnimationClip, number>()
 
-const paces = new WeakMap<THREE.AnimationClip, number>()
-
-function still(clip: THREE.AnimationClip) {
+export function still(clip: THREE.AnimationClip) {
   clip.tracks = clip.tracks.filter((track) => !track.name.startsWith('MotionExtractionHelper'))
   for (const track of clip.tracks) {
     if (!track.name.endsWith('.position')) continue
@@ -38,25 +34,14 @@ function still(clip: THREE.AnimationClip) {
   return clip
 }
 
-const root = (clip: THREE.AnimationClip) => clip.tracks.find(({ name }) => /^Bip0?1\.position$/.test(name))!
-
-function fitted(clips: THREE.AnimationClip[], body: THREE.Object3D) {
-  const hips = body.getObjectByName('Bip01')!.position.toArray()
-  const up = hips.reduce((best, far, axis) => (Math.abs(far) > Math.abs(hips[best]) ? axis : best), 0)
-  const { values } = root(clips[0])
-  const heights = Array.from({ length: values.length / 3 }, (_, i) => values[i * 3 + up])
-  const size = hips[up] / (heights.reduce((sum, high) => sum + high, 0) / heights.length)
-  return clips.map((clip) => {
-    const own = clip.clone()
-    own.tracks = own.tracks.filter((track) => track.name.endsWith('.quaternion') || track === root(own))
-    root(own).values.forEach((far, i, all) => (all[i] = far * size))
-    const pace = paces.get(clip)
-    if (pace) paces.set(own, pace * size)
-    return own
-  })
+export function handsfree(clip: THREE.AnimationClip) {
+  const free = new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter(({ name }) => !/Finger/.test(name)))
+  const pace = paces.get(clip)
+  if (pace !== undefined) paces.set(free, pace)
+  return free
 }
 
-function quietly() {
+export function quietly() {
   const quiet = new THREE.LoadingManager()
   quiet.setURLModifier((url) => (/\.tga$/i.test(url) ? 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=' : url))
   quiet.addHandler(/\.tga$/i, new THREE.TextureLoader(quiet))
@@ -222,62 +207,8 @@ function fatigues(cloth: THREE.Texture, face: Face) {
   })
 }
 
-function uniformed(cloth: THREE.Texture, face: Face) {
-  return drawn(cloth, (pen) => {
-  const wash = (mode: GlobalCompositeOperation, color: string, areas: number[][]) => {
-    pen.globalCompositeOperation = mode
-    pen.fillStyle = color
-    for (const [x, y, wide, tall] of areas) pen.fillRect(x, y, wide, tall)
-    pen.globalCompositeOperation = 'source-over'
-  }
-  const jeans = [[0, 0, 212, 306], [488, 0, 212, 306]]
-  const shirt = [[212, 0, 276, 620], [0, 306, 216, 98], [486, 306, 214, 98]]
-  pen.fillStyle = '#25252b'
-  pen.fillRect(306, 374, 106, 100)
-  pen.fillRect(376, 548, 56, 36)
-  pen.fillStyle = '#d09f7c'
-  pen.fillRect(60, 512, 32, 74)
-  wash('saturation', '#777', jeans)
-  wash('multiply', '#3c465e', jeans)
-  wash('screen', '#0c1730', shirt)
-  pen.strokeStyle = '#0a0f1c'
-  pen.lineWidth = 2
-  pen.beginPath()
-  pen.moveTo(350, 356)
-  pen.lineTo(350, 590)
-  pen.stroke()
-  for (const x of [276, 380]) pen.strokeRect(x, 402, 44, 44)
-  pen.fillStyle = '#d9c27a'
-  pen.beginPath()
-  for (let i = 0; i < 14; i++) {
-    const reach = i % 2 ? 7 : 13
-    pen.lineTo(400 + Math.sin((i / 14) * Math.PI * 2) * reach, 388 - Math.cos((i / 14) * Math.PI * 2) * reach)
-  }
-  pen.fill()
-  pen.save()
-  pen.translate(350, 210)
-  pen.rotate(Math.PI)
-  pen.fillStyle = '#e8ebef'
-  pen.font = '700 40px Arial, sans-serif'
-  pen.textAlign = 'center'
-  pen.fillText('POLICE', 0, 0)
-  pen.restore()
-  wash('multiply', face.skin, [[0, 405, 150, 295], [550, 405, 150, 295], [150, 405, 62, 85], [488, 405, 62, 85]])
-  })
-}
-
 function nape() {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10).scale(0.021, 0.019, 0.009).rotateX(-0.5), new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 0.75 }))
-}
-
-function cap() {
-  const cloth = new THREE.MeshStandardMaterial({ color: '#141b2c', roughness: 0.8 })
-  const shine = new THREE.MeshStandardMaterial({ color: '#0a0c10', roughness: 0.25 })
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.11, 0.05, 20).translate(0, 0.045, 0), cloth)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.108, 0.04, 20), shine)
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.012, 20, 1, false, -1.1, 2.2).translate(0, -0.012, 0.045), shine)
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 8).rotateX(Math.PI / 2 - 0.4).translate(0, 0.036, 0.128), new THREE.MeshStandardMaterial({ color: '#d9c27a', metalness: 0.7, roughness: 0.35 }))
-  return new THREE.Group().add(crown, band, brim, badge)
 }
 
 function helmet(color = '#17191c', visor = true) {
@@ -347,7 +278,7 @@ export class Person {
   private bones = new Map<string, THREE.Object3D>()
   private bent = new Map<THREE.Object3D, THREE.Quaternion>()
 
-  private constructor(body: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  constructor(body: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.body = body
     this.clips = clips
     this.mixer = new THREE.AnimationMixer(body)
@@ -363,23 +294,17 @@ export class Person {
     return this.bones.get(`Bip01${name}`)!
   }
 
-  officers(count: number, special = 0, army = false) {
+  soldiers(count: number) {
     const unseen = new THREE.MeshBasicMaterial({ visible: false })
-    let black: THREE.MeshStandardMaterial | null = null
-    const outfits = FACES.slice(0, count).map((face) => {
+    return Array.from({ length: count }, (_, i) => {
+      const face = FACES[i % FACES.length]
       const cloth = this.cloth!.clone()
-      cloth.map = (army ? fatigues : uniformed)(this.plain!, face)
+      cloth.map = fatigues(this.plain!, face)
       enliven(cloth, { detail: this.details.body, close: false, face: false })
       const head = this.head!.clone()
       head.map = faced(this.head!.map!, face)
       head.alphaTest = 0.5
       enliven(head, { detail: this.details.head, close: false, face: true })
-      return { cloth, head }
-    })
-    return Array.from({ length: count }, (_, i) => {
-      const face = FACES[i % FACES.length]
-      const { cloth: blue, head } = outfits[i % FACES.length]
-      const cloth = i >= count - special ? (black ??= this.darkened(blue)) : blue
       const dress = (material: THREE.Material) => (material === this.cloth ? cloth : material === this.head ? head : material === this.hair ? unseen : material)
       const body = clone(this.body)
       body.getObjectByName('jacket')?.removeFromParent()
@@ -387,33 +312,14 @@ export class Person {
         if (node instanceof THREE.SkinnedMesh) node.geometry = this.bare!
         if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(dress) : dress(node.material)
       })
-      const officer = new Person(body, this.clips)
-      const swat = i >= count - special
-      officer.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
-      if (army) {
-        officer.wear(helmet('#565a3c', false), 'Head', new THREE.Vector3(0, 0.1, 0.012))
-        officer.wear(vest('#5a5a3e'), 'Spine2', new THREE.Vector3(0, 0, 0))
-      } else if (swat) {
-        officer.wear(helmet(), 'Head', new THREE.Vector3(0, 0.1, 0.012))
-        officer.wear(vest(), 'Spine2', new THREE.Vector3(0, 0, 0))
-      } else officer.wear(cap(), 'Head', new THREE.Vector3(0, 0.14, 0.02))
-      if (face.shades && !swat) officer.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
+      const soldier = new Person(body, this.clips.map(handsfree))
+      soldier.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
+      soldier.wear(helmet('#565a3c', false), 'Head', new THREE.Vector3(0, 0.1, 0.012))
+      soldier.wear(vest('#5a5a3e'), 'Spine2', new THREE.Vector3(0, 0, 0))
+      if (face.shades) soldier.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
       body.scale.multiplyScalar(face.tall)
-      return officer
+      return soldier
     })
-  }
-
-  private darkened(cloth: THREE.MeshStandardMaterial) {
-    const dark = cloth.clone()
-    dark.map = drawn(cloth.map!, (pen) => {
-      for (const [mode, color] of [['saturation', '#777'], ['multiply', '#50555c']] as const) {
-        pen.globalCompositeOperation = mode
-        pen.fillStyle = color
-        pen.fillRect(0, 0, 700, 700)
-      }
-    })
-    enliven(dark, { detail: this.details.body, close: false, face: false })
-    return dark
   }
 
   private details!: Record<'body' | 'head', THREE.Texture>
@@ -481,22 +387,6 @@ export class Person {
     const at = new THREE.Vector3().setFromMatrixPosition(inverse.clone().invert()).addScaledVector(offset, 100)
     new THREE.Matrix4().makeScale(100, 100, 100).setPosition(at).premultiply(inverse).decompose(item.position, item.quaternion, item.scale)
     bone.add(item)
-    item.traverse((node) => {
-      node.castShadow = true
-    })
-  }
-
-  grip(item: THREE.Object3D) {
-    this.body.updateWorldMatrix(true, true)
-    const [arm, hand] = [this.bone('RForearm'), this.bone('RHand')]
-    arm.getWorldPosition(spot)
-    hand.getWorldPosition(reach)
-    const along = reach.clone().sub(spot).normalize()
-    item.position.copy(reach).addScaledVector(along, 0.08)
-    item.up.set(0, 1, 0.001)
-    item.lookAt(item.position.clone().add(along))
-    item.updateMatrixWorld(true)
-    hand.attach(item)
     item.traverse((node) => {
       node.castShadow = true
     })
@@ -785,48 +675,6 @@ export class Person {
     }
     for (const name of ['Neck', 'Head']) this.swing(name, over, amount * whip)
     this.body.updateWorldMatrix(false, true)
-  }
-
-  static async crowd() {
-    const loader = quietly()
-    const textures = new THREE.TextureLoader()
-    const moving = (names: string[]) => Promise.all(names.map(async (name) => still((await loader.loadAsync(`${FOLDER}/${name}.fbx`)).animations[0])))
-    const [men, women] = await Promise.all([moving(['idle', 'walk', 'run']), moving(['cast/f_idle', 'cast/f_walk', 'cast/f_run'])])
-    return Promise.all(
-      CAST.map(async (code) => {
-        const paint = async (layer: string, color: boolean) => {
-          const texture = await textures.loadAsync(`${FOLDER}/cast/${code}_${layer}.webp`)
-          if (color) texture.colorSpace = THREE.SRGBColorSpace
-          texture.anisotropy = 4
-          texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-          return texture
-        }
-        const [body, bodyColor, bodyNormal, headColor, headNormal, hair] = await Promise.all([
-          loader.loadAsync(`${FOLDER}/cast/${code}.fbx`),
-          paint('body_color', true),
-          paint('body_normal', false),
-          paint('head_color', true),
-          paint('head_normal', false),
-          BALD.includes(code) ? null : paint('opacity_color', true),
-        ])
-        const looks: Record<string, THREE.Material> = {
-          head: new THREE.MeshStandardMaterial({ map: headColor, normalMap: headNormal, roughness: 0.65 }),
-          opacity: new THREE.MeshStandardMaterial({ map: hair, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 }),
-          body: new THREE.MeshStandardMaterial({ map: bodyColor, normalMap: bodyNormal, roughness: 0.85 }),
-        }
-        const pick = ({ name }: THREE.Material) => Object.entries(looks).find(([key]) => name.includes(key))?.[1] ?? looks.body
-        body.traverse((node) => {
-          if (!(node instanceof THREE.Mesh)) return
-          node.material = Array.isArray(node.material) ? node.material.map(pick) : pick(node.material)
-          node.castShadow = node.receiveShadow = true
-          node.frustumCulled = false
-        })
-        for (const light of body.getObjectsByProperty('isLight', true)) light.removeFromParent()
-        body.scale.setScalar(0.01 * TALL[CAST.indexOf(code) % TALL.length])
-        const [idle, walk, run] = fitted(code.startsWith('f') ? women : men, body)
-        return new Person(body, [idle, walk, run, run.clone()])
-      }),
-    )
   }
 
   static async load() {

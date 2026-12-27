@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import distance_transform_edt
 
 from endpoints import PEOPLE, SURFACE_FILES, SURFACE_INFO
 from skin import prepare
@@ -55,6 +56,18 @@ CAST = {
     "Professions/Business_Female_03": "f016",
     "Adults/Male_Adult_13": "m010",
 }
+GEAR = ["equipment_color", "equipment_normal", "pistol_color", "pistol_normal"]
+HELMET = ["helmet_color", "helmet_normal", "opacity_color"]
+OFFICERS = {
+    "Professions/Police_Female_01": ("m157", [*GEAR, *HELMET]),
+    "Professions/Police_Male_02": ("m158", [*GEAR, *HELMET]),
+    "Professions/Police_Male_03": ("m172", GEAR),
+    "Professions/Police_Male_04": ("m173", GEAR),
+    "Professions/Police_Male_06": ("m175", []),
+    "Professions/Police_Male_07": ("m176", []),
+}
+SKINS = ["body_color", "body_normal", "head_color", "head_normal"]
+LABELS = [(149, 479), (879, 474), (594, 585)]
 BALD = {"m007", "m012", "m110", "m112", "m010"}
 WOMEN = {
     "idle": "all_animations_max_motextr_static/f_idle_neutral_01.max.fbx",
@@ -132,15 +145,36 @@ def save_hair():
     skin("opacity_color").save(TARGET / "people" / "m017_opacity_color.webp", quality=94)
 
 
+def spread(image):
+    pixels = np.asarray(image)
+    solid = pixels[..., 3] > 127
+    rows, columns = distance_transform_edt(~solid, return_distances=False, return_indices=True)
+    return Image.fromarray(np.dstack([pixels[rows, columns, :3], pixels[..., 3]]))
+
+
+def relabel(image):
+    pen = ImageDraw.Draw(image)
+    font = ImageFont.load_default(12)
+    for x, y in LABELS:
+        pen.rectangle((x - 20, y - 8, x + 20, y + 8), fill="#46506b")
+        pen.text((x, y), "POLICE", fill="#e4e8ee", font=font, anchor="mm")
+    return image
+
+
+def finish(image, name):
+    image = image.resize(SMALL, Image.Resampling.LANCZOS)
+    if image.mode == "RGBA" and "opacity" in name:
+        return spread(image)
+    return relabel(image) if name == "m173_body_color" else image
+
+
 def shrink(data, path):
-    Image.open(io.BytesIO(data)).resize(SMALL, Image.Resampling.LANCZOS).save(path, quality=86)
+    finish(Image.open(io.BytesIO(data)), path.stem).save(path, quality=86, exact=True)
 
 
-def save_local(entry):
-    path, code = entry
+def save_local(path, code, layers):
     folder = TARGET / "people" / "cast"
     folder.mkdir(parents=True, exist_ok=True)
-    layers = ["body_color", "body_normal", "head_color", "head_normal", *([] if code in BALD else ["opacity_color"])]
     for layer in layers:
         file = folder / f"{code}_{layer}.webp"
         if not file.exists():
@@ -160,7 +194,9 @@ def save_moves():
 def save_cast():
     with ThreadPoolExecutor(5) as pool:
         moves = pool.submit(save_moves)
-        list(pool.map(save_local, CAST.items()))
+        people = [(path, code, [*SKINS, *([] if code in BALD else ["opacity_color"])]) for path, code in CAST.items()]
+        officers = [(path, code, [*SKINS, *extra]) for path, (code, extra) in OFFICERS.items()]
+        list(pool.map(lambda entry: save_local(*entry), people + officers))
         moves.result()
 
 
