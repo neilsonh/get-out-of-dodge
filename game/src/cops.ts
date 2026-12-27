@@ -19,6 +19,7 @@ const SPELL = { swings: 2, waits: 2, lasts: 2, most: 6, room: 0.75, near: 6 }
 const [GRIP, TREAD] = [12, 14]
 const [STANDS, RUNS] = [0.6, 3.4]
 const CHOPS = 1.1
+const HEARD = 20
 const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
@@ -152,6 +153,8 @@ export class Cop {
   private past = new Side()
   private tread = 0
   private walked = 0
+  private quiet = 0
+  voice = 1
   private began = false
   private last: Point = [0, 0]
   private lying = 0
@@ -198,6 +201,8 @@ export class Cop {
     this.winding = this.tread = this.stun = this.shed = 0
     this.clock = Infinity
     this.board = null
+    this.quiet = Math.random() * 2
+    this.voice = 0.84 + Math.random() * 0.18
     this.swung = this.waited = this.yielding = this.called = 0
     this.going = [0, 0]
     this.last = [x, z]
@@ -670,6 +675,15 @@ export class Cop {
     if (this.walked < 0.7 + this.tread * 0.14) return 0
     this.walked = 0
     return Math.min(1.3, 0.4 + this.tread * 0.14)
+  }
+
+  charges(delta: number, away: number) {
+    this.quiet -= delta
+    return this.standing && this.sees && this.dazed <= 0 && this.quiet <= 0 && away < HEARD
+  }
+
+  hush() {
+    this.quiet = 5 + Math.random() * 7
   }
 
   winds() {

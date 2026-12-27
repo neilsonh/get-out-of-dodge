@@ -32,6 +32,7 @@ import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
 import type { Police } from './cast'
 import type { Local } from './locals'
+import { Mouths } from './mouth'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
 import type { Ground, Point, Road } from './town'
@@ -61,6 +62,7 @@ const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car'
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
 const STEPS = 22
+const SCREAMS = 35
 const TAP = 0.15
 const CHOICES = 12
 const EXPOSED = 45
@@ -249,6 +251,8 @@ export class Game {
   private raise = 1
   private drawn: Gun | null = null
   private throwing = 0
+  private readonly mouths = new Mouths()
+  private wail = 0
   private readonly passing = { L: new Passing(), R: new Passing() }
   private gripped: Thrown | null = null
   private hand = { frag: modelThrown('frag'), flash: modelThrown('flash'), strike: modelThrown('strike') }
@@ -535,6 +539,21 @@ export class Game {
     this.effects.dazzle(at)
     sounds.flash()
     for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
+  }
+
+  private siren(loud: number) {
+    const { x, y, z } = this.world.player.position
+    const turn = Math.random() * Math.PI * 2
+    const [far, near] = loud > 2 ? [150, 40] : [220, 90]
+    const [sx, sz] = [Math.sin(turn), Math.cos(turn)]
+    this.wail = 22 + Math.random() * 25
+    return sounds.approach({ x: x + sx * far, y, z: z + sz * far }, { x: x + sx * near + sz * 30, y, z: z + sz * near - sx * 30 }, loud)
+  }
+
+  private panic() {
+    const { position } = this.world.player
+    const [near] = this.world.bustle.locals.people.filter((local) => local.standing && local.scared > 0 && local.position.distanceTo(position) < SCREAMS).sort((a, b) => a.position.distanceTo(position) - b.position.distanceTo(position))
+    if (near && this.mouths.speak('scream')) sounds.shout('scream', near.position, 1.05)
   }
 
   private nuke() {
@@ -1067,11 +1086,13 @@ export class Game {
     player.stamina = 1
     this.powered = this.rebuilt = 0
     this.loot.clearSupplies()
-    sounds.siren()
+    if (!this.siren(2.2)) sounds.siren()
   }
 
   update(delta: number) {
     this.lapse = delta
+    this.mouths.update(delta)
+    if (this.rounds.phase === 'round' && (this.wail -= delta) < 0) this.siren(1.1)
     const { player, field, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
     this.struck.left = Math.max(0, this.struck.left - delta)
@@ -1177,7 +1198,13 @@ export class Game {
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
       const step = cop.steps(delta)
       if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step)
-      if (cop.winds()) sounds.windup(cop.position)
+      if (cop.winds()) {
+        sounds.windup(cop.position)
+        if (this.mouths.speak('effort')) sounds.shout('effort', cop.position, cop.voice)
+      } else if (cop.charges(delta, cop.position.distanceTo(player.position)) && this.mouths.speak('charge')) {
+        cop.hush()
+        sounds.shout('charge', cop.position, cop.voice)
+      }
       if (!blow) continue
       if (blow.board) {
         this.barriers.strike(blow.board)
@@ -1378,6 +1405,7 @@ export class Game {
     this.unseen = Math.min(this.unseen, 1)
     this.rouse(player.position, HEARD)
     if (this.world.bustle.scare(player.position.x, player.position.z, EARSHOT)) this.call()
+    this.panic()
     this.known = [player.position.x, player.position.z]
     camera.updateMatrixWorld()
     this.ready = this.eager = 1
@@ -1592,11 +1620,13 @@ export class Game {
     if (cop.post) cop.alert()
     if (!cop.hurt(this.powers.instant > 0 ? Infinity : damage, push, spot)) {
       this.earn(REWARD.hit)
+      if (this.mouths.speak('pain')) sounds.shout('pain', cop.position, cop.voice)
       return
     }
     this.downed++
     this.struck = { kind: 'down', left: 0.32 }
     sounds.down()
+    if (Number.isFinite(damage) && this.mouths.speak('down')) sounds.shout('down', cop.position, cop.voice)
     this.earn(reward)
     if (!this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
     if (this.powered >= 4 || Math.random() > 0.05) return

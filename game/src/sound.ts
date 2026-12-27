@@ -57,6 +57,7 @@ function ready() {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     const squeeze = new DynamicsCompressorNode(context, { threshold: -14, ratio: 7, attack: 0.002, release: 0.18 })
     const curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4) * 0.96)
+    new PannerNode(context, { panningModel: 'HRTF' }).connect(context.destination)
     squeeze.connect(new GainNode(context, { gain: 0.32 })).connect(new WaveShaperNode(context, { curve })).connect((dull = new BiquadFilterNode(context, { type: 'lowpass', frequency: 20000, Q: 0.3 }))).connect((output = new GainNode(context, { gain: settings.sound }))).connect(context.destination)
     master = squeeze
     const long = Math.floor(context.sampleRate * 1.7)
@@ -207,6 +208,35 @@ export const sounds = {
   tread: (at: Spot, loud: number) => {
     if (!clip('step', { loud: 1.1 * loud, rate: 0.86 * vary(0.07), at, echo: 0.12 })) knock(3 * loud, 0.09, 520 * vary(0.2), 160, at)
     knock(0.5 * loud, 0.05, 3600 * vary(0.2), 2600, at, 0.04)
+  },
+  shout: (kind: 'charge' | 'effort' | 'pain' | 'down' | 'scream', at: Spot, rate = 1) => void clip(kind, { loud: { charge: 1, effort: 0.5, pain: 0.65, down: 0.8, scream: 1.1 }[kind], rate: rate * vary(0.03), at, echo: 0.2, near: 3 }),
+  approach: (from: Spot, to: Spot, loud: number) => {
+    const chosen = pick('siren')
+    if (!chosen) return false
+    const audio = ready()
+    const { buffer } = chosen
+    const now = audio.currentTime
+    const long = Math.max(8, buffer.duration)
+    const source = new AudioBufferSourceNode(audio, { buffer, loop: true, loopStart: 0.1, loopEnd: buffer.duration - 0.1 })
+    const tone = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 700 })
+    const gain = new GainNode(audio, { gain: 0 })
+    const place = new PannerNode(audio, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 14, rolloffFactor: 1, positionX: from.x, positionY: from.y, positionZ: from.z })
+    gain.gain.linearRampToValueAtTime(loud, now + 1.5)
+    gain.gain.setValueAtTime(loud, now + long - 2.5)
+    gain.gain.linearRampToValueAtTime(0, now + long)
+    tone.frequency.setValueAtTime(700, now)
+    tone.frequency.linearRampToValueAtTime(3200, now + long * 0.8)
+    for (const axis of ['X', 'Y', 'Z'] as const) {
+      const param = place[`position${axis}`]
+      const key = axis.toLowerCase() as 'x' | 'y' | 'z'
+      param.setValueAtTime(from[key], now)
+      param.linearRampToValueAtTime(to[key], now + long)
+    }
+    source.connect(tone).connect(gain).connect(place).connect(master!)
+    gain.connect(new GainNode(audio, { gain: 0.12 })).connect(street!)
+    source.start(now)
+    source.stop(now + long)
+    return true
   },
   windup: (at: Spot) => knock(1.4, 0.2, 600, 2100, at, 0.05, 'bandpass'),
   field: (at: Spot, ahead: Spot, open: number) => {
