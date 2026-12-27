@@ -54,6 +54,6 @@ def test_sky_goes_down_to_the_measured_roof_even_when_it_was_read_as_a_building(
     flat[:35, 40:50] = (60, 60, 60)
     roof = [[0, 7], [6, 7]]
     clear, beyond = (crowned(roof, 0, (100, 60), 10, over) for over in (0, 0.6))
-    kept = np.asarray(finish(flat, 1.5, 10, clear, beyond)[0].getchannel("A")) > 0
+    kept = np.asarray(finish(flat, 3, 10, clear, beyond)[0].getchannel("A")) > 0
     assert not kept[:24].any() and not kept[:30, :34].any() and kept[36:].all()
-    assert np.asarray(finish(flat, 1.5, 10, np.zeros((100, 60), bool))[0].getchannel("A")).all()
+    assert np.asarray(finish(flat, 3, 10, np.zeros((100, 60), bool))[0].getchannel("A")).all()

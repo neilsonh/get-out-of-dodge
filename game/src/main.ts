@@ -372,6 +372,7 @@ addEventListener('keydown', (event) => {
 })
 
 const SLOWED = 0.25
+const PAUSED = 250
 
 function resize() {
   renderer.setPixelRatio(sharpness(innerWidth, innerHeight, devicePixelRatio))
@@ -379,7 +380,9 @@ function resize() {
   document.documentElement.style.setProperty('--size', String(Math.min(1.7, Math.max(0.85, innerHeight / 860))))
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
+  rendered = 0
 }
+let rendered = 0
 addEventListener('resize', resize)
 resize()
 
@@ -415,7 +418,8 @@ renderer.setAnimationLoop((now) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
   last = now
-  if (!warmed) return
+  if (!warmed || ((menu.open || pause.open || away) && now - rendered < PAUSED)) return
+  rendered = now
   if (!eye) {
     pad.update(delta)
     const step = held() ? 0 : delta * (game.wheel ? SLOWED : 1)

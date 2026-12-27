@@ -45,21 +45,21 @@ export function apart(a: { lon: number; lat: number }, b: { lon: number; lat: nu
 }
 
 const STEPS: [string, number, string][] = [
-  ['pull elevation', 35, 'Ground'],
-  ['pull building', 55, 'Buildings'],
-  ['scan', 85, '3D scan'],
-  ['pull segment', 86, 'Roads'],
-  ['pull place', 87, 'Stores'],
-  ['pull aerial', 92, 'Aerial photo'],
-  ['pull far', 130, 'Mountains'],
-  ['pull outskirts', 131, 'Outskirts'],
-  ['build', 134, 'Streets'],
-  ['depth', 146, 'Building shapes'],
-  ['photos', 150, 'Street photos'],
-  ['street', 170, 'Sidewalks'],
-  ['lots', 175, 'Parking lots'],
-  ['sweep', 215, 'Storefronts'],
-  ['distant', 218, 'Storefronts'],
+  ['pull elevation', 10, 'Ground'],
+  ['pull building', 16, 'Buildings'],
+  ['scan', 48, '3D scan'],
+  ['pull segment', 49, 'Roads'],
+  ['pull place', 50, 'Stores'],
+  ['pull aerial', 52, 'Aerial photo'],
+  ['build', 60, 'Streets'],
+  ['depth', 78, 'Building shapes'],
+  ['photos', 92, 'Street photos'],
+  ['street', 104, 'Sidewalks'],
+  ['lots', 108, 'Parking lots'],
+  ['pull far', 110, 'Mountains'],
+  ['pull outskirts', 111, 'Outskirts'],
+  ['sweep', 196, 'Storefronts'],
+  ['distant', 200, 'Storefronts'],
 ]
 
 export function progress(done: string[], seconds: number) {
