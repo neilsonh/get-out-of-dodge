@@ -55,6 +55,7 @@ BESIDE = sized(28)
 FEWEST = sized(60, 2)
 PATCH = sized(16)
 ODD = 0.3
+BURNT = 243
 CRISP = 0.25
 COARSE = 4
 SOFT = 0.305
@@ -203,6 +204,10 @@ def odd_shares(pictures):
 def crispness(picture):
     gray = np.asarray(picture.convert("L"), "f4")
     return float(np.abs(np.diff(gray, axis=1)).mean())
+
+
+def burnt(picture):
+    return float((np.asarray(picture).min(axis=2) > BURNT).mean())
 
 
 def sharpness(picture, shown):
@@ -445,7 +450,7 @@ def weighed(depth, views, pictures):
     odd = odd_shares(pictures)
     crisp = [crispness(picture) for picture in pictures]
     sharpest = max(max(crisp), 1e-6)
-    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - 2 * (1 - view["open"]) for number, view in enumerate(views)}
+    worth = {number: CRISP * crisp[number] / sharpest - odd[number] - burnt(pictures[number]) - 2 * (1 - view["open"]) for number, view in enumerate(views)}
     if len(views) > 1 and views[0]["length"] > LONG:
         for number in worth:
             worth[number] -= float(np.clip(slant(depth, pictures[number], views[number]["kinds"]) - FLAT, 0, STEEP))
@@ -454,6 +459,18 @@ def weighed(depth, views, pictures):
 
 def larger(one, other):
     return max((tone for tone in (one, other) if tone), key=lambda tone: tone["size"], default=None)
+
+
+def toned(picture, found):
+    if found.shown < TONED:
+        return None
+    color = wall_tone(lifted(picture, found.solid), found.solid)
+    return color and {"color": color, "size": int(found.solid.sum())}
+
+
+def glimpsed(view):
+    picture = view["picture"].convert("RGB")
+    return toned(picture, reading(picture, view["kinds"], view["margin"], view["fit"]))
 
 
 def tidied(cleaner, depth, views):
@@ -474,9 +491,7 @@ def tidied(cleaner, depth, views):
         found = read(number)
         if found.good and found.shown >= SHOWN and (number in whole or found.built >= SHOWN):
             fit.append(number)
-        if found.shown >= TONED:
-            color = wall_tone(lifted(pictures[number], found.solid), found.solid)
-            tone = larger(tone, color and {"color": color, "size": int(found.solid.sum())})
+        tone = larger(tone, toned(pictures[number], found))
         if found.good and found.shown >= PLENTY and found.moving.mean() < CLEAR:
             break
     if not fit:
@@ -517,9 +532,7 @@ def tidied(cleaner, depth, views):
     labels = np.where(moving, BUILDING, labels)
     picture = lifted(picture, found.solid)
     if above is not None:
-        pixels, clear = stretched(np.asarray(picture), clear, above), above
-        if pixels is None:
-            return None, tone
+        pixels, clear = stretched(np.asarray(picture), clear, above)
         picture = Image.fromarray(pixels)
     elif views[best]["fit"] is None:
         pixels, clear = squared(np.asarray(picture), clear, margin, DENSITY)

@@ -2,6 +2,8 @@ import numpy as np
 from PIL import Image
 
 from camera import Camera
+from finder import BUILDING
+
 PARTS = 4
 TALL, BROAD = 384, 512
 WIDE = 110
@@ -42,6 +44,7 @@ class Seen:
         self.around = photo["around"]
         self.smaller = {0: pixels}
         self.kinds = {}
+        self.houses = None
 
     def reduced(self, step):
         if step not in self.smaller:
@@ -88,6 +91,20 @@ class Seen:
             found[here] = kinds[(down * TALL / (low - top)).astype(int), (across * BROAD / wide).astype(int)]
         return found
 
+    def built(self):
+        if self.houses is None:
+            rows, columns = (size // 2 + 1 for size in self.pixels.shape[:2])
+            across = np.arange(columns) * 2 + 1.0
+            self.houses = np.zeros((rows, columns), bool)
+            for part, kinds in self.kinds.items():
+                first, wide, top, low = self.box(part)
+                own = np.flatnonzero(self.parts(across) == part)
+                spot = (across[own] - first) % self.pixels.shape[1] if self.around else across[own]
+                down = np.arange(top // 2, min(low // 2, rows))
+                line = np.clip((down * 2 - top) * TALL // (low - top), 0, TALL - 1)
+                self.houses[np.ix_(down, own)] = kinds[np.ix_(line, np.clip(spot * BROAD / wide, 0, BROAD - 1).astype(int))] == BUILDING
+        return self.houses
+
     def project(self, points, move=(0, 0)):
         rows, columns = self.pixels.shape[:2]
         x, y = camera_of(self.photo, move).pixels(points, columns, rows)
@@ -96,8 +113,8 @@ class Seen:
         inside = np.isfinite(x) & np.isfinite(y) & (y >= 0) & (y < rows - 1) & (x >= 0) & (x < (columns if self.around else columns - 1))
         return np.where(inside, x, np.nan), np.where(inside, y, np.nan)
 
-    def flat(self, wall, top, density, move=(0, 0)):
-        points, size = grid(wall["start"], wall["end"], wall["bottom"], top, density)
+    def flat(self, wall, top, density, move=(0, 0), rise=0):
+        points, size = grid(wall["start"], wall["end"], wall["bottom"] + rise, top + rise, density)
         x, y = self.project(points, move)
         shown = np.isfinite(x)
         picture = np.full((len(points), 3), np.nan, "f4")

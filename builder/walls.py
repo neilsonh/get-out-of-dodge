@@ -10,6 +10,7 @@ FARTHEST = 60
 STEEPEST = 0.34
 SAMPLES = [(step + 0.5) / 16 for step in range(16)]
 FLUSH = 0.25
+LEVEL, FRONT = 0.5, 0.8
 
 
 def flipped(points):
@@ -40,6 +41,11 @@ def shell_crown(building, a, b):
     on = np.flatnonzero((away < 0.05) & (spots > -0.05) & (spots < length + 0.05))
     line = sorted([round(float(min(max(spots[at], 0), length)), 2), round(building["floor"] + shell["rim"][at], 2)] for at in on)
     return line if len(line) > 1 else None
+
+
+def false_front(line, outline):
+    heights = [up for _, up in outline]
+    return max(heights) - min(heights) < LEVEL and min(heights) - max(up for _, up in line) > FRONT
 
 
 def crown(building, a, b):
@@ -98,6 +104,8 @@ class Walls:
                 shape = self.shapes_by_wall.get((building["id"], edge))
                 top = building["floor"] + building["height"]
                 line = crown(building, a, b)
+                if line and shape and building["shell"] and false_front(line, shape["outline"]):
+                    line = None
                 if line or shape:
                     top = max(up for _, up in line or shape["outline"])
                 result.append(

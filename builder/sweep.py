@@ -11,13 +11,13 @@ import numpy as np
 from PIL import Image
 
 from album import Album, best, detail, shared
-from align import Roofline, together
-from clean import Eraser, larger, prepared, tidied
+from align import Roofline, surface
+from clean import MOVING, Eraser, glimpsed, larger, prepared, tidied
 from crew import Crew
+from drift import Drift, lowest
 from facade import crowned, finish
-from finder import BUILDING, SIDE, SKY
+from finder import BUILDING, GREEN, SIDE, SKY
 from photos import DENSITY, MARGIN, disagrees, fetch, guesswork, survey
-from placing import look, nudge
 from relief import covered
 from seen import BROAD, NOTHING, TALL, Seen, camera_of
 
@@ -25,13 +25,16 @@ ROOT = Path(__file__).parent.parent
 NEAR = 150
 VIEWS, FAR_VIEWS = 5, 2
 CLOSE_ENOUGH = 0.5
-PLENTY = 10
 SPARE = 4
-NARROWEST = 5
+STEADY = 60
+SLIDE = 0.5
+SLIDES = np.arange(-3, 4) * SLIDE
+HOLD = 0.012
 BLOCK = 40
 UNREAD = 0.05
-BARELY, PLAIN = 0.05, 0.5
-FINEST_LEAST, FACING = 18, 0.57
+HOUSE, PLAIN, FRONTAL, PARKED = 0.45, 0.5, 0.32, 0.35
+STRAIGHT, CLEAR, LEAFY = 0.8, 40, 0.3
+FINEST_LEAST, FACING, STEEP, LONG = 18, 0.57, 0.36, 8
 KEPT = 48
 TEAMS = {"fetch": (3, 8), "hang": (8, 1)}
 QUALITY = 84
@@ -111,37 +114,50 @@ class Painter:
         return self.outlines.get((wall["building"], wall["edge"]))
 
     def settle(self, desk, photo, walls):
-        pixels = self.seen(photo).pixels
-        return together([Roofline(pixels, wall, self.outline(wall)) for wall in walls], lambda move: camera_of(photo, move))
+        seen = self.seen(photo)
+        lines = [Roofline(seen.pixels, wall, self.outline(wall), seen.built()) for wall in walls]
+        return surface(lines, (photo["east"], photo["north"]), lambda move: camera_of(photo, move))
 
-    def moved(self, wall, looks):
-        if self.outline(wall) or wall["length"] < NARROWEST:
-            return None
-        sights = [self.seen(photo) for photo in looks]
-        move = nudge([look(seen, wall) for seen in sights if seen.facing(wall) <= seen.kinds.keys()])
-        return None if move is None else np.asarray(wall["out"]) * move[0] + np.subtract(wall["end"], wall["start"]) / wall["length"] * move[1]
+    def slid(self, job, shifts):
+        wall, line = job["wall"], self.outline(job["wall"])
+        photos = {photo["id"]: photo for _, photo in job["views"]}
+        if not line or not photos:
+            return np.zeros(2)
+        ways = np.array([wall["out"], np.subtract(wall["end"], wall["start"]) / wall["length"]])
+        costs = HOLD * len(photos) * (SLIDES[:, None] ** 2 + SLIDES**2)
+        for key, photo in photos.items():
+            seen = self.seen(photo)
+            own = Roofline(seen.pixels, wall, line, seen.built())
+            costs += [[own.slack(camera_of(photo, shifts[key] + (away, along) @ ways)) for along in SLIDES] for away in SLIDES]
+        return (lowest(costs) * SLIDE) @ ways
 
-    def view(self, desk, wall, sight, photo, move, shifts):
-        seen, fit = self.seen(photo), None
+    def view(self, desk, wall, sight, photo, move):
+        seen, fit, rise = self.seen(photo), None, 0
         if line := self.outline(wall):
-            move = shifts.get(photo["id"], (0, 0))
-            miss = Roofline(seen.pixels, wall, line).miss(camera_of(photo, move))
+            rise, miss = Roofline(seen.pixels, wall, line, seen.built()).lean(camera_of(photo, move))
             if disagrees(miss):
                 return None
             fit = round(miss, 2) if np.isfinite(miss) else None
-        unsure = move is None and guesswork(wall, photo)
+        unsure = fit is None and guesswork(wall, photo)
         margin = 0 if wall["crown"] else MARGIN
-        flat, kinds = seen.flat(wall, wall["top"] + margin, DENSITY, (0, 0) if move is None else move)
+        flat, kinds = seen.flat(wall, wall["top"] + margin, DENSITY, move, rise)
         above = crowned(wall["crown"], wall["bottom"], kinds.shape, DENSITY) if wall["crown"] else None
         if above is not None:
             flat[above], kinds[above] = np.nan, SKY
-        built = (kinds[round(margin * DENSITY) :] == BUILDING).mean()
-        if built < (PLAIN if unsure else BARELY) and (kinds != NOTHING).mean() > 1 - UNREAD:
-            return None
-        picture, color = finish(flat, margin, DENSITY)
-        if (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD:
+        density, facing = detail(wall, photo)
+        picture, color = finish(flat, margin, DENSITY, (kinds == SKY) | (kinds == NOTHING))
+        unread = (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD
+        least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
+        if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:
             kinds = Hand(desk).kinds(picture.convert("RGB"))
-        return {"picture": picture, "kinds": kinds, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "move": (0, 0) if move is None else move}
+        known = facing >= FACING or wall["length"] >= LONG or fit is not None
+        whole = known and self.whole(kinds, above, margin, least)
+        return {"picture": picture, "kinds": kinds, "whole": whole, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "move": move, "rise": rise}
+
+    def whole(self, kinds, above, margin, least):
+        body = kinds[round(margin * DENSITY) :]
+        body = body if above is None else body[~above]
+        return bool((body == BUILDING).mean() >= least and np.isin(body, MOVING).mean() <= PARKED)
 
     def hang(self, desk, jobs, shifts):
         found = []
@@ -153,10 +169,12 @@ class Painter:
         return found
 
     def paint(self, desk, job, shifts):
-        wall, move, hand = job["wall"], self.moved(job["wall"], job["looks"]), Hand(desk)
-        found, tone, views = None, None, []
+        wall, hand, slide = job["wall"], Hand(desk), self.slid(job, shifts)
+        found, tone, views, partial = None, None, [], []
         for choices in (job["views"], job["spare"]):
-            fresh = [view for sight, photo in choices if (view := self.view(desk, wall, sight, photo, move, shifts))]
+            seen = [view for sight, photo in choices if (view := self.view(desk, wall, sight, photo, shifts[photo["id"]] + slide))]
+            partial += [view for view in seen if not view["whole"]]
+            fresh = [view for view in seen if view["whole"]]
             if not fresh:
                 continue
             views = views + fresh
@@ -164,6 +182,8 @@ class Painter:
             tone = larger(tone, color)
             if found:
                 break
+        for view in partial if tone is None else []:
+            tone = larger(tone, glimpsed(view))
         if not found or not job["views"]:
             return None, tone
         chosen, picture = views[found[0]], found[1]
@@ -183,6 +203,7 @@ class Painter:
             "photo": chosen["photo"]["id"],
             "credit": chosen["photo"]["credit"],
             "move": [round(float(step), 2) for step in chosen["move"]],
+            "rise": round(chosen["rise"], 2),
             "span": covered(np.asarray(picture)[..., 3]),
         }, tone
 
@@ -211,7 +232,7 @@ def start(*given):
 
 def clear_enough(wall, photo):
     density, facing = detail(wall, photo)
-    return density >= FINEST_LEAST and facing >= FACING
+    return density >= FINEST_LEAST and facing >= STEEP
 
 
 def planned(album, walls, near, outlines):
@@ -228,14 +249,13 @@ def planned(album, walls, near, outlines):
             taken = {photo["id"] for _, photo in chosen}
             open_to = [(sight, photo) for _, sight, photo in (found if chosen else seen) if photo["id"] in used]
             spare = [(sight, photo) for sight, photo in open_to if photo["id"] not in taken][:SPARE]
-            jobs.append({"wall": wall, "views": chosen, "spare": spare, "looks": [] if (wall["building"], wall["edge"]) in outlines else [photo for _, photo in open_to[:PLENTY]]})
+            jobs.append({"wall": wall, "views": chosen, "spare": spare})
     lined = [wall for wall in walls if (wall["building"], wall["edge"]) in outlines]
-    asked = {key for job in jobs if (job["wall"]["building"], job["wall"]["edge"]) in outlines for key in needed(job)}
-    return jobs, album.seeing(lined, asked)
+    return jobs, album.seeing(lined, {key for job in jobs for key in needed(job)})
 
 
 def needed(job):
-    return {photo["id"]: photo for photo in [photo for _, photo in job["views"] + job["spare"]] + job["looks"]}
+    return {photo["id"]: photo for _, photo in job["views"] + job["spare"]}
 
 
 def swept(jobs, outlines, measured, start_at, target, shelf, helpers, told=lambda *_: None):
@@ -258,7 +278,7 @@ def swept(jobs, outlines, measured, start_at, target, shelf, helpers, told=lambd
             seeing[key].append(cell)
     crew = Crew(start, (target, shelf, outlines), TEAMS)
     fetching, settling, hanging = deque(wanted), deque(), deque()
-    shifts, missing, record, tones, done = {}, set(), [], {}, 0
+    drift, missing, record, tones, done = Drift(), set(), [], {}, 0
 
     def ready(key):
         for cell in seeing[key]:
@@ -267,18 +287,18 @@ def swept(jobs, outlines, measured, start_at, target, shelf, helpers, told=lambd
                 hanging.append(cell)
 
     def without(found):
-        return [one for one in found if (one[1] if isinstance(one, tuple) else one)["id"] not in missing]
+        return [one for one in found if one[1]["id"] not in missing]
 
     while fetching or settling or hanging or crew.busy:
         while fetching and crew.idle["fetch"]:
             key = fetching.popleft()
             crew.give("fetch", "fetch", (wanted[key], faces[key]), key)
         while (settling or hanging) and crew.idle["hang"]:
-            if hanging:
+            if hanging and (len(drift) >= STEADY or not settling):
                 cell = hanging.popleft()
-                block = [{**job, **{name: without(job[name]) for name in ("views", "spare", "looks")}} for job in blocks[cell]]
-                keys = {key for job in block for key in needed(job)}
-                crew.give("hang", "hang", (block, {key: shifts[key] for key in keys if key in shifts}), cell)
+                block = [{**job, **{name: without(job[name]) for name in ("views", "spare")}} for job in blocks[cell]]
+                photos = {key: photo for job in block for key, photo in needed(job).items()}
+                crew.give("hang", "hang", (block, {key: drift.of(photo) for key, photo in photos.items()}), cell)
             else:
                 key = settling.popleft()
                 crew.give("hang", "settle", (wanted[key], measured[key]), key)
@@ -291,8 +311,7 @@ def swept(jobs, outlines, measured, start_at, target, shelf, helpers, told=lambd
                 else:
                     ready(key)
             elif name == "settle":
-                if result is not None:
-                    shifts[key] = result
+                drift.learn(wanted[key], result)
                 ready(key)
             else:
                 done += 1

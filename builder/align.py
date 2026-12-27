@@ -4,6 +4,12 @@ DENSITY = 5
 ABOVE = 3.5
 BELOW = 3
 CLOSE = 0.4
+ENOUGH = 0.35
+UNDER = 2
+MOST_LEAN = 0.8
+CUT, TILT, HELD = 0.5, 0.6, 1
+CLOSEST = 8
+STEPS = [(east, north) for east in range(-4, 5) for north in range(-4, 5)]
 WORST = 1.5
 COARSE = [(out, along) for out in range(-4, 5) for along in range(-3, 4)]
 FINE = [(out / 4, along / 4) for out in range(-3, 4) for along in range(-3, 4)]
@@ -17,8 +23,9 @@ def sky(pixels):
 
 
 class Roofline:
-    def __init__(self, photo, wall, outline):
+    def __init__(self, photo, wall, outline, built=None):
         self.photo = photo
+        self.built = built
         self.start = np.asarray(wall["start"], float)
         self.end = np.asarray(wall["end"], float)
         self.out = np.asarray(wall["out"], float)
@@ -50,16 +57,42 @@ class Roofline:
         solid = ok & ~clear & below
         edge = np.argmax(solid, axis=0)
         found = clear[first, np.arange(self.count)] & solid.any(axis=0)
+        if self.built is not None:
+            under = np.minimum(edge + UNDER, self.rows - 1), np.arange(self.count)
+            down, over = (np.where(ok, spot.reshape(ok.shape), 0)[under].astype(int) for spot in (y, x))
+            found &= self.built[down // 2, over // 2]
         return np.where(found, self.top - edge / DENSITY, np.nan)
 
-    def gaps(self, camera):
+    def gaps(self, camera, signed=False):
         heights = self.seen(camera)
         found = np.isfinite(heights)
-        return np.abs(heights[found] - self.known[found]) if found.mean() >= 0.5 else None
+        if found.mean() < ENOUGH:
+            return None
+        gaps = heights[found] - self.known[found]
+        return gaps if signed else np.abs(gaps)
 
     def miss(self, camera):
         gaps = self.gaps(camera)
         return np.inf if gaps is None else float(np.median(gaps))
+
+    def lean(self, camera):
+        gaps = self.gaps(camera, True)
+        if gaps is None:
+            return 0.0, np.inf
+        rise = float(np.clip(np.median(gaps), -MOST_LEAN, MOST_LEAN))
+        return rise, float(np.median(np.abs(gaps - rise)))
+
+    def slack(self, camera):
+        gaps = self.gaps(camera, True)
+        if gaps is None:
+            return CUT
+        rise = float(np.clip(np.median(gaps), -TILT, TILT))
+        return float(np.minimum(np.abs(gaps - rise), CUT).mean()) + HELD * abs(rise)
+
+    def worth(self, spot):
+        toward = np.asarray(spot) - (self.start + self.end) / 2
+        away = float(np.hypot(*toward))
+        return self.count * max(0.0, float(toward @ self.out) / away) / max(away, CLOSEST)
 
     def cost(self, camera):
         gaps = self.gaps(camera)
@@ -74,6 +107,12 @@ class Roofline:
         best = min(((best[0] + a, best[1] + b) for a, b in FINE), key=miss)
         move = self.out * best[0] + self.along * best[1]
         return move, self.miss(camera_at(move))
+
+
+def surface(lines, spot, camera_at):
+    worth = np.array([line.worth(spot) for line in lines])
+    costs = np.array([[line.slack(camera_at(step)) for line in lines] for step in STEPS])
+    return costs @ worth, float(worth[(costs < CUT).any(axis=0)].sum())
 
 
 def together(lines, camera_at):

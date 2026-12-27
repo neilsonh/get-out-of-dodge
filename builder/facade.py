@@ -1,6 +1,6 @@
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_opening, gaussian_gradient_magnitude, label, median_filter
+from scipy.ndimage import binary_dilation, binary_opening, gaussian_gradient_magnitude, label, median_filter
 
 BRIGHT = 185
 MOST_GAIN = 1.9
@@ -10,9 +10,10 @@ LEVEL = 0.6
 RISE = 1.2
 DEEP = 80
 RAGGED = 0.3
+HALO = 0.35
 STEADY = 5
 MOST_STRETCH = 1.4
-UNFILLED = 0.25
+UNEVEN = 0.08
 
 
 def even_light(image):
@@ -34,10 +35,12 @@ def sky_mask(image, lowest):
     return np.isin(regions, touching[touching > 0])
 
 
-def finish(flat, margin, density):
+def finish(flat, margin, density, sky_near=None):
     empty = ~np.isfinite(flat).all(axis=2)
     lit = even_light(flat)
     sky = sky_mask(flat, round((margin + SKY_REACH) * density))
+    if sky_near is not None:
+        sky &= binary_dilation(sky_near, iterations=round(HALO * density))
     body = lit[round(margin * density) :]
     keep = ~sky[round(margin * density) :] & ~empty[round(margin * density) :]
     color = np.median(body[keep], axis=0) if keep.any() else np.array([150, 145, 135])
@@ -56,13 +59,13 @@ def crowned(crown, bottom, size, density):
 def stretched(pixels, clear, above):
     rows = clear.shape[0]
     top = np.minimum(above.sum(axis=0), rows - 2)
-    seen = np.maximum(median_filter(skyline(clear), 2 * STEADY + 1, mode="nearest"), top)
-    room, had = rows - top, np.maximum(rows - seen, 1)
-    if np.mean(room > MOST_STRETCH * had) > UNFILLED:
-        return None
-    down = (np.arange(rows)[:, None] - top + 0.5) * had / room + seen
-    source = np.clip(np.where(above, np.arange(rows)[:, None], down), 0, rows - 1).astype(int)
-    return pixels[source, np.arange(clear.shape[1])]
+    seen = median_filter(skyline(clear), 2 * STEADY + 1, mode="nearest")
+    rate = (rows - top) / np.maximum(rows - np.maximum(seen, top), 1)
+    middle = float(np.median(rate))
+    if not 1 < middle <= MOST_STRETCH or np.median(np.abs(rate - middle)) > UNEVEN:
+        return pixels, clear | above
+    source = np.clip(rows - (rows - np.arange(rows) - 0.5) / middle, 0, rows - 1).astype(int)
+    return pixels[source], clear[source] | above
 
 
 def skyline(clear):
