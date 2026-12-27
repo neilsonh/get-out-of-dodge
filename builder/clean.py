@@ -94,7 +94,7 @@ LONG = 20
 FLAT = 0.6
 STEEP = 2.0
 LEAST = 0.2
-BLOCK = 8
+SIDES = (128, 256, 512, 1024, 2048)
 CONTEXT = 48
 HALF = 128
 
@@ -314,12 +314,16 @@ class Eraser:
             return (filled * 255).clamp(0, 255).to(torch.uint8).cpu().numpy()
 
 
+def roomy(size):
+    return next((side for side in SIDES if side >= size), -(-size // SIDES[0]) * SIDES[0])
+
+
 def prepared(picture, mask):
     mask = ndimage.binary_dilation(mask | ndimage.binary_closing(mask, iterations=JOIN), iterations=GROW)
     rows, columns = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
     window = slice(max(0, rows[0] - CONTEXT), min(picture.height, rows[-1] + CONTEXT)), slice(max(0, columns[0] - CONTEXT), min(picture.width, columns[-1] + CONTEXT))
     part, spot = np.asarray(picture)[window], mask[window]
-    extra = (0, -part.shape[0] % BLOCK), (0, -part.shape[1] % BLOCK)
+    extra = tuple((0, roomy(size) - size) for size in spot.shape)
     return window, np.pad(part, (*extra, (0, 0)), mode="reflect"), np.pad(spot, extra)
 
 

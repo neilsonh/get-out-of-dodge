@@ -1,6 +1,8 @@
+import ctypes
 import multiprocessing
 import os
 import shutil
+import signal
 import socket
 import tempfile
 import time
@@ -41,6 +43,13 @@ def step_aside():
         os.setpriority(os.PRIO_DARWIN_PROCESS, 0, os.PRIO_DARWIN_BG)
 
 
+def end_quietly():
+    system = ctypes.CDLL(None)
+    system.signal.argtypes = ctypes.c_int, ctypes.c_void_p
+    for fault in (signal.SIGSEGV, signal.SIGBUS, signal.SIGABRT):
+        system.signal(fault, ctypes.cast(system._exit, ctypes.c_void_p))
+
+
 def serve(line, desk, tasks):
     try:
         while order := line.recv():
@@ -65,6 +74,7 @@ def staff(lines, door, start, given):
 
 
 def think(door, start, quiet):
+    end_quietly()
     minds, over = start(), multiprocessing.parent_process().sentinel
     if quiet:
         step_aside()

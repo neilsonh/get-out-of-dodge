@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, balanced, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, wall_tone
+from clean import LEVEL, SOFT, balanced, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, wall_tone
 from finder import BUILDING, SKY
 
 
@@ -367,6 +367,9 @@ def test_only_the_area_around_the_mark_is_sent_to_be_painted():
     mask = np.zeros((400, 900), bool)
     mask[200:220, 500:530] = True
     window, part, spot = prepared(Image.new("RGB", (900, 400)), mask)
-    assert part.shape[:2] == spot.shape and part.shape[0] % 8 == part.shape[1] % 8 == 0
-    assert part.shape[0] < 200 and part.shape[1] < 200
+    assert part.shape[:2] == spot.shape == (128, 256) and spot.sum() < 60 * 70
     assert window[0].start < 200 and window[1].stop > 530
+
+
+def test_pictures_to_paint_come_in_a_few_sizes():
+    assert [roomy(size) for size in (5, 128, 129, 700, 2100)] == [128, 128, 256, 1024, 2176]

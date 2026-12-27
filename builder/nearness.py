@@ -1,9 +1,17 @@
 import os
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
 MODELS = Path(__file__).parent.parent / ".venv" / "models"
-STEP = 4
+WIDE = 518
+TALLS = (42, 56, 70, 98, 140, 196, 280, 392, 518)
+
+
+def level(picture):
+    return min(TALLS, key=lambda tall: abs(np.log(tall / WIDE * picture.width / picture.height)))
 
 
 class Depth:
@@ -14,13 +22,12 @@ class Depth:
 
         self.torch = torch
         self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
-        self.ready = AutoImageProcessor.from_pretrained(MODEL)
+        ready = AutoImageProcessor.from_pretrained(MODEL)
         self.model = AutoModelForDepthEstimation.from_pretrained(MODEL).to(self.device).eval()
+        self.middle, self.spread = (torch.tensor(values, device=self.device).view(1, 3, 1, 1) for values in (ready.image_mean, ready.image_std))
 
     def near(self, picture):
         torch = self.torch
-        ready = self.ready(images=picture, return_tensors="pt")
-        size = (picture.height // STEP, picture.width // STEP)
         with torch.no_grad():
-            found = self.model(**{key: value.to(self.device) for key, value in ready.items()}).predicted_depth
-            return torch.nn.functional.interpolate(found[None], size=size, mode="bilinear")[0, 0].cpu().numpy()
+            given = torch.from_numpy(np.array(picture.resize((WIDE, level(picture)), Image.BICUBIC))).to(self.device).permute(2, 0, 1)[None].float() / 255
+            return self.model(pixel_values=(given - self.middle) / self.spread).predicted_depth[0].cpu().numpy()

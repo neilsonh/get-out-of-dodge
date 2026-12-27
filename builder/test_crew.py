@@ -1,3 +1,4 @@
+import ctypes
 import os
 
 from crew import Crew
@@ -15,7 +16,7 @@ def die(asked):
     if os.path.exists(os.environ["CREW_TEST"]):
         return ["alive" for _ in asked]
     open(os.environ["CREW_TEST"], "w").close()
-    os._exit(9)
+    ctypes.string_at(0)
 
 
 def drain(crew):
