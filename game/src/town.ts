@@ -38,9 +38,17 @@ export interface Front {
   bays: Bay[]
 }
 
+export interface Top {
+  points: Point[]
+  base: number
+  height: number
+  shell: Shell | null
+}
+
 export interface Building {
   id: string
   shell: Shell | null
+  tops?: Top[]
   points: Point[]
   low: number
   floor: number

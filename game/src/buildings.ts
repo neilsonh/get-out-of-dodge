@@ -11,6 +11,7 @@ import { inside, nearestOnSegment, NearRoads, type Building, type Front, type Gr
 
 const HOUSE_WALLS = ['#e4ddcf', '#cfc6b4', '#b9c0bd', '#d8cba9', '#a9b3a4', '#c9b59b', '#efebe2', '#9aa7ae']
 const SHOP_WALLS = ['#9c6552', '#b39a7d', '#d9cbb0', '#87594c', '#c7b79a', '#d6d0c2', '#7f8f8a']
+const HALL_WALLS = ['#d6d1c5', '#ccc7ba', '#dcd8ce', '#c6c2b8']
 const BASE = new THREE.Color('#7b766d')
 
 const edgeKey = (id: string, edge: number) => `${id}:${edge}`
@@ -145,7 +146,7 @@ function addStore(layers: Layers, building: Building, frame: Frame, plan: Plan, 
   frame.box(trim, 0, length, high + 0.02, high + 0.2, 0, 1.3, shade(tint, 0.7))
 }
 
-function dressWall(layers: Layers, building: Building, frame: Frame, count: number, tint: THREE.Color, warehouse: boolean, entry: boolean, yards: Yards) {
+function dressWall(layers: Layers, building: Building, frame: Frame, count: number, tint: THREE.Color, warehouse: boolean, entry: boolean, yards: Pick<Yards, 'open'>) {
   const spot = building.points[0]
   const [trim, glass] = [layers.trim.at(...spot), layers.glass.at(...spot)]
   const { length } = frame
@@ -182,7 +183,7 @@ function dressWall(layers: Layers, building: Building, frame: Frame, count: numb
   }
 }
 
-function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, tint: THREE.Color, entry: boolean, area: number, yards: Yards, from: number) {
+function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, tint: THREE.Color, entry: boolean, area: number, yards: Pick<Yards, 'open'>, from: number) {
   const spot = building.points[0]
   const [wall, trim, pane] = [layers.stucco.at(...spot), layers.trim.at(...spot), layers.pane.at(...spot)]
   const { length } = frame
@@ -207,7 +208,7 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     const middle = (left + right) / 2
     if (!open.has(left)) open.set(left, yards.open(building, frame, middle))
     if (!open.get(left)) continue
-    if (plan.style !== 'grid') {
+    if (plan.style !== 'grid' && plan.style !== 'hall') {
       frame.pane(pane, left, right, bottom, top, 0.04, SHEER, 0.22)
       continue
     }
@@ -215,12 +216,12 @@ function addPlain(layers: Layers, building: Building, frame: Frame, plan: Plan, 
     frame.box(trim, left - 0.08, right + 0.08, bottom - 0.12, bottom, 0, 0.12, shade(tint, 1.15))
     frame.face(trim, middle - 0.03, middle + 0.03, bottom, top, 0.06, shade(tint, 0.55))
   }
-  if (plan.style === 'grid') return
+  if (plan.style === 'grid' || plan.style === 'hall') return
   const rows = new Set(cells.map(({ top }) => top))
   for (const top of rows) frame.box(wall, 0, length, top, top + 0.16, 0, 0.1, shade(tint, 1.1))
 }
 
-function fillBlank(frame: Frame, trim: Batch, pane: Batch, { from, to }: Blank, building: Building, house: House, color: THREE.Color, yards: Yards) {
+function fillBlank(frame: Frame, trim: Batch, pane: Batch, { from, to }: Blank, building: Building, house: House, color: THREE.Color, yards: Pick<Yards, 'open'>) {
   const count = Math.max(1, Math.round((to - from) / 2.7))
   for (let row = 0; row < stories(building.height); row++) {
     const bottom = 0.95 + row * 3.1
@@ -239,7 +240,7 @@ export interface Covered {
   side?: SideWall
 }
 
-function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: Surface, fronts: Set<number>, yards: Yards, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, Covered>, plan: Plan, sides: Map<number, SideWall>) {
+function addWalls(layers: Layers, building: Building, shown: THREE.Color, skin: Surface, fronts: Set<number>, yards: Pick<Yards, 'open'>, door: number, storefront: boolean, painted: Map<string, Paint>, sheet: [number, number], bare: Map<string, Covered>, plan: Plan, sides: Map<number, SideWall>) {
   const { points, floor, low } = building
   const spot = points[0]
   const face = layers[skin].at(...spot)
@@ -365,6 +366,21 @@ function addShell(layers: Layers, skin: Surface, building: Building, shell: Shel
   })
 }
 
+const CLEAR: Pick<Yards, 'open'> = { open: () => true }
+const LOWEST_WALL = 0.5
+
+function addTops(layers: Layers, building: Building, skin: Surface, tint: THREE.Color, roof: THREE.Color, plan: Plan, sheet: [number, number]) {
+  const style = plan.style === 'store' || plan.style === 'warehouse' ? 'grid' : plan.style
+  building.tops?.forEach((top, i) => {
+    const base = building.floor + top.base
+    const height = top.height - top.base
+    const part: Building = { ...building, id: `${building.id}^${i}`, points: top.points, floor: base, low: base, height, gable: null, shell: top.shell && { ...top.shell, heights: top.shell.heights.map((high) => high - top.base) } }
+    if (height > LOWEST_WALL) addWalls(layers, part, tint, skin, new Set(), CLEAR, -1, false, new Map(), sheet, new Map(), { style, tenants: [] }, new Map())
+    if (part.shell) addShell(layers, skin, part, part.shell, roof, tint, new Map())
+    else addFlatRoof(layers.flat, part, roof)
+  })
+}
+
 function findShops(data: TownData, matches: Map<Building, Place[]>) {
   const spots = [...matches.keys()].map((building) => middleOf(building))
   return new Set(
@@ -445,13 +461,15 @@ export function addBuildings(
     const shop = shops.has(building)
     const row = !building.gable && !building.shell
     const read = seen.get(building.id)
-    const tint = new THREE.Color(colors.get(building.id) ?? own[0]?.wall ?? read?.wall ?? colorOf(building))
     const roof = new THREE.Color(building.roof)
-    const guess = shop ? (building.seed % 5 < 2 ? 'brick' : 'stucco') : pick(row ? ROW_SKINS : SKINS, building.seed, 31)
-    const skin = skinOf(own[0]?.material ?? read?.material ?? guess, tint)
     const area = Math.abs(THREE.ShapeUtils.area(building.points.map(([x, z]) => new THREE.Vector2(x, z))))
     const inside = matches.get(building) ?? []
-    const style = styleOf({ height: building.height, area, pitched: !row, use: building.use ?? null, tenants: inside.length, color: colors.get(building.id) ?? null, roll: roll(building.seed, 40) })
+    const crowned = !!building.tops?.length && building.tops.every(({ shell }) => shell)
+    const style = styleOf({ height: building.height, area, pitched: !row, use: building.use ?? null, tenants: inside.length, color: colors.get(building.id) ?? null, roll: roll(building.seed, 40), crowned })
+    const hall = style === 'hall'
+    const tint = new THREE.Color(colors.get(building.id) ?? own[0]?.wall ?? read?.wall ?? (hall ? pick(HALL_WALLS, building.seed, 30) : colorOf(building)))
+    const guess = hall ? 'stone' : shop ? (building.seed % 5 < 2 ? 'brick' : 'stucco') : pick(row ? ROW_SKINS : SKINS, building.seed, 31)
+    const skin = skinOf(own[0]?.material ?? read?.material ?? guess, tint)
     const nearby = style === 'home' ? streets : distant
     const limit = style === 'home' ? 45 : FAR
     let door = -1
@@ -485,6 +503,7 @@ export function addBuildings(
     if (building.gable) addGable(layers.shingle, layers[skin], building, building.gable, roof, tint)
     else if (building.shell && !own.length) addShell(layers, skin, building, building.shell, roof, tint, sides)
     else addFlatRoof(layers.flat, building, roof)
+    addTops(layers, building, own.length && skin === 'wood' ? 'stucco' : skin, tint, roof, plan, sheet)
     const floorAt = (edge: number) => {
       const a = building.points[edge]
       const b = building.points[(edge + 1) % building.points.length]

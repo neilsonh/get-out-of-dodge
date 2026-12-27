@@ -33,6 +33,7 @@ PIECES = 5
 QUICK = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_CHUNK_SIZE": 524288, "GDAL_HTTP_MAX_RETRY": 3, "GDAL_HTTP_RETRY_DELAY": 1}
 LAYERS = {
     "building": "buildings",
+    "building_part": "buildings",
     "segment": "transportation",
     "place": "places",
     "water": "base",
