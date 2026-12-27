@@ -74,7 +74,7 @@ function table() {
 
 const SHAPES: Record<Leftover, () => THREE.BufferGeometry[]> = { dumpster, planter, crates, table }
 
-export function addBacks(scene: THREE.Scene, data: TownData, matches: Map<Building, Place[]>, cars: { points: [number, number][] }[], roads: RoadIndex, ground: Ground) {
+export function addBacks(scene: THREE.Object3D, data: TownData, matches: Map<Building, Place[]>, cars: { points: [number, number][] }[], roads: RoadIndex, ground: Ground) {
   const shops = [...matches].filter(([building]) => !building.gable).map(([building, places]) => ({ building, food: places.some(({ kind, what }) => SEATED.includes(tradeOf(kind, what)!)) }))
   const middles = cars.map(({ points }) => [(points[0][0] + points[2][0]) / 2, (points[0][1] + points[2][1]) / 2])
   const pieces = leftovers(shops, data.buildings, (x, z) => roads.covers(x, z, -1) || middles.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 3.2))

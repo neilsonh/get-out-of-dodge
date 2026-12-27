@@ -39,7 +39,7 @@ class Rank {
   readonly mesh: THREE.InstancedMesh
   private part: Part
 
-  constructor(scene: THREE.Scene, geometry: THREE.BufferGeometry, part: Part, room: number, cast: boolean, receive: boolean) {
+  constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, part: Part, room: number, cast: boolean, receive: boolean) {
     this.part = part
     this.mesh = new THREE.InstancedMesh(geometry, part.material, room)
     if (part.colors) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
@@ -82,7 +82,7 @@ export class Herd {
   private close: number
   private cast: number
 
-  constructor(scene: THREE.Scene, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST) {
+  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST) {
     this.places = places
     this.cast = cast
     this.close = close

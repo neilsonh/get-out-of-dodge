@@ -20,6 +20,8 @@ export class Look {
   private finish = new Finish()
   horizon: Horizon | null = null
   driving = false
+  easy = false
+  private turn = 0
   static readonly SUN = new THREE.Vector3(-150, 124, 108)
   readonly closeup = new Closeup()
   private surroundings: Surroundings
@@ -30,6 +32,7 @@ export class Look {
     this.surroundings = new Surroundings(renderer)
     this.camera = camera
     renderer.shadowMap.enabled = true
+    renderer.shadowMap.autoUpdate = false
     renderer.toneMapping = THREE.NeutralToneMapping
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(4096, 4096)
@@ -72,6 +75,7 @@ export class Look {
     this.sun.position.copy(focus).add(this.offset)
     if (!this.driving) this.surroundings.render(this.renderer, this.scene, focus, this.closeup.casters)
     this.closeup.render(this.renderer, focus, this.offset.clone().normalize())
+    this.renderer.shadowMap.needsUpdate = !this.easy || this.driving || this.turn++ % 2 === 0
     this.finish.render(this.renderer, this.scene, this.camera)
   }
 }

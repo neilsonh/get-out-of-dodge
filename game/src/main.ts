@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { plainTone, sideWall } from './alleys'
 import { addBacks } from './backs'
 import { addBuildings, type Covered } from './buildings'
+import { Fixed } from './fixed'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { Bustle } from './bustle'
@@ -30,7 +31,7 @@ import { addRim } from './rim'
 import { GUNS, shelve } from './goods'
 import { modelGun } from './guns'
 import { Pumps } from './pumps'
-import { Pace } from './pace'
+import { Pace, sharpness } from './pace'
 import { pictures, warm } from './warm'
 import { busiest, standOff } from './gates'
 import { addCanopies } from './canopies'
@@ -103,26 +104,28 @@ if (sheet) setPaint(await new THREE.TextureLoader().loadAsync(`/${name}/paint.pn
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
 renderer.debug.checkShaderErrors = import.meta.env.DEV && query.has('bench')
 const scene = new THREE.Scene()
+const town = new Fixed()
+scene.add(town)
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200)
 const look = new Look(renderer, scene, camera)
 
-look.horizon = await addHorizon(scene, name, data, Look.SUN)
+look.horizon = await addHorizon(town, name, data, Look.SUN)
 await loaded(0.45)
 const matches = matchPlaces(data)
 const canopies = addCanopies(scene, data, ground)
 const solid = data.buildings.filter((building) => !airy(building))
 const roads = new RoadIndex(data.roads)
-const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
+const earth = addTerrain(town, data, ground, photo, cover, tint, materials)
 if (laid) ground.raised = raised([laid.walks, laid.medians, laid.lawns], data.size)
-addRoads(scene, data, ground, roads, materials, laid, earth, lots)
+addRoads(town, data, ground, roads, materials, laid, earth, lots)
 await loaded(0.48)
-const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
-const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
+const updateTrees = addTrees(town, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
+const { cars, update: updateCars } = addCars(town, parkingSpots(data, roads, lots), ground)
 await loaded(0.5)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
-const { glow: lamps, glows, lamps: poles } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
-await addProps(scene, props, ground, data)
-const backs = addBacks(scene, data, matches, cars, roads, ground)
+const { glow: lamps, glows, lamps: poles } = addLamps(town, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
+await addProps(town, props, ground, data)
+const backs = addBacks(town, data, matches, cars, roads, ground)
 const wallPhotos = !drawn ? (await loadWallPhotos(name)).filter(({ building }) => !airy(data.buildings[building])) : []
 const tones = !drawn ? await loadTones(name) : new Map<number, string>()
 const seenSides = !drawn ? await loadSides(name) : []
@@ -136,7 +139,7 @@ const bare = new Map<string, Covered>(
   }),
 )
 await loaded(0.53)
-const { glow } = addBuildings(scene, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
+const { glow, detail } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, bare, sideTones)
 await loaded(0.57)
 const photoWalls = new WallPhotos(scene, name, data, wallPhotos, new Map(shapes.map((shape) => [`${shape.id}:${shape.edge}`, shape])), query.get('photo') === 'flat')
 const signs = new Signs(scene, data, ground)
@@ -359,8 +362,7 @@ addEventListener('keydown', (event) => {
 const SLOWED = 0.25
 
 function resize() {
-  const ratio = Math.min(devicePixelRatio, 1.5)
-  renderer.setPixelRatio(ratio)
+  renderer.setPixelRatio(sharpness(innerWidth, innerHeight, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight, false)
   document.documentElement.style.setProperty('--size', String(Math.min(1.7, Math.max(0.85, innerHeight / 860))))
   camera.aspect = innerWidth / innerHeight
@@ -388,6 +390,7 @@ function report(now: number) {
   signs.update(player.position.x, player.position.z)
   updateTrees(player.position.x, player.position.z)
   updateCars(player.position.x, player.position.z)
+  detail(player.position.x, player.position.z)
   updateProps(player.position.x, player.position.z)
   photoWalls.update(player.position.x, player.position.z)
   void photoWalls.trickle()
@@ -423,6 +426,7 @@ renderer.setAnimationLoop((now) => {
   look.driving = Boolean(game.driving)
   pace.update(passed * 1000)
   look.scale = pace.scale
+  look.easy = pace.easy
   look.render(player.position)
   frames++
   if (now - since > 400) report(now)
@@ -430,6 +434,7 @@ renderer.setAnimationLoop((now) => {
 signs.update(player.position.x, player.position.z)
 updateTrees(player.position.x, player.position.z)
 updateCars(player.position.x, player.position.z)
+detail(player.position.x, player.position.z)
 updateProps(player.position.x, player.position.z)
 photoWalls.update(player.position.x, player.position.z)
 await loaded(0.73)

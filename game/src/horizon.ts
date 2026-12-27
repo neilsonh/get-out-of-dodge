@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { sectors } from './herd'
 import type { TownData } from './town'
 
 const RINGS = 120
+const SECTOR = 1200
 const REACH = 46
 const DROP = 0.6
 const CLOSE = 2.6
@@ -43,7 +45,7 @@ void main() {
   gl_FragColor = vec4(mix(color, haze, max(air, thick)), 1.0);
 }`
 
-export async function addHorizon(scene: THREE.Scene, name: string, data: TownData, sun: THREE.Vector3): Promise<Horizon | null> {
+export async function addHorizon(scene: THREE.Object3D, name: string, data: TownData, sun: THREE.Vector3): Promise<Horizon | null> {
   const reply = await fetch(`/${name}/horizon.bin`)
   if (!reply.ok || reply.headers.get('content-type')?.includes('html')) return null
   const heights = new Float32Array(await reply.arrayBuffer())
@@ -124,21 +126,24 @@ function gable() {
   return new THREE.ExtrudeGeometry(shape, { depth: 1.05, bevelEnabled: false }).translate(0, 0, -0.525).rotateY(Math.PI / 2)
 }
 
-async function addOutskirts(scene: THREE.Scene, name: string, at: (x: number, z: number) => number) {
+async function addOutskirts(scene: THREE.Object3D, name: string, at: (x: number, z: number) => number) {
   const { buildings, trees } = (await fetch(`/${name}/outskirts.json`).then((reply) => reply.json())) as Outskirts
   const dummy = new THREE.Object3D()
   const color = new THREE.Color()
-  const scatter = <T>(geometry: THREE.BufferGeometry, items: T[], put: (item: T, i: number) => string) => {
+  const scatter = <T extends [number, number, ...number[]]>(geometry: THREE.BufferGeometry, items: T[], put: (item: T, i: number) => string) => {
     if (!items.length) return
-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial(), items.length)
-    items.forEach((item, i) => {
-      color.set(put(item, i))
-      dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
-      mesh.setColorAt(i, color)
-    })
-    mesh.frustumCulled = false
-    scene.add(mesh)
+    const material = new THREE.MeshLambertMaterial()
+    for (const mine of sectors(items.flatMap(([x, z]) => [x, z]), SECTOR)) {
+      const mesh = new THREE.InstancedMesh(geometry, material, mine.length)
+      mine.forEach((from, i) => {
+        color.set(put(items[from], from))
+        dummy.updateMatrix()
+        mesh.setMatrixAt(i, dummy.matrix)
+        mesh.setColorAt(i, color)
+      })
+      mesh.computeBoundingSphere()
+      scene.add(mesh)
+    }
   }
   scatter(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), buildings, ([x, z, long, wide, angle, high], i) => {
     dummy.position.set(x, at(x, z) - 3, z)

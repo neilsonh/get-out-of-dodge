@@ -19,6 +19,7 @@ const ROW_SKINS: Surface[] = ['stucco', 'stucco', 'wood', 'brick']
 const NEIGHBORS = 35
 const SKINS: Surface[] = ['wood', 'wood', 'wood', 'stucco', 'stucco', 'painted']
 const CELL = 30
+const DETAILED = 100
 const ACCENTS = ['#7d2f28', '#2b3f5c', '#34503f', '#54575a', '#8a7a62', '#3d3a38']
 const EXITS = ['#5d6265', '#7a7f80', '#4a3a30', '#8c8778', '#39434a']
 const CHROME = new THREE.Color('#a9adb0')
@@ -412,7 +413,7 @@ function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: 
 }
 
 export function addBuildings(
-  scene: THREE.Scene,
+  scene: THREE.Object3D,
   data: TownData,
   ground: Ground,
   matches: Map<Building, Place[]>,
@@ -427,7 +428,7 @@ export function addBuildings(
   const painted = new Map((paint?.walls ?? []).map((wall) => [edgeKey(wall.id, wall.edge), wall]))
   const sheet = paint?.size ?? [1, 1]
   const surfaces: Surface[] = [...SURFACES, 'trim']
-  const layers = Object.fromEntries([...surfaces, 'glass', 'pane'].map((name) => [name, new Chunks()])) as Layers
+  const layers = Object.fromEntries([...surfaces, 'glass', 'pane'].map((name) => [name, new Chunks(name === 'trim' ? DETAILED : undefined)])) as Layers
   const shops = findShops(data, matches)
   const measuredFor = (shop: boolean) => data.buildings.filter((building) => shops.has(building) === shop && colors.has(building.id)).map((building) => colors.get(building.id)!)
   const palettes = { shop: townColors(measuredFor(true), SHOP_WALLS), house: townColors(measuredFor(false), HOUSE_WALLS) }
@@ -511,12 +512,11 @@ export function addBuildings(
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHome;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vHome;')
   }
   pane.customProgramCacheKey = () => 'window'
-  for (const name of surfaces) layers[name].addTo(scene, materials[name], true)
-  layers.glass.addTo(scene, glass, false)
-  layers.pane.addTo(scene, pane, false)
+  const sharpen = [...surfaces.map((name) => layers[name].addTo(scene, materials[name], true)), layers.glass.addTo(scene, glass, false), layers.pane.addTo(scene, pane, false)]
   const glow = (night: boolean) => {
     lit.value = night ? 1 : 0
     pane.emissiveIntensity = night ? 0.35 : 0
   }
-  return { glow }
+  const detail = (x: number, z: number) => sharpen.forEach((each) => each(x, z))
+  return { glow, detail }
 }

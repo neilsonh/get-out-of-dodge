@@ -349,7 +349,7 @@ function barky() {
   return material
 }
 
-export function addTrees(scene: THREE.Scene, data: TownData, ground: Ground, measured: Tree[] | null, shrubs: [number, number][]) {
+export function addTrees(scene: THREE.Object3D, data: TownData, ground: Ground, measured: Tree[] | null, shrubs: [number, number][]) {
   const bushes = shrubs.map(([x, z]): Tree => [x, z, 1.1 + Math.abs(Math.sin(x * 3.1 + z * 5.7)) * 0.6, 0.75, 0])
   const list: Tree[] = [...(measured ?? data.trees.map(([x, z, height]): Tree => [x, z, height, height * 0.36, 0])), ...bushes]
   const groups = new Map<string, Tree[]>()
