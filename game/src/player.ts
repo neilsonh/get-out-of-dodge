@@ -179,7 +179,9 @@ export class Player {
       this.asked = -Infinity
       if (document.pointerLockElement) this.free(false)
     })
-    document.documentElement.addEventListener('mouseleave', () => (this.cursor = null))
+    document.documentElement.addEventListener('mouseleave', (event) => {
+      if (this.cursor !== null) this.cursor = event.clientX < innerWidth / 2 ? 0 : innerWidth
+    })
     addEventListener('contextmenu', (event) => event.preventDefault())
     addEventListener('mousedown', (event) => {
       if (event.button === 2 && !this.frozen && !this.still) this.sighting = true

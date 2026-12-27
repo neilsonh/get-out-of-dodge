@@ -251,11 +251,19 @@ const hold = () => {
 }
 listen()
 hush(held)
+const RECLAIM = 250
 let locked = false
 document.addEventListener('pointerlockchange', () => {
   const had = locked
   locked = Boolean(document.pointerLockElement)
-  if (had && !locked) hold()
+  if (!had || locked || held() || game.stopped) return
+  grab()
+  setTimeout(() => {
+    if (!document.pointerLockElement) hold()
+  }, RECLAIM)
+})
+addEventListener('blur', () => {
+  if (player.loose) hold()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hold()
