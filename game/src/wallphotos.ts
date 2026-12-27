@@ -53,6 +53,7 @@ export interface WallPhoto {
   view: number
   length: number
   bottom: number
+  tall?: number
   span?: [number, number]
   side?: boolean
   color?: string
@@ -199,7 +200,7 @@ export class WallPhotos {
       const [a, b] = ends(data, view)
       const length = Math.hypot(b[0] - a[0], b[1] - a[1])
       const out = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length]
-      const tall = (map.image as ImageBitmap).height / DENSITY
+      const tall = view.tall ?? (map.image as ImageBitmap).height / DENSITY
       const shape = shapes.get(`${data.buildings[view.building].id}:${view.edge}`)
       const line = shape ? shape.outline : [[0, view.bottom + tall], [view.length, view.bottom + tall]]
       const roof = (u: number) => {

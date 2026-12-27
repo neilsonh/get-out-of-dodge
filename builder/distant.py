@@ -5,8 +5,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from photos import DENSITY
-
 ROOT = Path(__file__).parent.parent
 SIDE = 4096
 FINEST = 10
@@ -30,7 +28,7 @@ def shelves(sizes, side=SIDE):
 
 def packed(sizes, side=SIDE):
     for density in range(FINEST, 0, -1):
-        small = [(max(1, round(wide * density / DENSITY)), max(1, round(tall * density / DENSITY))) for wide, tall in sizes]
+        small = [(max(1, round(wide * density)), max(1, round(tall * density))) for wide, tall in sizes]
         spots = shelves(small, side)
         if spots:
             return small, spots
@@ -44,10 +42,7 @@ def main():
     folder = ROOT / "towns" / args.name / "walls"
     record = [entry for entry in json.loads((folder / "walls.json").read_text()) if entry["view"] == 0]
     files = [folder / f"{entry['building']}-{entry['edge']}-0.webp" for entry in record]
-    full = []
-    for file in files:
-        with Image.open(file) as picture:
-            full.append(picture.size)
+    full = [(entry["length"], entry["tall"]) for entry in record]
     sizes, spots = packed(full) if full else ([], [])
     height = max((spot[1] + size[1] + RIM for spot, size in zip(spots, sizes)), default=1)
     sheet = Image.new("RGBA", (SIDE, height))
@@ -57,8 +52,8 @@ def main():
         sheet.paste(Image.fromarray(np.pad(small, ((RIM, RIM), (RIM, RIM), (0, 0)), mode="edge")), (x - RIM, y - RIM))
     sheet.save(folder / "distant.webp", quality=QUALITY)
     placed = [
-        {"building": entry["building"], "edge": entry["edge"], "at": [x, y, *size], "tall": round(whole[1] / DENSITY, 2)}
-        for entry, size, whole, (x, y) in zip(record, sizes, full, spots)
+        {"building": entry["building"], "edge": entry["edge"], "at": [x, y, *size], "tall": entry["tall"]}
+        for entry, size, (x, y) in zip(record, sizes, spots)
     ]
     (folder / "distant.json").write_text(json.dumps({"size": [SIDE, height], "walls": placed}))
     print(f"{len(placed)} walls on one {SIDE}x{height} sheet")

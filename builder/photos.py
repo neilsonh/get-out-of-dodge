@@ -32,7 +32,7 @@ ATTEMPTS = 4
 FULL = 500
 DEEPEST = 1
 CAMERA_HEIGHT = 2.2
-DENSITY = 40
+DENSITY = 20
 MARGIN = 1.5
 VIEWS = 5
 PER_TRIP = 2
@@ -52,7 +52,7 @@ SMALL = 2048
 PLENTY = 10
 SKIPPED = "skipped.json"
 LISTED = "photos.json"
-FRESH = 3600
+FRESH = 7 * 86400
 DARK = 24
 WHOLE = 0.92
 YEAR = 365.25 * 86400
@@ -207,7 +207,7 @@ def agreed(target, record):
         lead(target, views, best)
 
 
-def survey(name, east, north, radius, token):
+def survey(name, east, north, radius, token=None):
     town = ROOT / "towns" / name
     file = town / "shapes.json"
     walls = Walls(town, json.loads(file.read_text()) if file.exists() else ())
@@ -244,10 +244,11 @@ def survey(name, east, north, radius, token):
     listed = ROOT / "raw" / name / LISTED
     asked = [east, north, radius]
     recent = json.loads(listed.read_text()) if listed.exists() and time.time() - listed.stat().st_mtime < FRESH else {}
-    if recent.get("asked") == asked:
+    if recent and all(abs(was - now) < 1 for was, now in zip(recent["asked"], asked)):
         raw = recent["photos"]
     else:
-        with ThreadPoolExecutor(3) as pool:
+        token = token or read_token()
+        with ThreadPoolExecutor(12) as pool:
             found = pool.map(lambda tile: list_photos(tile, token), tiles)
             raw = {item["id"]: item for batch in found for item in batch}
         listed.write_text(json.dumps({"asked": asked, "photos": raw}))

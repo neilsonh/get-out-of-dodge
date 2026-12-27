@@ -1,6 +1,6 @@
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_opening, gaussian_gradient_magnitude, label
+from scipy.ndimage import binary_opening, gaussian_gradient_magnitude, label, median_filter
 
 BRIGHT = 185
 MOST_GAIN = 1.9
@@ -10,6 +10,9 @@ LEVEL = 0.6
 RISE = 1.2
 DEEP = 80
 RAGGED = 0.3
+STEADY = 5
+MOST_STRETCH = 1.4
+UNFILLED = 0.25
 
 
 def even_light(image):
@@ -41,6 +44,25 @@ def finish(flat, margin, density):
     alpha = np.where(sky | empty, 0, 255)
     pixels = np.dstack([np.nan_to_num(lit), alpha]).astype("uint8")
     return Image.fromarray(pixels), "#%02x%02x%02x" % tuple(int(v) for v in color)
+
+
+def crowned(crown, bottom, size, density):
+    rows, columns = size
+    line = np.asarray(crown, float)
+    tops = np.interp((np.arange(columns) + 0.5) / density, line[:, 0], line[:, 1])
+    return bottom + (rows - np.arange(rows)[:, None] - 0.5) / density > tops
+
+
+def stretched(pixels, clear, above):
+    rows = clear.shape[0]
+    top = np.minimum(above.sum(axis=0), rows - 2)
+    seen = np.maximum(median_filter(skyline(clear), 2 * STEADY + 1, mode="nearest"), top)
+    room, had = rows - top, np.maximum(rows - seen, 1)
+    if np.mean(room > MOST_STRETCH * had) > UNFILLED:
+        return None
+    down = (np.arange(rows)[:, None] - top + 0.5) * had / room + seen
+    source = np.clip(np.where(above, np.arange(rows)[:, None], down), 0, rows - 1).astype(int)
+    return pixels[source, np.arange(clear.shape[1])]
 
 
 def skyline(clear):

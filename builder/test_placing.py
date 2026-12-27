@@ -15,7 +15,8 @@ def scene(first, last):
 
 
 def test_a_camera_that_has_not_moved_sees_the_wall_where_it_is():
-    assert ends(10, 12, 20, (0, 0)) == (0, 20)
+    left, right, possible = ends(10, 12, 20, [(0, 0)])
+    assert (left[0], right[0], possible[0]) == (0, 20, True)
 
 
 def test_a_wall_that_shows_up_small_is_further_away():

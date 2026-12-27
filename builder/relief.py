@@ -34,11 +34,11 @@ class Depth:
 
     def near(self, picture):
         torch = self.torch
-        with torch.no_grad():
-            given = {key: value.to(self.device) for key, value in self.ready(images=picture, return_tensors="pt").items()}
-            found = self.model(**given).predicted_depth
+        ready = self.ready(images=picture, return_tensors="pt")
         size = (picture.height // STEP, picture.width // STEP)
-        return torch.nn.functional.interpolate(found[None], size=size, mode="bilinear")[0, 0].cpu().numpy()
+        with torch.no_grad():
+            found = self.model(**{key: value.to(self.device) for key, value in ready.items()}).predicted_depth
+            return torch.nn.functional.interpolate(found[None], size=size, mode="bilinear")[0, 0].cpu().numpy()
 
 
 def upper(shape, bottom, rows, columns, cell, sky):

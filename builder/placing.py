@@ -1,11 +1,10 @@
 import itertools
 
 import numpy as np
-from PIL import Image
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
-from camera import flatten
 from finder import BUILDING, GREEN, SKY
+from seen import camera_of, grid
 
 DENSITY = 12
 PAD = 6
@@ -24,17 +23,20 @@ STAY = 0.02
 FEWEST = 4
 ALIKE = 1.5
 WORTH = 0.05
+FINE = 0.1
 MOVES = np.array(list(itertools.product(np.arange(-3, 5.1, 0.5), np.arange(-4, 4.1, 0.5))))
 STILL = int(np.flatnonzero(~MOVES.any(axis=1))[0])
 
 
-def around(pixels, camera, wall):
-    start, end = np.asarray(wall["start"], float), np.asarray(wall["end"], float)
-    along = (end - start) / wall["length"]
+def around(seen, wall):
+    along = np.subtract(wall["end"], wall["start"]) / wall["length"]
     top = wall["bottom"] + max(wall["top"] - wall["bottom"], LOWEST_TOP) + ABOVE
-    flat = flatten(pixels, camera, start - along * PAD, end + along * PAD, wall["bottom"], top, DENSITY)
-    empty = ~np.isfinite(flat).all(axis=2)
-    return np.nan_to_num(flat).astype("uint8"), empty, top
+    points, size = grid(wall["start"] - along * PAD, wall["end"] + along * PAD, wall["bottom"], top, DENSITY)
+    x, y = seen.project(points)
+    empty = np.isnan(x)
+    picture = seen.pixels[np.nan_to_num(y).astype(int), np.nan_to_num(x).astype(int)]
+    picture[empty] = 0
+    return picture.reshape(*size, 3), empty.reshape(size), seen.at(x, y).reshape(size), top
 
 
 def sides(values, reach):
@@ -72,34 +74,40 @@ def read(picture, empty, kinds, top):
     return gaussian_filter1d(maximum_filter1d(strength, 3), 2), np.where(open_above, roof, np.nan)
 
 
-def ends(foot, away, length, move):
-    back = away + move[0]
-    if back < NEAREST or away < NEAREST:
-        return None
-    scale = away / back
-    return foot - (foot + move[1]) * scale, foot + (length - foot - move[1]) * scale
+def ends(foot, away, length, moves):
+    out, along = np.asarray(moves, float).T
+    back = away + out
+    possible = (back >= NEAREST) & (away >= NEAREST)
+    scale = away / np.where(possible, back, 1)
+    return foot - (foot + along) * scale, foot + (length - foot - along) * scale, possible
 
 
-def cost(found, foot, away, length, move):
-    spots = ends(foot, away, length, move)
-    if spots is None:
-        return 1.0
-    strength, roof = found
-    first, last = (int((spot + PAD) * DENSITY) for spot in spots)
-    hit = sum(strength[at] for at in (first, last) if 0 <= at < len(strength)) / 2
-    inner = roof[max(0, first + 4) : max(0, last - 4)]
-    seen = inner[np.isfinite(inner)]
-    if len(inner) <= 10 or len(seen) < 0.3 * len(inner):
-        return -hit
-    uneven = np.minimum(np.abs(seen - np.median(seen)), ROUGH).mean() / ROUGH
-    return UNEVEN * uneven - hit
+def unevenness(roof, first, last):
+    known = np.isfinite(roof)
+    level = np.zeros(len(roof), int)
+    if known.any():
+        level[known] = np.round((roof[known] - roof[known].min()) / FINE).astype(int)
+    levels = np.arange(level.max() + 1)
+    count = np.zeros((len(roof) + 1, len(levels)))
+    count[1:] = np.cumsum((level[:, None] == levels) & known[:, None], axis=0)
+    first, last = np.clip(first, 0, len(roof)), np.clip(last, 0, len(roof))
+    last = np.maximum(first, last)
+    inside = count[last] - count[first]
+    seen = inside.sum(axis=1)
+    middle = (np.cumsum(inside, axis=1) * 2 >= seen[:, None]).argmax(axis=1)
+    apart = np.minimum(np.abs(levels[None] - middle[:, None]) * FINE, ROUGH)
+    enough = (last - first > 10) & (seen >= 0.3 * (last - first)) & (seen > 0)
+    return np.where(enough, (inside * apart).sum(axis=1) / np.maximum(seen, 1) / ROUGH, 0)
 
 
 def costs(found, wall, camera):
+    strength, roof = found
     start, along = np.asarray(wall["start"], float), np.subtract(wall["end"], wall["start"]) / wall["length"]
     spot = camera.position[:2] - start
-    foot, away = float(spot @ along), float(spot @ np.asarray(wall["out"]))
-    return np.array([cost(found, foot, away, wall["length"], move) for move in MOVES])
+    left, right, possible = ends(float(spot @ along), float(spot @ np.asarray(wall["out"])), wall["length"], MOVES)
+    left, right = (np.trunc((side + PAD) * DENSITY).astype(int) for side in (left, right))
+    hit = sum(np.where((side >= 0) & (side < len(strength)), strength[np.clip(side, 0, len(strength) - 1)], 0) for side in (left, right)) / 2
+    return np.where(possible, UNEVEN * unevenness(roof, left + 4, right - 4) - hit, 1.0)
 
 
 def pick(group):
@@ -116,6 +124,6 @@ def nudge(group):
     return move if np.abs(halves[0] - halves[1]).max() <= ALIKE and worth >= WORTH else None
 
 
-def look(finder, pixels, camera, wall):
-    picture, empty, top = around(pixels, camera, wall)
-    return costs(read(picture, empty, finder.kinds(Image.fromarray(picture)), top), wall, camera)
+def look(seen, wall):
+    picture, empty, kinds, top = around(seen, wall)
+    return costs(read(picture, empty, kinds, top), wall, camera_of(seen.photo))
