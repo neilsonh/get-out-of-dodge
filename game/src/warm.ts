@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { pause } from './breath'
 import type { Look } from './look'
 import { sortShade } from './shade'
+import { weldAll } from './weld'
 
 const POLL = 50
 const ROUNDS = 6
@@ -9,6 +10,7 @@ const ROUNDS = 6
 export async function warm(look: Look, renderer: THREE.WebGLRenderer, scene: THREE.Scene, extras: THREE.Object3D[], draw: () => void, told: (share: number) => void) {
   scene.add(...extras)
   sortShade(scene)
+  await weldAll(scene, pause)
   const timer = setInterval(() => {
     const programs = (renderer.info.programs ?? []) as unknown as { isReady: () => boolean }[]
     told(programs.filter((program) => program.isReady()).length / Math.max(1, programs.length))
