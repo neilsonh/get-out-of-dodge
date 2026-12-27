@@ -68,7 +68,7 @@ function play({ id, label, lon, lat }: Place) {
   location.assign(`/?town=${encodeURIComponent(id)}`)
 }
 
-const pins = places.map((place) => {
+const pins = places.filter((place) => from && same(from, place)).map((place) => {
   const pin = document.createElement('button')
   pin.className = 'pin'
   pin.append(Object.assign(document.createElement('span'), { textContent: place.label }))
