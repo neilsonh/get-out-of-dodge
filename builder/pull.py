@@ -8,7 +8,6 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
@@ -23,41 +22,27 @@ from endpoints import (
     AERIAL_TOKEN,
     ELEVATION,
     ELEVATION_FILES,
-    OVERTURE,
-    OVERTURE_RELEASE,
 )
 from far import pull_far, squares
+from overture import connect, files
 
 ATTEMPTS = 5
 PIECES = 5
 QUICK = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_CHUNK_SIZE": 524288, "GDAL_HTTP_MAX_RETRY": 3, "GDAL_HTTP_RETRY_DELAY": 1}
-LAYERS = {
-    "building": "buildings",
-    "building_part": "buildings",
-    "segment": "transportation",
-    "place": "places",
-    "water": "base",
-    "land_use": "base",
-    "infrastructure": "base",
-}
+LAYERS = "building", "building_part", "segment", "place", "water", "land_use", "infrastructure"
 FRINGE = 4000
 
 
 def pull_layer(area, layer, folder, saved=None):
     west, south, east, north = area.degrees
-    source = OVERTURE.format(
-        release=OVERTURE_RELEASE, theme=LAYERS[layer], type=layer
-    )
     target = folder / f"{saved or layer}.parquet"
-    db = duckdb.connect()
-    db.execute("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial")
-    db.execute("SET s3_region='us-west-2'")
+    db = connect()
     db.execute(
         f"""COPY (
-            SELECT * FROM read_parquet('{source}')
+            SELECT * FROM read_parquet({files(db, layer, area.degrees)})
             WHERE bbox.xmin <= {east} AND bbox.xmax >= {west}
               AND bbox.ymin <= {north} AND bbox.ymax >= {south}
-        ) TO '{target}' (FORMAT parquet)"""
+        ) TO '{target}' (FORMAT parquet, GEOPARQUET_VERSION 'V2')"""
     )
     return db.execute(f"SELECT count(*) FROM '{target}'").fetchone()[0]
 

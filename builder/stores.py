@@ -2,9 +2,8 @@ import json
 import sys
 from pathlib import Path
 
-import duckdb
-
-from endpoints import OVERTURE, OVERTURE_RELEASE
+from endpoints import OVERTURE_RELEASE
+from overture import connect, files
 
 ROOT = Path(__file__).parent.parent
 KEPT = ROOT / "raw" / "stores"
@@ -38,12 +37,11 @@ def apart(rows):
 
 
 def find(lon, lat, miles):
-    source = OVERTURE.format(release=OVERTURE_RELEASE, theme="places", type="place")
-    db = duckdb.connect()
-    db.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'")
     east, north = miles / MILE_EAST, miles / MILE_NORTH
+    db = connect()
+    source = files(db, "place", (lon - east, lat - north, lon + east, lat + north))
     rows = db.execute(
-        f"""SELECT names.primary, basic_category, taxonomy.primary, bbox.xmin, bbox.ymin FROM read_parquet('{source}')
+        f"""SELECT names.primary, basic_category, taxonomy.primary, bbox.xmin, bbox.ymin FROM read_parquet({source})
         WHERE bbox.xmin BETWEEN ? AND ? AND bbox.ymin BETWEEN ? AND ? AND confidence >= ?
           AND names.primary IS NOT NULL
           AND (taxonomy.primary IN {KINDS}

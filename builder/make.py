@@ -10,7 +10,8 @@ from scan import STORE
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
-PAINTING = 60
+PAINTING = 100
+BEYOND = "far", "outskirts"
 
 
 class Steps:
@@ -44,15 +45,17 @@ def main():
     steps.finish(pulls.pop("elevation"), pulls.pop("building"))
     photos = steps.start("photos", args.name, args.lon, args.lat)
     steps.run("scan", args.name)
+    beyond = [pulls.pop(part) for part in BEYOND]
     steps.finish(*pulls.values())
     steps.run("build", args.name)
-    steps.run("horizon", args.name)
     steps.run("depth", args.name)
     shutil.rmtree(ROOT / "raw" / args.name / STORE)
     steps.finish(photos)
     painting = steps.start("sweep", args.name, "--seconds", PAINTING)
     for step in ("objects", "street", "lots"):
         steps.run(step, args.name)
+    steps.finish(*beyond)
+    steps.run("horizon", args.name)
     steps.finish(painting)
     steps.run("distant", args.name)
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)

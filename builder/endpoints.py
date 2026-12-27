@@ -1,5 +1,7 @@
 OVERTURE_RELEASE = "2026-12-16.0"
-OVERTURE = "s3://overturemaps-us-west-2/release/{release}/theme={theme}/type={type}/*.parquet"
+OVERTURE = "s3://overturemaps-us-west-2/release/{release}/theme=*/type={kind}/*.parquet"
+OVERTURE_FILES = "https://stac.overturemaps.org/{release}/collections.parquet"
+OVERTURE_RELEASES = "https://stac.overturemaps.org/catalog.json"
 ELEVATION = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
 ELEVATION_FILES = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{square}/USGS_13_{square}.tif"
 AERIAL_SEARCH = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
