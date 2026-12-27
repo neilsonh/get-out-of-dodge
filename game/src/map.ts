@@ -1,9 +1,11 @@
 import type { Shop } from './doors'
-import { ARMED, TRADES } from './goods'
+import { ARMED, TRADES, type Trade } from './goods'
 import { ICONS } from './icons'
 import { LOOT, type Loot } from './loot'
 import type { Point, TownData } from './town'
 import { PARTS, rough, SEARCH, type Hidden } from './trip'
+
+const SECRET: Trade[] = ['army', 'surplus']
 
 export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[], found: Set<Shop>, pumps: Point[]) {
   const sought = shops.filter(({ trade }) => ARMED[trade]).map((shop) => ({ shop, area: rough(shop.door, data.size) }))
@@ -41,7 +43,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.fillText(text, x, y)
     return true
   }
-  const trades = Object.entries(TRADES).filter(([trade]) => trade !== 'army' && (trade !== 'surplus' || shops.some((shop) => shop.trade === 'surplus'))).map(([, trade]) => trade)
+  const trades = Object.entries(TRADES).filter(([trade]) => !SECRET.includes(trade as Trade)).map(([, trade]) => trade)
   taken.push([0, side - 54 - trades.length * 34, 270, side])
   for (const { door } of known) taken.push([at(door[0]) - 9, at(door[1]) - 9, at(door[0]) + 9, at(door[1]) + 9])
   pen.font = '600 19px Georgia, serif'
@@ -109,7 +111,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
         dot(at(shop.door[0]), at(shop.door[1]), 14, color)
         continue
       }
-      if (shop.trade === 'army') continue
+      if (SECRET.includes(shop.trade)) continue
       const [cx, cy] = [at(area[0]), at(area[1])]
       ring(cx, cy, color)
       stamp(cx, cy, 26, shop.trade)

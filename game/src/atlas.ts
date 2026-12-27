@@ -17,7 +17,7 @@ const REACH = 150
 const [WIDE, TALL] = [120, 20]
 const SAME = 350
 const POLL = 1000
-const SHOWN: Trade[] = ['surplus', 'outdoors', 'guns', 'mart', 'pawn', 'gas']
+const SHOWN: Trade[] = ['outdoors', 'guns', 'mart', 'pawn', 'gas']
 const ALWAYS: Trade[] = ['army', 'surplus']
 const WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 

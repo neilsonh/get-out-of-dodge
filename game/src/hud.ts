@@ -1,11 +1,12 @@
 import type { Game } from './game'
+import { picture } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
 import { BLOWS, SHOTS, TRADES, type Thrown } from './goods'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
-const SHOWN = 9
+const SHOWN = 7
 const money = (amount: number) => `$${amount.toLocaleString('en-US')}`
 
 export class Hud {
@@ -87,7 +88,6 @@ export class Hud {
     if (key === this.drawn) return
     this.drawn = key
     if (!open) return
-    this.offer.classList.toggle('many', rows.length > 6)
     const name = document.createElement('h2')
     name.textContent = near.name
     const list = document.createElement('ul')
@@ -101,8 +101,10 @@ export class Hud {
       const row = document.createElement('li')
       row.dataset.picked = String(i === pick)
       row.dataset.blocked = String(blocked !== null)
-      const parts = [i === pick ? keyLabel('Buy') : '', label, detail, blocked === null ? money(price) : blocked === 'Not enough' ? money(price) : blocked]
-      row.append(...parts.map((text) => Object.assign(document.createElement('span'), { textContent: text })))
+      const span = (className: string, text = '') => Object.assign(document.createElement('span'), { className, textContent: text })
+      const shape = span('shape')
+      shape.append(picture(shelf[i]))
+      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', blocked === null || blocked === 'Not enough' ? money(price) : blocked))
       list.append(row)
     })
     const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
