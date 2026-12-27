@@ -139,7 +139,7 @@ test('only two guns are carried and a third replaces the one in hand', () => {
 test('you start with a knife and no gun', () => {
   const pockets = new Pockets()
   assert.deepEqual([pockets.melee, pockets.held, pockets.guns.length], ['knife', null, 0])
-  assert.equal(pockets.offer({ label: 'Gunsmith', price: 0, detail: '', tune: true }).blocked, 'No gun')
+  assert.equal(pockets.offer({ label: 'Pack-a-Punch', price: 0, detail: '', tune: true }).blocked, 'No gun')
 })
 
 test('any gun can be bought first, with money the only limit', () => {
@@ -223,4 +223,32 @@ test('there are several of every kind of gun, up to rocket launchers', () => {
   assert.equal(racks.size, 7)
   for (const [rack, count] of racks) assert.ok(count >= 2, rack)
   assert.ok(GUNS.some((gun) => SHOTS[gun].voice === 'rocket'))
+})
+
+test('a punched gun hits twice as hard, holds more and goes back to normal once dropped', () => {
+  const pockets = new Pockets()
+  pockets.money = 5000
+  pockets.take('glock')
+  pockets.loaded.glock = pockets.spare.glock = 0
+  assert.ok(pockets.buy({ label: 'Pack-a-Punch', price: 5000, detail: '', tune: true }))
+  assert.deepEqual([pockets.force('glock'), pockets.loaded.glock], [SHOTS.glock.damage * 2, 26])
+  assert.ok(pockets.spare.glock > SHOTS.glock.spare && pockets.name('glock') !== SHOTS.glock.label)
+  pockets.take('ak47')
+  pockets.held = 'glock'
+  pockets.take('m4')
+  assert.deepEqual([pockets.force('glock'), pockets.clip('glock')], [SHOTS.glock.damage, SHOTS.glock.clip])
+})
+
+test('every gun has its own punched name', () => {
+  const pockets = new Pockets()
+  for (const gun of GUNS) pockets.tuned.add(gun)
+  assert.equal(new Set(GUNS.map((gun) => pockets.name(gun))).size, GUNS.length)
+  for (const gun of GUNS) assert.equal(pockets.full(gun) % pockets.clip(gun), 0, gun)
+})
+
+test('only one nuke fits in the pack', () => {
+  const pockets = new Pockets()
+  pockets.money = 1e6
+  const nuke = { label: 'Nuke', price: 15000, detail: '', thrown: 'nuke' as const }
+  assert.deepEqual([pockets.buy(nuke), pockets.buy(nuke), pockets.thrown.nuke], [true, false, 1])
 })

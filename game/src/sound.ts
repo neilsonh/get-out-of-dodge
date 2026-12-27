@@ -113,6 +113,8 @@ export const sounds = {
   over: () => [196, 165, 131, 98].forEach((tone, i) => note(tone, tone * 0.97, 0.9, 0.24, 'triangle', i * 0.32)),
   cop: () => (burst(0.4, 0.16, 2300, { sweep: 500, echo: 0.6 }), note(160, 45, 0.1, 0.3)),
   blast: () => (burst(3.4, 1.3, 1800, { sweep: 90, echo: 2.4 }), note(95, 24, 1.1, 3.2), burst(0.5, 0.05, 4000, { type: 'highpass' })),
+  jet: () => (burst(0.5, 1.1, 300, { type: 'bandpass', sweep: 1500 }), burst(2.2, 2.6, 1600, { sweep: 160, after: 0.9, echo: 1.4 })),
+  nuke: () => (burst(4, 5, 900, { sweep: 50, echo: 3 }), note(60, 20, 4.5, 3.6), burst(1.6, 3.5, 300, { sweep: 60, after: 1.4 })),
   flash: () => (burst(1.3, 0.12, 6000, { echo: 1.6 }), note(3100, 3000, 1.6, 0.05)),
   ping: () => (note(4150, 4080, 0.55, 0.16, 'sine', 0.05), note(6230, 6150, 0.4, 0.09, 'sine', 0.05), click(0.04, 3800, 0.3)),
   rack: (style: 'bolt' | 'pump' | 'lever') => (style !== 'bolt' ? (click(0, 1500, 0.6), click(0.17, 1900, 0.6)) : (click(0, 2600, 0.4), click(0.1, 1800, 0.4), click(0.3, 2300, 0.45))),

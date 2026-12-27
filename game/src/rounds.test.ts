@@ -33,3 +33,17 @@ test('new kinds of cops arrive one at a time and stay a minority', () => {
   assert.ok(wave(5).shield > 0 && wave(5).swat === 0 && wave(7).swat > 0)
   for (let round = 1; round < 40; round++) assert.ok(wave(round).shield + wave(round).swat < 0.5)
 })
+
+test('staying in one town pays more and gets harder, and moving on starts over', () => {
+  const rounds = new Rounds()
+  const seen: number[][] = []
+  for (let i = 0; i < 12; i++) {
+    seen.push([rounds.bonus, rounds.level - rounds.round])
+    rounds.begin()
+    rounds.waiting = 0
+    rounds.update(0.1, 0)
+  }
+  assert.deepEqual([seen[0], seen[4], seen[11]], [[1, 0], [2, 2], [3, 5]])
+  rounds.arrived = rounds.round
+  assert.deepEqual([rounds.bonus, rounds.level], [1, rounds.round])
+})

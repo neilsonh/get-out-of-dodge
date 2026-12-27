@@ -219,6 +219,23 @@ export function dress() {
   }
 }
 
+const [GILT, INK]: [THREE.Material[], THREE.Material[]] = [[BLUED, PARK, STAINLESS, POLYMER, TAN, GREEN, OLIVE], [DARK, STEEL, RUBBER, WALNUT, BEECH, LAMINATE, BAKELITE, WALNUT_CHECK, BLACK_CHECK, BROWN_CHECK]]
+const plated = new Map<THREE.Material, THREE.Material>()
+
+export function gilded(plain: THREE.Material) {
+  const gold = GILT.includes(plain)
+  if (!gold && !INK.includes(plain)) return plain
+  const known = plated.get(plain)
+  if (known) return known
+  const material = (plain as THREE.MeshStandardMaterial).clone()
+  material.color.set(gold ? '#d8992b' : '#17161a')
+  Object.assign(material, gold ? { roughness: 0.24, metalness: 1, envMapIntensity: 2.2 } : { roughness: 0.34, metalness: 0.5, envMapIntensity: 1.8 })
+  shaded(material)
+  surroundings.materials.add(material)
+  plated.set(plain, material)
+  return material
+}
+
 interface Notes {
   edge?: Edge
   upright?: boolean

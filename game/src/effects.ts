@@ -57,8 +57,8 @@ export class Effects {
 
   constructor(private scene: THREE.Scene, private ground: Ground) {}
 
-  puff(at: THREE.Vector3, { color = '#b9b2a6', from = 0.1, to = 0.6, life = 0.6, strong = 0.6, rise = 0.5, wild = 0.5, weight = 0, hot = false } = {}) {
-    if (this.puffs.length > 260) return
+  puff(at: THREE.Vector3, { color = '#b9b2a6', from = 0.1, to = 0.6, life = 0.6, strong = 0.6, rise = 0.5, wild = 0.5, weight = 0, hot = false, must = false } = {}) {
+    if (this.puffs.length > 260 && !must) return
     const tint = new THREE.Color(color)
     if (!hot) tint.multiplyScalar(this.dim)
     const material = new THREE.SpriteMaterial({ map: hot ? this.glow : this.smoke, color: tint, transparent: true, opacity: strong, depthWrite: false, blending: hot ? THREE.AdditiveBlending : THREE.NormalBlending, rotation: Math.random() * 6 })
@@ -121,6 +121,33 @@ export class Effects {
       this.puff(low.clone().add(new THREE.Vector3(Math.cos(angle) * 1.4, 0, Math.sin(angle) * 1.4)), { color: '#a89a84', from: 0.8, to: 3.2, life: 0.9 + Math.random() * 0.5, strong: 0.5, wild: 3, rise: 0.5 })
     }
     for (let i = 0; i < 18; i++) this.puff(at.clone().setY(at.y + (i / 18) * 1.6), { color: i % 3 ? '#35312d' : '#6b6154', from: 1, to: 3 + Math.random() * 2.4, life: 1.8 + Math.random() * 1.8, strong: 0.8, wild: 3.4, rise: 1.5 + (i / 18) * 4 })
+  }
+
+  flare(at: THREE.Vector3) {
+    const high = Math.random()
+    this.puff(at, { color: high > 0.5 ? '#a8382c' : '#8a2a22', from: 0.5 + high, to: 2 + high * 3.4, life: 2.6 + high, strong: 0.5, wild: 1 + high * 4, rise: 1 + high * 15, must: true })
+  }
+
+  bomb(at: THREE.Vector3) {
+    this.puff(at, { color: '#fff1cf', from: 7, to: 12, life: 0.1, strong: 1, wild: 0, rise: 0, hot: true, must: true })
+    for (let i = 0; i < 9; i++) this.puff(at, { color: ['#ffc25a', '#ff7a26', '#e8481a'][i % 3], from: 1.8, to: 5 + Math.random() * 3, life: 0.45 + Math.random() * 0.4, strong: 0.8, wild: 9, rise: 5, hot: true, must: true })
+    for (let i = 0; i < 10; i++) this.puff(at, { color: '#2b2622', from: 0.2 + Math.random() * 0.3, to: 0.15, life: 1.2 + Math.random() * 0.6, strong: 1, wild: 14, rise: 12, weight: 16, must: true })
+    for (let i = 0; i < 12; i++) this.puff(at.clone().setY(at.y + i * 0.4), { color: i % 3 ? '#35312d' : '#7d7364', from: 2, to: 6 + Math.random() * 4, life: 2.4 + Math.random() * 2, strong: 0.8, wild: 4, rise: 2 + i * 0.5, must: true })
+  }
+
+  mushroom(at: THREE.Vector3) {
+    const cloud = (x: number, y: number, z: number, options: Parameters<Effects['puff']>[1]) => {
+      this.puff(at.clone().add(new THREE.Vector3(x, y, z)), { wild: 5, must: true, strong: 1, ...options })
+      this.puffs.at(-1)!.sprite.material.fog = false
+    }
+    const ring = (count: number, far: number, draw: (x: number, z: number, i: number) => void) => {
+      for (let i = 0; i < count; i++) draw(Math.cos((i / count) * Math.PI * 2) * far, Math.sin((i / count) * Math.PI * 2) * far, i)
+    }
+    cloud(0, 90, 0, { color: '#fff0c8', from: 320, to: 620, life: 1.8, wild: 0, rise: 6, hot: true })
+    for (let i = 0; i < 30; i++) cloud((i % 3 - 1) * 9, i * 6.5, 0, { color: ['#8a6a50', '#5c4a3f', '#a67a54'][i % 3], from: 60, to: 88, life: 17, rise: 7 })
+    for (const [far, high, count] of [[0, 235, 4], [42, 240, 9], [82, 212, 14], [96, 190, 14]]) ring(count, far, (x, z, i) => cloud(x, high + (i % 3) * 9, z, { color: ['#d29a63', '#946f56', '#75604f'][i % 3], from: 95, to: 165, life: 18, rise: 13 }))
+    ring(12, 58, (x, z) => cloud(x, 205, z, { color: '#ff8a34', from: 80, to: 150, life: 7, strong: 0.55, rise: 13, hot: true }))
+    ring(22, 70, (x, z) => cloud(x, 8, z, { color: '#a08c74', from: 60, to: 150, life: 11, strong: 0.8, wild: 70, rise: 1 }))
   }
 
   dazzle(at: THREE.Vector3) {

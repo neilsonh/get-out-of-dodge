@@ -1,4 +1,4 @@
-export const SLOTS = ['one', 'frag', 'food', 'boards', 'two', 'can', 'aid', 'flash'] as const
+export const SLOTS = ['one', 'frag', 'strike', 'food', 'boards', 'two', 'can', 'aid', 'nuke', 'flash'] as const
 export type Slot = (typeof SLOTS)[number]
 
 const DEAD = 24

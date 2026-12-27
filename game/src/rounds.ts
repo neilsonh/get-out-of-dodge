@@ -3,6 +3,7 @@ export type Phase = 'prep' | 'round' | 'over'
 const FIRST_PREP = 45
 const PREP = 45
 const MOST = 16
+const RICHEST = 3
 const COUNTS = [6, 8, 13, 18, 24]
 
 export function wave(round: number) {
@@ -25,10 +26,19 @@ export class Rounds {
   left = FIRST_PREP
   waiting = 0
   heat = 0
+  arrived = 0
   private gap = 0
 
   get level() {
-    return this.round + this.heat
+    return this.round + this.heat + Math.floor(this.stayed / 2)
+  }
+
+  get stayed() {
+    return Math.max(0, this.round - this.arrived - Number(this.phase === 'round'))
+  }
+
+  get bonus() {
+    return Math.min(RICHEST, 1 + this.stayed * 0.25)
   }
 
   begin() {

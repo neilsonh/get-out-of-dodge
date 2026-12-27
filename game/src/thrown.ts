@@ -12,7 +12,7 @@ interface Piece {
   left: number
 }
 
-const FUSE: Record<Thrown, number> = { frag: 2.2, flash: 1.5 }
+const FUSE: Record<Thrown, number> = { frag: 2.2, flash: 1.5, strike: 1.6, nuke: 0 }
 
 interface Flying {
   gun: Gun

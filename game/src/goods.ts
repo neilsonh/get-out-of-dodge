@@ -80,9 +80,18 @@ export const BLOWS: Record<Melee, { label: string; damage: number; reach: number
   crowbar: { label: 'Crowbar', damage: 700, reach: 2.4 },
 }
 
-export type Thrown = 'frag' | 'flash'
-export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang' }
-export const CARRY = 4
+export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
+export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', strike: 'Air strike', nuke: 'Nuke' }
+export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, strike: 2, nuke: 1 }
+export const PUNCHED: Record<Gun, string> = {
+  m1911: 'Judge Colt', glock: 'Glockenspiel', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
+  uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga',
+  coach: 'Last Stagecoach', trench: 'Trench Mouth', aa12: 'Barn Burner',
+  kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', aug: 'Dog Days',
+  remington: 'Long Goodbye', barrett: 'Next County',
+  bar1918: 'Last Call', mg42: 'Buzz Kill', m60: 'Hog Wild',
+  m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',
+}
 export const DISGUISE = 45
 
 export const PERKS: Record<Perk, string> = { tough: 'Double health', quick: 'Fast reload', rapid: 'Rapid fire', wind: 'Long sprint', numb: 'A third less damage' }
@@ -121,7 +130,9 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
 export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
-const TUNE: Good = { label: 'Gunsmith', price: 5000, detail: 'Double damage, gun in hand', tune: true }
+const STRIKE: Good = { label: 'Air strike', price: 4500, detail: 'Bombs a street', thrown: 'strike' }
+const NUKE: Good = { label: 'Nuke', price: 15000, detail: 'Every cop in town', thrown: 'nuke' }
+const TUNE: Good = { label: 'Pack-a-Punch', price: 5000, detail: 'Double damage, more ammo', tune: true }
 
 const BAT: Good = { label: 'Bat', price: 750, detail: '360 damage', melee: 'bat' }
 const SHOES: Good = { label: 'Running shoes', price: 2000, detail: PERKS.wind, perk: 'wind' }
@@ -140,8 +151,8 @@ const SOLD: Record<Trade, Good[]> = {
   guns: [FRAG, { label: 'Speed loader', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, TUNE],
   outdoors: [BAT, SHOES, BIG],
   mart: [BAT, LUMBER, OUTFIT, JERRY],
-  army: [FRAG, FLASH, ARMOR, TUNE],
-  surplus: [FRAG, FLASH, ARMOR, BIG, JERRY],
+  army: [FRAG, FLASH, STRIKE, NUKE, ARMOR, TUNE],
+  surplus: [FRAG, FLASH, STRIKE, ARMOR, BIG, JERRY],
   gas: [JERRY, ENERGY],
   used: [BAT, SHELVES],
   sport: [BAT, SHOES],
@@ -702,7 +713,7 @@ export class Pockets {
   guns: Gun[] = []
   held: Gun | null = null
   melee: Melee = 'knife'
-  thrown: Record<Thrown, number> = { frag: 0, flash: 0 }
+  thrown: Record<Thrown, number> = { frag: 0, flash: 0, strike: 0, nuke: 0 }
   loaded = zero()
   spare = zero()
   tuned = new Set<Gun>()
@@ -716,7 +727,7 @@ export class Pockets {
   bleeding = 0
 
   get used() {
-    return this.thrown.frag + this.thrown.flash + this.boards + this.bag.length + (this.can === null ? 0 : 2)
+    return Object.values(this.thrown).reduce((sum, count) => sum + count, 0) + this.boards + this.bag.length + (this.can === null ? 0 : 2)
   }
 
   fits(size: number) {
@@ -725,6 +736,24 @@ export class Pockets {
 
   get most() {
     return this.perks.has('tough') ? 200 : 100
+  }
+
+  clip(gun: Gun) {
+    const { clip, feed } = SHOTS[gun]
+    return this.tuned.has(gun) && feed === 'mag' ? Math.ceil(clip * 1.5) : clip
+  }
+
+  full(gun: Gun) {
+    const clip = this.clip(gun)
+    return this.tuned.has(gun) ? Math.ceil((SHOTS[gun].spare * 1.5) / clip) * clip : SHOTS[gun].spare
+  }
+
+  force(gun: Gun) {
+    return SHOTS[gun].damage * (this.tuned.has(gun) ? 2 : 1)
+  }
+
+  name(gun: Gun) {
+    return this.tuned.has(gun) ? PUNCHED[gun] : SHOTS[gun].label
   }
 
   take(gun: Gun) {
@@ -737,8 +766,12 @@ export class Pockets {
       }
     }
     this.held = gun
-    this.loaded[gun] = SHOTS[gun].clip
-    this.spare[gun] = SHOTS[gun].spare
+    this.fill(gun)
+  }
+
+  private fill(gun: Gun) {
+    this.loaded[gun] = this.clip(gun)
+    this.spare[gun] = this.full(gun)
   }
 
   suffer(harm: Harm, share = 1, luck: () => number = Math.random) {
@@ -797,19 +830,19 @@ export class Pockets {
   }
 
   refill() {
-    for (const gun of this.guns) this.spare[gun] = SHOTS[gun].spare
+    for (const gun of this.guns) this.spare[gun] = this.full(gun)
   }
 
   offer(good: Good): { label: string; price: number; detail: string; blocked: string | null } {
     const ammo = good.gun && this.guns.includes(good.gun)
-    const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / SHOTS[good.gun!].spare)) / 10) * 10) : good.price
+    const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / this.full(good.gun!))) / 10) * 10) : good.price
     const size = good.thrown || good.bag ? 1 : good.can ? 2 : (good.boards ?? 0)
     const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && BLOWS[this.melee].damage >= BLOWS[good.melee].damage) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0) || (good.can && this.can !== null) || (good.room && this.room >= good.room)
-    const full = (ammo && this.spare[good.gun!] >= SHOTS[good.gun!].spare) || (good.thrown && this.thrown[good.thrown] >= CARRY) || (size > 0 && !this.fits(size))
+    const full = (ammo && this.spare[good.gun!] >= this.full(good.gun!)) || (good.thrown && this.thrown[good.thrown] >= CARRY[good.thrown]) || (size > 0 && !this.fits(size))
     return {
-      label: ammo ? `${good.label} ammo` : good.label,
+      label: ammo ? `${this.name(good.gun!)} ammo` : good.label,
       price,
-      detail: ammo ? `${SHOTS[good.gun!].spare} rounds` : good.detail,
+      detail: ammo ? `${this.full(good.gun!)} rounds` : good.detail,
       blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : good.heal && !good.bag && this.health >= this.most ? 'Full health' : full ? 'Full' : price > this.money ? 'Not enough' : null,
     }
   }
@@ -818,10 +851,13 @@ export class Pockets {
     const { price, blocked } = this.offer(good)
     if (blocked) return false
     this.money -= price
-    if (good.gun && this.guns.includes(good.gun)) this.spare[good.gun] = SHOTS[good.gun].spare
+    if (good.gun && this.guns.includes(good.gun)) this.spare[good.gun] = this.full(good.gun)
     else if (good.gun) this.take(good.gun)
     if (good.thrown) this.thrown[good.thrown]++
-    if (good.tune && this.held) this.tuned.add(this.held)
+    if (good.tune && this.held) {
+      this.tuned.add(this.held)
+      this.fill(this.held)
+    }
     if (good.melee) this.melee = good.melee
     if (good.perk) this.perks.add(good.perk)
     if (good.perk === 'tough') this.health = this.most
@@ -844,7 +880,7 @@ export class Pockets {
   }
 
   reload(gun: Gun, most = Infinity) {
-    const moved = Math.min(most, SHOTS[gun].clip - this.loaded[gun], this.spare[gun])
+    const moved = Math.min(most, this.clip(gun) - this.loaded[gun], this.spare[gun])
     this.loaded[gun] += moved
     this.spare[gun] -= moved
     return moved

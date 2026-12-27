@@ -7,12 +7,13 @@ import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
 import { dent, GRACE, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
-import { LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
+import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { eased, hold, type Away } from './hold'
 import { between, level, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
+import { line, Raids } from './raid'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, type Car } from './fleet'
@@ -52,6 +53,7 @@ const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', pistol: 'ammo', rifle: 'ammo', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
+const FUSE = 3.5
 const POWER = 30
 const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
 const POWERS: Loot[] = ['maxammo', 'instant', 'double', 'clear']
@@ -235,11 +237,14 @@ export class Game {
   private drawn: Gun | null = null
   private throwing = 0
   private gripped: Thrown | null = null
-  private hand = { frag: modelThrown('frag'), flash: modelThrown('flash') }
+  private hand = { frag: modelThrown('frag'), flash: modelThrown('flash'), strike: modelThrown('strike') }
+  private raids: Raids
+  private gilt = new Set<Gun>()
+  private fuse = 0
+  white = 0
   readonly box: MysteryBox
   readonly fleet: Fleet
   onAway: (pack: Pack) => void = () => undefined
-  private arrived = 0
   readonly effects: Effects
   private throws: Throws
   onOutfit: () => void = () => undefined
@@ -269,6 +274,7 @@ export class Game {
     scene.add(this.flash, this.burst)
     this.effects = new Effects(scene, world.ground)
     this.throws = new Throws(scene, world.ground, world.field)
+    this.raids = new Raids(world.scene, (x, z) => world.ground.floor(x, z))
     this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z])
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
@@ -323,18 +329,18 @@ export class Game {
     const { pockets } = this
     this.rounds.round = round
     this.rounds.heat = heat
-    this.arrived = round - stayed
+    this.rounds.arrived = round - stayed
     this.downed = downed
     this.towns = towns
-    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, can, room })
+    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...pockets.thrown, ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, can, room })
     if (car) this.fleet.arrive({ ...car, gas }, [this.world.player.position.x, this.world.player.position.z])
     pockets.health = pockets.most
     this.world.player.first = first
     for (const { gun, loaded, spare, tuned } of guns) {
       pockets.take(gun)
+      if (tuned) pockets.tuned.add(gun)
       pockets.loaded[gun] = loaded
       pockets.spare[gun] = spare
-      if (tuned) pockets.tuned.add(gun)
     }
     pockets.held = held
   }
@@ -344,7 +350,7 @@ export class Game {
   }
 
   get stayed() {
-    return this.rounds.round - this.arrived - Number(this.rounds.phase === 'round')
+    return this.rounds.stayed
   }
 
   get hidden() {
@@ -469,11 +475,11 @@ export class Game {
     sounds.swing()
   }
 
-  private ruin(at: THREE.Vector3, range: number, most: number) {
+  private ruin(at: THREE.Vector3, range: number, most: number, big = false) {
     const { player, field } = this.world
     const away = player.position.distanceTo(at)
     player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
-    this.effects.blast(at)
+    this.effects[big ? 'bomb' : 'blast'](at)
     this.effects.scorch(at)
     if (this.world.bustle.scare(at.x, at.z, EARSHOT * 1.5)) this.call()
     for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
@@ -494,11 +500,46 @@ export class Game {
   private explode(kind: Thrown, at: THREE.Vector3) {
     const { player, field } = this.world
     if (kind === 'frag') return this.ruin(at, BLAST, 1150)
+    if (kind === 'strike') {
+      const { turn, spots } = line([at.x, at.z], [player.position.x, player.position.z], (x, z) => field.solid(x, z))
+      return this.raids.call(at, turn, spots)
+    }
     const reached = (spot: THREE.Vector3, range: number) => spot.distanceTo(at) < range && field.clear(at.x, at.z, spot.x, spot.z)
     player.shake = Math.max(player.shake, 5 * Math.max(0, 1 - player.position.distanceTo(at) / 30))
     this.effects.dazzle(at)
     sounds.flash()
     for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
+  }
+
+  private nuke() {
+    const { pockets } = this
+    if (!pockets.thrown.nuke || this.fuse > 0) return sounds.empty()
+    pockets.thrown.nuke--
+    this.fuse = FUSE
+    sounds.siren()
+    this.say('Nuke', 'nuke')
+  }
+
+  private melt() {
+    const { player, camera, bustle, ground } = this.world
+    camera.getWorldDirection(this.ray).setY(0).normalize()
+    const far = player.position.clone().addScaledVector(this.ray, 420)
+    this.effects.mushroom(far.setY(ground.at(player.position.x, player.position.z)))
+    this.white = 1
+    player.shake = 9
+    sounds.nuke()
+    const push = (at: THREE.Vector3) => at.clone().sub(far).setY(0).normalize().multiplyScalar(6).setY(3)
+    for (const local of bustle.locals.people) if (local.standing) this.strike(local, push(local.position).normalize())
+    let paid = this.rounds.phase === 'round' ? this.rounds.waiting : 0
+    if (this.rounds.phase === 'round') this.rounds.waiting = 0
+    this.downed += paid
+    for (const cop of this.cops) {
+      if (!cop.standing) continue
+      cop.hurt(Infinity, push(cop.position))
+      this.downed++
+      paid++
+    }
+    this.earn(paid * REWARD.kill)
   }
 
   private rouse(at: THREE.Vector3, range: number) {
@@ -777,6 +818,7 @@ export class Game {
       const { x, z } = this.world.player.position
       return this.empty(this.fleet.near(x, z, WALKED))
     }
+    if (slot === 'nuke') return this.nuke()
     if (!thrown[slot]) return sounds.empty()
     this.primed = slot
     if (guns.length) this.stow()
@@ -792,7 +834,10 @@ export class Game {
     this.queue = 0
     this.since = 9
     if (good.disguise) this.vanish()
-    sounds.buy()
+    if (good.tune) {
+      this.raise = 0
+      sounds.pickup()
+    } else sounds.buy()
   }
 
   private mended({ icon = 'meals' }: Good, amount: number) {
@@ -883,7 +928,7 @@ export class Game {
   reload() {
     const { pockets } = this
     const gun = pockets.held
-    if (this.driving || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === SHOTS[gun].clip) return
+    if (this.driving || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === pockets.clip(gun)) return
     const { feed: usual, strip, reload: time, racks, clip } = SHOTS[gun]
     this.queue = 0
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
@@ -926,7 +971,7 @@ export class Game {
   }
 
   private earn(amount: number) {
-    this.gain(amount * (this.powers.double > 0 ? 2 : 1))
+    this.gain(Math.round(amount * this.rounds.bonus * (this.powers.double > 0 ? 2 : 1)))
   }
 
   private gain(paid: number) {
@@ -956,7 +1001,7 @@ export class Game {
     const { pockets, powers } = this
     if (kind === 'cash') this.earn(100)
     if (kind === 'boards') this.pockets.boards++
-    if (kind === 'ammo') for (const gun of pockets.guns) pockets.spare[gun] = Math.min(SHOTS[gun].spare, pockets.spare[gun] + Math.max(6, SHOTS[gun].clip * 2))
+    if (kind === 'ammo') for (const gun of pockets.guns) pockets.spare[gun] = Math.min(pockets.full(gun), pockets.spare[gun] + Math.max(6, pockets.clip(gun) * 2))
     if (kind === 'maxammo') pockets.refill()
     if (kind === 'clue') this.box.tip()
     if (kind === 'instant' || kind === 'double') powers[kind] = POWER
@@ -1022,7 +1067,11 @@ export class Game {
     if (heard === 'offer') sounds.pickup()
     for (const { kind, at } of this.throws.update(delta)) this.explode(kind, at)
     const touches = (at: THREE.Vector3) => this.cops.some((cop) => cop.standing && Math.hypot(cop.position.x - at.x, cop.position.z - at.z) < 0.45 && at.y > cop.position.y && at.y < cop.position.y + 1.9)
-    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => this.effects.trail(spot, kind !== 'm79'))) this.ruin(at, SHOTS[gun].launch!.reach, SHOTS[gun].damage * (this.pockets.tuned.has(gun) ? 2 : 1))
+    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => this.effects.trail(spot, kind !== 'm79'))) this.ruin(at, SHOTS[gun].launch!.reach, this.pockets.force(gun))
+    for (const at of this.raids.update(delta, (spot) => this.effects.flare(spot), sounds.jet)) this.ruin(at, 9, 1800, true)
+    if (this.fuse > 0 && (this.fuse -= delta) <= 0) this.melt()
+    this.white = Math.max(0, this.white - delta / 2.2)
+    this.finish()
     this.effects.update(delta)
     this.powers.instant = Math.max(0, this.powers.instant - delta)
     this.powers.double = Math.max(0, this.powers.double - delta)
@@ -1295,7 +1344,7 @@ export class Game {
         }
         if (!cop) break
         passed.add(cop)
-        const force = shot.damage * (pockets.tuned.has(gun) ? 2 : 1)
+        const force = pockets.force(gun)
         if (cop.stops(this.ray, at.y - cop.position.y, force) && (shot.pierce ?? 1) < 5) {
           this.effects.impact(at.addScaledVector(this.ray, -0.5))
           if (!rang) sounds.clang()
@@ -1304,9 +1353,9 @@ export class Game {
         }
         this.effects.hit(at)
         const hit = hits.get(cop) ?? { damage: 0, head: false, spot: at.clone() }
-        hits.set(cop, { damage: hit.damage + shot.damage * (head ? 2.5 : 1) * (pockets.tuned.has(gun) ? 2 : 1), head: hit.head || head, spot: head && !hit.head ? at.clone() : hit.spot })
+        hits.set(cop, { damage: hit.damage + force * (head ? 2.5 : 1), head: hit.head || head, spot: head && !hit.head ? at.clone() : hit.spot })
       }
-      if (i % 3 === 0) this.trace(muzzle, camera.position.clone().addScaledVector(this.ray, end))
+      if (i % 3 === 0) this.trace(muzzle, camera.position.clone().addScaledVector(this.ray, end), pockets.tuned.has(gun) ? '#ff9a1f' : '#ffe2a8')
     }
     camera.getWorldDirection(this.ray)
     for (const [cop, { damage, head, spot }] of hits) this.wound(cop, damage, head ? REWARD.head : REWARD.kill, this.ray.clone().setY(0).normalize().multiplyScalar(Math.min(4.5, 0.4 + damage / 260)).setY(shot.pellets > 1 && damage > 250 ? 1.6 : 0), spot)
@@ -1321,6 +1370,16 @@ export class Game {
       if (shot.feed === 'clip') sounds.ping()
     }
     scene.updateMatrixWorld()
+  }
+
+  private finish() {
+    const { tuned } = this.pockets
+    for (const gun of new Set([...tuned, ...this.gilt])) {
+      if (tuned.has(gun) === this.gilt.has(gun)) continue
+      gild(gun, tuned.has(gun))
+      if (tuned.has(gun)) this.gilt.add(gun)
+      else this.gilt.delete(gun)
+    }
   }
 
   private launch(gun: Gun, muzzle: THREE.Vector3, { speed, drop, reach }: { speed: number; drop: number; reach: number }) {
@@ -1473,8 +1532,8 @@ export class Game {
     this.loot.drop(POWERS[Math.floor(Math.random() * POWERS.length)], [cop.position.x, cop.position.z])
   }
 
-  private trace(from: THREE.Vector3, to: THREE.Vector3) {
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: '#ffe2a8', transparent: true, opacity: 0.7 }))
+  private trace(from: THREE.Vector3, to: THREE.Vector3, color = '#ffe2a8') {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }))
     this.world.scene.add(line)
     this.tracers.push({ line, left: 0.07 })
   }

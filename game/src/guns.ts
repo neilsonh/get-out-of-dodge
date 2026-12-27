@@ -4,7 +4,7 @@ import type { Build, Placed, Style, Swinging } from './arsenal/build'
 import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
-import { BAKELITE as LEATHER, box, BRASS, COPPER, DARK, dress, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, stamp, STEEL, strap, weld } from './arsenal/smith'
+import { BAKELITE as LEATHER, box, BRASS, COPPER, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, stamp, STEEL, strap, weld } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import type { Spot } from './reload'
@@ -169,6 +169,14 @@ export function modelGun(gun: Gun): Model {
   return model
 }
 
+export function gild(gun: Gun, on: boolean) {
+  modelGun(gun).body.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    const plain = (node.userData.plain ??= node.material) as THREE.Material
+    node.material = on ? gilded(plain) : plain
+  })
+}
+
 export function modelShot(gun: Gun) {
   dress()
   if (gun === 'm79') return weld(grenade())
@@ -193,6 +201,7 @@ export function modelThrown(kind: Thrown) {
   const upright = (meshes: THREE.Mesh[]) => meshes.map((mesh) => (mesh.geometry.rotateX(-Math.PI / 2), mesh))
   const spoon = strap(LEVER, 2, 13, STEEL)
   const ring = hoop(-1.2, 1.2, 13, 10.6, STEEL, 48, -22)
+  if (kind === 'strike') return weld([...upright([rod(-62, 50, 0, 26, GREEN), rod(20, 40, 0, 26.6, RED), rod(-70, -62, 0, 27.5, PARK), rod(50, 58, 0, 27.5, PARK), rod(58, 68, 0, 10, STEEL)]), spoon, ring])
   if (kind === 'flash') {
     const holes = Array.from({ length: 18 }, (_, i) => { const angle = (i / 6) * Math.PI * 2; const hole = pin(-26 + Math.floor(i / 6) * 26, 0, 5, 2.6, HOLE, 21); hole.rotation.y = angle; return hole })
     return weld([...upright([rod(-50, 44, 0, 22, DARK), lathe([[-60, 25], [-58, 27], [-48, 27], [-46, 25]], PARK, { sides: 6 }), lathe([[40, 25], [42, 27], [52, 27], [54, 25]], PARK, { sides: 6 }), rod(52, 62, 0, 9, STEEL)]), ...holes, spoon, ring])

@@ -12,6 +12,7 @@ const WAIT = 700
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 const SHOWN = 7
+const GLARE = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 0.95
 const LOW = 40
 const money = (amount: number) => `$${amount.toLocaleString('en-US')}`
 
@@ -45,6 +46,7 @@ export class Hud {
   private scope = element('scope')
   private over = element<HTMLDialogElement>('over')
   private wheel = element('wheel')
+  private white = element('white')
   private drawn = ''
   private turned = ''
 
@@ -156,12 +158,12 @@ export class Hud {
     const { held, loaded, spare, guns } = pockets
     this.ammo.hidden = this.pips.hidden = !held
     const other = guns.find((gun) => gun !== held)
-    fill(this.other, 'Other gun', other ? [[{ key: keyLabel('Q'), text: `${SHOTS[other].label} ${loaded[other]} / ${spare[other]}` }]] : [])
+    fill(this.other, 'Other gun', other ? [[{ key: keyLabel('Q'), text: `${pockets.name(other)} ${loaded[other]} / ${spare[other]}` }]] : [])
     if (!held) {
       this.low.hidden = true
       return
     }
-    const { clip } = SHOTS[held]
+    const clip = pockets.clip(held)
     const few = loaded[held] <= clip * 0.25 && loaded[held] < clip
     this.loaded.textContent = String(loaded[held])
     this.spare.textContent = `/ ${spare[held]}`
@@ -197,13 +199,15 @@ export class Hud {
     if (!wheel) return
     const { guns, thrown, boards, bag, can, used, room } = pockets
     const kept = (stops: boolean) => bag.filter((good) => Boolean(good.stops) === stops).length
-    const gun = (i: number) => (guns[i] ? { shape: () => profile(guns[i]), name: SHOTS[guns[i]].label, count: '' } : { shape: () => icon('guns'), name: '', count: '0' })
+    const gun = (i: number) => (guns[i] ? { shape: () => profile(guns[i]), name: pockets.name(guns[i]), count: '' } : { shape: () => icon('guns'), name: '', count: '0' })
     const [food, aid] = [pockets.best(false), pockets.best(true)]
     const all: Record<Slot, { shape: () => Node; name: string; count: string }> = {
       one: gun(0),
       two: gun(1),
       frag: { shape: () => icon('frag'), name: THROWN.frag, count: String(thrown.frag) },
       flash: { shape: () => icon('flash'), name: THROWN.flash, count: String(thrown.flash) },
+      strike: { shape: () => icon('strike'), name: THROWN.strike, count: String(thrown.strike) },
+      nuke: { shape: () => icon('nuke'), name: THROWN.nuke, count: String(thrown.nuke) },
       food: { shape: () => icon(food?.icon ?? 'meals'), name: food?.label ?? 'Food', count: String(kept(false)) },
       aid: { shape: () => icon(aid?.icon ?? 'bandage'), name: aid?.label ?? 'Bandages', count: String(kept(true)) },
       boards: { shape: () => icon('boards'), name: 'Barricade', count: String(boards) },
@@ -271,13 +275,14 @@ export class Hud {
     this.body()
     this.stamina.style.transform = `scaleX(${Math.max(0, this.game.runner.stamina)})`
     const { held } = pockets
-    this.arm.textContent = held ? SHOTS[held].label + (pockets.tuned.has(held) ? ' +' : '') : BLOWS[pockets.melee].label
+    this.arm.textContent = held ? pockets.name(held) : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
     this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
+    if (rounds.bonus > 1) active.push([{ icon: 'cash', text: `×${rounds.bonus}` }])
     if (rounds.heat) active.push([{ icon: 'heat', text: `+${rounds.heat}` }])
     if (pockets.revive) active.push([{ icon: 'revive' }])
     if (powers.instant > 0) active.push([{ icon: 'instant', text: String(Math.ceil(powers.instant)) }])
@@ -289,6 +294,7 @@ export class Hud {
     fill(this.seen, state ?? '', state ? [[{ icon: state }]] : [])
     this.seen.dataset.state = state ?? ''
     this.sell()
+    this.white.style.opacity = String(this.game.white ** 1.5 * GLARE)
     const { prompt } = this.game
     this.prompt.hidden = !prompt
     if (prompt) fill(this.prompt, prompt.label, [[...(prompt.key ? [{ key: keyLabel(prompt.key) }] : []), ...prompt.icons.map((shape) => ({ icon: shape })), { text: prompt.note, kind: prompt.lacking ? 'lacking' : undefined }]])
