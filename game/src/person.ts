@@ -3,6 +3,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { armsOnly, enliven } from './flesh'
+import { breathe } from './breath'
 import { fabric, sewn, tailor, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { articulate, flex } from './joints'
@@ -364,13 +365,13 @@ export class Person {
   private head: THREE.MeshStandardMaterial | null = null
   private hair: THREE.Material | null = null
 
-  private dress() {
+  private async dress() {
     const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
-    const { color, normal, detail } = fabric()
+    const { color, normal, detail } = await fabric()
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })
     enliven(this.jacket, { detail, close: true, face: false })
     sewn(this.jacket)
-    const { geometry, covered } = tailor(mesh, this.cloth!)
+    const { geometry, covered } = await tailor(mesh, this.cloth!)
     const jacket = new THREE.SkinnedMesh(geometry, this.jacket)
     jacket.name = 'jacket'
     jacket.castShadow = jacket.receiveShadow = true
@@ -381,8 +382,10 @@ export class Person {
     jacket.scale.copy(mesh.scale)
     jacket.bind(mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
+    await breathe()
     mesh.geometry = without(mesh.geometry, covered)
     for (const { geometry } of [mesh, jacket]) limbs(geometry, mesh.skeleton)
+    await breathe()
     this.plain = this.cloth!.map
     this.cloth!.map = fashioned(this.plain!, USUAL)
   }
@@ -734,7 +737,7 @@ export class Person {
     person.cloth = looks.body
     person.hair = looks.opacity
     person.head = looks.head
-    person.dress()
+    await person.dress()
     return person
   }
 

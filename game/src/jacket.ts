@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { breathe } from './breath.ts'
 
 interface Vertex {
   at: THREE.Vector3
@@ -176,7 +177,7 @@ function bake(pieces: Triangle[][]) {
   return geometry
 }
 
-export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
+export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
   const { geometry, skeleton } = mesh
   const [position, uv, skinIndex, skinWeight] = ['position', 'uv', 'skinIndex', 'skinWeight'].map((item) => geometry.getAttribute(item) as THREE.BufferAttribute)
   const names = skeleton.bones.map(name)
@@ -226,6 +227,7 @@ export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
     }
   }
 
+  await breathe()
   relax(shirt, 4)
   const outward = normals(shirt)
   for (const triangle of shirt) {
@@ -234,11 +236,13 @@ export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
       corner.at = corner.at.clone().addScaledVector(out, EASE + 0.5 * (1 - smoothstep(95, 125, corner.at.y)) + 0.7 * smoothstep(0, 7, corner.at.z) * (1 - smoothstep(14, 19, Math.abs(corner.at.x))))
     }
   }
+  await breathe()
   relax(shirt, 5)
   let shell = clip(shirt, (at) => at.y - WAIST)
   shell = clip(shell, (at, middle) => (middle.z > 1 ? Math.abs(at.x) * (Math.sign(at.x) === Math.sign(middle.x) ? 1 : -1) - open(at.y) : 1))
   shell = clip(shell, (at, middle) => (Math.abs(middle.x) > 18 && middle.y > 105 ? ARMHOLE - along(at) : 1))
 
+  await breathe()
   const pressed = normals(shell)
   const creased = new Map<Vertex, THREE.Vector3>()
   for (const triangle of shell) {
@@ -251,7 +255,9 @@ export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
   }
   for (const [corner, at] of creased) corner.at = at
 
+  await breathe()
   const lower = skirt(hips, borders(shell).flat().filter(({ at }) => Math.abs(at.y - WAIST) < 0.6), names)
+  await breathe()
   const rims: Triangle[] = []
   const collar: Triangle[] = []
   const zip: Triangle[] = []
@@ -282,7 +288,12 @@ export function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
     }
   }
 
-  const sleeves = ['L', 'R'].map((side) => sleeve(arms[side], (at) => at.applyMatrix4(inverse(`${side}UpperArm`)), (at) => at.applyMatrix4(inverse(`${side}UpperArm`).clone().invert()), inverse(`${side}UpperArm`).clone().multiply(inverse(`${side}Forearm`).clone().invert()), span(`${side}Forearm`), span(`${side}Hand`)))
+  const sleeves: Triangle[][] = []
+  for (const side of ['L', 'R']) {
+    await breathe()
+    sleeves.push(sleeve(arms[side], (at) => at.applyMatrix4(inverse(`${side}UpperArm`)), (at) => at.applyMatrix4(inverse(`${side}UpperArm`).clone().invert()), inverse(`${side}UpperArm`).clone().multiply(inverse(`${side}Forearm`).clone().invert()), span(`${side}Forearm`), span(`${side}Hand`)))
+  }
+  await breathe()
   return { geometry: bake([shell, lower, rims, collar, zip, ...sleeves]), covered }
 }
 
@@ -451,7 +462,7 @@ export function without(geometry: THREE.BufferGeometry, gone: Set<number>) {
   return slim
 }
 
-export function fabric(size = 1024) {
+export async function fabric(size = 1024) {
   const rough = (grid: number) => {
     const values = Float32Array.from({ length: grid * grid }, () => Math.random())
     return (x: number, y: number) => {
@@ -466,6 +477,7 @@ export function fabric(size = 1024) {
   const height = new Float32Array(size * size)
   const tone = new Float32Array(size * size)
   for (let y = 0; y < size; y++) {
+    await breathe()
     for (let x = 0; x < size; x++) {
       const i = y * size + x
       const thread = ((x + y) % 4 < 2 ? 1 : 0) * 0.5 + grain(x, y) * 0.5
@@ -487,14 +499,15 @@ export function fabric(size = 1024) {
     return texture
   }
   const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)]
-  return {
-    color: sheet((i) => { const value = Math.min(255, tone[i] * 255); return [value, value, value] }, true),
-    normal: sheet((_, x, y) => {
+  const color = sheet((i) => { const value = Math.min(255, tone[i] * 255); return [value, value, value] }, true)
+  await breathe()
+  const normal = sheet((_, x, y) => {
       const facing = new THREE.Vector3(at(x - 1, y) - at(x + 1, y), at(x, y + 1) - at(x, y - 1), 2.4).normalize()
       return [facing.x * 127 + 128, facing.y * 127 + 128, facing.z * 127 + 128]
-    }, false),
-    detail: sheet((i) => [205 + (1 - tone[i]) * 90, 0, 0], false),
-  }
+    }, false)
+  await breathe()
+  const detail = sheet((i) => [205 + (1 - tone[i]) * 90, 0, 0], false)
+  return { color, normal, detail }
 }
 
 const SEWN = `
