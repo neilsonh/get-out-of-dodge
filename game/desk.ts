@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
+import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
+import { tradeOf } from './src/goods.ts'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -12,6 +14,7 @@ const PYTHON = join(ROOT, '.venv', 'bin', 'python')
 const PHOTO_TILES = 'https://tiles.mapillary.com/maps/vtp/mly1_public/2'
 const LONGEST = 2000
 const FARTHEST = 200
+const NEARBY = 150
 const run = promisify(execFile)
 
 let job: { build: Build; child: ChildProcess } | null = null
@@ -87,6 +90,36 @@ function begin(place: Omit<Place, 'id'>) {
   return build
 }
 
+async function findTile(place: string) {
+  return fetch(`${PHOTO_TILES}/${place}?access_token=${readToken()}`)
+}
+
+async function findCovered(asked: URLSearchParams) {
+  const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked)
+  if (!stores) return null
+  const file = join(ROOT, 'raw', 'stores', `covered_${['lon', 'lat'].map((key) => Number(asked.get(key)).toFixed(3)).join('_')}_${Math.ceil(Number(asked.get('miles')) / 20) * 20}.json`)
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+  const tiles = new Map<string, { key: string; at: [number, number]; meters: number }[]>()
+  for (const store of stores) {
+    const trade = tradeOf(store.kind, store.what, store.name)
+    if (!trade || trade === 'gas') continue
+    const { x, y, at, meters } = tileOf(store)
+    const place = `${ZOOM}/${x}/${y}`
+    tiles.set(place, [...(tiles.get(place) ?? []), { key: `${store.lon},${store.lat}`, at, meters }])
+  }
+  const [covered, waiting]: [string[], string[]] = [[], [...tiles.keys()]]
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    for (let place = waiting.pop(); place; place = waiting.pop()) {
+      const found = await findTile(place)
+      if (!found.ok && found.status !== 404) throw new Error('photos unavailable')
+      const lines = found.ok ? photoLines(new Uint8Array(await found.arrayBuffer())) : []
+      for (const { key, at, meters } of tiles.get(place)!) if (closest(at, lines) * meters < NEARBY) covered.push(key)
+    }
+  }))
+  writeFileSync(file, JSON.stringify(covered))
+  return covered
+}
+
 async function findStores(asked: URLSearchParams) {
   const [lon, lat, miles] = ['lon', 'lat', 'miles'].map((key) => Number(asked.get(key)))
   const spot = readRequest({ label: 'stores', lon, lat })
@@ -99,7 +132,7 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
   const { pathname: path, searchParams } = new URL(request.url ?? '', 'http://desk')
   const tile = path.match(/^\/photos\/(\d{1,2})\/(\d+)\/(\d+)$/)
   if (tile) {
-    const found = await fetch(`${PHOTO_TILES}/${tile.slice(1).join('/')}?access_token=${readToken()}`)
+    const found = await findTile(tile.slice(1).join('/'))
     reply.statusCode = found.ok ? 200 : 204
     if (found.ok) {
       reply.setHeader('content-type', 'application/x-protobuf')
@@ -107,8 +140,8 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
     }
     return reply.end(found.ok ? Buffer.from(await found.arrayBuffer()) : undefined)
   }
-  if (path === '/stores') {
-    const stores = await findStores(searchParams)
+  if (path === '/stores' || path === '/covered') {
+    const stores = await (path === '/stores' ? findStores : findCovered)(searchParams)
     return send(reply, stores ? 200 : 400, stores)
   }
   if (path === '/places') return send(reply, 200, listPlaces())

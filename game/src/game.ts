@@ -135,6 +135,7 @@ const casing = (gun: Gun): Brass => {
 
 const BLAST = 7
 const FLOW = 8
+const TIPPED = 0.07
 const LURE = 3
 const THROW = 0.95
 const PIN = 0.2
@@ -703,6 +704,7 @@ export class Game {
     if (kind === 'boards') this.pockets.boards++
     if (kind === 'ammo') for (const gun of pockets.guns) pockets.spare[gun] = Math.min(SHOTS[gun].spare, pockets.spare[gun] + Math.max(6, SHOTS[gun].clip * 2))
     if (kind === 'maxammo') pockets.refill()
+    if (kind === 'clue') this.box.tip()
     if (kind === 'instant' || kind === 'double') powers[kind] = POWER
     if (kind === 'clear') {
       for (const cop of this.cops) if (cop.standing && !cop.post) cop.hurt(Infinity)
@@ -735,6 +737,7 @@ export class Game {
     const { player, field, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
     this.struck = Math.max(0, this.struck - delta)
+    sounds.hum(delta && !this.stopped && !this.driving ? this.box.sense(player.position.x, player.position.z) : 0)
     if (this.stopped) return
     player.chased = this.rounds.phase === 'round' || this.standing > 0
     player.wind = this.pockets.perks.has('wind') ? 2 : 1
@@ -1185,6 +1188,7 @@ export class Game {
     }
     this.downed++
     this.earn(reward)
+    if (!this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
     if (this.powered >= 4 || Math.random() > 0.05) return
     this.powered++
     this.loot.drop(POWERS[Math.floor(Math.random() * POWERS.length)], [cop.position.x, cop.position.z])

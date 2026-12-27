@@ -2,13 +2,17 @@ import * as THREE from 'three'
 import type { Field } from './field'
 import { GUNS, type Gun } from './goods'
 import { modelGun } from './guns'
+import { nooks } from './hiding'
 import type { Walls } from './player'
-import type { Ground, Point, Road } from './town'
+import { NearRoads, type Ground, type Point, type Road } from './town'
+import { rough } from './trip'
 
 const SPIN = 4
 const HOLD = 10
 const REACH = 2.6
 const [NEAR, FAR] = [30, 170]
+const SENSED = 40
+const STREET = 11
 const [WIDE, DEEP] = [1.5, 0.7]
 
 function planks(text: string) {
@@ -62,44 +66,33 @@ function crate() {
   }
   add(lid, 0.1, 0.12, 0.03, 0, 0, DEEP + 0.05, strap)
   body.add(lid)
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.24, 60, 24, 1, true).translate(0, 30.45, 0),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: `
-        varying vec3 facing;
-        varying vec3 eye;
-        varying float high;
-        void main() {
-          vec4 seen = modelViewMatrix * vec4(position, 1.0);
-          facing = normalize(normalMatrix * normal);
-          eye = -seen.xyz;
-          high = uv.y;
-          gl_Position = projectionMatrix * seen;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 facing;
-        varying vec3 eye;
-        varying float high;
-        void main() {
-          float soft = pow(abs(dot(normalize(facing), normalize(eye))), 3.0);
-          gl_FragColor = vec4(vec3(0.36, 0.66, 1.0), soft * 0.42 * pow(1.0 - high, 1.5));
-        }
-      `,
-    }),
-  )
-  body.add(beam)
   return { body, lid }
+}
+
+function halo() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const pen = canvas.getContext('2d')!
+  const soft = pen.createRadialGradient(64, 64, 0, 64, 64, 64)
+  soft.addColorStop(0, 'rgba(140, 195, 255, 0.8)')
+  soft.addColorStop(0.4, 'rgba(90, 150, 255, 0.25)')
+  soft.addColorStop(1, 'rgba(60, 110, 255, 0)')
+  pen.fillStyle = soft
+  pen.fillRect(0, 0, 128, 128)
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending, depthWrite: false }))
+  sprite.scale.setScalar(3.6)
+  return sprite
 }
 
 export class MysteryBox {
   at: Point = [0, 0]
   state: 'shut' | 'spin' | 'offer' = 'shut'
   prize: Gun = 'thompson'
+  clue: Point | null = null
+  found = false
   readonly body: THREE.Group
+  private aura = halo()
+  private time = 0
   private lid: THREE.Group
   private left = 0
   private open = 0
@@ -109,6 +102,7 @@ export class MysteryBox {
   private guns: THREE.Object3D[]
   private light = new THREE.PointLight('#ffd58a', 0, 7)
   private free: (() => void)[] = []
+  private streets: NearRoads
 
   constructor(scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private roads: Road[], private trees: Point[], from: Point) {
     const { body, lid } = crate()
@@ -122,9 +116,33 @@ export class MysteryBox {
       return copy
     })
     this.light.position.set(0, 1.1, 0.3)
-    body.add(this.light)
+    this.aura.position.set(0, 0.9, 0)
+    body.add(this.light, this.aura)
+    this.streets = new NearRoads(roads, 60)
     scene.add(body)
     this.move(from)
+  }
+
+  private hidden(from: Point) {
+    const reached = this.field.reachable(...from)
+    const blocked = (x: number, z: number) => this.field.solid(x, z)
+    const open = (at: Point) => reached(at) && this.walls.clear(...at, 1) && !this.trees.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < 2.2)
+    const exposed = (at: Point) => {
+      const { x, z, distance } = this.streets.nearest(...at)
+      return distance < STREET || this.field.clear(at[0], at[1], x, z)
+    }
+    return nooks(from, blocked, open, exposed)
+  }
+
+  tip() {
+    this.clue ??= rough(this.at, Infinity)
+  }
+
+  sense(x: number, z: number) {
+    if (!this.body.visible) return 0
+    const near = Math.max(0, 1 - Math.hypot(this.at[0] - x, this.at[1] - z) / SENSED)
+    if (near > 0.35) this.found = true
+    return near
   }
 
   private spots(from: Point) {
@@ -152,7 +170,10 @@ export class MysteryBox {
   }
 
   private move(from: Point) {
-    const spots = this.spots(from)
+    const hidden = this.hidden(from)
+    const spots = hidden.length ? hidden : this.spots(from)
+    this.clue = null
+    this.found = false
     if (!spots.length) {
       this.body.visible = false
       this.at = [Infinity, Infinity]
@@ -190,7 +211,12 @@ export class MysteryBox {
   update(delta: number, from: Point): 'tick' | 'offer' | null {
     this.open += (Number(this.state !== 'shut') - this.open) * Math.min(1, delta * 7)
     this.lid.rotation.x = -this.open * 1.75
-    this.light.intensity = this.open * 9
+    this.time += delta
+    const near = this.sense(...from)
+    const pulse = 0.75 + Math.sin(this.time * 2.6) * 0.25
+    this.light.intensity = Math.max(this.open * 9, near > 0 ? 2.5 * pulse : 0)
+    this.aura.visible = near > 0
+    this.aura.material.opacity = Math.min(1, near * 2.5) * pulse * 0.5
     let event: 'tick' | 'offer' | null = null
     this.left -= delta
     if (this.state === 'spin') {

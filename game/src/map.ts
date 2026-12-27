@@ -41,7 +41,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.fillText(text, x, y)
     return true
   }
-  const trades = Object.values(TRADES)
+  const trades = Object.entries(TRADES).filter(([trade]) => trade !== 'army' && (trade !== 'surplus' || shops.some((shop) => shop.trade === 'surplus'))).map(([, trade]) => trade)
   taken.push([0, side - 54 - trades.length * 34, 270, side])
   for (const { door } of known) taken.push([at(door[0]) - 9, at(door[1]) - 9, at(door[0]) + 9, at(door[1]) + 9])
   pen.font = '600 19px Georgia, serif'
@@ -64,6 +64,17 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   }
   for (const { trade, door } of [...known].sort((a, b) => Number(TRADES[a.trade].gear) - Number(TRADES[b.trade].gear))) {
     dot(at(door[0]), at(door[1]), TRADES[trade].gear ? 10 : 6, TRADES[trade].color)
+  }
+  const ring = (x: number, y: number, color: string) => {
+    pen.beginPath()
+    pen.arc(x, y, (SEARCH / data.size) * side, 0, Math.PI * 2)
+    pen.fillStyle = `${color}2e`
+    pen.fill()
+    pen.setLineDash([16, 12])
+    pen.lineWidth = 5
+    pen.strokeStyle = color
+    pen.stroke()
+    pen.setLineDash([])
   }
   const stamp = (x: number, y: number, size: number, trade: Shop['trade']) => {
     dot(x, y, size, TRADES[trade].color)
@@ -90,7 +101,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   const base = document.createElement('canvas')
   base.width = base.height = side
   base.getContext('2d')!.drawImage(canvas, 0, 0)
-  return (x: number, z: number, yaw: number, loot: { kind: Loot; at: Point }[], box: Point, trip: { stage: string; missing: Hidden[]; at: { x: number; z: number }; ways: Point[] }) => {
+  return (x: number, z: number, yaw: number, loot: { kind: Loot; at: Point }[], box: { at: Point; clue: Point | null; found: boolean }, trip: { stage: string; missing: Hidden[]; at: { x: number; z: number }; ways: Point[] }) => {
     pen.drawImage(base, 0, 0)
     for (const { shop, area } of sought) {
       const { color } = TRADES[shop.trade]
@@ -98,16 +109,9 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
         dot(at(shop.door[0]), at(shop.door[1]), 14, color)
         continue
       }
-      const [cx, cy, wide] = [at(area[0]), at(area[1]), (SEARCH / data.size) * side]
-      pen.beginPath()
-      pen.arc(cx, cy, wide, 0, Math.PI * 2)
-      pen.fillStyle = `${color}2e`
-      pen.fill()
-      pen.setLineDash([16, 12])
-      pen.lineWidth = 5
-      pen.strokeStyle = color
-      pen.stroke()
-      pen.setLineDash([])
+      if (shop.trade === 'army') continue
+      const [cx, cy] = [at(area[0]), at(area[1])]
+      ring(cx, cy, color)
       stamp(cx, cy, 26, shop.trade)
     }
     for (const { kind, at: spot } of loot) {
@@ -117,11 +121,15 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
       pen.strokeRect(at(spot[0]) - 9, at(spot[1]) - 9, 18, 18)
       pen.fillRect(at(spot[0]) - 9, at(spot[1]) - 9, 18, 18)
     }
-    dot(at(box[0]), at(box[1]), 15, '#1f6fae')
-    pen.fillStyle = '#fff'
-    pen.font = '900 24px Georgia, serif'
-    pen.textAlign = 'center'
-    pen.fillText('?', at(box[0]), at(box[1]) + 8)
+    const guess = box.found ? box.at : box.clue
+    if (guess && Number.isFinite(guess[0])) {
+      if (!box.found) ring(at(guess[0]), at(guess[1]), '#1f6fae')
+      dot(at(guess[0]), at(guess[1]), 18, '#1f6fae')
+      pen.fillStyle = '#fff'
+      pen.font = '900 28px Georgia, serif'
+      pen.textAlign = 'center'
+      pen.fillText('?', at(guess[0]), at(guess[1]) + 10)
+    }
     if (trip.stage !== 'none') {
       const pins = [...trip.missing.map(({ part, at: [px, pz] }) => ({ text: PARTS[part].label, x: at(px), y: at(pz), color: '#d49a1c', ink: '#7a5200', size: 14 })), { text: 'Car', x: at(trip.at.x), y: at(trip.at.z), color: '#c21f16', ink: '#8f1410', size: 16 }]
       for (const [px, pz] of trip.ways) dot(at(px), at(pz), 13, '#2f8a4c')

@@ -21,6 +21,7 @@ import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { shelve } from './goods'
 import { Pumps } from './pumps'
+import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game } from './game'
 import { Hud } from './hud'
@@ -108,8 +109,10 @@ const drivable = data.roads.filter((road) => road.width >= 5)
 const start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
-shelve(shops, [start.x, start.z], field.reachable(start.x, start.z))
-const pumps = new Pumps(scene, data, ground, walls, field, roads, field.reachable(start.x, start.z))
+const reached = field.reachable(start.x, start.z)
+shops.push(...addPosts(scene, data, ground, walls, field, roads, reached))
+shelve(shops, [start.x, start.z], reached)
+const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
 player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2(-start.dx * north, -start.dz * north), streets(drivable, here), shown, here)
@@ -286,7 +289,7 @@ renderer.setAnimationLoop((now) => {
       if (landing === 1) element('hud').hidden = false
     }
     hud.update()
-    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box.at, game.getaway)
+    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.getaway)
   }
   look.render(player.position)
   frames++

@@ -2,7 +2,7 @@ import type { Icon } from './icons'
 import * as THREE from 'three'
 import type { Ground, Point } from './town'
 
-export type Loot = 'cash' | 'ammo' | 'boards' | 'maxammo' | 'instant' | 'double' | 'clear'
+export type Loot = 'cash' | 'ammo' | 'boards' | 'maxammo' | 'instant' | 'double' | 'clear' | 'clue'
 
 export const LOOT: Record<Loot, { label: string; icons: Icon[]; color: string; power: boolean }> = {
   cash: { label: '$100', icons: ['cash'], color: '#7fd08a', power: false },
@@ -12,6 +12,7 @@ export const LOOT: Record<Loot, { label: string; icons: Icon[]; color: string; p
   instant: { label: 'One-hit downs', icons: ['instant'], color: '#8dff9a', power: true },
   double: { label: 'Double money', icons: ['double', 'double'], color: '#8dff9a', power: true },
   clear: { label: 'All cops down', icons: ['cops', 'close'], color: '#8dff9a', power: true },
+  clue: { label: 'Tip', icons: ['box', 'searching'], color: '#8fc4ff', power: true },
 }
 
 const LASTS = 28

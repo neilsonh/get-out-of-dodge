@@ -5,6 +5,7 @@ let context: AudioContext | null = null
 let hiss: AudioBuffer | null = null
 let master: AudioNode | null = null
 let street: AudioNode | null = null
+let drone: GainNode | null = null
 let motor: { wave: OscillatorNode; soft: BiquadFilterNode } | null = null
 
 function ready() {
@@ -128,6 +129,21 @@ export const sounds = {
     const gear = (level * 3.2) % 1
     motor.wave.frequency.setTargetAtTime(42 + level * 45 + gear * 38, audio.currentTime, 0.06)
     motor.soft.frequency.setTargetAtTime(260 + level * 700, audio.currentTime, 0.08)
+  },
+  hum: (level: number) => {
+    if (!level && !drone) return
+    const audio = ready()
+    if (!drone) {
+      const loud = new GainNode(audio, { gain: 0 })
+      for (const [frequency, gain] of [[98, 0.5], [147.5, 0.3], [196.8, 0.18]]) {
+        const wave = new OscillatorNode(audio, { type: 'triangle', frequency })
+        wave.connect(new GainNode(audio, { gain })).connect(loud)
+        wave.start()
+      }
+      loud.connect(master!)
+      drone = loud
+    }
+    drone.gain.setTargetAtTime(level ** 1.5 * 0.35, audio.currentTime, 0.12)
   },
   empty: () => click(0, 3200, 0.25),
   load: (beat: Beat, gun: Gun) => {

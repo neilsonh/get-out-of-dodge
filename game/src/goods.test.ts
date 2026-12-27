@@ -66,6 +66,8 @@ test('real store names decide who sells guns', () => {
   assert.equal(tradeOf('sporting_goods_store', 'sporting_goods_store', "Cabela's"), 'outdoors')
   assert.equal(tradeOf('military_site', 'military_site', 'Montana National Guard Armory'), 'army')
   assert.equal(tradeOf('military_site', 'military_site', 'Army Reserve Recruiting'), null)
+  assert.deepEqual(['Alameda Army Navy Surplus', 'Action Military Surplus'].map((name) => tradeOf('sporting_goods_store', 'sporting_goods_store', name)), ['surplus', 'surplus'])
+  assert.equal(tradeOf('specialty_store', 'military_surplus_store', 'United Salvage Corporation'), null)
   assert.equal(tradeOf('gas_station', 'gas_station', 'Shell'), 'gas')
 })
 
@@ -140,6 +142,14 @@ test('the mystery box costs money and never gives a gun already carried or the s
     assert.equal(pockets.money, 0)
     assert.equal(pockets.mystery(luck), null)
   }
+})
+
+test('army guns are a long shot from the mystery box', () => {
+  const prizes = Array.from({ length: 1000 }, (_, i) => new Pockets().mystery(i / 1000))
+  assert.equal(prizes[0], null)
+  const drawn = Array.from({ length: 1000 }, (_, i) => Object.assign(new Pockets(), { money: 950 }).mystery(i / 1000)!)
+  const heavy = drawn.filter((gun) => ['Launchers', 'Machine guns'].includes(SHOTS[gun].rack)).length
+  assert.ok(heavy > 20 && heavy < 80)
 })
 
 test('grenades stop at the carry limit', () => {

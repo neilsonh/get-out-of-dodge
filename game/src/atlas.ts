@@ -17,7 +17,8 @@ const REACH = 150
 const [WIDE, TALL] = [120, 20]
 const SAME = 350
 const POLL = 1000
-const SHOWN: Trade[] = ['army', 'outdoors', 'guns', 'mart', 'pawn', 'gas']
+const SHOWN: Trade[] = ['surplus', 'outdoors', 'guns', 'mart', 'pawn', 'gas']
+const ALWAYS: Trade[] = ['army', 'surplus']
 const WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -113,23 +114,43 @@ map.on('load', () => {
   map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 2 } })
 })
 
+type Listing = { name: string; kind: string; what: string; lon: number; lat: number }
+
+async function ask(center: { lon: number; lat: number }, miles: number) {
+  const found: Listing[] = await fetch(`/desk/stores?lon=${center.lon}&lat=${center.lat}&miles=${miles}`).then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
+  return found.flatMap(({ name, kind, what, lon, lat }) => {
+    const trade = tradeOf(kind, what, name)
+    return trade && [...SHOWN, ...ALWAYS].includes(trade) ? [{ trade, name, lon, lat }] : []
+  })
+}
+
+function plot(covered: Set<string> | null) {
+  const seen = ({ trade, lon, lat }: (typeof stores)[number]) => !covered || trade === 'gas' || ALWAYS.includes(trade) || covered.has(`${lon},${lat}`)
+  return {
+    type: 'FeatureCollection' as const,
+    features: stores.filter(({ trade }) => SHOWN.includes(trade)).map((store) => ({
+      type: 'Feature' as const,
+      properties: { trade: store.trade, open: seen(store), order: SHOWN.indexOf(store.trade) + (seen(store) ? 0 : 10) },
+      geometry: { type: 'Point' as const, coordinates: [store.lon, store.lat] },
+    })),
+  }
+}
+
 async function stock(center: { lon: number; lat: number }, miles: number) {
   if (miles < 1) return
   element('tank').dataset.loading = 'true'
-  const found: { name: string; kind: string; what: string; lon: number; lat: number }[] = await fetch(`/desk/stores?lon=${center.lon}&lat=${center.lat}&miles=${miles}`).then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
+  stores = (await ask(center, miles)).filter((store) => milesApart(center, store) <= miles)
   element('tank').dataset.loading = 'false'
-  stores = found.flatMap(({ name, kind, what, lon, lat }) => {
-    const trade = tradeOf(kind, what, name)
-    return trade && SHOWN.includes(trade) && milesApart(center, { lon, lat }) <= miles ? [{ trade, name, lon, lat }] : []
-  })
   for (const trade of SHOWN) {
     const picture = badge(trade)
     map.addImage(trade, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
   }
-  map.addSource('stores', { type: 'geojson', data: { type: 'FeatureCollection', features: stores.map(({ trade, lon, lat }) => ({ type: 'Feature', properties: { trade, order: SHOWN.indexOf(trade) }, geometry: { type: 'Point', coordinates: [lon, lat] } })) } })
+  map.addSource('stores', { type: 'geojson', data: plot(null) })
   const layout = { 'icon-image': ['get', 'trade'], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.65, 11, 0.95] } as const
   map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'trade'], 'gas'], layout: layout as never })
-  map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'trade'], 'gas'], layout: layout as never })
+  map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'trade'], 'gas'], layout: layout as never, paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.35] } })
+  const covered: string[] | null = await fetch(`/desk/covered?lon=${center.lon}&lat=${center.lat}&miles=${miles}`).then((reply) => (reply.ok ? reply.json() : null)).catch(() => null)
+  if (covered) map.getSource<GeoJSONSource>('stores')?.setData(plot(new Set(covered)))
 }
 
 function tank() {
@@ -208,9 +229,14 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
   element('far').hidden = element('far-label').hidden = !from
   element('far').textContent = `${trip.miles} mi`
   element('far').dataset.ok = String(trip.open)
+  if (inside && trip.open && !pack && !(checks.photographed && checks.built)) {
+    stores = await ask(spot, 1)
+    if (mine !== turn) return
+  }
   const sold = inSquare(spot)
+  const special = sold.some(({ trade }) => ALWAYS.includes(trade))
   const has = element('has-stores')
-  has.hidden = !sold.length
+  has.hidden = !sold.some(({ trade }) => SHOWN.includes(trade))
   has.replaceChildren(
     ...SHOWN.filter((trade) => sold.some((store) => store.trade === trade)).map((trade) => {
       const mark = document.createElement('span')
@@ -219,7 +245,7 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }) {
       return mark
     }),
   )
-  go.disabled = !(inside && checks.photographed && checks.built && trip.open)
+  go.disabled = !(inside && trip.open && (special || (checks.photographed && checks.built)))
   panel.hidden = false
 }
 
