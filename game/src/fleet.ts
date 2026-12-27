@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { carBody, DESIGNED, PAINTS, type Parked } from './cars'
 import { WALL, type Field } from './field'
+import { edge } from './flank'
 import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
@@ -13,6 +14,7 @@ const [FAST, BACK] = [23, 7]
 const PARKED = 2.5
 const EDGE = 9
 const [NEAR, FAR] = [4, 70]
+const TUCK = 0.3
 
 export interface Car extends Parked {
   gas: number
@@ -279,6 +281,22 @@ export class Fleet {
   runs(x: number, z: number) {
     const car = this.driving
     return car !== null && this.gap(car, x, z) < 0.35
+  }
+
+  shove(at: THREE.Vector3, most: number) {
+    const { angle, half } = this.driving!
+    if (this.gap(this.driving!, at.x, at.z) > 0) return
+    const [sx, sz] = [Math.cos(angle), -Math.sin(angle)]
+    const over = (at.x - this.at.x) * sx + (at.z - this.at.z) * sz
+    const out = Math.min(most, half + 0.1 - Math.abs(over)) * (Math.sign(over) || 1)
+    at.x += sx * out
+    at.z += sz * out
+    this.walls.push(at, 0.4)
+  }
+
+  rim(x: number, z: number): Point {
+    const { angle, long, half } = this.driving!
+    return edge([this.at.x, this.at.z], angle, long / 2 - TUCK, half - TUCK, [x, z])
   }
 
   chase(camera: THREE.PerspectiveCamera, player: Player, delta: number) {

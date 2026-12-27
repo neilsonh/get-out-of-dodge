@@ -5,10 +5,11 @@ import type { Shop } from './doors'
 import type { Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
-import { clearance } from './flank'
+import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
+import { drawing, DRAWN } from './draw'
 import { eased, hold, type Away } from './hold'
 import { between, level, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
@@ -51,6 +52,8 @@ const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
+const SHOVE = 4
+const [LEAP, DRAG, AROUND, TRAIN] = [4, 0.07, 6, 3]
 const CHEW = 1.1
 const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
@@ -227,6 +230,9 @@ export class Game {
   private powered = 0
   private wait = 0
   private think = 0
+  private drift: Point = [0, 0]
+  private passed: Point = [0, 0]
+  private turned = 0
   private firing = false
   private blades = blades()
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
@@ -259,6 +265,7 @@ export class Game {
   private flash = new THREE.PointLight('#ffd08a', 0, 14)
   private ray = new THREE.Vector3()
   private side = new THREE.Vector3()
+  private rim = new THREE.Vector3()
 
   pedal: [throttle: number, steer: number] = [0, 0]
   readonly pedals = new Pedals()
@@ -569,6 +576,7 @@ export class Game {
     this.world.player.yaw = this.fleet.turn + Math.PI
     this.world.player.pitch = LEVEL
     this.world.player.low = this.world.player.sighting = false
+    this.world.player.seated = true
     this.primed = null
     this.stow()
     for (const { body } of Object.values(this.guns)) body.visible = false
@@ -651,6 +659,7 @@ export class Game {
     if (!spot) return sounds.empty()
     const { player, ground } = this.world
     this.filling = null
+    player.seated = false
     sounds.engine(null)
     sounds.thud()
     player.position.set(spot[0], ground.floor(...spot), spot[1])
@@ -954,6 +963,7 @@ export class Game {
     const { feed: usual, strip, reload: time, racks, clip } = SHOTS[gun]
     this.queue = 0
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
+    this.drawn = gun
     this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time, racks, count, empty: !pockets.loaded[gun] })
   }
 
@@ -1121,7 +1131,7 @@ export class Game {
       for (const cop of this.cops) {
         if (!cop.standing) continue
         const posted = cop.post !== null
-        cop.look(target, field)
+        cop.look(target, field, this.world.walls)
         if (!posted || cop.post) continue
         this.known = [player.position.x, player.position.z]
         this.unseen = 0
@@ -1137,6 +1147,11 @@ export class Game {
         cop.leave()
         this.rounds.waiting++
       }
+      const late = this.behind()
+      if (late) {
+        late.leave()
+        this.rounds.waiting++
+      }
       if (this.searched > TIP) this.searched = this.unseen = 0
       if (this.unseen < 1.5) this.known = [player.position.x, player.position.z]
       field.toward(...this.known)
@@ -1147,6 +1162,11 @@ export class Game {
     }
     for (const cop of this.cops) {
       if (!cop.active) continue
+      if (this.driving) {
+        const [rx, rz] = this.fleet.rim(cop.position.x, cop.position.z)
+        target.position = this.rim.set(rx, player.position.y, rz)
+        if (cop.standing) this.fleet.shove(cop.position, SHOVE * delta)
+      }
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
       if (!blow) continue
       if (blow.board) {
@@ -1184,9 +1204,9 @@ export class Game {
     this.eager += (Number(up) - this.eager) * Math.min(1, delta * (up ? 19 : 13))
     this.ready += (this.eager - this.ready) * Math.min(1, delta * (up ? 19 : 13))
     this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
-    if (this.drawn !== held || this.meal) this.raise = 0
-    this.drawn = held
-    this.raise = Math.min(1, this.raise + delta / 0.38)
+    const [next, raise] = drawing({ raise: this.raise, change: this.drawn !== null && held !== null && this.drawn !== held, busy: this.meal !== null, delta })
+    if (next || this.drawn === null || held === null) this.drawn = held
+    this.raise = this.swing > 0 ? DRAWN : raise
     runner.armed = held !== null && this.swing <= 0
     runner.slash = this.swing > 0 ? path(1 - this.swing / SWING).across : 0
     this.pose(person)
@@ -1205,6 +1225,19 @@ export class Game {
       }
     }
     return best
+  }
+
+  private behind() {
+    const { position, yaw } = this.world.player
+    const { drift, passed } = this
+    const [mx, mz] = [position.x - passed[0], position.z - passed[1]]
+    this.passed = [position.x, position.z]
+    this.drift = Math.hypot(mx, mz) > LEAP ? [0, 0] : [drift[0] + (mx - drift[0]) * DRAG, drift[1] + (mz - drift[1]) * DRAG]
+    if (this.rounds.phase !== 'round' || this.driving || (this.turned -= 1) > 0) return
+    const late = this.cops.filter((cop) => cop.fresh && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
+    if (late.length < TRAIN) return
+    this.turned = AROUND
+    return late[0]
   }
 
   private rest() {
@@ -1338,6 +1371,7 @@ export class Game {
     this.known = [player.position.x, player.position.z]
     camera.updateMatrixWorld()
     this.ready = this.eager = 1
+    this.drawn = gun
     this.since = 0
     this.spent = false
     this.pose(this.world.person)
@@ -1582,7 +1616,8 @@ export class Game {
 
   private pose(person: Person) {
     const { player, camera } = this.world
-    const { held, melee } = this.pockets
+    const { melee } = this.pockets
+    const held = this.pockets.held && (this.drawn ?? this.pockets.held)
     const seen = player.body.visible
     const swinging = this.swing > 0 || !held
     for (const [name, item] of Object.entries(this.blades)) item.visible = swinging && name === melee
@@ -1727,7 +1762,7 @@ export class Game {
 
   private sling(person: Person) {
     const { ahead, left } = person.chest()
-    const spare = this.pockets.guns.find((gun) => gun !== this.pockets.held)
+    const spare = this.pockets.guns.find((gun) => gun !== (this.drawn ?? this.pockets.held))
     if (!spare) return
     const { body, long } = this.guns[spare]
     const middle = person.shoulder('R', new THREE.Vector3()).lerp(person.shoulder('L', new THREE.Vector3()), 0.5)

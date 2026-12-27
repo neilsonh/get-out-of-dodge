@@ -69,7 +69,7 @@ export interface Police {
 
 const root = (clip: THREE.AnimationClip) => clip.tracks.find(({ name }) => /^Bip0?1\.position$/.test(name))!
 
-function fitted(clips: THREE.AnimationClip[], body: THREE.Object3D) {
+function fitted(clips: THREE.AnimationClip[], body: THREE.Object3D, tall: number) {
   const hips = body.getObjectByName('Bip01')!.position.toArray()
   const up = hips.reduce((best, far, axis) => (Math.abs(far) > Math.abs(hips[best]) ? axis : best), 0)
   const { values } = root(clips[0])
@@ -80,7 +80,7 @@ function fitted(clips: THREE.AnimationClip[], body: THREE.Object3D) {
     own.tracks = own.tracks.filter((track) => track.name.endsWith('.quaternion') || track === root(own))
     root(own).values.forEach((far, i, all) => (all[i] = far * size))
     const pace = paces.get(clip)
-    if (pace) paces.set(own, pace * size)
+    if (pace) paces.set(own, pace * size * tall)
     return own
   })
 }
@@ -214,7 +214,7 @@ export async function loadCast(patrol: number, riot: number, swat: number): Prom
   const hat = { from: hatter, geometry: hatOf(hatter) }
   for (const { mesh } of officers) articulate(mesh)
   const person = (body: THREE.Object3D, moves: THREE.AnimationClip[], tall: number) => {
-    const [idle, walk, run] = fitted(moves, body)
+    const [idle, walk, run] = fitted(moves, body, tall)
     body.scale.multiplyScalar(tall)
     return new Person(bounded(body), [idle, walk, run, run.clone()])
   }

@@ -9,6 +9,7 @@ import { fabric, sewn, tailor, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { articulate, flex } from './joints'
 import { smooth } from './smooth'
+import type { Swing } from './swing'
 
 export const FOLDER = '/shared/people'
 const SHARP = 2048
@@ -244,6 +245,7 @@ const goal = new THREE.Vector3()
 const settled = new THREE.Vector3()
 const settle = new THREE.Quaternion()
 const SKY = new THREE.Vector3(0, 1, 0)
+const NONE = new THREE.Quaternion()
 
 export interface Stance {
   aim: number
@@ -419,7 +421,7 @@ export class Person {
     })
   }
 
-  private lean(from: string, to: string, toward: THREE.Vector3) {
+  private lean(from: string, to: string, toward: THREE.Vector3, share = 1) {
     const [upper, lower] = [this.bone(from), this.bone(to)]
     upper.updateWorldMatrix(true, false)
     lower.updateWorldMatrix(false, false)
@@ -427,13 +429,25 @@ export class Person {
     lower.getWorldPosition(reach).sub(spot).normalize()
     this.keep(upper)
     turned.setFromUnitVectors(reach, toward)
+    if (share < 1) turned.slerp(NONE, 1 - share)
     upper.parent!.getWorldQuaternion(parent)
     upper.quaternion.premultiply(parent.clone().invert().multiply(turned).multiply(parent))
   }
 
-  point(side: 'L' | 'R', toward: THREE.Vector3) {
-    this.lean(`${side}UpperArm`, `${side}Forearm`, toward)
-    this.lean(`${side}Forearm`, `${side}Hand`, toward)
+  strike({ upper, fore, wrist, twist, tip, share }: Swing) {
+    const facing = this.body.rotation.y
+    const [ahead, right] = [new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing)), new THREE.Vector3(-Math.cos(facing), 0, Math.sin(facing))]
+    const left = right.clone().negate()
+    this.body.updateWorldMatrix(true, true)
+    for (const name of ['Spine', 'Spine1', 'Spine2']) {
+      this.swing(name, SKY, (twist * share) / 3)
+      this.swing(name, left, (tip * share) / 3)
+    }
+    this.body.updateWorldMatrix(false, true)
+    for (const [from, to, aim] of [['RUpperArm', 'RForearm', upper], ['RForearm', 'RHand', fore]] as const) {
+      this.lean(from, to, ahead.clone().multiplyScalar(aim[0]).addScaledVector(right, aim[1]).addScaledVector(SKY, aim[2]).normalize(), share)
+    }
+    this.swing('RHand', left, wrist * share)
   }
 
   private keep(bone: THREE.Object3D) {
@@ -578,13 +592,19 @@ export class Person {
     for (const [bone, was] of held) bone.quaternion.slerpQuaternions(was, /Finger0/.test(bone.name) ? this.fingers.get(bone)! : bone.quaternion.clone(), share)
   }
 
-  shield() {
+  shield(share = 1) {
     const face = this.bone('Head').getWorldPosition(new THREE.Vector3())
     this.body.getWorldQuaternion(turned)
     const ahead = new THREE.Vector3(0, 0.02, 0.17).applyQuaternion(turned)
     const wide = new THREE.Vector3(1, 0, 0).applyQuaternion(turned)
     for (const [side, sign] of [['L', 1], ['R', -1]] as const) this.grasp(side, face.clone().add(ahead).addScaledVector(wide, sign * 0.07), wide.clone().multiplyScalar(sign).add(new THREE.Vector3(0, -0.6, 0)))
-    this.bend('Head', 0.35)
+    for (const side of ['L', 'R']) {
+      for (const name of ['Clavicle', 'UpperArm', 'Forearm']) {
+        const bone = this.bone(side + name)
+        bone.quaternion.slerpQuaternions(this.bent.get(bone)!, bone.quaternion.clone(), share)
+      }
+    }
+    this.bend('Head', 0.35 * share)
   }
 
   shoulder(side: 'L' | 'R', into: THREE.Vector3) {

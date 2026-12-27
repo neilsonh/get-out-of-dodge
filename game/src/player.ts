@@ -98,6 +98,10 @@ export class Walls {
     position.z = z
   }
 
+  open(a: Point, b: Point) {
+    return [...this.near(...a), ...this.near(...b)].every(([c, d]) => !crosses(a, b, c, d))
+  }
+
   clear(x: number, z: number, radius: number) {
     return this.near(x, z).every(([a, b]) => nearestOnSegment(x, z, a, b).distance > radius)
   }
@@ -117,6 +121,7 @@ export class Player {
   wind = 1
   frozen = false
   still = false
+  seated = false
   pointing: ((x: number, y: number) => void) | null = null
   moving = false
   aiming = 0
@@ -162,9 +167,9 @@ export class Player {
   private listen(canvas: HTMLCanvasElement) {
     addEventListener('keydown', (event) => {
       if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault()
-      if (event.code === 'KeyC' && !event.repeat && !this.frozen && !this.still) this.low = !this.low
+      if (event.code === 'KeyC' && !event.repeat && !this.frozen && !this.still && !this.seated) this.low = !this.low
       this.keys.add(event.code)
-      if (event.code === 'KeyX' && !event.repeat) this.first = !this.first
+      if (event.code === 'KeyX' && !event.repeat && !this.frozen && !this.seated) this.first = !this.first
     })
     addEventListener('keyup', (event) => this.keys.delete(event.code))
     addEventListener('blur', () => this.keys.clear())

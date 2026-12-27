@@ -4,6 +4,7 @@ import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
 import { BLOWS, kitchen, SHOTS, THROWN, TRADES } from './goods'
 import { LEAVE } from './trip'
+import { Swipe } from './swipe'
 import { SLOTS, type Slot } from './wheel'
 import { bearing } from './harm'
 
@@ -62,12 +63,13 @@ export class Hud {
     })
     addEventListener('keyup', (event) => event.code === 'Tab' && game.reach(false))
     addEventListener('blur', () => game.drop())
-    let turned = 0
+    const swipe = new Swipe()
     addEventListener('wheel', (event) => {
-      if (game.stopped || performance.now() - turned < 140 || Math.abs(event.deltaY) < 2) return
-      turned = performance.now()
-      game.next(Math.sign(event.deltaY))
-    })
+      if (game.stopped || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      const step = swipe.read(Math.abs(event.deltaX) > Math.abs(event.deltaY) ? 0 : event.deltaY * (event.deltaMode ? 30 : 1), performance.now(), game.browsing)
+      if (step) game.next(step)
+    }, { passive: false })
     addEventListener('keydown', (event) => {
       if (game.stopped) return
       if (game.browsing) {
