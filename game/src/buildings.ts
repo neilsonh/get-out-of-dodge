@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { panes, shareFront, styleOf, type Style, type Tenant } from './facades'
 import { brickOf, brightened, evened, finishOf } from './cladding'
-import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideWall, streetFronts } from './alleys'
+import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideSkin, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { airy } from './roofs'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
@@ -521,7 +521,8 @@ export function addBuildings(
       const seen = hung.get(edgeKey(building.id, edge))?.color
       const color = seen && evened(seen)
       if (alleys.has(edge)) {
-        const side = color ? sideWall(color) : alleyWall(building.seed)
+        const side = color ? { skin: sideSkin(color), color } : alleyWall(building.seed, `#${tint.getHexString()}`)
+        if (side.skin === 'painted') plains.add(coat)
         return { skin: side.skin, tint: new Tint(side.color, coat), alley: true }
       }
       if (!color) plains.add(coat)

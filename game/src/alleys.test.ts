@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alleyEdges, alleyOpenings, leftovers, sideWall, streetFronts } from './alleys.ts'
+import { alleyEdges, alleyOpenings, alleyWall, leftovers, sideSkin, streetFronts } from './alleys.ts'
 import type { Building } from './town'
 
 const block = (x: number, z: number, wide: number, deep: number) => ({ points: [[x, z], [x, z + deep], [x + wide, z + deep], [x + wide, z]] }) as unknown as Building
@@ -44,10 +44,17 @@ test('alley openings stay inside the wall', () => {
   }
 })
 
-test('a side wall seen in a photo keeps its color and is brick only when it is red', () => {
-  assert.deepEqual(sideWall('#96553f'), { skin: 'brick', color: '#96553f' })
-  assert.deepEqual(sideWall('#b9a48c'), { skin: 'stucco', color: '#b9a48c' })
-  assert.equal(sideWall('#8fa09b').skin, 'stucco')
+test('a side wall seen in a photo is brick only when it is red', () => {
+  assert.deepEqual(['#96553f', '#b9a48c', '#8fa09b'].map(sideSkin), ['brick', 'stucco', 'stucco'])
+})
+
+test('an alley wall nobody photographed is old brick or painted like its own building', () => {
+  assert.deepEqual(alleyWall(4, '#96553f'), { skin: 'brick', color: '#96553f' })
+  const walls = Array.from({ length: 300 }, (_, seed) => alleyWall(seed, '#b9a48c'))
+  const painted = walls.filter(({ skin }) => skin === 'painted')
+  assert.ok(painted.length > 90 && painted.length < 150)
+  assert.ok(painted.every(({ color }) => color === '#b9a48c'))
+  assert.ok(walls.every(({ skin, color }) => skin === 'painted' || sideSkin(color) === 'brick'))
 })
 
 const seeded = (building: Building, seed: number) => Object.assign(building, { seed, height: 5 })
