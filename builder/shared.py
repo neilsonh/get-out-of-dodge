@@ -37,6 +37,32 @@ MOVES = {
     "sprint": "all_animations_max_motextr_xy/m_run_fast_01.max.fbx",
 }
 
+CAST = {
+    "Adults/Female_Adult_01": "f001",
+    "Adults/Male_Adult_12": "m007",
+    "Adults/Female_Adult_08": "f008",
+    "Adults/Male_Adult_14": "m012",
+    "Adults/Female_Adult_17": "f006",
+    "Adults/Male_Adult_04": "m006",
+    "Adults/Female_Adult_05": "f005",
+    "Adults/Male_Adult_03": "m004",
+    "Adults/Female_Adult_03": "f003",
+    "Professions/Wood_Male_01": "m110",
+    "Adults/Female_Adult_09": "f009",
+    "Professions/Delivery_Male_01": "m112",
+    "Adults/Female_Adult_12": "f012",
+    "Adults/Male_Adult_05": "m009",
+    "Professions/Business_Female_03": "f016",
+    "Adults/Male_Adult_13": "m010",
+}
+BALD = {"m007", "m012", "m110", "m112", "m010"}
+WOMEN = {
+    "idle": "all_animations_max_motextr_static/f_idle_neutral_01.max.fbx",
+    "walk": "all_animations_max_motextr_xy/f_walk_neutral.max.fbx",
+    "run": "all_animations_max_motextr_xy/f_run_neutral.max.fbx",
+}
+SMALL = (1024, 1024)
+
 
 def fetch(url):
     request = urllib.request.Request(url, headers=AGENT)
@@ -106,6 +132,38 @@ def save_hair():
     skin("opacity_color").save(TARGET / "people" / "m017_opacity_color.webp", quality=94)
 
 
+def shrink(data, path):
+    Image.open(io.BytesIO(data)).resize(SMALL, Image.Resampling.LANCZOS).save(path, quality=86)
+
+
+def save_local(entry):
+    path, code = entry
+    folder = TARGET / "people" / "cast"
+    folder.mkdir(parents=True, exist_ok=True)
+    layers = ["body_color", "body_normal", "head_color", "head_normal", *([] if code in BALD else ["opacity_color"])]
+    for layer in layers:
+        file = folder / f"{code}_{layer}.webp"
+        if not file.exists():
+            shrink(fetch(f"{PEOPLE}/Avatars/{path}/Textures/{code}_{layer}.tga"), file)
+    body = folder / f"{code}.fbx"
+    if not body.exists():
+        body.write_bytes(fetch(f"{PEOPLE}/Avatars/{path}/Export/{path.split('/')[-1]}.fbx"))
+
+
+def save_moves():
+    folder = TARGET / "people" / "cast"
+    folder.mkdir(parents=True, exist_ok=True)
+    for move, path in WOMEN.items():
+        (folder / f"f_{move}.fbx").write_bytes(fetch(f"{PEOPLE}/Animations/{path}"))
+
+
+def save_cast():
+    with ThreadPoolExecutor(5) as pool:
+        moves = pool.submit(save_moves)
+        list(pool.map(save_local, CAST.items()))
+        moves.result()
+
+
 def main():
     with ThreadPoolExecutor(6) as pool:
         sizes = pool.map(save_surface, SURFACES.items())
@@ -118,6 +176,7 @@ def main():
         person.result()
         list(skins)
         hair.result()
+    save_cast()
 
 
 if __name__ == "__main__":

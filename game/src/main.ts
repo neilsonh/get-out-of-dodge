@@ -5,9 +5,8 @@ import { addBuildings, type Covered } from './buildings'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { Bustle } from './bustle'
-import { CROWD } from './locals'
 import { network } from './routes'
-import { pavement, strolls } from './strolls'
+import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
 import { addTrees } from './trees'
 import { drawMap } from './map'
@@ -58,12 +57,13 @@ element('loading-name').textContent = label
 loaded(0.08)
 
 const { data, ground } = await loadTown(name)
-const [fronts, shapes, objects, materials, person, photo] = await Promise.all([
+const [fronts, shapes, objects, materials, person, crowd, photo] = await Promise.all([
   !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
   loadList<Shape>(name, 'shapes'),
   loadList<StreetObject>(name, 'objects'),
   loadMaterials(),
   Person.load(),
+  Person.crowd(),
   new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
 ])
 performance.mark('files')
@@ -87,6 +87,7 @@ const canopies = addCanopies(scene, data, ground)
 const solid = data.buildings.filter((building) => !airy(building))
 const roads = new RoadIndex(data.roads)
 const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
+if (laid) ground.raised = raised([laid.walks, laid.medians, laid.lawns], data.size)
 addRoads(scene, data, ground, roads, materials, laid, earth, lots)
 const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
 const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
@@ -139,7 +140,7 @@ player.body.rotation.y = player.yaw + Math.PI
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
-const bustle = new Bustle(scene, net, walks, person.townsfolk(CROWD), shops, ground, field, walls)
+const bustle = new Bustle(scene, net, walks, crowd, shops, ground, field, walls)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
 const eye = query.get('eye')?.split(',').map(Number)

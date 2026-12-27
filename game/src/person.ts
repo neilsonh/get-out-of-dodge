@@ -14,6 +14,10 @@ const MOVES = ['idle', 'walk', 'run', 'sprint'] as const
 type Point3 = [number, number, number]
 export type Move = (typeof MOVES)[number]
 
+const CAST = ['f001', 'm007', 'f008', 'm012', 'f006', 'm006', 'f005', 'm004', 'f003', 'm110', 'f009', 'm112', 'f012', 'm009', 'f016', 'm010']
+const TALL = [1, 1.05, 0.95, 0.98, 1.02, 1.03, 0.97, 1, 0.94, 1.02, 1.03, 1.06, 0.96, 0.97, 0.99, 1.01]
+const BALD = ['m007', 'm012', 'm110', 'm112', 'm010']
+
 const paces = new WeakMap<THREE.AnimationClip, number>()
 
 function still(clip: THREE.AnimationClip) {
@@ -32,6 +36,31 @@ function still(clip: THREE.AnimationClip) {
     }
   }
   return clip
+}
+
+const root = (clip: THREE.AnimationClip) => clip.tracks.find(({ name }) => /^Bip0?1\.position$/.test(name))!
+
+function fitted(clips: THREE.AnimationClip[], body: THREE.Object3D) {
+  const hips = body.getObjectByName('Bip01')!.position.toArray()
+  const up = hips.reduce((best, far, axis) => (Math.abs(far) > Math.abs(hips[best]) ? axis : best), 0)
+  const { values } = root(clips[0])
+  const heights = Array.from({ length: values.length / 3 }, (_, i) => values[i * 3 + up])
+  const size = hips[up] / (heights.reduce((sum, high) => sum + high, 0) / heights.length)
+  return clips.map((clip) => {
+    const own = clip.clone()
+    own.tracks = own.tracks.filter((track) => track.name.endsWith('.quaternion') || track === root(own))
+    root(own).values.forEach((far, i, all) => (all[i] = far * size))
+    const pace = paces.get(clip)
+    if (pace) paces.set(own, pace * size)
+    return own
+  })
+}
+
+function quietly() {
+  const quiet = new THREE.LoadingManager()
+  quiet.setURLModifier((url) => (/\.tga$/i.test(url) ? 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=' : url))
+  quiet.addHandler(/\.tga$/i, new THREE.TextureLoader(quiet))
+  return new FBXLoader(quiet)
 }
 
 interface Face {
@@ -136,50 +165,6 @@ function fashioned(cloth: THREE.Texture, { shirt, legs }: Outfit) {
     }
     pen.globalCompositeOperation = 'source-over'
   }, SHARP)
-}
-
-interface Look extends Outfit {
-  own: string | null
-  skin: string
-  hair: string
-  mustache: boolean
-  tall: number
-  wide: number
-}
-
-const LOCALS: (Omit<Look, 'jacket'> & { jacket: string | null })[] = [
-  { jacket: null, own: '#8f4a3f', shirt: '', legs: '#5a6b8c', cap: null, shades: false, skin: '#ffffff', hair: '#5a3c1c', mustache: false, tall: 0.98, wide: 1 },
-  { jacket: '#565f50', own: null, shirt: '#b9b4a6', legs: '#a99672', cap: '#7d7a70', shades: false, skin: '#ffe9dd', hair: '#2a1a0c', mustache: true, tall: 1.03, wide: 1.06 },
-  { jacket: null, own: '#e6e1d4', shirt: '', legs: '#7a6d58', cap: null, shades: true, skin: '#a98468', hair: '#000000', mustache: false, tall: 0.95, wide: 0.95 },
-  { jacket: null, own: '#b8924e', shirt: '', legs: '#4c4f57', cap: null, shades: false, skin: '#8f7462', hair: '#000000', mustache: false, tall: 1.04, wide: 0.98 },
-  { jacket: '#5e403b', own: null, shirt: '#8d8a84', legs: '#5d6d86', cap: null, shades: false, skin: '#fff3ea', hair: '#7d6a4e', mustache: false, tall: 0.94, wide: 0.93 },
-  { jacket: null, own: '#6b8587', shirt: '', legs: '#b7a88a', cap: '#54403a', shades: false, skin: '#ffffff', hair: '#3a2614', mustache: true, tall: 1, wide: 1.12 },
-  { jacket: '#82765c', own: null, shirt: '#6f7f8c', legs: '#6a7488', cap: null, shades: true, skin: '#cda890', hair: '#0a0604', mustache: true, tall: 1.01, wide: 1.02 },
-  { jacket: null, own: '#a8848e', shirt: '', legs: '#606a80', cap: null, shades: false, skin: '#e8cdb8', hair: '#120a06', mustache: false, tall: 0.93, wide: 0.92 },
-]
-
-function clothed(cloth: THREE.Texture, look: (typeof LOCALS)[number]) {
-  const base = drawn(cloth, (pen) => {
-    pen.fillStyle = '#25252b'
-    pen.fillRect(306, 374, 106, 100)
-    pen.fillRect(376, 548, 56, 36)
-    pen.fillStyle = '#d09f7c'
-    pen.fillRect(60, 512, 32, 74)
-    const wash = (mode: GlobalCompositeOperation, color: string, areas: number[][]) => {
-      pen.globalCompositeOperation = mode
-      pen.fillStyle = color
-      for (const [x, y, wide, tall] of areas) pen.fillRect(x, y, wide, tall)
-    }
-    wash('saturation', '#777', JEANS)
-    wash('multiply', look.legs, JEANS)
-    if (look.own) {
-      wash('screen', '#a8a8a8', SHIRT)
-      wash('multiply', look.own, SHIRT)
-    } else wash('screen', look.shirt, SHIRT)
-    wash('multiply', look.skin, [[0, 405, 150, 295], [550, 405, 150, 295], [150, 405, 62, 85], [488, 405, 62, 85]])
-    pen.globalCompositeOperation = 'source-over'
-  })
-  return base
 }
 
 function ballcap(color: string) {
@@ -418,43 +403,6 @@ export class Person {
     })
   }
 
-  townsfolk(count: number) {
-    const looks = LOCALS.slice(0, count).map((look) => {
-      const cloth = this.cloth!.clone()
-      cloth.map = clothed(this.plain!, look)
-      enliven(cloth, { detail: this.details.body, close: false, face: false })
-      const head = this.head!.clone()
-      head.map = faced(this.head!.map!, { skin: look.skin, hair: look.hair, mustache: look.mustache, shades: false, tall: 1 })
-      head.alphaTest = 0.5
-      enliven(head, { detail: this.details.head, close: false, face: true })
-      const jacket = this.jacket!.clone()
-      jacket.color.set(look.jacket ?? '#ffffff')
-      enliven(jacket, { detail: this.weave!, close: false, face: false })
-      sewn(jacket)
-      return { cloth, head, jacket }
-    })
-    const unseen = new THREE.MeshBasicMaterial({ visible: false })
-    return Array.from({ length: count }, (_, i) => {
-      const look = LOCALS[i % LOCALS.length]
-      const { cloth, head, jacket } = looks[i % LOCALS.length]
-      const dress = (material: THREE.Material) => (material === this.cloth ? cloth : material === this.head ? head : material === this.jacket ? jacket : material === this.hair ? unseen : material)
-      const body = clone(this.body)
-      if (!look.jacket) body.getObjectByName('jacket')?.removeFromParent()
-      body.traverse((node) => {
-        if (node instanceof THREE.SkinnedMesh && !look.jacket) node.geometry = this.bare!
-        if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(dress) : dress(node.material)
-      })
-      const local = new Person(body, this.clips)
-      local.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
-      if (look.cap) local.wear(ballcap(look.cap), 'Head', new THREE.Vector3(0, 0.138, 0.008))
-      if (look.shades) local.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
-      body.scale.multiply(new THREE.Vector3(look.tall * look.wide, look.tall, look.tall * look.wide))
-      return local
-    })
-  }
-
-  private weave: THREE.Texture | null = null
-
   private darkened(cloth: THREE.MeshStandardMaterial) {
     const dark = cloth.clone()
     dark.map = drawn(cloth.map!, (pen) => {
@@ -508,7 +456,6 @@ export class Person {
     const { color, normal, detail } = fabric()
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })
     enliven(this.jacket, { detail, close: true, face: false })
-    this.weave = detail
     sewn(this.jacket)
     const { geometry, covered } = tailor(mesh, this.cloth!)
     const jacket = new THREE.SkinnedMesh(geometry, this.jacket)
@@ -840,11 +787,50 @@ export class Person {
     this.body.updateWorldMatrix(false, true)
   }
 
+  static async crowd() {
+    const loader = quietly()
+    const textures = new THREE.TextureLoader()
+    const moving = (names: string[]) => Promise.all(names.map(async (name) => still((await loader.loadAsync(`${FOLDER}/${name}.fbx`)).animations[0])))
+    const [men, women] = await Promise.all([moving(['idle', 'walk', 'run']), moving(['cast/f_idle', 'cast/f_walk', 'cast/f_run'])])
+    return Promise.all(
+      CAST.map(async (code) => {
+        const paint = async (layer: string, color: boolean) => {
+          const texture = await textures.loadAsync(`${FOLDER}/cast/${code}_${layer}.webp`)
+          if (color) texture.colorSpace = THREE.SRGBColorSpace
+          texture.anisotropy = 4
+          texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+          return texture
+        }
+        const [body, bodyColor, bodyNormal, headColor, headNormal, hair] = await Promise.all([
+          loader.loadAsync(`${FOLDER}/cast/${code}.fbx`),
+          paint('body_color', true),
+          paint('body_normal', false),
+          paint('head_color', true),
+          paint('head_normal', false),
+          BALD.includes(code) ? null : paint('opacity_color', true),
+        ])
+        const looks: Record<string, THREE.Material> = {
+          head: new THREE.MeshStandardMaterial({ map: headColor, normalMap: headNormal, roughness: 0.65 }),
+          opacity: new THREE.MeshStandardMaterial({ map: hair, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 }),
+          body: new THREE.MeshStandardMaterial({ map: bodyColor, normalMap: bodyNormal, roughness: 0.85 }),
+        }
+        const pick = ({ name }: THREE.Material) => Object.entries(looks).find(([key]) => name.includes(key))?.[1] ?? looks.body
+        body.traverse((node) => {
+          if (!(node instanceof THREE.Mesh)) return
+          node.material = Array.isArray(node.material) ? node.material.map(pick) : pick(node.material)
+          node.castShadow = node.receiveShadow = true
+          node.frustumCulled = false
+        })
+        for (const light of body.getObjectsByProperty('isLight', true)) light.removeFromParent()
+        body.scale.setScalar(0.01 * TALL[CAST.indexOf(code) % TALL.length])
+        const [idle, walk, run] = fitted(code.startsWith('f') ? women : men, body)
+        return new Person(body, [idle, walk, run, run.clone()])
+      }),
+    )
+  }
+
   static async load() {
-    const quiet = new THREE.LoadingManager()
-    quiet.setURLModifier((url) => (/\.tga$/i.test(url) ? 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=' : url))
-    quiet.addHandler(/\.tga$/i, new THREE.TextureLoader(quiet))
-    const loader = new FBXLoader(quiet)
+    const loader = quietly()
     const textures = new THREE.TextureLoader()
     const skin = async (name: string, color: boolean) => {
       const texture = await textures.loadAsync(`${FOLDER}/m017_${name}.webp`)

@@ -291,9 +291,9 @@ export class Cop {
     if (!open && walls.clear(position.x - ax * slide, position.z - az * slide, 0.3)) {
       position.x -= ax * slide
       position.z -= az * slide
-      position.y = ground.at(position.x, position.z) + 0.16
+      position.y = ground.floor(position.x, position.z)
     }
-    const slope = Math.atan2(ground.at(position.x + ax * TALL, position.z + az * TALL) + 0.16 - position.y, TALL)
+    const slope = Math.atan2(ground.floor(position.x + ax * TALL, position.z + az * TALL) - position.y, TALL)
     const knees = buckle * Math.min(1, time / 0.35) * (1 - share)
     const turned = Math.min(1, this.lying / 0.4)
     const since = this.lying - long
@@ -336,7 +336,7 @@ export class Cop {
     position.x += dx * pace * delta
     position.z += dz * pace * delta
     walls.push(position, 0.4)
-    position.y = ground.at(position.x, position.z) + 0.16
+    position.y = ground.floor(position.x, position.z)
     this.turn(Math.atan2(dx, dz), delta)
   }
 
@@ -470,7 +470,7 @@ export class Cop {
       position.x = next[0]
       position.z = next[1]
     } else fling.multiplyScalar(0)
-    position.y = ground.at(position.x, position.z) + 0.16
+    position.y = ground.floor(position.x, position.z)
     const slow = Math.max(0, 1 - delta * (this.high > 0 ? 0.5 : 6))
     fling.x *= slow
     fling.z *= slow

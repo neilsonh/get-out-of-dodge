@@ -594,7 +594,7 @@ export class Game {
     this.filling = null
     sounds.engine(null)
     sounds.thud()
-    player.position.set(spot[0], ground.at(...spot) + 0.16, spot[1])
+    player.position.set(spot[0], ground.floor(...spot), spot[1])
     player.keys.clear()
     player.body.rotation.y = player.yaw + Math.PI
     this.think = 0
@@ -1167,7 +1167,7 @@ export class Game {
     const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
     const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
     const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
-    cop.arrive(sx, ground.at(sx, sz) + 0.16, sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
+    cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
     return true
   }
 

@@ -185,7 +185,7 @@ export class Effects {
         continue
       }
       const { position, rotation } = casing.mesh
-      const floor = this.ground.at(position.x, position.z) + 0.16 + casing.rest
+      const floor = this.ground.floor(position.x, position.z) + casing.rest
       casing.speed.y -= 12 * delta
       position.addScaledVector(casing.speed, delta)
       if (position.y >= floor) {

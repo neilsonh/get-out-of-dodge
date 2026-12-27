@@ -171,13 +171,21 @@ export function settle(data: TownData, shapes: Shape[]) {
   }
 }
 
+const [ROAD, WALK] = [0.13, 0.27]
+
 export class Ground {
   private data: TownData
   heights: Float32Array
 
+  raised: ((x: number, z: number) => number) | null = null
+
   constructor(data: TownData, heights: Float32Array) {
     this.data = data
     this.heights = heights
+  }
+
+  floor(x: number, z: number) {
+    return this.at(x, z) + (this.raised ? ROAD + (WALK - ROAD) * this.raised(x, z) : 0.16)
   }
 
   at(x: number, z: number): number {

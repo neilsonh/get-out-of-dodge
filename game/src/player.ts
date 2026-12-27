@@ -234,7 +234,7 @@ export class Player {
     this.body.rotation.y += wrap(heading - this.body.rotation.y) * Math.min(1, delta * (stepping ? 7 : 11))
     this.position.x = Math.min(this.limit, Math.max(-this.limit, this.position.x))
     this.position.z = Math.min(this.limit, Math.max(-this.limit, this.position.z))
-    const floor = this.ground.at(this.position.x, this.position.z) + 0.16
+    const floor = this.ground.floor(this.position.x, this.position.z)
     const grounded = this.position.y <= floor + 0.35 && this.lift <= 0
     if (grounded) {
       this.position.y = floor

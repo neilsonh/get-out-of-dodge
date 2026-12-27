@@ -57,7 +57,7 @@ export class Local {
     this.side = (Math.random() - 0.5) * 1.1
     this.person.body.visible = true
     this.person.body.rotation.set(0, Math.atan2(stops[this.goal].x - x, stops[this.goal].z - z), 0, 'YXZ')
-    this.position.set(x, ground.at(x, z) + 0.16, z)
+    this.position.set(x, ground.floor(x, z), z)
   }
 
   private reroute(stops: Stop[], field: Field) {
@@ -89,7 +89,7 @@ export class Local {
     this.pace = STROLL
     this.person.body.visible = true
     this.person.body.rotation.set(0, 0, 0, 'YXZ')
-    this.position.set(x, ground.at(x, z) + 0.16, z)
+    this.position.set(x, ground.floor(x, z), z)
     this.still = 0
     this.goal = this.at = -1
     if (!this.reroute(stops, field)) this.goal = this.at = stops.reduce((best, stop, i) => (Math.hypot(stop.x - x, stop.z - z) < Math.hypot(stops[best].x - x, stops[best].z - z) ? i : best), 0)
@@ -158,7 +158,7 @@ export class Local {
     this.turn(Math.atan2(dx, dz), delta)
     const { y } = this.person.body.rotation
     walls.step(this.position, Math.sin(y) * pace * delta, Math.cos(y) * pace * delta, 0.32)
-    this.position.y = ground.at(this.position.x, this.position.z) + 0.16
+    this.position.y = ground.floor(this.position.x, this.position.z)
     this.person.update(delta, this.scared ? 'run' : 'walk', pace)
     if (this.lost(delta)) this.reroute(stops, field)
     return true
@@ -186,8 +186,13 @@ export class Locals {
     return this.calm ? Math.min(CROWD, Math.round(this.near.length / 45 + busy / 6)) : 0
   }
 
+  private free(): Local | undefined {
+    const idle = this.people.filter(({ active }) => !active)
+    return idle[Math.floor(Math.random() * idle.length)]
+  }
+
   private add(x: number, z: number, least: number, fits: (x: number, z: number) => boolean) {
-    const free = this.people.find(({ active }) => !active)
+    const free = this.free()
     const at = this.near[Math.floor(Math.random() * this.near.length)]
     if (!free || at === undefined || (!this.lively[at] && Math.random() < 0.75)) return
     const stop = this.stops[at]
@@ -216,7 +221,7 @@ export class Locals {
   }
 
   eject(x: number, z: number) {
-    const free = this.people.find(({ active }) => !active) ?? this.people.reduce((a, b) => (Math.hypot(a.position.x - x, a.position.z - z) > Math.hypot(b.position.x - x, b.position.z - z) ? a : b))
+    const free = this.free() ?? this.people.reduce((a, b) => (Math.hypot(a.position.x - x, a.position.z - z) > Math.hypot(b.position.x - x, b.position.z - z) ? a : b))
     if (free && this.stops.length) free.flee(x, z, this.ground, this.stops, this.field)
   }
 

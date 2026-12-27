@@ -182,7 +182,7 @@ export class MysteryBox {
     const { at, turn } = spots[Math.floor(Math.random() * spots.length)]
     this.at = at
     this.uses = 0
-    this.body.position.set(at[0], this.ground.at(...at) + 0.16, at[1])
+    this.body.position.set(at[0], this.ground.floor(...at), at[1])
     this.body.rotation.y = turn
     for (const release of this.free) release()
     const corner = (x: number, z: number): Point => [at[0] + Math.cos(turn) * x + Math.sin(turn) * z, at[1] - Math.sin(turn) * x + Math.cos(turn) * z]

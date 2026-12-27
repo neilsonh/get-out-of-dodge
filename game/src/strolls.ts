@@ -12,14 +12,14 @@ export interface Stop {
   next: number[]
 }
 
-export function pavement(flats: (Flat | undefined)[], size: number) {
-  const side = Math.ceil(size)
+function painted(flats: (Flat | undefined)[], size: number, fine: number) {
+  const side = Math.ceil(size * fine)
   const cells = new Uint8Array(side * side)
   for (const flat of flats) {
     if (!flat) continue
     const { points, corners } = flat
     for (let i = 0; i < corners.length; i += 3) {
-      const [a, b, c] = [0, 1, 2].map((k): Point => [points[corners[i + k] * 2] + size / 2, points[corners[i + k] * 2 + 1] + size / 2])
+      const [a, b, c] = [0, 1, 2].map((k): Point => [(points[corners[i + k] * 2] + size / 2) * fine, (points[corners[i + k] * 2 + 1] + size / 2) * fine])
       const [x0, x1] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0])].map(Math.floor)
       const [z0, z1] = [Math.min(a[1], b[1], c[1]), Math.max(a[1], b[1], c[1])].map(Math.floor)
       const cross = (p: Point, q: Point, x: number, z: number) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0])
@@ -31,7 +31,23 @@ export function pavement(flats: (Flat | undefined)[], size: number) {
       }
     }
   }
+  return { cells, side }
+}
+
+export function pavement(flats: (Flat | undefined)[], size: number) {
+  const { cells, side } = painted(flats, size, 1)
   return (x: number, z: number) => cells[Math.floor(z + size / 2) * side + Math.floor(x + size / 2)] === 1
+}
+
+export function raised(flats: (Flat | undefined)[], size: number) {
+  const fine = 2
+  const { cells, side } = painted(flats, size, fine)
+  return (x: number, z: number) => {
+    const [column, row] = [(x + size / 2) * fine - 0.5, (z + size / 2) * fine - 0.5].map((at) => Math.min(side - 1.001, Math.max(0, at)))
+    const at = Math.floor(row) * side + Math.floor(column)
+    const [u, v] = [column % 1, row % 1]
+    return (cells[at] * (1 - u) + cells[at + 1] * u) * (1 - v) + (cells[at + side] * (1 - u) + cells[at + side + 1] * u) * v
+  }
 }
 
 export function strolls(roads: Road[], size: number, solid: (x: number, z: number) => boolean, paved: (x: number, z: number) => boolean): Stop[] {

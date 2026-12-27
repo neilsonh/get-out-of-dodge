@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { onward, pavement, strolls } from './strolls.ts'
+import { onward, pavement, raised, strolls } from './strolls.ts'
 import type { Point, Road } from './town.ts'
 
 const road = (points: Point[], width = 10): Road => ({ points, name: 'Main', kind: 'residential', width })
@@ -40,4 +40,11 @@ test('someone scared runs away from the trouble', () => {
 test('someone at a dead end still finds the way out', () => {
   const stops = [{ x: 10, z: 0, next: [1] }, { x: 8, z: 3, next: [0, 2] }, { x: 9, z: 9, next: [1, 3] }, { x: 40, z: 9, next: [2] }]
   assert.equal(onward(stops, 0, 1, 0, [0, 0]), 1)
+})
+
+test('feet stand higher on the sidewalk than beside it', () => {
+  const high = raised([{ points: [0, 0, 10, 0, 10, 10, 0, 10], corners: [0, 1, 2, 0, 2, 3] }], 40)
+  assert.equal(high(5, 5), 1)
+  assert.equal(high(-5, 5), 0)
+  assert.ok(high(0, 5) > 0.2 && high(0, 5) < 0.8)
 })
