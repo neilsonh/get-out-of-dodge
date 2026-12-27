@@ -38,8 +38,9 @@ export function swoop(camera: THREE.PerspectiveCamera, share: number) {
   camera.position.y += HIGH * (1 - ease)
 }
 
-const DEAF = ['keydown', 'mousedown', 'mousemove', 'wheel'] as const
+const DEAF = ['keydown', 'mousedown', 'mousemove', 'pointermove', 'wheel'] as const
 
 export function hush(held: () => boolean) {
+  addEventListener('wheel', (event) => Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.preventDefault(), { capture: true, passive: false })
   for (const kind of DEAF) addEventListener(kind, (event) => held() && event.stopImmediatePropagation(), { capture: true })
 }

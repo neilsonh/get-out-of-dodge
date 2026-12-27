@@ -108,20 +108,25 @@ export class Field {
 
   private spread(from: number) {
     const { steps, queue } = this
-    const [c0, r0] = this.corner
-    let [head, tail] = [0, 0]
+    const c0 = this.corner[0]
+    const r0 = this.corner[1]
+    let head = 0
+    let tail = 0
     queue[tail++] = from
     const late: number[] = []
     let slow = 0
     while (head < tail || slow < late.length) {
       const at = slow < late.length && (head >= tail || steps[late[slow]] <= steps[queue[head]]) ? late[slow++] : queue[head++]
-      const [c, r] = [at % WIDE, Math.floor(at / WIDE)]
-      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const [nc, nr] = [c + dc, r + dr]
+      const c = at % WIDE
+      const r = Math.floor(at / WIDE)
+      for (let way = 0; way < 4; way++) {
+        const nc = c + (way === 0 ? 1 : way === 1 ? -1 : 0)
+        const nr = r + (way === 2 ? 1 : way === 3 ? -1 : 0)
         if (nc < 0 || nr < 0 || nc >= WIDE || nr >= WIDE) continue
         const next = nr * WIDE + nc
         if (steps[next] !== FAR) continue
-        const [gc, gr] = [nc + c0, nr + r0]
+        const gc = nc + c0
+        const gr = nr + r0
         if (gc < 0 || gr < 0 || gc >= this.side || gr >= this.side || this.cells[gr * this.side + gc] & (WALL | CAR)) continue
         const barred = this.cells[gr * this.side + gc] & BARRIER && !(this.cells[(r + r0) * this.side + c + c0] & BARRIER)
         steps[next] = steps[at] + (barred ? DETOUR : 1)

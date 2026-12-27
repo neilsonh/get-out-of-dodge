@@ -3,7 +3,8 @@ import { Feel } from './feel'
 import type { Person } from './person'
 import { ahead, ease, nudge, room } from './steer'
 import { crosses } from './inside'
-import { nearestOnSegment, type Ground, type Point } from './town'
+import { Slide, travel } from './slide'
+import { away, nearestOnSegment, type Ground, type Point } from './town'
 import { breathe } from './wind'
 
 const STEADY = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -23,8 +24,11 @@ const START = 16
 const STOP = 22
 const EDGE = 3.2
 
+const NONE: [Point, Point][] = []
+const keyOf = (x: number, z: number) => (x + 32768) * 65536 + z + 32768
+
 export class Walls {
-  private cells = new Map<string, [Point, Point][]>()
+  private cells = new Map<number, [Point, Point][]>()
 
   constructor(buildings: { points: Point[] }[]) {
     for (const { points } of buildings) {
@@ -35,13 +39,13 @@ export class Walls {
     }
   }
 
-  private edges(points: Point[], visit: (key: string, edge: [Point, Point]) => void) {
+  private edges(points: Point[], visit: (key: number, edge: [Point, Point]) => void) {
     points.forEach((a, i) => {
       const b = points[(i + 1) % points.length]
       const x1 = Math.floor((Math.max(a[0], b[0]) + 1) / CELL)
       const z1 = Math.floor((Math.max(a[1], b[1]) + 1) / CELL)
       for (let x = Math.floor((Math.min(a[0], b[0]) - 1) / CELL); x <= x1; x++) {
-        for (let z = Math.floor((Math.min(a[1], b[1]) - 1) / CELL); z <= z1; z++) visit(`${x},${z}`, [a, b])
+        for (let z = Math.floor((Math.min(a[1], b[1]) - 1) / CELL); z <= z1; z++) visit(keyOf(x, z), [a, b])
       }
     })
   }
@@ -69,7 +73,7 @@ export class Walls {
   }
 
   private near(x: number, z: number) {
-    return this.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []
+    return this.cells.get(keyOf(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE
   }
 
   push(position: THREE.Vector3, radius: number) {
@@ -103,7 +107,9 @@ export class Walls {
   }
 
   clear(x: number, z: number, radius: number) {
-    return this.near(x, z).every(([a, b]) => nearestOnSegment(x, z, a, b).distance > radius)
+    const edges = this.near(x, z)
+    for (let i = 0; i < edges.length; i++) if (away(x, z, edges[i][0], edges[i][1]) <= radius * radius) return false
+    return true
   }
 }
 
@@ -143,6 +149,7 @@ export class Player {
   shake = 0
   loose = false
   private asked = -Infinity
+  private readonly sliding = new Slide()
   private cursor: number | null = null
   private going: Point = [0, 0]
   private aside = SHOULDER
@@ -196,12 +203,23 @@ export class Player {
     addEventListener('mouseup', (event) => {
       if (event.button === 2) this.sighting = false
     })
-    addEventListener('mousemove', (event) => {
-      if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons && !this.loose) || document.querySelector('dialog[open]')) return
+    addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse' || this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons && !this.loose) || document.querySelector('dialog[open]')) return
       this.cursor = event.clientX
-      if (this.pointing) return this.pointing(event.movementX, event.movementY)
-      this.look(-event.movementX * 0.0025 * this.fine * this.mouse, event.movementY * 0.002 * this.fine * this.mouse)
+      this.pan(...travel(event))
     })
+  }
+
+  private pan(x: number, y: number) {
+    if (this.pointing) return this.pointing(x, y)
+    this.look(-x * 0.0025 * this.fine * this.mouse, y * 0.002 * this.fine * this.mouse)
+  }
+
+  slide(event: WheelEvent) {
+    const way = (event as WheelEvent & { webkitDirectionInvertedFromDevice?: boolean }).webkitDirectionInvertedFromDevice ? -1 : 1
+    const [x, y] = event.deltaMode ? [0, 0] : this.sliding.read(event.deltaX, event.deltaY, performance.now())
+    if ((x || y) && !this.frozen && !this.still) this.pan(x * way, y * way)
+    return this.sliding.turning
   }
 
   free(loose: boolean) {
@@ -335,6 +353,7 @@ export class Player {
   }
 
   private follow(delta: number) {
+    if (this.first && this.eyes > 0.99) return
     const { x, z } = this.position
     const aside = ahead((turn) => {
       const [sin, cos] = [Math.sin(this.yaw + turn), Math.cos(this.yaw + turn)]

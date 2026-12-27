@@ -373,6 +373,10 @@ export class Game {
 
   private tapped = 0
 
+  slide(event: WheelEvent) {
+    return this.world.player.slide(event)
+  }
+
   trigger(down: boolean) {
     if (down && this.primed && !this.wheel) return this.toss(this.primed)
     this.firing = down && !this.stopped && !this.browsing && !this.wheel
@@ -1216,9 +1220,9 @@ export class Game {
   private shopNear() {
     const { x, z } = this.world.player.position
     let best: Shop | null = null
-    let distance = DOOR
+    let distance = DOOR * DOOR
     for (const shop of this.world.shops) {
-      const away = Math.hypot(shop.door[0] - x, shop.door[1] - z)
+      const away = (shop.door[0] - x) ** 2 + (shop.door[1] - z) ** 2
       if (away < distance) {
         distance = away
         best = shop

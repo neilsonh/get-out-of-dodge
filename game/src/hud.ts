@@ -67,6 +67,7 @@ export class Hud {
     addEventListener('wheel', (event) => {
       if (game.stopped || document.querySelector('dialog[open]')) return
       event.preventDefault()
+      if (game.slide(event)) return
       const step = swipe.read(Math.abs(event.deltaX) > Math.abs(event.deltaY) ? 0 : event.deltaY * (event.deltaMode ? 30 : 1), performance.now(), game.browsing)
       if (step) game.next(step)
     }, { passive: false })

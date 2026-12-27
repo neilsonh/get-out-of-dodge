@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { perKind } from './shade'
 
 const REACH = 1.35
 const SIDE = 2048
@@ -11,8 +12,8 @@ export const closeup = {
 export class Closeup {
   private target = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthTexture: new THREE.DepthTexture(SIDE, SIDE, THREE.UnsignedIntType) })
   private camera = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 8)
-  private solid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
-  private strands = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, alphaTest: 0.5 })
+  private solid = perKind(() => new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }))
+  private strands = perKind(() => new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, alphaTest: 0.5 }))
   casters: THREE.Object3D[] = []
 
   constructor() {
@@ -26,18 +27,19 @@ export class Closeup {
     camera.updateMatrixWorld()
     closeup.closeMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
     const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []
-    const plain = (material: THREE.Material) => {
+    const plain = (mesh: THREE.Mesh, material: THREE.Material) => {
       const { map, alphaTest } = material as THREE.MeshStandardMaterial
-      if (!alphaTest || !map) return this.solid
-      this.strands.map = map
-      return this.strands
+      if (!alphaTest || !map) return this.solid(mesh)
+      const strands = this.strands(mesh)
+      strands.map = map
+      return strands
     }
     const shown = this.casters.filter((caster) => caster.visible)
     for (const caster of shown) {
       caster.traverseVisible((node) => {
         if (!(node instanceof THREE.Mesh)) return
         swapped.push([node, node.material])
-        node.material = Array.isArray(node.material) ? node.material.map(plain) : plain(node.material)
+        node.material = Array.isArray(node.material) ? node.material.map((one) => plain(node, one)) : plain(node, node.material)
       })
     }
     const { autoClear } = renderer

@@ -232,6 +232,16 @@ export async function loadTown(name: string) {
   return { data, ground: new Ground(data, new Float32Array(heights)) }
 }
 
+export function away(x: number, z: number, a: Point, b: Point) {
+  const dx = b[0] - a[0]
+  const dz = b[1] - a[1]
+  const length = dx * dx + dz * dz
+  const t = length ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / length)) : 0
+  const px = x - a[0] - dx * t
+  const pz = z - a[1] - dz * t
+  return px * px + pz * pz
+}
+
 export function nearestOnSegment(x: number, z: number, a: Point, b: Point) {
   const dx = b[0] - a[0]
   const dz = b[1] - a[1]
@@ -244,14 +254,15 @@ export function nearestOnSegment(x: number, z: number, a: Point, b: Point) {
 
 export function nearestRoad(roads: Road[], x: number, z: number) {
   let best = { road: roads[0], x: 0, z: 0, distance: Infinity, dx: 0, dz: -1 }
+  let least = Infinity
   for (const road of roads) {
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1]
       const b = road.points[i]
-      const hit = nearestOnSegment(x, z, a, b)
-      if (hit.distance < best.distance) {
-        best = { road, ...hit, dx: b[0] - a[0], dz: b[1] - a[1] }
-      }
+      const gap = away(x, z, a, b)
+      if (gap >= least) continue
+      least = gap
+      best = { road, ...nearestOnSegment(x, z, a, b), dx: b[0] - a[0], dz: b[1] - a[1] }
     }
   }
   return best
