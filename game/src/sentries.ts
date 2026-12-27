@@ -33,7 +33,7 @@ export class Sentries {
     postSpots(gate.door, gate.out, reached).forEach((post: Point, i) => {
       const cop = this.squad[i]
       cop.leave()
-      cop.arrive(post[0], ground.floor(...post), post[1], wave(Math.max(1, round)).health * TOUGH, 3.8, true, 'swat', post)
+      cop.arrive(post[0], ground.floor(...post), post[1], wave(Math.max(1, round)).health * TOUGH, 3.8, 'swat', post)
       cop.person.body.rotation.y = Math.atan2(post[0] - gate.door[0], post[1] - gate.door[1])
     })
   }

@@ -82,11 +82,6 @@ export class Effects {
     for (let i = 0; i < (big ? 4 : 1); i++) this.puff(at.clone().addScaledVector(ahead, 0.08 + i * 0.12), { color: '#a9a6a0', from: 0.08, to: big ? 0.7 : 0.35, life: big ? 0.9 : 0.45, strong: big ? 0.32 : 0.2, wild: 0.4 })
   }
 
-  spit(at: THREE.Vector3, ahead: THREE.Vector3) {
-    this.muzzle(at, ahead, false)
-    for (let i = 0; i < 4; i++) this.puff(at.clone().addScaledVector(ahead, 0.03 + i * 0.05), { color: '#ffc46b', from: 0.16 - i * 0.03, to: 0.03, life: 0.06, strong: 1, wild: 0.6, hot: true })
-  }
-
   trail(at: THREE.Vector3, rocket: boolean) {
     this.puff(at, { color: '#c9c5bd', from: rocket ? 0.12 : 0.05, to: rocket ? 0.7 : 0.25, life: rocket ? 1.1 : 0.5, strong: rocket ? 0.42 : 0.2, wild: 0.3, rise: 0.15 })
     if (rocket) this.puff(at, { color: '#ffb060', from: 0.26, to: 0.05, life: 0.09, strong: 1, wild: 0, rise: 0, hot: true })

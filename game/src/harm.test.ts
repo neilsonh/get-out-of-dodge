@@ -16,11 +16,10 @@ test('four baton hits put a new player down and three never do', () => {
   assert.equal(steady.health, 0)
 })
 
-test('swat rounds hurt more than pistol rounds, and armor takes a third off', () => {
-  assert.ok(HARM.rifle.damage > HARM.pistol.damage)
+test('armor takes a third off', () => {
   const [bare, armored] = [new Pockets(), new Pockets()]
   armored.perks.add('numb')
-  assert.ok(Math.abs(armored.suffer('rifle', 1, even) / bare.suffer('rifle', 1, even) - 0.67) < 0.001)
+  assert.ok(Math.abs(armored.suffer('baton', 1, even) / bare.suffer('baton', 1, even) - 0.67) < 0.001)
 })
 
 test('a crash hurts by speed and never kills', () => {
@@ -33,13 +32,13 @@ test('a crash hurts by speed and never kills', () => {
   assert.equal(pockets.suffer('crash', 1, even), 0)
 })
 
-test('batons bruise, bullets can bleed', () => {
+test('batons bruise, blasts can bleed', () => {
   const pockets = new Pockets()
   pockets.suffer('baton', 1, always)
   assert.equal(pockets.bleeding, 0)
-  pockets.suffer('pistol', 1, never)
+  pockets.suffer('blast', 0.2, never)
   assert.equal(pockets.bleeding, 0)
-  pockets.suffer('pistol', 1, always)
+  pockets.suffer('blast', 0.2, always)
   assert.equal(pockets.bleeding, BLEED.lasts)
 })
 

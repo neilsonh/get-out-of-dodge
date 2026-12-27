@@ -111,7 +111,6 @@ export const sounds = {
   close: () => burst(0.2, 0.1, 420, { type: 'bandpass', sweep: 220 }),
   move: () => click(0, 2900, 0.09),
   over: () => [196, 165, 131, 98].forEach((tone, i) => note(tone, tone * 0.97, 0.9, 0.24, 'triangle', i * 0.32)),
-  cop: () => (burst(0.4, 0.16, 2300, { sweep: 500, echo: 0.6 }), note(160, 45, 0.1, 0.3)),
   blast: () => (burst(3.4, 1.3, 1800, { sweep: 90, echo: 2.4 }), note(95, 24, 1.1, 3.2), burst(0.5, 0.05, 4000, { type: 'highpass' })),
   jet: () => (burst(0.5, 1.1, 300, { type: 'bandpass', sweep: 1500 }), burst(2.2, 2.6, 1600, { sweep: 160, after: 0.9, echo: 1.4 })),
   nuke: () => (burst(4, 5, 900, { sweep: 50, echo: 3 }), note(60, 20, 4.5, 3.6), burst(1.6, 3.5, 300, { sweep: 60, after: 1.4 })),
@@ -126,7 +125,6 @@ export const sounds = {
   hurt: (harm: Harm) => {
     note(160, 70, 0.2, 0.35, 'triangle')
     if (harm === 'baton') burst(0.5, 0.09, 420)
-    if (harm === 'pistol' || harm === 'rifle') burst(0.45, 0.06, 2600, { type: 'bandpass', sweep: 700 })
   },
   chew: () => [0, 0.22, 0.44, 0.66].forEach((after) => burst(0.2, 0.07, 1500, { type: 'bandpass', sweep: 600, after })),
   wrap: () => [0, 0.3, 0.6].forEach((after) => burst(0.16, 0.2, 2600, { type: 'bandpass', sweep: 4200, after })),

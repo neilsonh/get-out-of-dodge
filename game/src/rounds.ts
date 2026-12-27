@@ -14,7 +14,6 @@ export function wave(round: number) {
     runners: Math.min(0.75, Math.max(0, (round - 3) * 0.1)),
     walk: Math.min(4.4, 2.5 + (round - 1) * 0.18),
     run: Math.min(6.6, 4.6 + (round - 1) * 0.18),
-    armed: Math.min(0.3, Math.max(0, (round - 3) * 0.06)),
     shield: round < 5 ? 0 : Math.min(0.25, 0.1 + (round - 5) * 0.03),
     swat: round < 7 ? 0 : Math.min(0.2, 0.08 + (round - 7) * 0.03),
   }

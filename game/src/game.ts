@@ -50,7 +50,7 @@ const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
 const CHEW = 1.1
 const MARKED = 1.4
-const CAUSES: Record<Harm, Icon> = { baton: 'baton', pistol: 'ammo', rifle: 'ammo', blast: 'frag', crash: 'car' }
+const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
 const FUSE = 3.5
@@ -263,7 +263,7 @@ export class Game {
     const squad = gates.length ? person.soldiers(SQUAD).map((officer) => new Cop(officer)) : []
     this.sentries = new Sentries(squad, gates, world.ground, world.walls, world.field)
     this.cops = [...[world.police.patrol, world.police.riot, world.police.swat].flat().map((officer) => new Cop(officer)), ...squad]
-    for (const { person: officer, shield, sign, guns } of this.cops) scene.add(officer.body, shield, sign, guns.glock.model.body, guns.mp5.model.body)
+    for (const { person: officer, shield, sign } of this.cops) scene.add(officer.body, shield, sign)
     for (const item of Object.values(this.blades)) {
       person.wield(item)
       item.visible = false
@@ -1090,7 +1090,7 @@ export class Game {
     if (event === 'survived') this.rest()
 
     this.think -= delta
-    const target: Target = { position: player.position, sprinting: player.moving, sight: (this.pockets.disguise > 0 ? HIDDEN_FROM : 70) * (player.low ? 0.5 : 1), low: player.low, noise: this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
+    const target: Target = { position: player.position, sight: (this.pockets.disguise > 0 ? HIDDEN_FROM : 70) * (player.low ? 0.5 : 1), low: player.low, noise: this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
     const hunted = this.rounds.phase === 'round' || this.standing > 0
     if (this.think <= 0 && (hunted || this.watched)) {
       this.think = 0.25
@@ -1130,18 +1130,11 @@ export class Game {
         sounds.thud()
         continue
       }
-      if (blow.shot) {
-        sounds.cop()
-        const tip = cop.muzzle
-        const end = player.position.clone().add(new THREE.Vector3(blow.hit ? 0 : Math.random() * 2 - 1, 1.2, blow.hit ? 0 : Math.random() * 2 - 1))
-        this.trace(tip, end)
-        this.effects.spit(tip, end.clone().sub(tip).normalize())
-      }
       if (blow.harm === 'baton' && this.grace > 0) {
         cop.again(this.grace)
         continue
       }
-      if (blow.hit) this.take(blow.harm, this.driving ? 0.35 : 1, blow.from)
+      this.take(blow.harm, this.driving ? 0.35 : 1, blow.from)
     }
     if (this.driving) {
       this.ride(delta)
@@ -1195,7 +1188,7 @@ export class Game {
 
   private send() {
     const { field, ground, player, stations } = this.world
-    const { health, runners, walk, run, armed, shield, swat } = wave(this.rounds.level)
+    const { health, runners, walk, run, shield, swat } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(PATROL + RIOT, PATROL + RIOT + SWAT)) : undefined
@@ -1218,7 +1211,7 @@ export class Game {
     const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
     const unseen = shuffled.find(({ spot }) => !field.clear(spot[0], spot[1], x, z))
     const [sx, sz] = station[0] ?? unseen?.spot ?? near.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) > Math.hypot(b[0] - x, b[1] - z) ? a : b))
-    cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind === 'swat' || (kind === 'patrol' && Math.random() < armed), kind)
+    cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
     return true
   }
 

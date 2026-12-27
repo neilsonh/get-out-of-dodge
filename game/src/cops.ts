@@ -1,14 +1,11 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
 import type { Harm } from './harm'
-import { modelGun } from './guns'
-import { hold } from './hold'
 import type { Person } from './person'
 import type { Walls } from './player'
 import type { Ground, Point } from './town'
 
 const CLOSE = 1.5
-const RANGE = 30
 const CROWD = 0.9
 const LYING = 5
 const HURRY = 6.5
@@ -16,8 +13,6 @@ const TALL = 1.75
 const PLATE = 650
 const WATCH = 26
 const POST = 5
-const STOP = 12
-const READY = 0.9
 const LUNGE = 8
 const FLINCH = { lasts: 0.45, pace: 0.2, again: 0.3 }
 const [STUCK, STIRRED] = [10, 1.5]
@@ -26,7 +21,6 @@ export type Kind = 'patrol' | 'shield' | 'swat'
 
 export interface Target {
   position: THREE.Vector3
-  sprinting: boolean
   sight: number
   low: boolean
   noise: number
@@ -34,20 +28,8 @@ export interface Target {
 
 export interface Blow {
   harm: Harm
-  shot: boolean
-  hit: boolean
   from: THREE.Vector3
   board?: Point
-}
-
-function issued(kind: 'glock' | 'mp5') {
-  const model = modelGun(kind)
-  const body = model.body.clone()
-  body.visible = false
-  body.position.set(0, 0, 0)
-  body.quaternion.identity()
-  const { min } = new THREE.Box3().setFromObject(body)
-  return { model: { ...model, body }, back: -min.z }
 }
 
 function baton() {
@@ -115,7 +97,6 @@ function mark(text: string, color: string) {
 export class Cop {
   readonly position = new THREE.Vector3()
   health = 0
-  armed = false
   active = false
   sees = false
   kind: Kind = 'patrol'
@@ -146,10 +127,6 @@ export class Cop {
   private fling = new THREE.Vector3()
   private roam: { goal: Point; left: number } | null = null
   private heading = new THREE.Vector3()
-  readonly guns = { glock: issued('glock'), mp5: issued('mp5') }
-  private raised = 0
-  private kick = 0
-  private dropped: THREE.Vector3 | null = null
   private stick = baton()
 
   constructor(readonly person: Person) {
@@ -162,11 +139,10 @@ export class Cop {
     return this.active && this.health > 0
   }
 
-  arrive(x: number, y: number, z: number, health: number, speed: number, armed: boolean, kind: Kind = 'patrol', post: Point | null = null) {
+  arrive(x: number, y: number, z: number, health: number, speed: number, kind: Kind = 'patrol', post: Point | null = null) {
     this.position.set(x, y, z)
     this.health = health
     this.speed = speed * (0.9 + Math.random() * 0.2)
-    this.armed = armed
     this.active = true
     this.kind = kind
     this.post = post
@@ -181,13 +157,8 @@ export class Cop {
     this.dazed = this.flinch = this.still = 0
     this.mark = [x, z]
     this.roam = null
-    this.raised = this.kick = 0
-    this.dropped = null
-    this.guns.glock.model.body.visible = armed && kind !== 'swat'
-    this.guns.mp5.model.body.visible = armed && kind === 'swat'
-    this.person.curl('R', armed ? 1 : 1.25, armed ? 0.7 : 1.25)
-    this.person.curl('L', kind === 'shield' ? 1.25 : armed ? 0.9 : 0.35)
-    this.stick.visible = !armed
+    this.person.curl('R', 1.25)
+    this.person.curl('L', kind === 'shield' ? 1.25 : 0.35)
     const { body } = this.person
     body.visible = true
     body.rotation.set(0, 0, 0, 'YXZ')
@@ -215,7 +186,6 @@ export class Cop {
   leave() {
     this.active = false
     this.person.body.visible = this.shield.visible = this.sign.visible = false
-    for (const { model } of Object.values(this.guns)) model.body.visible = false
   }
 
   alert() {
@@ -406,38 +376,6 @@ export class Cop {
     return 'walk' as const
   }
 
-  private level(target: Target) {
-    const { model, back } = this.guns[this.kind === 'swat' ? 'mp5' : 'glock']
-    const { body } = this.person
-    body.updateWorldMatrix(true, true)
-    const { left, ahead } = this.person.chest()
-    const aim = target.position.clone().sub(this.position).setY(target.position.y - this.position.y + (target.low ? -0.35 : 0)).normalize()
-    const rest = model.long ? ahead.clone().addScaledVector(left, 0.5).setY(-0.75).normalize() : ahead.clone().setY(-0.9).normalize()
-    const toward = rest.lerp(aim, this.raised).setY(rest.y + this.kick * (model.long ? 0.05 : 0.2)).normalize()
-    const at = model.long
-      ? this.person.shoulder('R', new THREE.Vector3()).addScaledVector(left, 0.05).addScaledVector(ahead, 0.05).addScaledVector(toward, back).setY(this.position.y + 1.36 + toward.y * back)
-      : this.person.shoulder('R', new THREE.Vector3()).addScaledVector(left, 0.15).addScaledVector(ahead, 0.26 + 0.2 * this.raised).setY(this.position.y + 1.12 + 0.36 * this.raised + aim.y * 0.4 * this.raised)
-    hold(this.person, model, { at: at.addScaledVector(toward, -0.045 * this.kick), toward })
-  }
-
-  get muzzle() {
-    const { body, muzzle } = this.guns[this.kind === 'swat' ? 'mp5' : 'glock'].model
-    return body.localToWorld(muzzle.clone())
-  }
-
-  private release(delta: number, ground: Ground) {
-    const { body } = this.guns[this.kind === 'swat' ? 'mp5' : 'glock'].model
-    this.dropped ??= new THREE.Vector3((Math.random() - 0.5) * 1.2, 1, (Math.random() - 0.5) * 1.2)
-    const floor = ground.at(body.position.x, body.position.z) + 0.2
-    if (body.position.y <= floor) return
-    this.dropped.y -= delta * 12
-    body.position.addScaledVector(this.dropped, delta)
-    body.rotation.z += delta * 3
-    if (body.position.y > floor) return
-    body.position.y = floor
-    body.rotation.set(0, body.rotation.y, Math.PI / 2, 'YXZ')
-  }
-
   private carry() {
     const { body } = this.person
     const [fx, fz] = [Math.sin(body.rotation.y), Math.cos(body.rotation.y)]
@@ -482,7 +420,6 @@ export class Cop {
     if (this.health <= 0) {
       this.lying += delta
       this.sign.visible = false
-      if (this.armed) this.release(delta, ground)
       if (this.shield.visible) {
         const drop = Math.min(1, this.lying / 0.5) ** 2
         this.shield.position.y = this.position.y + 1.13 - drop * 1.08
@@ -501,10 +438,6 @@ export class Cop {
       body.position.copy(this.position)
       this.person.update(delta, 'idle')
       this.person.shield()
-      if (this.armed) {
-        const { body: gun } = this.guns[this.kind === 'swat' ? 'mp5' : 'glock'].model
-        gun.position.copy(this.person.palm('R'))
-      }
       this.shield.visible = false
       this.plate = 0
       this.sway(delta)
@@ -518,7 +451,6 @@ export class Cop {
       this.person.update(delta * (move === 'walk' ? 0.76 : 1), move)
       this.carry()
       this.sway(delta)
-      if (this.armed) this.level(target)
       return null
     }
     const away = this.position.distanceTo(target.position)
@@ -529,17 +461,13 @@ export class Cop {
     this.rooted -= delta
     this.flinch -= delta
     this.pose = Math.max(0, this.pose - delta)
-    const firing = this.armed && this.sees && away < RANGE && (away < STOP || this.wait < READY)
-    if (this.sees && (away < CLOSE || firing)) {
+    if (this.sees && away < CLOSE) {
       this.turn(Math.atan2(target.position.x - this.position.x, target.position.z - this.position.z), delta)
-      if (firing) this.pose = 0.4
-      if (this.wait <= 0 && (!firing || this.raised > 0.85)) {
-        if (firing) this.kick = 1
-        else this.rooted = 0.5
-        this.wait = away < CLOSE ? 1.2 : (1.3 + Math.random() * 0.8) * (this.kind === 'swat' ? 0.6 : 1)
+      if (this.wait <= 0) {
+        this.rooted = 0.5
+        this.wait = 1.2
         this.pose = 0.4
-        const chance = Math.max(0.12, 0.7 - away / 50) * (target.sprinting ? 0.5 : 1)
-        blow = firing ? { harm: this.kind === 'swat' ? 'rifle' : 'pistol', shot: true, hit: Math.random() < chance, from: this.position } : { harm: 'baton', shot: false, hit: true, from: this.position }
+        blow = { harm: 'baton', from: this.position }
       }
     } else if (this.rooted <= 0) {
       const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
@@ -556,7 +484,7 @@ export class Cop {
           if (this.wait <= 0) {
             this.wait = 1.1
             this.pose = 0.4
-            blow = { harm: 'baton', shot: false, hit: false, from: this.position, board }
+            blow = { harm: 'baton', from: this.position, board }
           }
         } else {
           const pace = (this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
@@ -572,13 +500,10 @@ export class Cop {
     if (this.pose > 0) {
       this.heading.copy(target.position).sub(this.position).normalize()
       this.heading.y += Math.sin((0.4 - this.pose) * 8) * 0.8
-      if (!this.armed) this.person.point('R', this.heading.normalize())
+      this.person.point('R', this.heading.normalize())
     }
     this.carry()
     this.sway(delta)
-    this.raised += (Number(this.pose > 0) - this.raised) * Math.min(1, delta * 9)
-    this.kick *= Math.exp(-delta * 13)
-    if (this.armed) this.level(target)
     return blow
   }
 

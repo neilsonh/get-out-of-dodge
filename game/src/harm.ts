@@ -1,9 +1,7 @@
-export type Harm = 'baton' | 'pistol' | 'rifle' | 'blast' | 'crash'
+export type Harm = 'baton' | 'blast' | 'crash'
 
 export const HARM: Record<Harm, { damage: number; bleeds: number; spares: number }> = {
   baton: { damage: 28, bleeds: 0, spares: 0 },
-  pistol: { damage: 14, bleeds: 0.3, spares: 0 },
-  rifle: { damage: 20, bleeds: 0.45, spares: 0 },
   blast: { damage: 60, bleeds: 0.8, spares: 0 },
   crash: { damage: 30, bleeds: 0, spares: 10 },
 }
