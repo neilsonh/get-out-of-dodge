@@ -31,8 +31,10 @@ const BLOCKY = 0.5
 const NEAR = 40
 const ROLLING = 32
 const CAST = 95
+const CLEAR = 220
 const SECTOR = 400
 const GLASS = '#18211f'
+const HAZE = '#5f6c71'
 const CLOTHS = ['#33343a', '#4a4239', '#26272b', '#5a5148']
 const CABIN = '#1b1c1f'
 const CHROME = '#b9bdc0'
@@ -385,6 +387,48 @@ function speck(design: Design) {
   return { paint: body, glass: windows, trim: mergeGeometries(trim) }
 }
 
+function outline(keys: Key[]) {
+  const rows = keys.slice(1, -1)
+  let i = 1
+  while (i < rows.length - 1) {
+    const [before, row, after] = [rows[i - 1], rows[i], rows[i + 1]]
+    const t = (row[0] - before[0]) / (after[0] - before[0])
+    if ([1, 3, 4].every((k) => Math.abs(before[k] + (after[k] - before[k]) * t - row[k]) < 0.05)) rows.splice(i, 1)
+    else i++
+  }
+  return rows
+}
+
+function dot({ keys, half, wheel, axles, bed }: Design) {
+  const rows = outline(keys)
+  const full = Math.max(...rows.map((row) => row[4] - row[3]))
+  const [body, glass]: [number[], number[]] = [[], []]
+  const face = (into: number[], side: number, [a, b, c, d]: number[][]) => into.push(...(side > 0 ? [a, b, c, a, c, d] : [a, d, c, a, c, b]).flat())
+  const at = ([z, wide, bottom, belt, roof]: Key, side: number) => ({ low: [side * wide, bottom, z], belt: [side * wide, belt, z], top: [side * (wide * 0.92 - (roof - belt) * 0.2), roof, z] })
+  for (let i = 1; i < rows.length; i++) {
+    const [behind, ahead] = [rows[i - 1], rows[i]]
+    const tall = (ahead[4] - ahead[3] + behind[4] - behind[3]) / 2
+    const spot = tall > 0.1 ? 'top' : 'belt'
+    for (const side of [1, -1]) {
+      const [back, front] = [at(behind, side), at(ahead, side)]
+      face(body, side, [back.low, back.belt, front.belt, front.low])
+      if (tall > 0.1) face(glass, side, [back.belt, back.top, front.top, front.belt])
+    }
+    face(tall > 0.1 && tall < full - 0.1 ? glass : body, 1, [at(behind, -1)[spot], at(ahead, -1)[spot], at(ahead, 1)[spot], at(behind, 1)[spot]])
+  }
+  for (const [row, side] of [[rows[rows.length - 1], 1], [rows[0], -1]] as const) face(body, side, [at(row, -1).low, at(row, 1).low, at(row, 1).belt, at(row, -1).belt])
+  const solid = (points: number[], color: string) => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    return tinted(smooth(geometry), color)
+  }
+  const [z, wide, , belt] = rows[0]
+  const lamps = [1, -1].map((side) => tinted(new THREE.PlaneGeometry(0.32, 0.16).rotateY(Math.PI).translate(side * wide * 0.78, belt - 0.16, z - 0.02), TAIL))
+  const trim = [solid(glass, HAZE), ...lamps, ...axles.map((axle) => box(0, wheel, axle, half * 2.03, wheel * 1.8, wheel * 1.8, RUBBER))]
+  if (bed) trim.push(box(0, keys[1][3] + 0.02, (bed[0] + bed[1]) / 2, half * 1.78, 0.05, bed[1] - bed[0], DARK))
+  return { paint: solid(body, '#ffffff'), trim: mergeGeometries(trim) }
+}
+
 function pane() {
   const glass = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, transparent: true, opacity: 0.5 })
   glass.onBeforeCompile = (shader) => {
@@ -564,6 +608,7 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
     const parts = detailed(design)
     const rough = build(design, false)
     const plain = speck(design)
+    const least = dot(design)
     const places = new Float32Array(mine.length * 2)
     const matrices = new Float32Array(mine.length * 16)
     const colors = new Float32Array(mine.length * 3)
@@ -589,13 +634,14 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
         scene,
         places,
         [
-          { near: parts.paint, far: rough.paint, distant: plain.paint, material: paint, matrices, colors },
+          { near: parts.paint, far: rough.paint, distant: plain.paint, dot: least.paint, material: paint, matrices, colors },
           { near: parts.glass, far: rough.glass, distant: plain.glass, material: glass, matrices },
-          { near: parts.trim, far: rough.trim, distant: plain.trim, material: trim, matrices },
+          { near: parts.trim, far: rough.trim, distant: plain.trim, dot: least.trim, material: trim, matrices },
         ],
         NEAR,
         SECTOR,
         CAST,
+        CLEAR,
       )
     herds.push(herd)
   }

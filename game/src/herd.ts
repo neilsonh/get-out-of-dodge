@@ -4,6 +4,7 @@ export interface Part {
   near?: THREE.BufferGeometry
   far?: THREE.BufferGeometry
   distant?: THREE.BufferGeometry
+  dot?: THREE.BufferGeometry
   material: THREE.Material
   depth?: THREE.Material
   matrices: Float32Array
@@ -12,17 +13,24 @@ export interface Part {
 }
 
 const STEP = 4
+const STRIDE = 16
 const CAST = 150
 
-export function rings(places: ArrayLike<number>, x: number, z: number, close: number, cast: number) {
+export function within(places: ArrayLike<number>, x: number, z: number, reach: number) {
+  const found: number[] = []
+  for (let i = 0; i < places.length / 2; i++) if (Math.hypot(places[i * 2] - x, places[i * 2 + 1] - z) < reach) found.push(i)
+  return found
+}
+
+export function rings(places: ArrayLike<number>, among: number[], x: number, z: number, close: number, cast: number) {
   const near: number[] = []
   const middle: number[] = []
-  for (let i = 0; i < places.length / 2; i++) {
+  const outer: number[] = []
+  for (const i of among) {
     const away = Math.hypot(places[i * 2] - x, places[i * 2 + 1] - z)
-    if (away < close) near.push(i)
-    else if (away < cast) middle.push(i)
+    ;(away < close ? near : away < cast ? middle : outer).push(i)
   }
-  return { near, middle }
+  return { near, middle, outer }
 }
 
 export function sectors(places: ArrayLike<number>, size: number) {
@@ -76,22 +84,29 @@ class Rank {
 export class Herd {
   private near: Rank[]
   private middle: Rank[]
+  private outer: Rank[]
   private far: { all: number[]; ranks: Rank[]; box: [number, number, number, number]; full: boolean }[]
   private at: [number, number] | null = null
+  private from: [number, number] | null = null
+  private inside: number[] = []
   private places: Float32Array
   private close: number
   private cast: number
+  private clear: number
 
-  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST) {
+  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast) {
     this.places = places
     this.cast = cast
+    this.clear = clear
     this.close = close
     const distant = parts.filter((part) => part.far)
     this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, true, true))
     this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, true, !part.matte))
-    for (const { mesh } of [...this.near, ...this.middle]) mesh.frustumCulled = false
+    this.outer = distant.filter((part) => part.distant).map((part) => new Rank(scene, part.distant!, part, 16, false, false))
+    for (const { mesh } of [...this.near, ...this.middle, ...this.outer]) mesh.frustumCulled = false
+    const last = distant.map((part) => ({ part, shape: part.distant ? part.dot : part.far })).filter(({ shape }) => shape)
     this.far = sectors(places, size).map((all) => {
-      const ranks = distant.map((part) => new Rank(scene, part.distant ?? part.far!, part, all.length, false, false))
+      const ranks = last.map(({ part, shape }) => new Rank(scene, shape!, part, all.length, false, false))
       for (const rank of ranks) {
         rank.fill(all)
         rank.mesh.computeBoundingSphere()
@@ -110,20 +125,27 @@ export class Herd {
       sector.full = false
     }
     const last = this.at
-    this.at = null
+    this.at = this.from = null
     if (last) this.update(...last)
   }
 
   update(x: number, z: number) {
     if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < STEP) return
     this.at = [x, z]
-    const { near, middle } = rings(this.places, x, z, this.close, this.cast)
+    if (!this.from || Math.hypot(this.from[0] - x, this.from[1] - z) >= (this.clear > this.cast ? STRIDE : STEP)) this.gather(x, z)
+    const { near, middle, outer } = rings(this.places, this.inside, x, z, this.close, this.cast)
     for (const rank of this.near) rank.fill(near)
     for (const rank of this.middle) rank.fill(middle)
-    const taken = new Set([...near, ...middle])
+    for (const rank of this.outer) rank.fill(outer)
+  }
+
+  private gather(x: number, z: number) {
+    this.from = [x, z]
+    this.inside = within(this.places, x, z, this.clear)
+    const taken = new Set(this.inside)
     for (const sector of this.far) {
       const [x0, z0, x1, z1] = sector.box
-      const touched = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < this.cast
+      const touched = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) < this.clear
       if (!touched && sector.full) continue
       const left = sector.all.filter((i) => !taken.has(i))
       for (const rank of sector.ranks) rank.fill(left)
