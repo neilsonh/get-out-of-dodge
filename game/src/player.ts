@@ -199,7 +199,7 @@ export class Player {
     })
   }
 
-  private free(loose: boolean) {
+  free(loose: boolean) {
     if (this.loose === loose) return
     this.loose = loose
     this.cursor = null

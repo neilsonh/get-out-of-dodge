@@ -213,7 +213,8 @@ let night = pack?.night ?? (query.has('night') || settings.night)
 const menu = element<HTMLDialogElement>('start')
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 let landing = 1
-const grab = () => player.lock(canvas)
+let escaping = false
+const grab = () => (escaping ? player.free(true) : player.lock(canvas))
 const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${name}]:checked`)!.value
 menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
 if (pack?.first ?? settings.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
@@ -258,7 +259,29 @@ const hold = () => {
   document.exitPointerLock()
   pause.showModal()
 }
+const back = () => {
+  if (!away) return
+  away = false
+  grab()
+}
 listen()
+addEventListener('focus', back)
+for (const kind of ['keydown', 'mousedown', 'mousemove'] as const) addEventListener(kind, () => (kind !== 'mousemove' || document.pointerLockElement) && back(), { capture: true })
+addEventListener('keydown', (event) => {
+  if (!document.querySelector('dialog[open]') && !event.metaKey && !event.ctrlKey && !event.altKey && !/^F\d/.test(event.code)) event.preventDefault()
+  if (event.code !== 'Escape') return
+  escaping = true
+  if (!pause.open) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (!event.repeat) pause.close()
+}, { capture: true })
+addEventListener('keyup', (event) => {
+  if (event.code !== 'Escape' || !escaping) return
+  event.preventDefault()
+  escaping = false
+  if (!held()) grab()
+}, { capture: true })
 hush(held)
 const RECLAIM = 250
 let locked = false
@@ -276,11 +299,6 @@ addEventListener('blur', () => {
   if (held() || eye || query.has('bench') || game.stopped) return
   rest()
   away = true
-})
-addEventListener('focus', () => {
-  if (!away) return
-  away = false
-  grab()
 })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return
