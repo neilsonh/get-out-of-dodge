@@ -53,6 +53,7 @@ const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
+const TAP = 0.15
 const FUSE = 3.5
 const POWER = 30
 const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
@@ -357,9 +358,12 @@ export class Game {
     return this.unseen >= FORGET
   }
 
+  private tapped = 0
+
   trigger(down: boolean) {
     if (down && this.primed && !this.wheel) return this.toss(this.primed)
     this.firing = down && !this.stopped && !this.browsing && !this.wheel
+    if (this.firing) this.tapped = TAP
   }
 
   get open() {
@@ -390,6 +394,7 @@ export class Game {
     this.pick = 0
     if (!this.browsing) return
     this.firing = player.sighting = false
+      this.tapped = 0
     this.queue = 0
   }
 
@@ -790,6 +795,7 @@ export class Game {
       if (this.wheel || this.stopped || this.browsing || this.driving) return
       this.wheel = [0, 0]
       this.firing = player.sighting = false
+      this.tapped = 0
       this.queue = 0
       player.pointing = (x, y) => this.wheel && (this.wheel = steer(this.wheel, x, y))
       return
@@ -1148,7 +1154,11 @@ export class Game {
       if (this.loading.done) this.stow()
     }
     this.wait -= delta
-    if ((this.firing || this.queue > 0) && this.wait <= 0) this.attack()
+    if ((this.firing || this.tapped > 0 || this.queue > 0) && this.wait <= 0) {
+      this.tapped = 0
+      this.attack()
+    }
+    this.tapped = Math.max(0, this.tapped - delta)
     this.cycle()
     const { player: runner } = this.world
     runner.lens = (held && SHOTS[held].scope) || (held ? 42 : 60)
