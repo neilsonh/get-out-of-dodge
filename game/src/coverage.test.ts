@@ -18,6 +18,6 @@ test('distance is measured to the route, not just its ends', () => {
 
 test('a place lands in its map tile', () => {
   const { x, y, meters } = tileOf({ lon: -120.3822, lat: 37.985 })
-  assert.deepEqual([x, y], [2713, 6320])
-  assert.ok(meters > 1900 && meters < 1950)
+  assert.deepEqual([x, y], [678, 1580])
+  assert.ok(meters > 7600 && meters < 7800)
 })

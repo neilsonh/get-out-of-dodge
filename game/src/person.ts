@@ -157,6 +157,42 @@ function shades() {
   return group
 }
 
+function fatigues(cloth: THREE.Texture, face: Face) {
+  return drawn(cloth, (pen) => {
+    const areas = [[0, 0, 700, 404], [212, 404, 276, 216]]
+    const wash = (mode: GlobalCompositeOperation, color: string) => {
+      pen.globalCompositeOperation = mode
+      pen.fillStyle = color
+      for (const [x, y, wide, tall] of areas) pen.fillRect(x, y, wide, tall)
+    }
+    pen.fillStyle = '#25252b'
+    pen.fillRect(306, 374, 106, 100)
+    pen.fillRect(376, 548, 56, 36)
+    pen.fillStyle = '#d09f7c'
+    pen.fillRect(60, 512, 32, 74)
+    wash('saturation', '#777')
+    wash('screen', '#3d3d32')
+    wash('multiply', '#8c8a5e')
+    pen.save()
+    pen.beginPath()
+    for (const [x, y, wide, tall] of areas) pen.rect(x, y, wide, tall)
+    pen.clip()
+    pen.globalCompositeOperation = 'multiply'
+    for (let i = 0; i < 260; i++) {
+      const spin = (step: number) => Math.abs(Math.sin(i * 12.9898 + step * 78.233) * 43758.5453) % 1
+      pen.fillStyle = ['#7d7c5c', '#a08d68', '#5d6048'][i % 3]
+      pen.beginPath()
+      pen.ellipse(spin(1) * 700, spin(2) * 620, 9 + spin(3) * 17, 5 + spin(4) * 8, spin(5) * 3, 0, Math.PI * 2)
+      pen.fill()
+    }
+    pen.restore()
+    pen.globalCompositeOperation = 'multiply'
+    pen.fillStyle = face.skin
+    for (const [x, y, wide, tall] of [[0, 405, 150, 295], [550, 405, 150, 295], [150, 405, 62, 85], [488, 405, 62, 85]]) pen.fillRect(x, y, wide, tall)
+    pen.globalCompositeOperation = 'source-over'
+  })
+}
+
 function uniformed(cloth: THREE.Texture, face: Face) {
   return drawn(cloth, (pen) => {
   const wash = (mode: GlobalCompositeOperation, color: string, areas: number[][]) => {
@@ -215,18 +251,18 @@ function cap() {
   return new THREE.Group().add(crown, band, brim, badge)
 }
 
-function helmet() {
-  const shell = new THREE.MeshStandardMaterial({ color: '#17191c', roughness: 0.7 })
+function helmet(color = '#17191c', visor = true) {
+  const shell = new THREE.MeshStandardMaterial({ color, roughness: 0.7 })
   const glass = new THREE.MeshStandardMaterial({ color: '#0c1014', roughness: 0.12, metalness: 0.6 })
   const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.94, 0.95, 1.08), shell)
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.007, 6, 28).rotateX(Math.PI / 2).scale(0.94, 1, 1.08), shell)
   const goggles = new THREE.Mesh(new THREE.CylinderGeometry(0.131, 0.131, 0.052, 18, 1, false, -0.95, 1.9).scale(0.94, 1, 1.08).translate(0, 0.034, 0.008), glass)
   const ears = [-1, 1].map((side) => new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.075).translate(side * 0.108, -0.035, -0.008), shell))
-  return new THREE.Group().add(dome, rim, goggles, ...ears)
+  return new THREE.Group().add(dome, rim, ...(visor ? [goggles] : []), ...ears)
 }
 
-function vest() {
-  const cloth = new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 0.92 })
+function vest(color = '#1b1e21') {
+  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
   const front = (wide: number, tall: number, deep: number, x: number, y: number, z: number) => new THREE.Mesh(new THREE.BoxGeometry(wide, tall, deep).translate(x, y, z), cloth)
   return new THREE.Group().add(front(0.29, 0.33, 0.05, 0, -0.04, 0.125), front(0.3, 0.36, 0.05, 0, -0.03, -0.125), ...[-0.09, 0, 0.09].map((x) => front(0.075, 0.11, 0.035, x, -0.13, 0.163)), ...[-0.105, 0.105].map((x) => front(0.055, 0.035, 0.27, x, 0.15, 0)))
 }
@@ -298,12 +334,12 @@ export class Person {
     return this.bones.get(`Bip01${name}`)!
   }
 
-  officers(count: number, special = 0) {
+  officers(count: number, special = 0, army = false) {
     const unseen = new THREE.MeshBasicMaterial({ visible: false })
     let black: THREE.MeshStandardMaterial | null = null
-    const outfits = FACES.map((face) => {
+    const outfits = FACES.slice(0, count).map((face) => {
       const cloth = this.cloth!.clone()
-      cloth.map = uniformed(this.plain!, face)
+      cloth.map = (army ? fatigues : uniformed)(this.plain!, face)
       enliven(cloth, { detail: this.details.body, close: false, face: false })
       const head = this.head!.clone()
       head.map = faced(this.head!.map!, face)
@@ -325,7 +361,10 @@ export class Person {
       const officer = new Person(body, this.clips)
       const swat = i >= count - special
       officer.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
-      if (swat) {
+      if (army) {
+        officer.wear(helmet('#565a3c', false), 'Head', new THREE.Vector3(0, 0.1, 0.012))
+        officer.wear(vest('#5a5a3e'), 'Spine2', new THREE.Vector3(0, 0, 0))
+      } else if (swat) {
         officer.wear(helmet(), 'Head', new THREE.Vector3(0, 0.1, 0.012))
         officer.wear(vest(), 'Spine2', new THREE.Vector3(0, 0, 0))
       } else officer.wear(cap(), 'Head', new THREE.Vector3(0, 0.14, 0.02))

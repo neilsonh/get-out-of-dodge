@@ -68,7 +68,7 @@ export function photoLines(tile: Uint8Array): Line[] {
   return lines
 }
 
-export const ZOOM = 14
+export const ZOOM = 12
 const AROUND = 40075016
 
 export function tileOf({ lon, lat }: { lon: number; lat: number }) {

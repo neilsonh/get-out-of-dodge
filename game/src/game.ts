@@ -19,6 +19,7 @@ import type { Pumps } from './pumps'
 import { HOLD, PARTS, type Pack } from './trip'
 import type { Player, Walls } from './player'
 import { Rounds, wave } from './rounds'
+import { Sentries, SQUAD } from './sentries'
 import { sounds } from './sound'
 import type { Ground, Point, Road } from './town'
 
@@ -164,6 +165,7 @@ export class Game {
   readonly rounds = new Rounds()
   readonly pockets = new Pockets()
   readonly cops: Cop[]
+  readonly sentries: Sentries
   readonly loot: LootPile
   readonly barriers: Barriers
   readonly powers = { instant: 0, double: 0 }
@@ -224,7 +226,10 @@ export class Game {
 
   constructor(private world: World) {
     const { person, scene, player, roads } = world
-    this.cops = person.officers(POOL, SWAT).map((officer) => new Cop(officer))
+    const gates = world.shops.filter(({ trade }) => trade === 'army')
+    const squad = gates.length ? person.officers(SQUAD, 0, true).map((officer) => new Cop(officer)) : []
+    this.sentries = new Sentries(squad, gates, world.ground, world.walls, world.field)
+    this.cops = [...person.officers(POOL, SWAT).map((officer) => new Cop(officer)), ...squad]
     for (const { person: officer, shield, sign, guns } of this.cops) scene.add(officer.body, shield, sign, guns.glock.model.body, guns.mp5.model.body)
     for (const item of Object.values(this.blades)) {
       person.wield(item)
@@ -260,7 +265,7 @@ export class Game {
   }
 
   get watched() {
-    return this.cops.some((cop) => cop.standing && cop.post)
+    return this.cops.some((cop) => cop.standing && cop.post && cop.position.distanceTo(this.world.player.position) < HEARD)
   }
 
   get driving() {
@@ -352,6 +357,10 @@ export class Game {
     return Boolean(held && SHOTS[held].scope) && this.world.player.zoom > 0.93 && !this.loading
   }
 
+  private get shut() {
+    return this.near?.trade === 'army' && this.sentries.alerted > 0
+  }
+
   private get boxed() {
     const { x, z } = this.world.player.position
     return !this.near && this.box.near(x, z)
@@ -373,6 +382,7 @@ export class Game {
       return { key: 'E', icons: ['gas'], note: full ? `${TANK} mi` : `$${MILE} / mi`, label: 'Pump gas', lacking: full || this.pockets.money < MILE }
     }
     if (this.mark) return { key: 'V', icons: ['knife'], label: 'Takedown' }
+    if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
     if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
     if (this.boxed && this.box.state === 'offer') return { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
@@ -504,6 +514,7 @@ export class Game {
     if (this.browsing) return this.purchase()
     if (this.getaway.beside(this.world.player.position.x, this.world.player.position.z)) return this.road()
     if (this.world.pumps.near(this.world.player.position.x, this.world.player.position.z)) return this.fuel()
+    if (this.shut) return sounds.empty()
     if (this.near) return this.browse(true)
     if (this.boxed) {
       if (this.box.state === 'offer') {
@@ -746,6 +757,8 @@ export class Game {
       this.near = near
       this.browse(false)
     }
+    this.sentries.update(player.position.x, player.position.z, this.rounds.round)
+    if (this.browsing && this.shut) this.browse(false)
     this.safe = Math.max(0, this.safe - delta)
     this.swing = Math.max(0, this.swing - delta)
     const before = THROW - this.throwing
@@ -890,7 +903,7 @@ export class Game {
     const { health, speed, armed, shield, swat } = wave(this.rounds.round)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
-    const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT)) : undefined
+    const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT, POOL)) : undefined
     const cop = heavy ?? free(this.cops.slice(0, POOL - SWAT))
     const kind: Kind = heavy ? 'swat' : luck < swat + shield ? 'shield' : 'patrol'
     if (!cop) return false

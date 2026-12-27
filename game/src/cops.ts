@@ -487,6 +487,7 @@ export class Cop {
       this.person.update(delta * (move === 'walk' ? 0.76 : 1), move)
       this.carry()
       this.sway(delta)
+      if (this.armed) this.level(target)
       return null
     }
     const away = this.position.distanceTo(target.position)
