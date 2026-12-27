@@ -83,7 +83,10 @@ export class Pad {
 
   update(delta: number) {
     const pad = navigator.getGamepads().find((one) => one?.connected && one.mapping === 'standard')
-    if (!pad) return
+    if (!pad) {
+      this.world.game.pedal = [0, 0]
+      return
+    }
     this.index = pad.index
     const now = performance.now()
     const { presses } = this
@@ -104,6 +107,7 @@ export class Pad {
     if (game.driving) {
       player.stick = [0, 0]
       game.pedal = [(pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0), -move[0]]
+      player.look(-look[0] * TURN * delta, look[1] * RISE * delta)
       if (presses.fresh.has('right')) game.heal()
       if (presses.fresh.has('square')) game.refuel()
       if (presses.fresh.has('cross') && game.fleet.slow) return game.use()

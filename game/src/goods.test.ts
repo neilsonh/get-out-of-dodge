@@ -252,3 +252,12 @@ test('only one nuke fits in the pack', () => {
   const nuke = { label: 'Nuke', price: 15000, detail: '', thrown: 'nuke' as const }
   assert.deepEqual([pockets.buy(nuke), pockets.buy(nuke), pockets.thrown.nuke], [true, false, 1])
 })
+
+test('an outfit hides you for ten seconds at the same price', () => {
+  const pockets = new Pockets()
+  const outfit = town('clothes')[0].goods.find(({ disguise }) => disguise)!
+  pockets.money = 400
+  assert.ok(pockets.buy(outfit))
+  assert.equal(pockets.disguise, 10)
+  assert.equal(pockets.money, 0)
+})

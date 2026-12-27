@@ -68,6 +68,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 .bar.thin { height: 5px; }
 .bar i { position: absolute; inset: 0; background: #f3efe6; transform-origin: left; }
 .bar.thin i { background: #e5a93b; }
+.bar.thin i[data-spent='true'] { background: #a39c8c; }
 .bar #due { background: #9ee0a8; }
 .bar[data-bleeding='true'] #health { background: #e0564a; }
 #vital { position: absolute; left: calc(100% + 10px); bottom: 0; height: 20px; display: flex; align-items: center; gap: 14px; white-space: pre; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -93,7 +94,8 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 #round { left: 24px; bottom: 48px; min-width: 72px; font: 800 84px/1 Georgia, serif; color: #b3231b; font-variant-numeric: lining-nums tabular-nums; }
 #round[data-next='true'] { opacity: 0.45; }
 #notice { --icon: 54px; top: 24%; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 800; color: #e5a93b; white-space: nowrap; }
-#perks { left: 24px; top: 62px; font-weight: 700; font-size: 18px; }
+#perks { left: 24px; top: 62px; font-weight: 700; font-size: 18px; align-items: center; }
+#perks [data-kind='timed'] { --icon: 28px; color: #9ee0a8; font-size: 26px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 #offer { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(540px, 92vw); padding: 20px 22px; border-radius: 6px; background: #1b2026f2; box-shadow: 0 20px 60px #000a; }
 #offer footer { display: flex; gap: 24px; margin-top: 16px; }
 #offer[hidden] { display: none; }

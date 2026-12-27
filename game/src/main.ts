@@ -340,7 +340,12 @@ game.onAway = (carried) => {
 
 const map = element<HTMLCanvasElement>('map')
 const mark = drawMap(map, data, shops, storefronts.found, pumps.spots)
-const toggleMap = () => (map.hidden = !map.hidden)
+const toggleMap = () => {
+  map.hidden = !map.hidden
+  if (game.driving) game.pedals.release()
+}
+addEventListener('keydown', ({ code, repeat }) => game.pedals.press(code, repeat))
+addEventListener('keyup', ({ code }) => game.pedals.lift(code))
 const pad = new Pad({ game, player, held, pause: hold, map: toggleMap })
 addEventListener('keydown', (event) => {
   if (event.code === 'KeyM') toggleMap()

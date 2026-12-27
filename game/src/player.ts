@@ -4,6 +4,7 @@ import type { Person } from './person'
 import { ahead, ease, nudge, room } from './steer'
 import { crosses } from './inside'
 import { nearestOnSegment, type Ground, type Point } from './town'
+import { breathe } from './wind'
 
 const STEADY = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 const RADIUS = 0.45
@@ -112,6 +113,7 @@ export class Player {
   stick: [right: number, ahead: number] = [0, 0]
   chased = false
   stamina = 1
+  spent = false
   wind = 1
   frozen = false
   still = false
@@ -235,13 +237,23 @@ export class Player {
     return held(plus) - held(minus)
   }
 
+  breathe(running: boolean, delta: number) {
+    const { left, spent } = breathe({ left: this.stamina, spent: this.spent }, running, delta, this.wind)
+    this.stamina = left
+    this.spent = spent
+  }
+
+  sweep(delta: number) {
+    if (this.loose && this.cursor !== null && !this.pointing && !this.still) this.yaw += nudge(this.cursor, innerWidth) * EDGE * this.fine * this.mouse * delta
+  }
+
   update(delta: number) {
     this.yaw += this.axis(['ArrowLeft'], ['ArrowRight']) * delta * 2
-    if (this.loose && this.cursor !== null && !this.pointing && !this.still) this.yaw += nudge(this.cursor, innerWidth) * EDGE * this.fine * this.mouse * delta
+    this.sweep(delta)
     const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + (this.still ? 0 : this.stick[1])
     const right = this.axis(['KeyD'], ['KeyA']) + (this.still ? 0 : this.stick[0])
     const amount = Math.hypot(ahead, right)
-    const pushing = amount > 0 && !this.sighting && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && this.stamina > 0
+    const pushing = amount > 0 && !this.sighting && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !this.spent
     if (pushing || this.leaping) this.low = false
     this.squat += (Number(this.low) - this.squat) * Math.min(1, delta * 12)
     this.zoom += (Number(this.sighting) - this.zoom) * Math.min(1, delta * 14)
@@ -254,8 +266,7 @@ export class Player {
     let backward = false
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
     const speed = (this.low || this.sighting ? CREEP : pushing ? (this.chased ? CHASED : SPRINT) : WALK) * Math.min(1, amount || 1)
-    this.stamina = pushing && this.chased ? this.stamina - delta / (7 * this.wind) : Math.min(1, this.stamina + delta / 9)
-    if (this.stamina <= 0) this.stamina = -0.25
+    this.breathe(pushing && this.chased, delta)
     this.moving = pushing
     this.aiming = Math.max(0, this.aiming - delta)
     if (amount) {

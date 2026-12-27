@@ -22,7 +22,9 @@ import { slotAt, steer, type Slot } from './wheel'
 import type { Parked } from './cars'
 import type { Pumps } from './pumps'
 import { LEAVE, type Pack } from './trip'
+import { HALT, Pedals } from './pedals'
 import type { Player, Walls } from './player'
+import { LEVEL } from './trail'
 import { Rounds, wave } from './rounds'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
@@ -174,7 +176,6 @@ const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, l
   [THROW, [0.34, -0.12, -0.24], [0.36, 0.04, -0.4]],
 ]
 const DAZZLE = 13
-const HIDDEN_FROM = 7
 
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
@@ -260,6 +261,8 @@ export class Game {
   private side = new THREE.Vector3()
 
   pedal: [throttle: number, steer: number] = [0, 0]
+  readonly pedals = new Pedals()
+  private leaving = false
 
   constructor(private world: World) {
     const { person, scene, player, roads } = world
@@ -468,6 +471,7 @@ export class Game {
     const { pockets } = this
     if (this.stopped || this.driving || this.throwing > 0 || this.meal || !pockets.thrown[kind]) return
     pockets.thrown[kind]--
+    pockets.disguise = 0
     this.primed = null
     this.throwing = THROW
     this.gripped = kind
@@ -560,7 +564,10 @@ export class Game {
       return sounds.crank()
     }
     this.fleet.enter(car)
+    this.drop()
+    this.leaving = false
     this.world.player.yaw = this.fleet.turn + Math.PI
+    this.world.player.pitch = LEVEL
     this.world.player.low = this.world.player.sighting = false
     this.primed = null
     this.stow()
@@ -638,6 +645,8 @@ export class Game {
   }
 
   private alight() {
+    this.leaving = !this.fleet.slow
+    if (this.leaving) return
     const spot = this.fleet.leave()
     if (!spot) return sounds.empty()
     const { player, ground } = this.world
@@ -654,8 +663,9 @@ export class Game {
     const { fleet } = this
     const { player } = this.world
     this.firing = false
+    player.breathe(false, delta)
     const dry = fleet.driving!.gas <= 0
-    const crash = fleet.drive(delta, this.filling ? new Set(['Space']) : player.keys, this.filling ? [0, 0] : this.pedal)
+    const crash = fleet.drive(delta, this.filling || this.leaving ? HALT : this.pedals.read(player.keys), this.pedal)
     if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
       this.world.bustle.bump(fleet.at.x + Math.sin(fleet.turn) * 2.6 * Math.sign(fleet.speed), fleet.at.z + Math.cos(fleet.turn) * 2.6 * Math.sign(fleet.speed))
@@ -674,17 +684,19 @@ export class Game {
       for (const cop of this.cops) {
         if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z)) continue
         const fast = Math.abs(fleet.speed)
+        this.pockets.disguise = 0
         sounds.thud()
         this.wound(cop, fast * 110, REWARD.kill, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
         fleet.speed *= 0.94
       }
       for (const local of this.world.bustle.locals.people) {
         if (!local.standing || !fleet.runs(local.position.x, local.position.z)) continue
+        this.pockets.disguise = 0
         sounds.thud()
         this.strike(local, new THREE.Vector3(fx, 0, fz))
       }
     }
-    if (!fleet.gone) return
+    if (!fleet.gone) return this.leaving && fleet.slow ? this.alight() : undefined
     sounds.engine(null)
     player.keys.clear()
     player.frozen = true
@@ -739,6 +751,7 @@ export class Game {
 
   private cap() {
     this.filling = null
+    this.pedals.release()
     sounds.clang()
   }
 
@@ -874,7 +887,7 @@ export class Game {
 
   private vanish() {
     this.unseen = FORGET
-    for (const cop of this.cops) cop.sees = false
+    for (const cop of this.cops) cop.forget()
     this.onOutfit()
   }
 
@@ -1070,7 +1083,7 @@ export class Game {
     if (this.gripped && THROW - this.throwing >= RELEASE) this.release(this.gripped)
     this.since += delta
     this.notice.left -= delta
-    if (this.rounds.phase === 'round') this.pockets.disguise = Math.max(0, this.pockets.disguise - delta)
+    if (player.chased || this.watched) this.pockets.disguise = Math.max(0, this.pockets.disguise - delta)
     const heard = this.box.update(delta, [player.position.x, player.position.z])
     if (heard === 'tick' && this.box.near(player.position.x, player.position.z)) sounds.tick()
     if (heard === 'offer') sounds.pickup()
@@ -1099,7 +1112,9 @@ export class Game {
     if (event === 'survived') this.rest()
 
     this.think -= delta
-    const target: Target = { position: player.position, sight: (this.pockets.disguise > 0 ? HIDDEN_FROM : 70) * (player.low ? 0.5 : 1), low: player.low, noise: this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
+    const unknown = this.pockets.disguise > 0
+    if (unknown) this.unseen = FORGET
+    const target: Target = { position: player.position, sight: unknown ? 0 : player.low ? 35 : 70, low: player.low, noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
     const hunted = this.rounds.phase === 'round' || this.standing > 0
     if (this.think <= 0 && (hunted || this.watched)) {
       this.think = 0.25
@@ -1122,13 +1137,13 @@ export class Game {
         cop.leave()
         this.rounds.waiting++
       }
-      if (this.searched > TIP && !this.pockets.disguise) this.searched = this.unseen = 0
+      if (this.searched > TIP) this.searched = this.unseen = 0
       if (this.unseen < 1.5) this.known = [player.position.x, player.position.z]
       field.toward(...this.known)
     }
     if (hunted) {
       this.unseen = Math.min(FORGET, this.unseen + delta)
-      this.searched = this.hidden ? this.searched + delta : 0
+      this.searched = this.hidden && !unknown ? this.searched + delta : 0
     }
     for (const cop of this.cops) {
       if (!cop.active) continue
@@ -1250,6 +1265,7 @@ export class Game {
       return
     }
     this.rounds.end()
+    sounds.engine(null)
     sounds.over()
     this.firing = false
     this.world.player.keys.clear()

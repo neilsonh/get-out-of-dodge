@@ -189,6 +189,12 @@ export class Cop {
     return this.still > STUCK
   }
 
+  forget() {
+    this.sees = false
+    this.winding = this.pose = this.notice = this.alarm = 0
+    this.heard = this.roam = null
+  }
+
   again(time: number) {
     this.wait = time
   }

@@ -274,14 +274,15 @@ export class Hud {
     this.pay()
     this.body()
     this.stamina.style.transform = `scaleX(${Math.max(0, this.game.runner.stamina)})`
+    this.stamina.dataset.spent = String(this.game.runner.spent)
     const { held } = pockets
     this.arm.textContent = held ? pockets.name(held) : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
     this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
-    const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
-    if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
+    const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
+    if (pockets.disguise > 0) active.unshift([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)), kind: 'timed' }])
     if (rounds.bonus > 1) active.push([{ icon: 'cash', text: `×${rounds.bonus}` }])
     if (rounds.heat) active.push([{ icon: 'heat', text: `+${rounds.heat}` }])
     if (pockets.revive) active.push([{ icon: 'revive' }])

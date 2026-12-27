@@ -92,7 +92,7 @@ export const PUNCHED: Record<Gun, string> = {
   bar1918: 'Last Call', mg42: 'Buzz Kill', m60: 'Hog Wild',
   m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',
 }
-export const DISGUISE = 45
+export const DISGUISE = 10
 
 export const PERKS: Record<Perk, string> = { tough: 'Double health', quick: 'Fast reload', rapid: 'Rapid fire', wind: 'Long sprint', numb: 'A third less damage' }
 

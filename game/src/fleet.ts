@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { carBody, DESIGNED, PAINTS, type Parked } from './cars'
 import { WALL, type Field } from './field'
+import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
+import { LEVEL, Trail } from './trail'
 import { BURN, exits, gasIn, LEAVE, LOCKED, Roads } from './trip'
 
 const TOUCH = 1.3
@@ -36,6 +38,7 @@ export class Fleet {
   private gates = new THREE.Group()
   private grid = new Map<string, Car[]>()
   private roll = 0
+  private trail = new Trail()
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
     const ends = exits(streets, size)
@@ -121,6 +124,7 @@ export class Fleet {
     this.turn = car.angle
     this.speed = this.roll = 0
     this.settle(1)
+    this.trail.begin()
     this.gates.visible = true
   }
 
@@ -219,13 +223,12 @@ export class Fleet {
     car.body!.rotation.set(-Math.atan2(ahead - behind, 2.8), this.turn, this.roll + Math.atan2(left - right, car.half * 2), 'YXZ')
   }
 
-  drive(delta: number, keys: Set<string>, [push, bend]: [number, number] = [0, 0]) {
+  drive(delta: number, { throttle: pressed, steer: turned, brake }: Controls, [push, bend]: [number, number] = [0, 0]) {
     const car = this.driving!
-    const axis = (plus: string[], minus: string[]) => Number(plus.some((key) => keys.has(key))) - Number(minus.some((key) => keys.has(key)))
-    const throttle = car.gas > 0 ? Math.min(1, Math.max(-1, axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + push)) : 0
-    const steer = Math.min(1, Math.max(-1, axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + bend))
-    const braking = throttle * this.speed < 0 || keys.has('Space')
-    this.speed += (keys.has('Space') ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (FAST * 1.35))) * delta)
+    const throttle = car.gas > 0 && !brake ? Math.min(1, Math.max(-1, pressed + push)) : 0
+    const steer = Math.min(1, Math.max(-1, turned + bend))
+    const braking = throttle * this.speed < 0
+    this.speed += (brake ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (FAST * 1.35))) * delta)
     this.speed *= Math.exp(-delta * (throttle ? 0.05 : 0.7))
     this.speed = Math.min(FAST, Math.max(-BACK, this.speed))
     if (throttle) car.gas = Math.max(0, car.gas - (Math.abs(this.speed) * delta) / BURN)
@@ -279,17 +282,20 @@ export class Fleet {
   }
 
   chase(camera: THREE.PerspectiveCamera, player: Player, delta: number) {
-    const behind = this.turn + Math.PI
-    const off = Math.atan2(Math.sin(behind - player.yaw), Math.cos(behind - player.yaw))
-    player.yaw += off * Math.min(1, delta * 2.6 * Math.min(1, Math.abs(this.speed) / 5))
+    player.sweep(delta)
+    ;[player.yaw, player.pitch] = this.trail.follow([player.yaw, player.pitch], this.turn + Math.PI, this.speed, delta)
+    const tilt = player.pitch - LEVEL
     const [bx, bz] = [Math.sin(player.yaw), Math.cos(player.yaw)]
     let reach = 1.2
     while (reach < 6.4 && this.walls.clear(this.at.x + bx * (reach + 0.4), this.at.z + bz * (reach + 0.4), 0.3)) reach += 0.4
-    const [x, z] = [this.at.x + bx * reach, this.at.z + bz * reach]
-    camera.position.set(x, Math.max(this.ground.at(x, z) + 0.8, this.at.y + 2.5 + Math.max(0, 3 - reach) * 0.4), z)
+    const flat = reach * Math.cos(tilt)
+    const [x, z] = [this.at.x + bx * flat, this.at.z + bz * flat]
+    const high = this.at.y + 2.5 + Math.max(0, 3 - reach) * 0.4
+    camera.position.set(x, Math.max(this.ground.at(x, z) + 0.8, high + Math.sin(tilt) * reach), z)
     camera.fov = 62 + (Math.abs(this.speed) / FAST) * 12
     camera.near = 0.1
     camera.updateProjectionMatrix()
-    camera.lookAt(this.at.x - bx * 4, this.at.y + 1.1, this.at.z - bz * 4)
+    const down = Math.atan2(high - this.at.y - 1.1, reach + 4) + tilt
+    camera.lookAt(x - bx * Math.cos(down), camera.position.y - Math.sin(down), z - bz * Math.cos(down))
   }
 }
