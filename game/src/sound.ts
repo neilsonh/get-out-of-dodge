@@ -1,3 +1,4 @@
+import { each, load, pick } from './clips'
 import type { Harm } from './harm'
 import { SHOTS, type Gun, type Voice } from './goods'
 import type { Beat } from './reload'
@@ -9,14 +10,23 @@ let master: AudioNode | null = null
 let output: GainNode | null = null
 let street: AudioNode | null = null
 let drone: GainNode | null = null
-let motor: { wave: OscillatorNode; soft: BiquadFilterNode } | null = null
+let motor: { voices: { gain: GainNode; source: AudioBufferSourceNode; at: number }[]; out: GainNode; tone: BiquadFilterNode } | { wave: OscillatorNode; soft: BiquadFilterNode } | null = null
+let dull: BiquadFilterNode | null = null
+let room: GainNode | null = null
+let air: { rumble: GainNode; wind: GainNode; gust: BiquadFilterNode; next: number } | null = null
+
+interface Spot {
+  x: number
+  y: number
+  z: number
+}
 
 let stale = false
 let heard = { at: 0, time: 0 }
 
 function renew() {
   const old = context
-  context = hiss = master = output = street = drone = motor = null
+  context = hiss = master = output = street = drone = motor = dull = room = air = null
   stale = false
   heard = { at: performance.now(), time: 0 }
   ready()
@@ -34,6 +44,7 @@ function wake() {
 }
 
 export function listen() {
+  void load()
   for (const kind of ['pointerdown', 'keydown'] as const) addEventListener(kind, wake, { capture: true })
   navigator.mediaDevices?.addEventListener('devicechange', () => (stale = true))
 }
@@ -46,7 +57,7 @@ function ready() {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     const squeeze = new DynamicsCompressorNode(context, { threshold: -14, ratio: 7, attack: 0.002, release: 0.18 })
     const curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4) * 0.96)
-    squeeze.connect(new GainNode(context, { gain: 0.32 })).connect(new WaveShaperNode(context, { curve })).connect((output = new GainNode(context, { gain: settings.sound }))).connect(context.destination)
+    squeeze.connect(new GainNode(context, { gain: 0.32 })).connect(new WaveShaperNode(context, { curve })).connect((dull = new BiquadFilterNode(context, { type: 'lowpass', frequency: 20000, Q: 0.3 }))).connect((output = new GainNode(context, { gain: settings.sound }))).connect(context.destination)
     master = squeeze
     const long = Math.floor(context.sampleRate * 1.7)
     const echo = context.createBuffer(2, long, context.sampleRate)
@@ -60,10 +71,10 @@ function ready() {
         wave[i] = last * (1 - t) ** 4 * slap
       }
     }
-    const room = new ConvolverNode(context, { buffer: echo })
-    const level = new GainNode(context, { gain: 0.55 })
-    room.connect(level).connect(squeeze)
-    street = room
+    const hall = new ConvolverNode(context, { buffer: echo })
+    room = new GainNode(context, { gain: 0.55 })
+    hall.connect(room).connect(squeeze)
+    street = hall
   }
   if (context.state !== 'running') void context.resume().catch(() => undefined)
   return context
@@ -98,6 +109,52 @@ function note(from: number, to: number, long: number, loud: number, type: Oscill
   wave.stop(at + long)
 }
 
+function clip(name: string, { loud = 1, rate = 1, at = null as Spot | null, echo = 0, after = 0, long = 0, tone = 0, near = 2 } = {}) {
+  const chosen = pick(name)
+  if (!chosen) return false
+  const audio = ready()
+  const when = audio.currentTime + after
+  const source = new AudioBufferSourceNode(audio, { buffer: chosen.buffer, playbackRate: rate })
+  const gain = new GainNode(audio, { gain: loud })
+  let last: AudioNode = source
+  if (tone) last = last.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: tone }))
+  last = last.connect(gain)
+  if (at) last = last.connect(new PannerNode(audio, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: near, rolloffFactor: 1.3, positionX: at.x, positionY: at.y, positionZ: at.z }))
+  last.connect(master!)
+  if (echo) last.connect(new GainNode(audio, { gain: echo })).connect(street!)
+  source.start(when, chosen.from)
+  if (long) {
+    gain.gain.setValueAtTime(loud, when + long * 0.6)
+    gain.gain.linearRampToValueAtTime(0, when + long)
+    source.stop(when + long + 0.01)
+  }
+  return true
+}
+
+function muffle(tone: number, long: number) {
+  const audio = ready()
+  const { frequency } = dull!
+  frequency.cancelScheduledValues(audio.currentTime)
+  frequency.setValueAtTime(tone, audio.currentTime)
+  frequency.exponentialRampToValueAtTime(20000, audio.currentTime + long)
+}
+
+function knock(loud: number, long: number, tone: number, sweep: number, at: Spot, after = 0, type: BiquadFilterType = 'lowpass') {
+  const audio = ready()
+  const when = audio.currentTime + after
+  const source = new AudioBufferSourceNode(audio, { buffer: hiss })
+  const filter = new BiquadFilterNode(audio, { type, frequency: tone })
+  filter.frequency.setValueAtTime(tone, when)
+  filter.frequency.exponentialRampToValueAtTime(sweep, when + long)
+  const gain = new GainNode(audio, { gain: 0 })
+  gain.gain.setValueAtTime(loud, when)
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + long)
+  source.connect(filter).connect(gain).connect(new PannerNode(audio, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2, rolloffFactor: 1.3, positionX: at.x, positionY: at.y, positionZ: at.z })).connect(master!)
+  source.start(when, Math.random() * 0.5, long)
+}
+
+const vary = (much: number) => 1 - much + Math.random() * much * 2
+
 const click = (after: number, tone = 2600, loud = 0.35) => (burst(loud, 0.035, tone, { type: 'bandpass', after }), burst(loud * 0.6, 0.02, tone * 1.9, { type: 'bandpass', after: after + 0.012 }))
 
 const VOICE: Record<Voice, { crack: number; body: number; tone: number; deep: number; long: number; echo: number; low: number }> = {
@@ -111,6 +168,14 @@ const VOICE: Record<Voice, { crack: number; body: number; tone: number; deep: nu
   thump: { crack: 0.1, body: 0.7, tone: 620, deep: 1.2, long: 0.2, echo: 0.5, low: 170 },
   rocket: { crack: 0.7, body: 1.2, tone: 1500, deep: 1, long: 0.7, echo: 1.6, low: 120 },
 }
+const RECORDED: Partial<Record<Gun, [clip: string, rate: number]>> = {
+  m1911: ['m1911', 1], glock: ['ppq', 1], beretta: ['bersa', 0.97], python: ['revolver', 0.9], eagle: ['revolver', 0.76],
+  uzi: ['smg', 0.94], mp40: ['smg', 1], thompson: ['m1911', 0.93], mp5: ['smg', 1.12], ppsh: ['ppsh', 1],
+  coach: ['nova', 0.9], trench: ['model12', 1], aa12: ['mossberg', 1],
+  kar98: ['mosin', 1], winchester: ['lever', 1], garand: ['springfield', 1], stg44: ['sks', 1.06], ak47: ['ak47', 1], m4: ['ar15', 1], aug: ['savage', 1],
+  remington: ['tikka', 1], barrett: ['springfield', 0.7],
+  bar1918: ['springfield', 0.94], mg42: ['arisaka', 1.08], m60: ['sks', 0.88],
+}
 const PITCH = new Map<Gun, number>([['stg44', 1.2], ['ak47', 0.98], ['bar1918', 0.8], ['m60', 0.66], ['mg42', 1.32]])
 
 export const sounds = {
@@ -121,6 +186,8 @@ export const sounds = {
     const vary = PITCH.get(gun)! * (0.95 + Math.random() * 0.1)
     const punch = 1.5 + Math.min(0.9, kick * 14)
     const tail = (auto ? Math.min(long, wait * 2.4) : long) * (0.8 + Math.min(0.9, kick * 16))
+    const [name, rate] = RECORDED[gun] ?? []
+    if (name && clip(`gun-${name}`, { loud: 3 + kick * 20, rate: rate! * (0.98 + Math.random() * 0.04), echo: 0.3 + echo * 0.6, long: auto ? 0.6 : 0 })) return note(low, 38, tail * 0.6, deep * punch * 0.45)
     burst(crack * punch, 0.022, 5200 * vary, { type: 'highpass' })
     burst(body * punch, tail, (tone * 2.7 * vary) / (0.85 + kick * 9), { sweep: tone * 0.28, echo })
     note(low * vary, 38, tail * 0.75, deep * punch * (0.7 + Math.min(0.6, kick * 12)))
@@ -128,11 +195,70 @@ export const sounds = {
     else click(0.03, 3400, 0.08)
   },
   volume: (level: number) => output?.gain.setTargetAtTime(level, output.context.currentTime, 0.02),
-  hit: () => (burst(0.42, 0.055, 1500, { sweep: 420 }), note(210, 85, 0.06, 0.3)),
+  hit: () => clip('punch', { loud: 0.8, rate: 1.15 * vary(0.06) }) ? note(210, 85, 0.06, 0.2) : (burst(1.5, 0.08, 1700, { sweep: 380 }), note(190, 70, 0.09, 0.8)),
   head: () => (burst(0.6, 0.06, 3200, { sweep: 700 }), note(1250, 760, 0.07, 0.2, 'triangle'), note(180, 60, 0.09, 0.4)),
   down: () => (burst(0.5, 0.16, 520, { after: 0.2, sweep: 140 }), note(120, 42, 0.18, 0.5, 'sine', 0.2)),
-  step: (loud: number) => burst(0.13 * loud, 0.07, 480 + Math.random() * 260, { sweep: 170 }),
-  land: () => (burst(0.28, 0.1, 520, { sweep: 130 }), note(95, 45, 0.09, 0.22)),
+  step: (loud: number, running = false) => {
+    if (!clip('step', { loud: 0.5 * loud, rate: vary(0.06) * (running ? 0.94 : 1) })) burst(1.6 * loud, 0.09, 700 + Math.random() * 300, { sweep: 200 })
+    if (!running) return
+    note(88 * vary(0.08), 46, 0.07, 0.3 * loud)
+    burst(0.14, 0.13, 1700 * vary(0.2), { type: 'bandpass', sweep: 800, after: 0.05 })
+  },
+  tread: (at: Spot, loud: number) => {
+    if (!clip('step', { loud: 1.1 * loud, rate: 0.86 * vary(0.07), at, echo: 0.12 })) knock(3 * loud, 0.09, 520 * vary(0.2), 160, at)
+    knock(0.5 * loud, 0.05, 3600 * vary(0.2), 2600, at, 0.04)
+  },
+  windup: (at: Spot) => knock(1.4, 0.2, 600, 2100, at, 0.05, 'bandpass'),
+  field: (at: Spot, ahead: Spot, open: number) => {
+    if (!context || !room) return
+    const { listener, currentTime } = context
+    const set = (param: AudioParam, value: number) => param.setTargetAtTime(value, currentTime, 0.02)
+    if (listener.positionX) {
+      set(listener.positionX, at.x)
+      set(listener.positionY, at.y)
+      set(listener.positionZ, at.z)
+      set(listener.forwardX, ahead.x)
+      set(listener.forwardY, ahead.y)
+      set(listener.forwardZ, ahead.z)
+    } else {
+      listener.setPosition(at.x, at.y, at.z)
+      listener.setOrientation(ahead.x, ahead.y, ahead.z, 0, 1, 0)
+    }
+    room.gain.setTargetAtTime(0.25 + (1 - open) * 0.6, currentTime, 0.4)
+  },
+  air: (night: boolean, speed: number, quiet: boolean) => {
+    if (!context || context.state !== 'running') return
+    const audio = ready()
+    if (!air) {
+      const bed = (type: BiquadFilterType, frequency: number) => {
+        const source = new AudioBufferSourceNode(audio, { buffer: hiss, loop: true })
+        const tone = new BiquadFilterNode(audio, { type, frequency })
+        const gain = new GainNode(audio, { gain: 0 })
+        source.connect(tone).connect(gain).connect(master!)
+        source.start()
+        return { tone, gain }
+      }
+      const [low, high] = [bed('lowpass', 150), bed('bandpass', 420)]
+      air = { rumble: low.gain, wind: high.gain, gust: high.tone, next: audio.currentTime + 1 }
+    }
+    const now = audio.currentTime
+    air.rumble.gain.setTargetAtTime(quiet ? 0 : night ? 0.05 : 0.09, now, 0.5)
+    air.wind.gain.setTargetAtTime(quiet ? 0 : 0.012 + 0.01 * Math.sin(now * 0.4) + Math.min(0.2, (speed / 23) ** 2 * 0.2), now, 0.2)
+    air.gust.frequency.setTargetAtTime(380 + 120 * Math.sin(now * 0.27) + speed * 32, now, 0.3)
+    if (quiet || now < air.next) return
+    const loud = 0.4 + Math.random() * 0.6
+    if (night) {
+      const pitch = 4100 + Math.random() * 500
+      for (let i = 0; i < 3; i++) note(pitch, pitch * 0.985, 0.045, 0.016 * loud, 'sine', i * 0.055)
+      air.next = now + 0.35 + Math.random() * 0.7
+    } else {
+      const pitch = 2600 + Math.random() * 1700
+      const count = 2 + Math.floor(Math.random() * 4)
+      for (let i = 0; i < count; i++) note(pitch * vary(0.1), pitch * vary(0.2), 0.09, 0.014 * loud, 'sine', i * (0.12 + Math.random() * 0.05))
+      air.next = now + 3 + Math.random() * 9
+    }
+  },
+  land: () => clip('step', { loud: 1, rate: 0.75 }) ? note(95, 45, 0.09, 0.25) : (burst(0.28, 0.1, 520, { sweep: 130 }), note(95, 45, 0.09, 0.22)),
   swap: () => (click(0, 1500, 0.22), click(0.09, 2300, 0.28)),
   open: () => (burst(0.2, 0.1, 900, { type: 'bandpass', sweep: 380 }), note(880, 870, 0.3, 0.07, 'triangle', 0.06), note(1175, 1165, 0.35, 0.06, 'triangle', 0.16)),
   close: () => burst(0.2, 0.1, 420, { type: 'bandpass', sweep: 220 }),
@@ -148,16 +274,21 @@ export const sounds = {
   pickup: () => [523, 659, 784, 1047].forEach((tone, i) => note(tone, tone, 0.3, 0.14, 'triangle', i * 0.08)),
   rise: () => note(90, 520, 0.9, 0.2, 'triangle'),
   swing: () => burst(0.22, 0.16, 700, { type: 'bandpass', sweep: 1900 }),
-  thud: () => (burst(0.45, 0.1, 600), note(110, 45, 0.12, 0.5)),
+  thud: () => clip('punch', { loud: 1.1, rate: 0.9 * vary(0.06) }) ? note(110, 45, 0.12, 0.4) : (burst(1.1, 0.12, 800, { sweep: 180 }), note(110, 42, 0.14, 0.8)),
   hurt: (harm: Harm) => {
-    note(160, 70, 0.2, 0.35, 'triangle')
-    if (harm === 'baton') burst(0.5, 0.09, 420)
+    if (harm !== 'baton') return note(160, 70, 0.2, 0.35, 'triangle')
+    if (!clip('punch', { loud: 1.7, rate: 0.82 * vary(0.05) })) burst(2.6, 0.13, 1100, { sweep: 160 })
+    clip('wood', { loud: 0.7, rate: 0.8 * vary(0.06) })
+    burst(1.6, 0.03, 2400, { type: 'bandpass', sweep: 1100 })
+    note(130, 38, 0.24, 2)
+    note(2900, 2860, 0.7, 0.022, 'sine', 0.04)
+    muffle(750, 0.45)
   },
   chew: () => [0, 0.22, 0.44, 0.66].forEach((after) => burst(0.2, 0.07, 1500, { type: 'bandpass', sweep: 600, after })),
   wrap: () => [0, 0.3, 0.6].forEach((after) => burst(0.16, 0.2, 2600, { type: 'bandpass', sweep: 4200, after })),
   gulp: () => (note(190, 330, 0.12, 0.25, 'sine'), note(420, 620, 0.16, 0.12, 'sine', 0.1)),
   pin: () => (click(0, 4200, 0.3), note(3300, 3100, 0.12, 0.05), click(0.07, 2900, 0.35)),
-  clang: () => (note(1450, 1380, 0.16, 0.12, 'triangle'), click(0, 1900, 0.35)),
+  clang: () => clip('metal', { loud: 0.8, rate: vary(0.08) }) ? undefined : (note(1450, 1380, 0.16, 0.12, 'triangle'), click(0, 1900, 0.35)),
   alarm: () => {
     burst(0.6, 0.18, 3800, { type: 'highpass' })
     for (let i = 0; i < 6; i++) note(i % 2 ? 520 : 690, i % 2 ? 515 : 685, 0.24, 0.16, 'square', 0.15 + i * 0.27)
@@ -168,21 +299,52 @@ export const sounds = {
   renew,
   engine: (level: number | null) => {
     const audio = ready()
+    const now = audio.currentTime
     if (level === null) {
-      motor?.wave.stop()
+      if (motor && 'voices' in motor) {
+        const { voices, out } = motor
+        out.gain.setTargetAtTime(0, now, 0.08)
+        for (const { source } of voices) source.stop(now + 0.5)
+      } else motor?.wave.stop()
       motor = null
       return
     }
+    const top = [0.28, 0.5, 0.75, 1.01].find((most) => level < most) ?? 1.01
+    const low = { 0.28: 0, 0.5: 0.28, 0.75: 0.5, 1.01: 0.75 }[top]!
+    const revs = level < 0.02 ? 0 : 0.18 + 0.72 * Math.min(1, (level - low * 0.55) / (top - low * 0.55))
     if (!motor) {
-      const wave = new OscillatorNode(audio, { type: 'sawtooth', frequency: 45 })
-      const soft = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 300 })
-      wave.connect(soft).connect(new GainNode(audio, { gain: 0.3 })).connect(master!)
-      wave.start()
-      motor = { wave, soft }
+      const loops = each('engine')
+      if (loops.length) {
+        const tone = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 900 })
+        const out = new GainNode(audio, { gain: 0.13 })
+        tone.connect(out).connect(master!)
+        const voices = loops.map(({ buffer }, i) => {
+          const source = new AudioBufferSourceNode(audio, { buffer, loop: true, loopStart: 0.02, loopEnd: buffer.duration - 0.02 })
+          const gain = new GainNode(audio, { gain: 0 })
+          source.connect(gain).connect(tone)
+          source.start()
+          return { source, gain, at: i / Math.max(1, loops.length - 1) }
+        })
+        motor = { voices, out, tone }
+      } else {
+        const wave = new OscillatorNode(audio, { type: 'sawtooth', frequency: 45 })
+        const soft = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 300 })
+        wave.connect(soft).connect(new GainNode(audio, { gain: 0.3 })).connect(master!)
+        wave.start()
+        motor = { wave, soft }
+      }
     }
-    const gear = (level * 3.2) % 1
-    motor.wave.frequency.setTargetAtTime(42 + level * 45 + gear * 38, audio.currentTime, 0.06)
-    motor.soft.frequency.setTargetAtTime(260 + level * 700, audio.currentTime, 0.08)
+    if ('voices' in motor) {
+      const step = 1 / Math.max(1, motor.voices.length - 1)
+      for (const { source, gain, at } of motor.voices) {
+        gain.gain.setTargetAtTime(Math.sqrt(Math.max(0, 1 - Math.abs(revs - at) / step)), now, 0.05)
+        source.playbackRate.setTargetAtTime(1 + (revs - at) * 0.5, now, 0.07)
+      }
+      motor.tone.frequency.setTargetAtTime(700 + revs * 3200, now, 0.08)
+      return
+    }
+    motor.wave.frequency.setTargetAtTime(42 + revs * 83, now, 0.06)
+    motor.soft.frequency.setTargetAtTime(260 + level * 700, now, 0.08)
   },
   hum: (level: number) => {
     if (!level && !drone) return

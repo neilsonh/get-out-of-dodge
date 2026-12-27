@@ -151,6 +151,8 @@ export class Cop {
   private around = new Side()
   private past = new Side()
   private tread = 0
+  private walked = 0
+  private began = false
   private last: Point = [0, 0]
   private lying = 0
   private rock = 0
@@ -662,10 +664,25 @@ export class Cop {
     return blow
   }
 
+  steps(delta: number) {
+    if (!this.standing || this.tread < STANDS) return 0
+    this.walked += this.tread * delta
+    if (this.walked < 0.7 + this.tread * 0.14) return 0
+    this.walked = 0
+    return Math.min(1.3, 0.4 + this.tread * 0.14)
+  }
+
+  winds() {
+    const began = this.began
+    this.began = false
+    return began
+  }
+
   private swing(board: Point | null) {
     this.winding = this.strike.wind
     this.board = board
     this.clock = 0
+    this.began = true
     this.force = 1
   }
 

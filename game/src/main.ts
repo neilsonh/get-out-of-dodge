@@ -25,7 +25,8 @@ import { addProps, sortObjects, updateProps } from './props'
 import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { roam } from './roam'
 import { findShops, stationSpots } from './doors'
-import { Field } from './field'
+import { openness } from './echo'
+import { Field, WALL } from './field'
 import { wallColor } from './cladding'
 import { icon } from './icons'
 import { keep, settings } from './settings'
@@ -340,7 +341,7 @@ const slide = (name: 'sound' | 'mouse', apply: (value: number) => void) => {
 }
 slide('sound', (value) => sounds.volume(value))
 slide('mouse', (value) => (player.mouse = value))
-player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(loud))
+player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(loud, player.moving))
 function setLight() {
   look.set(night)
   lamplight.set(night)
@@ -399,7 +400,11 @@ let last = since
 let warmed = false
 const pace = new Pace()
 
+const ahead = new THREE.Vector3()
+let open = 1
+
 function report(now: number) {
+  open = openness((x, z) => field.solid(x, z, WALL), player.position.x, player.position.z)
   const near = nearestRoad(named, player.position.x, player.position.z)
   street.textContent = near.distance < 25 ? near.road.name : ''
   const rate = Math.round((frames * 1000) / (now - since))
@@ -442,6 +447,9 @@ renderer.setAnimationLoop((now) => {
     storefronts.shrink(player.position.x, player.position.z)
     if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.fleet)
   }
+  camera.getWorldDirection(ahead)
+  sounds.field(camera.position, ahead, open)
+  sounds.air(night, game.driving ? Math.abs(game.fleet.speed) : 0, held() || game.stopped)
   look.driving = Boolean(game.driving)
   pace.update(passed * 1000)
   look.scale = pace.scale

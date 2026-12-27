@@ -60,6 +60,7 @@ const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
+const STEPS = 22
 const TAP = 0.15
 const CHOICES = 12
 const EXPOSED = 45
@@ -1174,6 +1175,9 @@ export class Game {
         if (cop.standing) this.fleet.shove(cop.position, SHOVE * delta)
       }
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
+      const step = cop.steps(delta)
+      if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step)
+      if (cop.winds()) sounds.windup(cop.position)
       if (!blow) continue
       if (blow.board) {
         this.barriers.strike(blow.board)
