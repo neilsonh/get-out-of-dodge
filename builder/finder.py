@@ -9,7 +9,6 @@ TALL, BROAD = 384, 512
 BUILDING = 2
 GREEN = 8
 SKY = 10
-TOGETHER = 4
 
 
 def merged(head):
@@ -50,14 +49,11 @@ class Finder:
             self.model.decode_head.forward = merged(self.model.decode_head)
         self.middle, self.spread = (torch.tensor(values, device=self.device, dtype=self.number).view(1, 3, 1, 1) for values in (self.ready.image_mean, self.ready.image_std))
 
-    def read(self, pictures):
+    def read(self, picture):
         torch = self.torch
         with torch.no_grad():
-            given = torch.from_numpy(np.stack(pictures)).to(self.device).permute(0, 3, 1, 2).to(self.number) / 255
+            given = torch.from_numpy(np.array(picture)).to(self.device).permute(2, 0, 1)[None].to(self.number) / 255
             scores = self.model(pixel_values=(given - self.middle) / self.spread).logits.float()
             whole = torch.nn.functional.interpolate(scores, size=(TALL, BROAD), mode="bilinear")
-            return whole.argmax(1).to(torch.uint8).cpu().numpy()
+            return whole.argmax(1)[0].to(torch.uint8).cpu().numpy()
 
-    def labels(self, pictures):
-        full = [*pictures, *[np.zeros((TALL, BROAD, 3), "uint8")] * (-len(pictures) % TOGETHER)]
-        return [kinds for at in range(0, len(full), TOGETHER) for kinds in self.read(full[at : at + TOGETHER])][: len(pictures)]

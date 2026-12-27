@@ -21,7 +21,7 @@ CLOSE_ENOUGH = 0.5
 SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
 BLOCK = 40
-SHARP, LATER = 75, 60
+SHARP, LATER, READY = 75, 60, 2
 TEAMS = {"fetch": (3, 8), "hang": (8, 1)}
 KEYS = ("id", "east", "north", "up", "kind", "around", "lens", "compass", "rotation", "trip", "credit", "size")
 
@@ -168,7 +168,7 @@ class Sweep:
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
         nearest = lambda key: min((spot(cell) for cell in self.cells[key]), default=np.inf)
         within = lambda keys: sorted((key for key in keys if np.isfinite(nearest(key))), key=nearest)
-        while self.left and len(within(self.fetching)) < self.hands:
+        while self.left and len(within(self.fetching)) < self.hands and sum(np.isfinite(spot(cell)) for cell in self.hanging) < READY * self.most:
             cell = min(self.left, key=spot)
             if not np.isfinite(spot(cell)):
                 break

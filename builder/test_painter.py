@@ -57,18 +57,15 @@ class Desk:
     def __init__(self):
         self.asked = []
 
-    def many(self, name, given):
-        self.asked.append((name, len(given)))
-        return [np.full((TALL, BROAD), BUILDING, "uint8") for _ in given]
-
-    def ask(self, name, colors, hidden):
-        return np.where(hidden[..., None], 7, colors).astype("uint8")
+    def ask(self, name, picture, hidden=None):
+        self.asked.append(name)
+        return np.full((TALL, BROAD), BUILDING, "uint8") if name == "label" else np.where(hidden[..., None], 7, picture).astype("uint8")
 
 
 def test_a_hand_labels_and_erases_through_the_desk():
     desk, picture = Desk(), Image.new("RGB", (300, 200), (90, 90, 90))
     hand = Hand(desk)
-    assert hand.kinds(picture).shape == (200, 300) and desk.asked == [("label", 1)]
+    assert hand.kinds(picture).shape == (200, 300) and desk.asked == ["label"]
     mask = np.zeros((200, 300), bool)
     mask[80:100, 100:130] = True
     bare = np.asarray(hand.erase(picture, mask))

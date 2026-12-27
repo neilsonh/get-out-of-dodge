@@ -8,15 +8,15 @@ import tempfile
 import time
 import traceback
 from collections import deque
+from contextlib import suppress
 from multiprocessing.connection import Client, Connection, wait
 from pathlib import Path
 from threading import Thread
 
-from finder import TOGETHER
-
 LIVES = 6
-PATIENCE = 40
+LOADING, PATIENCE, UNHURRIED = 40, 10, 40
 SOON = 0.1
+LATER = ("label",)
 SINGLE = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 
 
@@ -82,9 +82,11 @@ def limited(seconds, work, *given):
         signal.setitimer(signal.ITIMER_REAL, 0)
 
 
-def think(door, start, quiet, patience):
+def think(door, start, quiet, patience, turn):
     end_quietly()
-    minds, over = limited(patience, start), multiprocessing.parent_process().sentinel
+    minds, over = limited(LOADING, start), multiprocessing.parent_process().sentinel
+    if over in wait([over, turn]):
+        return
     if quiet:
         step_aside()
     Path(door).unlink(missing_ok=True)
@@ -103,16 +105,10 @@ def think(door, start, quiet, patience):
                     asked.append((line, *line.recv()))
                 except (EOFError, OSError):
                     lines.remove(line)
-            asked.sort(key=lambda one: len(one[2]))
+            asked.sort(key=lambda one: one[1] in LATER)
             if asked:
-                name, some = asked[0][1], []
-                while asked and asked[0][1] == name and (not some or sum(len(wanted) for *_, wanted in some) < TOGETHER):
-                    some.append(asked.pop(0))
-                given = [one for *_, wanted in some for one in wanted]
-                parts = [given[at : at + TOGETHER] for at in range(0, len(given), TOGETHER)]
-                found = iter([answer for part in parts for answer in limited(patience, minds[name], part)])
-                for line, _, wanted in some:
-                    line.send([next(found) for _ in wanted])
+                line, name, wanted = asked.pop(0)
+                line.send([limited(patience, minds[name], *given) for given in wanted])
 
 
 class Crew:
@@ -120,7 +116,8 @@ class Crew:
         self.context = multiprocessing.get_context("spawn")
         self.idle, self.busy, self.people, self.lives = {}, {}, [], LIVES
         self.folder = tempfile.mkdtemp()
-        self.minds = str(Path(self.folder) / "door"), minds, quiet, PATIENCE
+        self.minds = str(Path(self.folder) / "door"), minds, quiet, UNHURRIED if quiet else PATIENCE
+        self.quiet, self.spare = quiet, None
         before = {name: os.environ.get(name) for name in SINGLE}
         os.environ.update(dict.fromkeys(SINGLE, "1"))
         for team, (people, hands) in teams.items():
@@ -133,7 +130,19 @@ class Crew:
                 self.idle[team].extend(near)
         for name, value in before.items():
             os.environ.pop(name) if value is None else os.environ.update({name: value})
-        self.mind = self.hire(think, *self.minds)
+        self.lead()
+
+    def ready(self):
+        near, far = self.context.Pipe()
+        person = self.hire(think, *self.minds, far)
+        far.close()
+        return person, near
+
+    def lead(self):
+        self.mind, turn = self.spare or self.ready()
+        with suppress(OSError):
+            turn.send(None)
+        self.spare = None if self.quiet else self.ready()
 
     def hire(self, work, *given):
         person = self.context.Process(target=work, args=given, daemon=True)
@@ -151,7 +160,7 @@ class Crew:
                 self.lives -= 1
                 if not self.lives:
                     raise RuntimeError("the models keep failing")
-                self.mind = self.hire(think, *self.minds)
+                self.lead()
                 continue
             name, content = line.recv()
             team, key = self.busy.pop(line)
@@ -168,8 +177,9 @@ class Crew:
         self.dismiss()
 
     def dismiss(self):
-        for person in (*self.people, self.mind):
+        everyone = [*self.people, self.mind, *(self.spare or ())[:1]]
+        for person in everyone:
             person.terminate()
-        for person in (*self.people, self.mind):
+        for person in everyone:
             person.join()
         shutil.rmtree(self.folder)

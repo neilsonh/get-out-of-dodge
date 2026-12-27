@@ -210,6 +210,21 @@ def test_photos_for_blocks_now_out_of_reach_are_left_for_later(tmp_path):
     assert len(fetched()) == 5 and sweep.record.done == {cell_of(wall(1, 0)), cell_of(wall(2, 400))}
 
 
+class SlowPainter(Crew):
+    def answers(self):
+        team, name, given, key = self.busy.pop(min(self.busy, key=lambda order: (self.busy[order][0] == "hang", order)))
+        self.idle[team].append(1)
+        yield name, key, getattr(self, name)(*given)
+
+
+def test_photos_are_not_fetched_far_ahead_of_the_painting(tmp_path):
+    sweep = Sweep([job(number, 100 * number, [str(number)]) for number in range(12)], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), TEAMS)
+    sweep.crew, ahead = SlowPainter(set(range(12))), []
+    while sweep.step(lambda spot: float(np.hypot(*spot))) is not None:
+        ahead.append(sum(name == "fetch" for name, _ in sweep.crew.orders) - len(sweep.record.done))
+    assert max(ahead) <= 6 and len(sweep.record.done) == 12
+
+
 def test_a_photo_used_by_two_blocks_is_sharpened_for_one_at_a_time(tmp_path):
     sweep = Sweep([job(1, 0, ["a"]), job(2, 100, ["a"])], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (2, 2), "hang": (1, 1)}, sharp=np.inf)
     sweep.crew = Crew({1, 2})

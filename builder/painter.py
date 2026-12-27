@@ -92,7 +92,7 @@ class Painter:
         kinds = self.shelf.read(photo)
         wanted = set().union(*(seen.facing(wall) for wall in walls)) - kinds.keys()
         if wanted:
-            self.shelf.write(photo, kinds | dict(zip(wanted, desk.many("label", [seen.crop(part) for part in wanted]))))
+            self.shelf.write(photo, kinds | dict(zip(wanted, desk.many("label", [(seen.crop(part),) for part in wanted]))))
         return True
 
     def enlarge(self, desk, photo):
@@ -238,7 +238,7 @@ class Hand:
         self.desk, self.finder = desk, self
 
     def kinds(self, picture):
-        labels = self.desk.many("label", [np.asarray(picture.resize((BROAD, TALL), Image.BILINEAR))])[0]
+        labels = self.desk.ask("label", np.asarray(picture.resize((BROAD, TALL), Image.BILINEAR)))
         return np.asarray(Image.fromarray(labels).resize(picture.size, Image.NEAREST))
 
     def near(self, picture):
@@ -262,7 +262,7 @@ def minds():
 
     finder, depth, eraser = Finder(), Depth(), Eraser()
     return {
-        "label": finder.labels,
-        "near": lambda asked: [depth.near(*given) for given in asked],
-        "fill": lambda asked: [eraser.fill(*given) for given in asked],
+        "label": finder.read,
+        "near": depth.near,
+        "fill": eraser.fill,
     }

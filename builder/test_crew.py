@@ -2,6 +2,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from crew import LIVES, Crew
@@ -14,7 +15,13 @@ def painter():
 
 
 def minds():
-    return {"twice": lambda asked: [2 * number for (number,) in asked], "die": first(lambda: ctypes.string_at(0)), "stuck": first(spin)}
+    return {"twice": lambda number: 2 * number, "die": first(lambda: ctypes.string_at(0)), "stuck": first(spin)}
+
+
+def counted():
+    with open(os.environ["CREW_LOADS"], "a") as file:
+        file.write(".")
+    return minds()
 
 
 def spin():
@@ -23,12 +30,12 @@ def spin():
 
 
 def first(trouble):
-    def answer(asked):
+    def answer():
         mark = Path(os.environ["CREW_TEST"])
         if not mark.exists():
             mark.touch()
             trouble()
-        return ["alive" for _ in asked]
+        return "alive"
 
     return answer
 
@@ -53,6 +60,48 @@ def test_a_crew_shares_one_mind_and_survives_its_death(tmp_path, monkeypatch):
     crew.give("hands", "trip", (), "trip")
     assert drain(crew) == {("burn", "burn"): "alive", ("double", "after"): 42, ("trip", "trip"): None}
     crew.leave()
+
+
+def slowly():
+    order = []
+    return {"label": lambda number: time.sleep(0.05) or order.append(number), "near": lambda: list(order)}
+
+
+def helper():
+    return {"labels": lambda desk, first: desk.many("label", [(number,) for number in range(first, first + 4)]) and None, "near": lambda desk: desk.ask("near")}
+
+
+def test_painters_are_served_before_the_labels_others_wait_for(tmp_path):
+    crew = Crew(helper, (), {"hands": (1, 5)}, slowly)
+    crew.give("hands", "near", (), "ready")
+    assert drain(crew) == {("near", "ready"): []}
+    for first in (0, 4, 8, 12):
+        crew.give("hands", "labels", (first,), first)
+    time.sleep(0.1)
+    crew.give("hands", "near", (), "soon")
+    assert len(drain(crew)["near", "soon"]) == 4
+    crew.leave()
+
+
+def loaded(file, count):
+    until = time.monotonic() + 20
+    while time.monotonic() < until and len(file.read_text()) < count:
+        time.sleep(0.05)
+    return len(file.read_text())
+
+
+def test_a_spare_mind_waits_unless_the_game_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("CREW_TEST", str(tmp_path / "died"))
+    for quiet, minds_loaded in ((False, [2, 3]), (True, [1, 2])):
+        loads = tmp_path / f"loads-{quiet}"
+        monkeypatch.setenv("CREW_LOADS", str(loads))
+        (tmp_path / "died").unlink(missing_ok=True)
+        crew = Crew(painter, (), {"hands": (1, 1)}, counted, quiet)
+        for count, (name, given) in zip(minds_loaded, (("double", (4,)), ("burn", ()))):
+            crew.give("hands", name, given, name)
+            assert drain(crew) == {(name, name): 8 if given else "alive"}
+            assert loaded(loads, count) == count
+        crew.leave()
 
 
 def test_a_mind_that_gets_stuck_is_replaced(tmp_path, monkeypatch):
