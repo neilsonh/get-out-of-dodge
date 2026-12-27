@@ -45,6 +45,9 @@ GRAY = 0.16
 COARSE = 2
 SOFT = 0.8
 SHADED = 0.6
+PAVABLE, STEEP = 0.2, 0.3
+SLOPES = 4
+CURBSIDE = 6
 BLURS = (2, 12, 60)
 TINT = 4
 HALF_WALK = 1.5
@@ -55,6 +58,7 @@ STREETS = MAINS | {"motorway", "residential", "unclassified", "living_street"}
 SHOVE = 5
 ASIDE = 0.6
 SHORE = 2
+ROADSIDE = 128
 GROWS = 0.35
 PLANTS = 8
 FILLET = 14
@@ -305,10 +309,21 @@ def shore(town, curbed, walk, grid, side):
     far = np.where(solid, -inward, outward) * CELL
     half = side // COARSE
     blocks = far[: half * COARSE, : half * COARSE].reshape(half, COARSE, half, COARSE).mean(axis=(1, 3))
-    return (128 + np.clip(blocks, -SHORE, SHORE) * 127 / SHORE).round().astype("uint8")
+    return (ROADSIDE + np.clip(blocks, -SHORE, SHORE) * 127 / SHORE).round().astype("uint8")
 
 
-def cover(colors, green, height, edge):
+def pavable(terrain, grid, edge):
+    side = len(edge)
+    soft = ndimage.gaussian_filter(terrain, SLOPES / grid)
+    grade = np.hypot(*np.gradient(soft, grid))
+    places = (np.arange(side) + 0.5) * (len(terrain) - 1) / side
+    share = np.clip((STEEP - grade) / (STEEP - PAVABLE), 0, 1)
+    share = ndimage.map_coordinates(share, np.meshgrid(places, places, indexing="ij"), order=1)
+    away = ndimage.distance_transform_edt(edge > ROADSIDE) * CELL * COARSE
+    return np.maximum(share, away < CURBSIDE)
+
+
+def cover(colors, green, height, edge, terrain, grid):
     top, low = colors.max(axis=0), colors.min(axis=0)
     gray = (top - low) / np.maximum(top, 1) < GRAY
     grass, paved = green.copy(), ~green & gray
@@ -322,8 +337,9 @@ def cover(colors, green, height, edge):
         blocks = mask[: side * COARSE, : side * COARSE].reshape(side, COARSE, side, COARSE).mean(axis=(1, 3))
         return (ndimage.gaussian_filter(blocks, SOFT) * 255).round().astype("uint8")
 
-    kinds = np.dstack([coarse(grass), coarse(paved), edge])
-    return Image.fromarray(kinds)
+    flat = coarse(paved)
+    flat = (flat * pavable(terrain, grid, edge)).round().astype("uint8")
+    return Image.fromarray(np.dstack([coarse(grass), flat, edge]))
 
 
 def tint(colors, height):
@@ -365,7 +381,8 @@ def main():
     tint(colors, height).save(target / "tint.jpg", quality=90)
     paved, road, walk = walks(town, lawn, grid, colors.mean(axis=0))
     edge = shore(town, road, walk, grid, colors.shape[1])
-    cover(colors, green, height, edge).save(target / "cover.png")
+    terrain = np.fromfile(target / "terrain.bin", "<f4").reshape(town["side"], town["side"])
+    cover(colors, green, height, edge, terrain, town["grid"]).save(target / "cover.png")
     shapely.prepare(road)
     built = roofed(town, height.shape[0], grid) if scan.exists() else None
     found = trees(height, green, built) if scan.exists() else None

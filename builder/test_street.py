@@ -1,7 +1,7 @@
 import numpy as np
 import shapely
 
-from street import crossings, curbside, local_grid, shore, walks
+from street import cover, crossings, curbside, local_grid, pavable, shore, walks
 
 GRID_SIDE = 400
 
@@ -64,3 +64,18 @@ def test_shore_measures_out_from_the_road_and_ignores_the_curb():
     assert lawn[2] < 128 < lawn[5] < lawn[6]
     assert curb[4] < 128 and curb[6] < 128
     assert curb[9] == 255
+
+
+def test_steep_ground_is_pavement_only_beside_a_street():
+    across = np.arange(101) * 2.0
+    hill = np.tile(np.clip(across - 100, 0, None) * 0.5, (101, 1)).astype("f4")
+    edge = np.full((200, 200), 255, "uint8")
+    edge[150:] = 0
+    share = pavable(hill, 2, edge)
+    assert share.shape == (200, 200)
+    assert share[:, :85].min() == 1
+    assert share[:140, 115:190].max() == 0
+    assert share[146:, 115:190].min() == 1
+    colors = np.full((3, 400, 400), 120, "f4")
+    kinds = np.asarray(cover(colors, np.zeros((400, 400), bool), None, edge, hill, 2))
+    assert kinds[100, 40, 1] == 255 and kinds[100, 160, 1] == 0 and kinds[..., 0].max() == 0
