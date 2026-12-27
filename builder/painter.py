@@ -8,6 +8,7 @@ from PIL import Image
 
 from album import detail
 from align import Roofline, agreed
+from balance import balanced, correction, road_color
 from clean import BURNT, MOVING, daytime, glimpsed, grayed, larger, prepared, tidied, wall_below
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
@@ -109,6 +110,7 @@ class Painter:
             return self.kept[photo["id"]]
         seen = Seen(photo, self.shelf.pixels(photo))
         seen.kinds = self.shelf.read(photo)
+        seen.pixels = seen.smaller[0] = balanced(seen.pixels, correction(road_color([(seen.crop(part), kinds) for part, kinds in seen.kinds.items()])))
         self.kept[photo["id"]] = seen
         if len(self.kept) > KEPT:
             self.kept.popitem(last=False)
