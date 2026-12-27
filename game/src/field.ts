@@ -11,6 +11,7 @@ const FAR = 65535
 const AHEAD = 10
 const POCKET = 600
 const SLIP = 8
+const OVER = 5
 
 export class Field {
   readonly cells: Uint8Array
@@ -162,6 +163,20 @@ export class Field {
     if (c < 0 || r < 0 || c >= WIDE || r >= WIDE) return Infinity
     const steps = this.steps[r * WIDE + c]
     return steps === FAR ? Infinity : steps
+  }
+
+  escape(x: number, z: number): Point | null {
+    if (this.distance(x, z) !== Infinity) return null
+    let [best, least]: [Point | null, number] = [null, OVER]
+    for (let dr = -OVER; dr <= OVER; dr++) {
+      for (let dc = -OVER; dc <= OVER; dc++) {
+        const spot: Point = [Math.floor(x + this.half) + dc + 0.5 - this.half, Math.floor(z + this.half) + dr + 0.5 - this.half]
+        const long = Math.hypot(spot[0] - x, spot[1] - z)
+        if (long >= least || this.distance(...spot) === Infinity || !this.clear(x, z, ...spot, WALL | BARRIER, 0)) continue
+        ;[best, least] = [spot, long]
+      }
+    }
+    return best
   }
 
   next(x: number, z: number): Point | null {

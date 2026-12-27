@@ -30,6 +30,7 @@ import { Field, WALL } from './field'
 import { wallColor } from './cladding'
 import { icon } from './icons'
 import { keep, settings } from './settings'
+import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
 import { addRim } from './rim'
 import { GUNS, shelve } from './goods'
@@ -174,6 +175,7 @@ player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2
 player.body.rotation.y = player.yaw + Math.PI
 
 await loaded(0.61)
+const under = surfaces({ size: data.size, side: cover?.image.width ?? 0, pixels: cover && pixelsOf(cover.image), paved: laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => false, lawn: pavement([laid?.lawns], data.size), road: (x, z) => roads.covers(x, z, 0) })
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
@@ -196,7 +198,7 @@ for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
   await loaded(0.62 + (0.1 * (i + 1)) / GUNS.length)
 }
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
 bustle.fill(player.position.x, player.position.z)
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
@@ -341,7 +343,7 @@ const slide = (name: 'sound' | 'mouse', apply: (value: number) => void) => {
 }
 slide('sound', (value) => sounds.volume(value))
 slide('mouse', (value) => (player.mouse = value))
-player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(loud, player.moving))
+player.strode = (kind, loud) => (kind === 'land' ? sounds.land() : sounds.step(loud, player.moving, under(player.position.x, player.position.z)))
 function setLight() {
   look.set(night)
   lamplight.set(night)

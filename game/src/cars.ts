@@ -45,6 +45,7 @@ const RIM = '#9a9da1'
 const LAMP = '#b4bfc7'
 const TAIL = '#8f1212'
 const PLATE = '#d8d8d0'
+export const BAR = [0.33, -0.2] as const
 const UNDER = 0.06
 
 interface Design {
@@ -116,7 +117,10 @@ const DESIGNS: Design[] = [
   },
 ]
 
-export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, tail: keys[1][3] - 0.19, nose: keys[keys.length - 2][3] - 0.17 }))
+export const POLICE = DESIGNS.push({ ...DESIGNS[1], share: 0 }) - 1
+const LETTERS = ['1110111010001110111011100', '1010101010000100100010000', '1110101010000100100011000', '1000101010000100100010000', '1000111011101110111011100']
+
+export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, tail: keys[1][3] - 0.19, nose: keys[keys.length - 2][3] - 0.17, bar: Math.max(...keys.map((key) => key[4])) + 0.13 }))
 
 function stations(design: Design, step: number) {
   const keys = design.keys.map((key) => [...key] as Key)
@@ -200,7 +204,8 @@ function shell(design: Design, step: number) {
         } else if (clear) glass.points.push(...faces.flat())
         else {
           paint.points.push(...faces.flat())
-          const shade = k < 2 ? UNDER : k === 5 && tall > 0.14 ? 0.12 : 1
+          const white = design !== DESIGNS[POLICE] || (z > -0.95 && z < 0.86 && k > 1) || k > 7
+          const shade = k < 2 ? UNDER : k === 5 && tall > 0.14 ? 0.12 : white ? 1 : 0.025
           for (let n = 0; n < 18; n++) paint.colors.push(shade)
         }
       }
@@ -370,9 +375,28 @@ function build(design: Design, close: boolean) {
     const [from, to] = design.bed
     trim.push(box(0, row(from)[3] + 0.02, (from + to) / 2, half * 1.78, 0.05, to - from, DARK))
   }
+  if (design === DESIGNS[POLICE]) trim.push(...patrol(row, front, close))
   const well = design.axles.map((z) => box(0, design.wheel + 0.12, z, half * 1.6, design.wheel * 1.5, design.wheel * 2.1, '#070708'))
   trim.push(...well)
   return { paint: body, glass: windows, trim: mergeGeometries(trim.map((part) => (part.index ? part.toNonIndexed() : part))), long: front - back, reach: design.axles[1], rolls }
+}
+
+function patrol(row: (z: number) => Key, front: number, close: boolean) {
+  const [top, nose] = [row(BAR[1])[4] + 0.09, row(front - 0.16)]
+  const parts = [
+    box(0, top - 0.04, BAR[1], 1.16, 0.05, 0.2, DARK),
+    ...[-1, 1].flatMap((side) => [box(side * 0.33, top + 0.03, BAR[1], 0.46, 0.1, 0.24, side > 0 ? '#c01818' : '#1838d0'), box(side * 0.3, nose[2] + 0.28, front + 0.09, 0.05, 0.5, 0.06, DARK)]),
+    box(0, nose[2] + 0.42, front + 0.1, 0.9, 0.05, 0.05, DARK),
+    box(0, nose[2] + 0.16, front + 0.1, 0.9, 0.05, 0.05, DARK),
+  ]
+  if (!close) return parts
+  const dot = 0.043
+  for (const side of [-1, 1]) {
+    LETTERS.forEach((line, i) => {
+      for (const { index, 0: run } of line.matchAll(/1+/g)) parts.push(box(side * (row(0)[1] + 0.006), 0.92 - i * dot * 1.25, -side * (index + run.length / 2 - line.length / 2) * dot, 0.012, dot * 1.25, run.length * dot, '#10131a'))
+    })
+  }
+  return parts
 }
 
 function speck(design: Design) {
@@ -560,7 +584,7 @@ export function addConvoy(scene: THREE.Scene, room = 32) {
       drivers.forEach((mesh, part) => {
         const tones = part ? SHIRTS : SKINS
         mesh.setMatrixAt(i, seated)
-        mesh.setColorAt(i, color.set(tones[who % tones.length]))
+        mesh.setColorAt(i, color.set(part && design === POLICE ? '#1b2334' : tones[who % tones.length]))
       })
     })
     for (const mesh of drivers) {

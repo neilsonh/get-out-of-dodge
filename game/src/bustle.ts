@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { addConvoy, DESIGNED, PAINTS } from './cars'
+import { addConvoy, BAR, DESIGNED, PAINTS, POLICE } from './cars'
 import { CAR, WALL, type Field } from './field'
 import type { Car } from './fleet'
 import { Locals, type Local } from './locals'
@@ -16,12 +16,15 @@ const [AROUND, SIDE] = [0.2, 9]
 const SETTLE = 9
 const [WIDE, DEEP, THROWN] = [4, 8, 13]
 const [BAIL, TOWED] = [1.6, 45]
+const RETIRED = 12
+const CIVIL = DESIGNED.slice(0, POLICE)
+const [BLINK, BRIGHT] = [5.5, 150]
 
 export interface Setting {
   x: number
   z: number
   calm: boolean
-  driven: { car: Car; x: number; z: number; angle: number } | null
+  driven: { car: Car; x: number; z: number; angle: number; speed: number } | null
   cops: Point[]
   camera: THREE.Camera
 }
@@ -92,16 +95,45 @@ export class Bustle {
   private alarm = 0
   private look = new THREE.Vector3()
   private left: Car[] = []
+  readonly beacons: Car[] = []
+  private hidden: (x: number, z: number) => boolean = () => true
+  private clock = 0
   onBail: (mover: Mover) => Car | null = () => null
   onTow: (car: Car) => void = () => undefined
 
   constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls) {
-    this.traffic = new Traffic(net, DESIGNED, PAINTS)
+    this.traffic = new Traffic(net, CIVIL, PAINTS)
     this.locals = new Locals(people, stops, shops, ground, field, walls)
     for (const { body } of people) scene.add(body)
     this.convoy = addConvoy(this.scene)
     this.lights = lamps(scene, 32)
     this.beams = beams(scene, 32)
+  }
+
+  dispatch(x: number, z: number, crew: number) {
+    return this.traffic.dispatch(POLICE, '#eceae4', DESIGNED[POLICE], crew, { x, z, walkers: [], driven: null, blocked: this.blocked, hidden: this.hidden }) !== null
+  }
+
+  retire(x: number, z: number, mine: Car | null) {
+    const old = this.beacons.find((car) => car === mine || (Math.hypot(car.x - x, car.z - z) > RETIRED && this.hidden(car.x, car.z)))
+    if (old) this.clear(old)
+    return old !== undefined
+  }
+
+  private clear(car: Car) {
+    this.onTow(car)
+    this.left = this.left.filter((other) => other !== car)
+    if (this.beacons.includes(car)) this.beacons.splice(this.beacons.indexOf(car), 1)
+  }
+
+  halt(mover: Mover) {
+    this.traffic.remove(mover)
+    this.walls.moving = this.walls.moving.filter(({ x, z }) => x !== mover.x || z !== mover.z)
+    const car = this.onBail(mover)
+    if (!car) return null
+    this.left.push(car)
+    this.beacons.push(car)
+    return car
   }
 
   private blocked = (x: number, z: number) => this.field.solid(x, z, WALL | CAR)
@@ -124,26 +156,23 @@ export class Bustle {
     this.locals.calm = calm
     camera.getWorldDirection(this.look)
     const flat = Math.hypot(this.look.x, this.look.z) || 1
-    const hidden = (px: number, pz: number) => {
+    this.clock += delta
+    const hidden = (this.hidden = (px: number, pz: number) => {
       const [dx, dz] = [px - camera.position.x, pz - camera.position.z]
       return (dx * this.look.x + dz * this.look.z) / (flat * (Math.hypot(dx, dz) || 1)) < AROUND || !this.field.clear(camera.position.x, camera.position.z, px, pz)
-    }
+    })
     const walkers: Bystander[] = this.locals.people.filter(({ standing }) => standing).map(({ position }) => ({ x: position.x, z: position.z, wide: 0.45 }))
     for (const [cx, cz] of cops) walkers.push({ x: cx, z: cz, wide: 0.5 })
     if (!driven) walkers.push({ x, z, wide: 0.7 })
-    this.traffic.update(delta, { x, z, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half }, blocked: this.blocked, hidden })
+    this.traffic.update(delta, { x, z, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half, speed: driven.speed }, blocked: this.blocked, hidden })
     if (!calm) {
-      for (const mover of this.traffic.movers.filter(({ still }) => still > BAIL)) {
+      for (const mover of this.traffic.movers.filter(({ still, chase }) => still > BAIL && !chase)) {
         this.pull(mover)
         const car = this.onBail(mover)
         if (car) this.left.push(car)
       }
     } else {
-      this.left = this.left.filter((car) => {
-        if (Math.hypot(car.x - x, car.z - z) < TOWED || !hidden(car.x, car.z)) return true
-        this.onTow(car)
-        return false
-      })
+      for (const car of [...this.left]) if (Math.hypot(car.x - x, car.z - z) > TOWED && hidden(car.x, car.z)) this.clear(car)
     }
     this.walls.moving = this.traffic.movers.filter((mover) => Math.hypot(mover.x - x, mover.z - z) < SOLID).map((mover) => ({ x: mover.x, z: mover.z, reach: mover.long / 2 + 1.5, points: this.corners(mover) }))
     this.locals.update(delta, x, z, hidden)
@@ -162,6 +191,25 @@ export class Bustle {
     const matrix = new THREE.Matrix4()
     const lamp = new THREE.Vector3()
     const turn = new THREE.Euler(0, 0, 0, 'YXZ')
+    const flash = (at: THREE.Matrix4) => {
+      const beat = Math.floor(this.clock * BLINK)
+      for (const side of [1, -1]) {
+        const lit = (beat + Number(side < 0)) % 2 === 0
+        if (!lit) continue
+        for (const across of [0.2, 0.46]) {
+          lamp.set(side * across, DESIGNED[POLICE].bar, BAR[1]).applyMatrix4(at)
+          spots.setXYZ(count, lamp.x, lamp.y, lamp.z)
+          if (side > 0) colors.setXYZ(count, 1.6, 0.1, 0.08)
+          else colors.setXYZ(count, 0.12, 0.25, 1.8)
+          count++
+        }
+      }
+    }
+    for (const { body } of this.beacons) {
+      if (!body || Math.hypot(body.position.x - x, body.position.z - z) > BRIGHT) continue
+      body.updateMatrix()
+      flash(body.matrix)
+    }
     this.convoy(
       this.traffic.movers.map((mover) => {
         const [fx, fz] = [Math.sin(mover.angle), Math.cos(mover.angle)]
@@ -180,6 +228,7 @@ export class Bustle {
             count++
           }
         }
+        if (mover.chase) flash(matrix)
         return { design: mover.design, color: mover.color, matrix: matrix.clone(), away: Math.hypot(mover.x - x, mover.z - z), far: mover.far, who: mover.id }
       }),
     )
@@ -229,7 +278,7 @@ export class Bustle {
 
   stopped(x: number, z: number, reach: number) {
     const mover = this.traffic.nearest(x, z, reach)
-    return mover && mover.speed < 2.5 ? mover : null
+    return mover && !mover.chase && mover.speed < 2.5 ? mover : null
   }
 
   pull(mover: Mover) {

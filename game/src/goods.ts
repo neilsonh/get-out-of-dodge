@@ -96,7 +96,7 @@ export const DISGUISE = 10
 
 export const PERKS: Record<Perk, string> = { tough: 'Double health', quick: 'Fast reload', rapid: 'Rapid fire', wind: 'Long sprint', numb: 'A third less damage' }
 
-export const REWARD = { hit: 10, kill: 60, head: 100, melee: 130 }
+export const REWARD = { hit: 10, run: 20, kill: 60, head: 100, melee: 130 }
 export const BOX = 950
 
 export interface Good {

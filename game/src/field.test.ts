@@ -74,3 +74,16 @@ test('hiding in a gap too narrow for the path grid still leaves a way to you', (
   assert.ok(field.distance(40, -30) < Infinity)
   assert.ok(field.next(0, -20))
 })
+
+test('someone boxed in by parked cars gets over them but never through a wall', () => {
+  const cars = [box(-3, -3, 3, -2), box(-3, 2, 3, 3), box(-3, -3, -2, 3), box(2, -3, 3, 3)]
+  const field = new Field(100, [], cars)
+  field.toward(20, 0)
+  assert.equal(field.next(0, 0), null)
+  const out = field.escape(0, 0)
+  assert.ok(out && field.next(...out) && Math.hypot(...out) < 5)
+  assert.equal(field.escape(10, 0), null)
+  const walled = new Field(100, cars, [])
+  walled.toward(20, 0)
+  assert.equal(walled.escape(0, 0), null)
+})

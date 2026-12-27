@@ -2,7 +2,7 @@ import type { Icon } from './icons'
 import * as THREE from 'three'
 import { Cop, type Kind, type Target } from './cops'
 import type { Shop } from './doors'
-import type { Field } from './field'
+import { WALL, type Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
 import { clearance, outrun } from './flank'
@@ -19,7 +19,8 @@ import { Effects, type Brass } from './effects'
 import { line, Raids } from './raid'
 import { Throws } from './thrown'
 import type { Person } from './person'
-import { Fleet, type Car } from './fleet'
+import { Fleet, toughness, type Car } from './fleet'
+import { overlaps } from './crowd'
 import { slotAt, steer, type Slot } from './wheel'
 import type { Parked } from './cars'
 import type { Pumps } from './pumps'
@@ -35,6 +36,7 @@ import type { Local } from './locals'
 import { Mouths } from './mouth'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
+import type { Surface } from './surface'
 import type { Ground, Point, Road } from './town'
 
 export interface Prompt {
@@ -63,6 +65,12 @@ const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
 const STEPS = 22
 const SCREAMS = 35
+const POWERFUL = 45
+const [AGAIN, RAMMED, BATTERED] = [0.6, 0.7, 4]
+const [SMOKING, SEEN] = [0.5, 90]
+const PATROLS = { chance: 0.28, chased: 0.6, parked: 5 }
+const [WARNED, LEAST] = [0.75, 6]
+const OUT = 1
 const TAP = 0.15
 const CHOICES = 12
 const EXPOSED = 45
@@ -87,6 +95,7 @@ export interface World {
   cars: Parked[]
   size: number
   bustle: Bustle
+  under: (x: number, z: number) => Surface
   police: Police
 }
 
@@ -253,6 +262,13 @@ export class Game {
   private throwing = 0
   private readonly mouths = new Mouths()
   private wail = 0
+  private rolled = false
+  private clock = 0
+  private climbing: { car: Car; seat: number; left: number }[] = []
+  private bumped = new Map<Cop, number>()
+  private rammed = 0
+  private fumes = 0
+  private hurtCars = new Set<Car>()
   private readonly passing = { L: new Passing(), R: new Passing() }
   private gripped: Thrown | null = null
   private hand = { frag: modelThrown('frag'), flash: modelThrown('flash'), strike: modelThrown('strike') }
@@ -301,7 +317,14 @@ export class Game {
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
     world.bustle.onBail = (mover) => this.fleet.adopt(mover)
-    world.bustle.onTow = (car) => car !== this.fleet.mine && this.fleet.tow(car)
+    world.bustle.onTow = (car) => {
+      if (car === this.fleet.mine) return
+      this.hurtCars.delete(car)
+      this.fleet.tow(car)
+    }
+    world.bustle.traffic.onStop = ({ x, z }) => sounds.screech({ x, y: world.ground.at(x, z), z })
+    world.bustle.traffic.onArrive = (mover) => this.unload(mover)
+    world.bustle.traffic.onLost = (crew) => (this.rounds.waiting += this.rounds.phase === 'round' ? crew : 0)
     this.known = [player.position.x, player.position.z]
     this.street = roads.flatMap(({ points }) =>
       points.slice(1).flatMap((b, i) => {
@@ -319,6 +342,10 @@ export class Game {
 
   get standing() {
     return this.cops.filter((cop) => cop.standing && !cop.post).length
+  }
+
+  private get aboard() {
+    return this.climbing.length + this.world.bustle.traffic.chasing.reduce((sum, { chase }) => sum + chase!.crew, 0)
   }
 
   get watched() {
@@ -343,7 +370,7 @@ export class Game {
   pack(night: boolean): Pack {
     const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night }
   }
 
   unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first }: Pack) {
@@ -481,6 +508,7 @@ export class Game {
     if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
     if (this.jackable) return { key: 'E', icons: ['car', 'cops'], label: 'Take car' }
     const car = this.fleet.near(x, z)
+    if (car && car.health <= 0) return { icons: ['car', 'close'], label: 'Wrecked', lacking: true }
     if (car) return car.locked ? { key: 'E', icons: ['car', 'lock'], label: 'Break into car' } : { key: 'E', icons: ['car'], note: car.known ? `${Math.floor(car.gas)} mi` : undefined, label: 'Drive', lacking: car.known && car.gas < 1 }
     return Math.max(Math.abs(x), Math.abs(z)) > this.world.player.limit - BESIDE ? { icons: ['car', 'way'], label: 'Leave by car', lacking: true } : null
   }
@@ -592,6 +620,7 @@ export class Game {
   }
 
   private board(car: Car) {
+    if (car.health <= 0) return sounds.empty()
     if (car.locked) {
       this.forcing = { car, left: PRY }
       return sounds.crank()
@@ -650,7 +679,7 @@ export class Game {
     const { fleet } = this
     const { x, z } = player.position
     const cops = this.cops.filter(({ standing }) => standing).map(({ position }): Point => [position.x, position.z])
-    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn }, cops, camera })
+    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera })
     if (this.driving || !delta) return
     const struck = bustle.shove(player.position)
     if (!struck || this.dented > 0) return
@@ -700,35 +729,46 @@ export class Game {
     this.firing = false
     player.breathe(false, delta)
     const dry = fleet.driving!.gas <= 0
+    this.rammed = Math.max(0, this.rammed - delta)
+    this.warn()
+    this.ram()
     const crash = fleet.drive(delta, this.filling || this.leaving ? HALT : this.pedals.read(player.keys), this.pedal)
     if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
       this.world.bustle.bump(fleet.at.x + Math.sin(fleet.turn) * 2.6 * Math.sign(fleet.speed), fleet.at.z + Math.cos(fleet.turn) * 2.6 * Math.sign(fleet.speed))
-      sounds.thud()
+      sounds.smash(Math.min(1, crash / 16))
       player.shake = 1
     }
     if (dent(crash) > 0 && this.dented <= 0) {
       this.dented = 0.8
       this.take('crash', dent(crash))
+      this.damage(dent(crash) * 35)
     }
-    sounds.engine(delta && fleet.driving!.gas > 0 ? Math.abs(fleet.speed) / 23 : null)
+    sounds.engine(delta && fleet.driving!.gas > 0 && fleet.driving!.health > 0 ? Math.abs(fleet.speed) / 23 : null)
+    sounds.skid(delta ? fleet.slip : 0, this.world.under(fleet.at.x, fleet.at.z))
     player.position.copy(fleet.at)
     player.moving = Math.abs(fleet.speed) > 5
     if (Math.abs(fleet.speed) > 3) {
       const [fx, fz] = [Math.sin(fleet.turn), Math.cos(fleet.turn)].map((part) => part * Math.sign(fleet.speed))
       for (const cop of this.cops) {
-        if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z)) continue
+        if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z) || (this.bumped.get(cop) ?? 0) > this.clock) continue
         const fast = Math.abs(fleet.speed)
         this.pockets.disguise = 0
         sounds.thud()
-        this.wound(cop, fast * 110, REWARD.kill, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
-        fleet.speed *= 0.94
+        this.bumped.set(cop, this.clock + AGAIN)
+        const heavy = cop.kind !== 'patrol'
+        this.wound(cop, fast * POWERFUL, REWARD.run, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
+        if (cop.standing) cop.stagger(1.2)
+        player.shake = Math.max(player.shake, 0.6)
+        this.damage((3 + fast * 0.35) * (heavy ? 1.6 : 1))
+        fleet.speed *= cop.standing ? 0.5 : heavy ? 0.6 : 0.8
       }
       for (const local of this.world.bustle.locals.people) {
         if (!local.standing || !fleet.runs(local.position.x, local.position.z)) continue
         this.pockets.disguise = 0
         sounds.thud()
         this.strike(local, new THREE.Vector3(fx, 0, fz))
+        this.damage(4)
       }
     }
     if (!fleet.gone) return this.leaving && fleet.slow ? this.alight() : undefined
@@ -737,6 +777,106 @@ export class Game {
     player.frozen = true
     this.towns++
     this.onAway(this.pack(false))
+  }
+
+  private damage(much: number) {
+    const car = this.fleet.driving
+    if (!car || car.health <= 0) return
+    car.health = Math.max(0, car.health - much)
+    if (car.health < toughness(car.design) * SMOKING) this.hurtCars.add(car)
+    if (car.health > 0) return
+    this.pedals.release()
+    this.leaving = true
+    sounds.engine(null)
+    sounds.crank()
+    this.effects.dazzle(this.nose(car))
+    this.say('Car wrecked', 'car')
+  }
+
+  private nose({ x, z, angle, long }: Car) {
+    return new THREE.Vector3(x + Math.sin(angle) * long * 0.36, this.world.ground.at(x, z) + 1.1, z + Math.cos(angle) * long * 0.36)
+  }
+
+  private smoke(delta: number) {
+    if ((this.fumes -= delta) > 0) return
+    this.fumes = 0.13
+    const { x, z } = this.world.player.position
+    for (const car of this.hurtCars) {
+      const at = this.nose(car)
+      if (Math.hypot(at.x - x, at.z - z) > SEEN) continue
+      const share = car.health / (toughness(car.design) * SMOKING)
+      this.effects.puff(at, { color: share > 0.5 ? '#b9b6b0' : share > 0 ? '#5d5a56' : '#24211f', from: 0.25, to: 1.5 + (1 - share), life: 1.5, strong: 0.25 + (1 - share) * 0.4, wild: 0.6, rise: 1.7 })
+      if (share <= 0) this.effects.puff(at, { color: '#ff8a34', from: 0.5, to: 0.15, life: 0.35, strong: 0.8, wild: 0.7, rise: 1.4, hot: true })
+    }
+  }
+
+  private warn() {
+    const { fleet } = this
+    if (Math.abs(fleet.speed) < LEAST) return
+    const way = Math.sign(fleet.speed)
+    const [fx, fz] = [Math.sin(fleet.turn) * way, Math.cos(fleet.turn) * way]
+    const { long, half } = fleet.driving!
+    for (const cop of this.cops) {
+      if (!cop.standing || cop.post) continue
+      const [dx, dz] = [cop.position.x - fleet.at.x, cop.position.z - fleet.at.z]
+      const [ahead, aside] = [dx * fx + dz * fz, dx * fz - dz * fx]
+      if (ahead < long / 2 || ahead > long / 2 + Math.abs(fleet.speed) * WARNED || Math.abs(aside) > half + 0.7) continue
+      const side = Math.sign(aside) || 1
+      cop.dodge(fz * side, -fx * side)
+    }
+  }
+
+  private ram() {
+    const { fleet } = this
+    const { bustle, player } = this.world
+    if (this.rammed > 0) return
+    const { long, half } = fleet.driving!
+    const mine = { x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, long: long + 0.5, half: half + 0.25 }
+    const hit = bustle.traffic.chasing.find((mover) => overlaps(mine, mover))
+    if (!hit) return
+    this.rammed = RAMMED
+    const [vx, vz] = [Math.sin(hit.angle) * hit.speed - Math.sin(fleet.turn) * fleet.speed, Math.cos(hit.angle) * hit.speed - Math.cos(fleet.turn) * fleet.speed]
+    const hard = Math.hypot(vx, vz)
+    if (hard < 1.5) return
+    fleet.speed += (vx * Math.sin(fleet.turn) + vz * Math.cos(fleet.turn)) * 0.4
+    hit.speed *= 0.6
+    player.shake = Math.max(player.shake, Math.min(2, hard / 8))
+    sounds.smash(Math.min(1, 0.35 + hard / 18))
+    this.damage(3 + hard * 0.7)
+    if (++hit.chase!.hits >= BATTERED) this.unload(hit)
+  }
+
+  private unload(mover: Mover) {
+    const crew = mover.chase!.crew
+    const car = this.world.bustle.halt(mover)
+    if (!car) return
+    for (let seat = 0; seat < crew; seat++) this.climbing.push({ car, seat, left: 0.25 + seat * 0.3 })
+  }
+
+  private climb(delta: number) {
+    for (const rider of this.climbing) rider.left -= delta
+    const { field, ground, walls } = this.world
+    for (const { car, seat } of this.climbing.filter(({ left }) => left <= 0)) {
+      const { x, z, angle, half } = car
+      const [fx, fz] = [Math.sin(angle), Math.cos(angle)]
+      const at = (side: number, along: number, out: number): Point => [x + fz * side * out + fx * along, z - fx * side * out + fz * along]
+      const side = seat % 2 ? -1 : 1
+      const along = seat < 2 ? 0.35 : -0.6
+      const way = [side, -side].find((one) => {
+        const spot = at(one, along, half + OUT)
+        return !field.solid(...spot, WALL) && walls.clear(...spot, 0.35) && field.distance(...spot) !== Infinity
+      })
+      const cop = way && this.enlist()
+      if (!way || !cop) {
+        if (this.rounds.phase === 'round') this.rounds.waiting++
+        continue
+      }
+      const [from, to] = [at(way, along, half * 0.5), at(way, along, half + OUT)]
+      cop.arrive(from[0], ground.floor(...from), from[1])
+      cop.step(from, to)
+      sounds.door({ x: to[0], y: ground.at(...to) + 1, z: to[1] })
+    }
+    this.climbing = this.climbing.filter(({ left }) => left > 0)
   }
 
   use() {
@@ -1085,13 +1225,21 @@ export class Game {
     this.think = 0
     player.stamina = 1
     this.powered = this.rebuilt = 0
+    this.rolled = false
     this.loot.clearSupplies()
     if (!this.siren(2.2)) sounds.siren()
   }
 
   update(delta: number) {
     this.lapse = delta
+    this.clock += delta
     this.mouths.update(delta)
+    this.climb(delta)
+    this.smoke(delta)
+    const { chasing } = this.world.bustle.traffic
+    sounds.wails(delta && !this.stopped ? chasing.filter(({ chase }) => !chase!.stopping).slice(0, 3).map(({ id, x, z }) => ({ id, x, z, y: this.world.ground.at(x, z) + 1.5 })) : [])
+    if (!this.driving || !delta) sounds.skid(0)
+    if (chasing.length) this.wail = Math.max(this.wail, 9)
     if (this.rounds.phase === 'round' && (this.wail -= delta) < 0) this.siren(1.1)
     const { player, field, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
@@ -1144,7 +1292,7 @@ export class Game {
     this.barriers.update(delta)
     this.nailing -= delta
     if (this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
-    const event = this.rounds.update(delta, this.standing)
+    const event = this.rounds.update(delta, this.standing + this.aboard)
     if (event === 'began') this.start()
     if (event === 'send' && !this.send()) this.rounds.waiting++
     if (event === 'survived') this.rest()
@@ -1170,6 +1318,8 @@ export class Game {
       for (const cop of this.cops) {
         if (this.rounds.phase !== 'round' || !cop.standing || cop.post) continue
         const away = Math.hypot(cop.position.x - player.position.x, cop.position.z - player.position.z)
+        const over = cop.boxed && field.escape(cop.position.x, cop.position.z)
+        if (over) cop.vault(over)
         const lost = cop.lost(0.25) && away > 3 && !field.clear(cop.position.x, cop.position.z, player.position.x, player.position.z)
         if (away < LOST && !lost) continue
         cop.leave()
@@ -1197,7 +1347,7 @@ export class Game {
       }
       const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
       const step = cop.steps(delta)
-      if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step)
+      if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step, this.world.under(cop.position.x, cop.position.z))
       if (cop.winds()) {
         sounds.windup(cop.position)
         if (this.mouths.speak('effort')) sounds.shout('effort', cop.position, cop.voice)
@@ -1215,7 +1365,11 @@ export class Game {
         cop.again(this.grace)
         continue
       }
-      this.take(blow.harm, (this.driving ? 0.35 : 1) * wave(this.rounds.level).strike.share, blow.from)
+      if (this.driving) {
+        this.damage(5)
+        sounds.smash(0.35)
+      }
+      this.take(blow.harm, (this.driving ? 0.5 : 1) * wave(this.rounds.level).strike.share, blow.from)
     }
     if (this.driving) {
       this.ride(delta)
@@ -1284,16 +1438,40 @@ export class Game {
     sounds.rise()
   }
 
-  private send() {
-    const { field, ground, player, stations } = this.world
+  private enlist() {
     const { health, runners, walk, run, shield, swat, strike } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(PATROL + RIOT, PATROL + RIOT + SWAT)) : undefined
     const riot = !heavy && luck < swat + shield ? free(this.cops.slice(PATROL, PATROL + RIOT)) : undefined
     const cop = heavy ?? riot ?? free(this.cops.slice(0, PATROL))
+    if (!cop) return null
     const kind: Kind = heavy ? 'swat' : riot ? 'shield' : 'patrol'
-    if (!cop) return false
+    return {
+      step: (from: Point, to: Point) => cop.step(from, to),
+      arrive: (x: number, y: number, z: number) => {
+        cop.arrive(x, y, z, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
+        cop.strike = strike
+      },
+    }
+  }
+
+  private roll() {
+    const { bustle, player } = this.world
+    const { level, waiting } = this.rounds
+    const { chasing } = bustle.traffic
+    if (chasing.length >= (level < 4 ? 1 : level < 8 ? 2 : 3) || (bustle.beacons.length >= PATROLS.parked && !bustle.retire(player.position.x, player.position.z, this.fleet.mine))) return false
+    if (this.rolled && Math.random() > (this.driving ? PATROLS.chased : PATROLS.chance)) return false
+    const crew = Math.min(1 + waiting, level < 5 ? 2 : 3)
+    if (!bustle.dispatch(player.position.x, player.position.z, crew)) return false
+    this.rounds.waiting -= crew - 1
+    this.rolled = true
+    return true
+  }
+
+  private send() {
+    if (this.roll()) return true
+    const { field, ground, player, stations } = this.world
     const { x, z } = player.position
     const fair = ([sx, sz]: Point) => {
       const away = Math.hypot(sx - x, sz - z)
@@ -1310,8 +1488,9 @@ export class Game {
     const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
     const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
     const [sx, sz] = station[0] ?? (hidden.length ? hidden : shuffled).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
-    cop.arrive(sx, ground.floor(sx, sz), sz, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
-    cop.strike = strike
+    const cop = this.enlist()
+    if (!cop) return false
+    cop.arrive(sx, ground.floor(sx, sz), sz)
     return true
   }
 

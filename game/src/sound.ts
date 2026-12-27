@@ -3,6 +3,7 @@ import type { Harm } from './harm'
 import { SHOTS, type Gun, type Voice } from './goods'
 import type { Beat } from './reload'
 import { settings } from './settings'
+import type { Surface } from './surface'
 
 let context: AudioContext | null = null
 let hiss: AudioBuffer | null = null
@@ -15,6 +16,9 @@ let dull: BiquadFilterNode | null = null
 let room: GainNode | null = null
 let air: { rumble: GainNode; wind: GainNode; gust: BiquadFilterNode; next: number } | null = null
 
+let tires: { gain: GainNode; tone: BiquadFilterNode; voices: OscillatorNode[] } | null = null
+const wails = new Map<number, { source: AudioBufferSourceNode; gain: GainNode; place: PannerNode }>()
+
 interface Spot {
   x: number
   y: number
@@ -26,7 +30,8 @@ let heard = { at: 0, time: 0 }
 
 function renew() {
   const old = context
-  context = hiss = master = output = street = drone = motor = dull = room = air = null
+  context = hiss = master = output = street = drone = motor = dull = room = air = tires = null
+  wails.clear()
   stale = false
   heard = { at: performance.now(), time: 0 }
   ready()
@@ -154,6 +159,36 @@ function knock(loud: number, long: number, tone: number, sweep: number, at: Spot
   source.start(when, Math.random() * 0.5, long)
 }
 
+function rubber(audio: AudioContext, out: AudioNode) {
+  const tone = new BiquadFilterNode(audio, { type: 'bandpass', frequency: 1200, Q: 1.6 })
+  const grit = new AudioBufferSourceNode(audio, { buffer: hiss, loop: true })
+  const shake = new GainNode(audio, { gain: 260 })
+  const voices = [640, 815, 1010].map((frequency) => new OscillatorNode(audio, { type: 'sawtooth', frequency }))
+  grit.connect(new GainNode(audio, { gain: 0.5 })).connect(tone)
+  grit.connect(new BiquadFilterNode(audio, { type: 'lowpass', frequency: 90 })).connect(shake)
+  for (const voice of voices) {
+    shake.connect(voice.frequency)
+    voice.connect(new GainNode(audio, { gain: 0.22 })).connect(tone)
+    voice.start()
+  }
+  grit.start()
+  voices[0].onended = () => grit.stop()
+  tone.connect(out)
+  return { tone, voices }
+}
+
+function ground(on: Surface, loud: number, at: Spot | null = null) {
+  const brush = (share: number, long: number, tone: number, sweep: number, after: number, type: BiquadFilterType) => (at ? knock(loud * share, long, tone * vary(0.15), sweep, at, after, type) : burst(loud * share, long, tone * vary(0.15), { type, sweep, after }))
+  if (on === 'grass') {
+    brush(0.5, 0.13, 2300, 1100, 0, 'bandpass')
+    brush(0.35, 0.1, 3400, 1900, 0.05, 'bandpass')
+    brush(0.6, 0.07, 260, 110, 0, 'lowpass')
+    return
+  }
+  brush(0.7, 0.06, 420, 140, 0, 'lowpass')
+  for (let i = 0; i < 4; i++) brush(0.28 + Math.random() * 0.3, 0.025, 1500 + Math.random() * 1900, 1200, 0.008 + i * 0.022 * vary(0.4), 'bandpass')
+}
+
 const vary = (much: number) => 1 - much + Math.random() * much * 2
 
 const click = (after: number, tone = 2600, loud = 0.35) => (burst(loud, 0.035, tone, { type: 'bandpass', after }), burst(loud * 0.6, 0.02, tone * 1.9, { type: 'bandpass', after: after + 0.012 }))
@@ -199,13 +234,19 @@ export const sounds = {
   hit: () => clip('punch', { loud: 0.8, rate: 1.15 * vary(0.06) }) ? note(210, 85, 0.06, 0.2) : (burst(1.5, 0.08, 1700, { sweep: 380 }), note(190, 70, 0.09, 0.8)),
   head: () => (burst(0.6, 0.06, 3200, { sweep: 700 }), note(1250, 760, 0.07, 0.2, 'triangle'), note(180, 60, 0.09, 0.4)),
   down: () => (burst(0.5, 0.16, 520, { after: 0.2, sweep: 140 }), note(120, 42, 0.18, 0.5, 'sine', 0.2)),
-  step: (loud: number, running = false) => {
+  step: (loud: number, running = false, on: Surface = 'hard') => {
+    if (on !== 'hard') {
+      ground(on, 1.2 * loud)
+      if (running) note(80 * vary(0.08), 44, 0.07, 0.24 * loud)
+      return
+    }
     if (!clip('step', { loud: 0.5 * loud, rate: vary(0.06) * (running ? 0.94 : 1) })) burst(1.6 * loud, 0.09, 700 + Math.random() * 300, { sweep: 200 })
     if (!running) return
     note(88 * vary(0.08), 46, 0.07, 0.3 * loud)
     burst(0.14, 0.13, 1700 * vary(0.2), { type: 'bandpass', sweep: 800, after: 0.05 })
   },
-  tread: (at: Spot, loud: number) => {
+  tread: (at: Spot, loud: number, on: Surface = 'hard') => {
+    if (on !== 'hard') return ground(on, 3.4 * loud, at)
     if (!clip('step', { loud: 1.1 * loud, rate: 0.86 * vary(0.07), at, echo: 0.12 })) knock(3 * loud, 0.09, 520 * vary(0.2), 160, at)
     knock(0.5 * loud, 0.05, 3600 * vary(0.2), 2600, at, 0.04)
   },
@@ -237,6 +278,77 @@ export const sounds = {
     source.start(now)
     source.stop(now + long)
     return true
+  },
+  screech: (at: Spot) => {
+    const audio = ready()
+    const now = audio.currentTime
+    const place = new PannerNode(audio, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 6, rolloffFactor: 1.1, positionX: at.x, positionY: at.y, positionZ: at.z })
+    const gain = new GainNode(audio, { gain: 0 })
+    gain.gain.linearRampToValueAtTime(1.3, now + 0.06)
+    gain.gain.setValueAtTime(1.3, now + 0.8)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5)
+    const { tone, voices } = rubber(audio, gain)
+    tone.frequency.setValueAtTime(1500, now)
+    tone.frequency.linearRampToValueAtTime(980, now + 1.4)
+    voices.forEach((voice, i) => {
+      voice.frequency.linearRampToValueAtTime(voice.frequency.value * (0.72 + i * 0.03), now + 1.4)
+      voice.stop(now + 1.6)
+    })
+    gain.connect(place).connect(master!)
+    gain.connect(new GainNode(audio, { gain: 0.15 })).connect(street!)
+    knock(2.4, 0.12, 500, 120, at, 1.35)
+  },
+  skid: (level: number, on: Surface = 'hard') => {
+    if (!tires && level < 0.05) return
+    const audio = ready()
+    if (!tires) {
+      const gain = new GainNode(audio, { gain: 0 })
+      gain.connect(master!)
+      tires = { gain, ...rubber(audio, gain) }
+    }
+    const now = audio.currentTime
+    const rough = on !== 'hard'
+    tires.gain.gain.setTargetAtTime(level < 0.05 ? 0 : 0.1 + level * 0.32, now, level < 0.05 ? 0.09 : 0.04)
+    tires.tone.frequency.setTargetAtTime(rough ? 420 : 1000 + level * 700, now, 0.05)
+    tires.voices.forEach((voice, i) => voice.frequency.setTargetAtTime(rough ? 40 : [640, 815, 1010][i] * (0.86 + level * 0.24), now, 0.05))
+  },
+  wails: (cars: (Spot & { id: number })[]) => {
+    if (!context || (!cars.length && !wails.size)) return
+    const audio = ready()
+    const now = audio.currentTime
+    for (const { id, x, y, z } of cars) {
+      let wail = wails.get(id)
+      if (!wail) {
+        const chosen = pick('siren')
+        if (!chosen) return
+        const source = new AudioBufferSourceNode(audio, { buffer: chosen.buffer, loop: true, loopStart: 0.1, loopEnd: chosen.buffer.duration - 0.1 })
+        const gain = new GainNode(audio, { gain: 0 })
+        const place = new PannerNode(audio, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 12, rolloffFactor: 1.2, positionX: x, positionY: y, positionZ: z })
+        source.connect(gain).connect(place).connect(master!)
+        gain.connect(new GainNode(audio, { gain: 0.05 })).connect(street!)
+        source.start(now, Math.random())
+        gain.gain.setTargetAtTime(0.6, now, 0.5)
+        wail = { source, gain, place }
+        wails.set(id, wail)
+      }
+      wail.place.positionX.setTargetAtTime(x, now, 0.03)
+      wail.place.positionY.setTargetAtTime(y, now, 0.03)
+      wail.place.positionZ.setTargetAtTime(z, now, 0.03)
+    }
+    for (const [id, { source, gain }] of wails) {
+      if (cars.some((car) => car.id === id)) continue
+      gain.gain.cancelScheduledValues(now)
+      gain.gain.setTargetAtTime(0, now, 0.18)
+      source.stop(now + 1.2)
+      wails.delete(id)
+    }
+  },
+  door: (at: Spot) => (knock(6, 0.09, 700, 180, at), knock(2, 0.03, 2600, 1500, at, 0.02)),
+  smash: (loud: number) => {
+    burst(1.8 * loud, 0.22, 1500, { sweep: 160, echo: 0.3 })
+    note(95, 34, 0.24, 1.4 * loud)
+    for (let i = 0; i < 5; i++) burst(0.3 * loud, 0.05, 2600 + Math.random() * 2600, { type: 'bandpass', after: 0.03 + Math.random() * 0.22 })
+    clip('metal', { loud: 0.9 * loud, rate: 0.7 * vary(0.1) })
   },
   windup: (at: Spot) => knock(1.4, 0.2, 600, 2100, at, 0.05, 'bandpass'),
   field: (at: Spot, ahead: Spot, open: number) => {

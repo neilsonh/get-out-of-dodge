@@ -20,6 +20,10 @@ const [GRIP, TREAD] = [12, 14]
 const [STANDS, RUNS] = [0.6, 3.4]
 const CHOPS = 1.1
 const HEARD = 20
+const NIMBLE = 0.45
+const LEAP = { pace: 7, lasts: 0.45, again: 2.5 }
+const STEPPING = 0.55
+const VAULT = { pace: 4.5, high: 1.05, after: 1.2 }
 const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
@@ -155,6 +159,10 @@ export class Cop {
   private walked = 0
   private quiet = 0
   voice = 1
+  private nimble = false
+  private leap: { x: number; z: number; left: number } | null = null
+  private leapt = 0
+  private exit: { from: Point; to: Point; left: number; long: number; high: number } | null = null
   private began = false
   private last: Point = [0, 0]
   private lying = 0
@@ -202,6 +210,9 @@ export class Cop {
     this.clock = Infinity
     this.board = null
     this.quiet = Math.random() * 2
+    this.nimble = kind === 'patrol' && Math.random() < NIMBLE
+    this.leap = this.exit = null
+    this.leapt = 0
     this.voice = 0.84 + Math.random() * 0.18
     this.swung = this.waited = this.yielding = this.called = 0
     this.going = [0, 0]
@@ -215,6 +226,32 @@ export class Cop {
     body.visible = true
     body.rotation.set(0, 0, 0, 'YXZ')
     body.position.copy(this.position)
+  }
+
+  get boxed() {
+    return this.still > VAULT.after && !this.exit && this.dazed <= 0 && this.winding <= 0
+  }
+
+  vault(to: Point) {
+    const from: Point = [this.position.x, this.position.z]
+    this.step(from, to, Math.max(STEPPING, Math.hypot(to[0] - from[0], to[1] - from[1]) / VAULT.pace), VAULT.high)
+  }
+
+  step(from: Point, to: Point, long = STEPPING, high = 0) {
+    this.exit = { from, to, left: long, long, high }
+    this.still = 0
+    this.position.set(from[0], this.position.y, from[1])
+    this.person.body.rotation.y = Math.atan2(to[0] - from[0], to[1] - from[1])
+    this.person.body.position.copy(this.position)
+    this.wait = this.rooted = 0
+  }
+
+  dodge(x: number, z: number) {
+    if (!this.nimble || this.leapt > 0 || this.dazed > 0 || this.exit) return false
+    this.leap = { x, z, left: LEAP.lasts }
+    this.leapt = LEAP.again
+    this.winding = 0
+    return true
   }
 
   stagger(time: number) {
@@ -581,6 +618,21 @@ export class Cop {
       if (this.lying > LYING) this.leave()
       return null
     }
+    if (this.exit) {
+      const { from, to, long, high } = this.exit
+      this.exit.left -= delta
+      const share = 1 - Math.max(0, this.exit.left) / long
+      const ease = share * share * (3 - 2 * share)
+      this.position.set(from[0] + (to[0] - from[0]) * ease, 0, from[1] + (to[1] - from[1]) * ease)
+      this.position.y = ground.floor(this.position.x, this.position.z) + Math.sin(share * Math.PI) * high
+      if (this.exit.left <= 0) this.exit = null
+      this.last = [this.position.x, this.position.z]
+      body.position.copy(this.position)
+      this.person.update(delta, 'walk', 2.4)
+      this.carry()
+      return null
+    }
+    this.leapt = Math.max(0, this.leapt - delta)
     if (this.dazed > 0) {
       this.dazed -= delta
       body.position.copy(this.position)
@@ -608,7 +660,12 @@ export class Cop {
     this.wait -= delta
     this.rooted -= delta
     this.flinch -= delta
-    if (this.winding > 0) {
+    if (this.leap) {
+      const { x, z } = this.leap
+      this.walk([this.position.x + x * 3, this.position.z + z * 3], LEAP.pace, delta, [])
+      walking = true
+      if ((this.leap.left -= delta) <= 0) this.leap = null
+    } else if (this.winding > 0) {
       const { board } = this
       this.turn(board ? Math.atan2(board[0] - this.position.x, board[1] - this.position.z) : facing, delta)
       this.winding -= delta

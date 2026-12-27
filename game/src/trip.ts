@@ -32,7 +32,7 @@ export interface Pack {
   revive: boolean
   perks: Perk[]
   gas: number
-  car: { design: number; color: string } | null
+  car: { design: number; color: string; health?: number } | null
   can: number | null
   room: number
   stayed: number

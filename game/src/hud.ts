@@ -1,3 +1,4 @@
+import { toughness } from './fleet'
 import type { Game } from './game'
 import { picture, profile } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
@@ -188,6 +189,8 @@ export class Hud {
     const way = (px: number, pz: number) => `${POINTS[(Math.round((bearing(runner.yaw, px - x, pz - z) / Math.PI) * 4) + 8) % 8]} ${Math.round(Math.hypot(px - x, pz - z))} m`
     const rows: { icon?: Icon; text?: string; kind?: string }[][] = []
     if (driving) {
+      const whole = driving.health / toughness(driving.design)
+      rows.push([{ icon: 'car', text: `${Math.ceil(whole * 100)}%`, kind: whole < 0.3 ? 'low' : 'car' }])
       rows.push([{ icon: 'gas', text: `${Math.floor(driving.gas)} mi`, kind: driving.gas < LEAVE ? 'low' : 'car' }])
       if (ways.length) rows.push([{ icon: 'way', text: way(...ways.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? a : b))), kind: 'car' }])
     } else if (mine) rows.push([{ icon: 'car', text: way(mine.x, mine.z) }, { icon: 'gas', text: `${Math.floor(mine.gas)} mi`, kind: 'car' }])

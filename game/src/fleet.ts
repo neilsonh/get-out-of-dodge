@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { carBody, DESIGNED, PAINTS, type Parked } from './cars'
+import { carBody, DESIGNED, PAINTS, POLICE, type Parked } from './cars'
 import { WALL, type Field } from './field'
 import { edge } from './flank'
 import type { Controls } from './pedals'
@@ -15,9 +15,11 @@ const PARKED = 2.5
 const EDGE = 9
 const [NEAR, FAR] = [4, 70]
 const TUCK = 0.3
+const [TOUGH, ARMORED] = [100, 170]
 
 export interface Car extends Parked {
   gas: number
+  health: number
   locked: boolean
   known: boolean
   body: THREE.Group | null
@@ -27,6 +29,8 @@ export interface Car extends Parked {
 function beam(color: string, tall: number, wide: number) {
   return new THREE.Mesh(new THREE.CylinderGeometry(wide, wide, tall, 12, 1, true).translate(0, tall / 2, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }))
 }
+
+export const toughness = (design: number) => (design === POLICE ? ARMORED : TOUGH)
 
 export class Fleet {
   driving: Car | null = null
@@ -41,6 +45,7 @@ export class Fleet {
   private grid = new Map<string, Car[]>()
   private roll = 0
   private trail = new Trail()
+  slip = 0
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
     const ends = exits(streets, size)
@@ -53,7 +58,7 @@ export class Fleet {
     }
     this.gates.visible = false
     scene.add(this.gates)
-    for (const car of parked) this.list({ ...car, gas: gasIn(Math.random()), locked: Math.random() < LOCKED, known: false, body: null, free: [] })
+    for (const car of parked) this.list({ ...car, gas: gasIn(Math.random()), health: TOUGH, locked: Math.random() < LOCKED, known: false, body: null, free: [] })
   }
 
   private key(x: number, z: number) {
@@ -135,9 +140,10 @@ export class Fleet {
   }
 
   adopt({ design, color, x, z, angle, long, half }: Omit<Parked, 'points' | 'hide'>) {
-    const car: Car = { design, color, x, z, angle, long, half, points: [], gas: gasIn(Math.random()), locked: false, known: true, body: null, free: [] }
+    const car: Car = { design, color, x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: toughness(design), locked: false, known: true, body: null, free: [] }
     this.park(car)
     this.wear(car)
+    car.body!.position.set(x, this.tilt(x, z, angle, half, car.body!, 0), z)
     return car
   }
 
@@ -179,7 +185,7 @@ export class Fleet {
     return null
   }
 
-  arrive({ design, color, gas }: { design: number; color: string; gas: number }, [x, z]: Point) {
+  arrive({ design, color, gas, health }: { design: number; color: string; gas: number; health?: number }, [x, z]: Point) {
     const spots: { at: Point; angle: number; away: number }[] = []
     for (const { points, width } of this.streets) {
       points.slice(1).forEach((b, i) => {
@@ -201,7 +207,7 @@ export class Fleet {
     })
     const found = spots.sort((a, b) => a.away - b.away).find(open)
     if (!found) return null
-    const car: Car = { x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], long, half, points: [], gas, locked: false, known: true, body: null, free: [] }
+    const car: Car = { x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], long, half, points: [], gas, health: health ?? toughness(design), locked: false, known: true, body: null, free: [] }
     this.wear(car)
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
@@ -216,18 +222,22 @@ export class Fleet {
   private settle(share: number) {
     const car = this.driving
     if (!car) return
-    const [fx, fz] = [Math.sin(this.turn), Math.cos(this.turn)]
-    const [ahead, behind] = [1.4, -1.4].map((t) => this.ground.at(this.at.x + fx * t, this.at.z + fz * t))
-    this.at.y += ((ahead + behind) / 2 + 0.11 - this.at.y) * share
+    this.at.y += (this.tilt(this.at.x, this.at.z, this.turn, car.half, car.body!, this.roll) - this.at.y) * share
     Object.assign(car, { x: this.at.x, z: this.at.z, angle: this.turn })
     car.body!.position.copy(this.at)
-    const [left, right] = [1, -1].map((side) => this.ground.at(this.at.x + fz * side * car.half, this.at.z - fx * side * car.half))
-    car.body!.rotation.set(-Math.atan2(ahead - behind, 2.8), this.turn, this.roll + Math.atan2(left - right, car.half * 2), 'YXZ')
+  }
+
+  private tilt(x: number, z: number, angle: number, half: number, body: THREE.Group, roll: number) {
+    const [fx, fz] = [Math.sin(angle), Math.cos(angle)]
+    const [ahead, behind] = [1.4, -1.4].map((t) => this.ground.at(x + fx * t, z + fz * t))
+    const [left, right] = [1, -1].map((side) => this.ground.at(x + fz * side * half, z - fx * side * half))
+    body.rotation.set(-Math.atan2(ahead - behind, 2.8), angle, roll + Math.atan2(left - right, half * 2), 'YXZ')
+    return (ahead + behind) / 2 + 0.11
   }
 
   drive(delta: number, { throttle: pressed, steer: turned, brake }: Controls, [push, bend]: [number, number] = [0, 0]) {
     const car = this.driving!
-    const throttle = car.gas > 0 && !brake ? Math.min(1, Math.max(-1, pressed + push)) : 0
+    const throttle = car.gas > 0 && car.health > 0 && !brake ? Math.min(1, Math.max(-1, pressed + push)) : 0
     const steer = Math.min(1, Math.max(-1, turned + bend))
     const braking = throttle * this.speed < 0
     this.speed += (brake ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (FAST * 1.35))) * delta)
@@ -237,6 +247,9 @@ export class Fleet {
     const grip = Math.min(1, Math.abs(this.speed) / 6) * Math.sign(this.speed) * (1 - (0.45 * Math.abs(this.speed)) / FAST)
     this.turn += steer * grip * 1.9 * delta
     this.roll += (steer * grip * Math.abs(this.speed) * 0.0028 - this.roll) * Math.min(1, delta * 6)
+    const fast = Math.abs(this.speed)
+    const skid = Math.max(brake || braking ? (fast - 5) / 8 : 0, (Math.abs(steer * grip) * fast - 6) / 5, throttle && !braking && fast < 4 && fast > 0.5 ? 0.45 : 0)
+    this.slip += (Math.min(1, Math.max(0, skid)) - this.slip) * Math.min(1, delta * 14)
     const reach = car.long / 2 - car.half
     const wide = car.half + 0.04
     const steps = Math.max(1, Math.ceil((Math.abs(this.speed) * delta) / 0.2))
