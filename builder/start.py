@@ -29,5 +29,5 @@ def start(town):
     spots, main, away = spots[close], main[close], away[close]
     places = np.array([place["at"] for place in town["places"]]).reshape(-1, 2)
     lively = (np.hypot(*(spots[:, None] - places[None]).transpose(2, 0, 1)) < LIVELY).sum(axis=1)
-    best = np.argmax(np.minimum(lively, ENOUGH) + main - away / WORTH)
+    best = np.argmax(ENOUGH * (1 - np.exp(-lively / ENOUGH)) + main - away / WORTH)
     return [round(float(side), 2) for side in spots[best]]
