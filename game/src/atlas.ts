@@ -391,7 +391,7 @@ go.addEventListener('click', () => {
   if (!chosen || busy) return
   const close = places.find((place) => apart(place, chosen!) < SAME)
   if (close) return play(close)
-  void follow({ id: nameTown(chosen), ...chosen, done: [], stage: 'building', started: Date.now() }, orders.drop(chosen))
+  void follow({ id: nameTown(chosen), ...chosen, done: {}, stage: 'building', started: Date.now() }, orders.drop(chosen))
 })
 element('stop').addEventListener('click', stop)
 addEventListener('keydown', (event) => {

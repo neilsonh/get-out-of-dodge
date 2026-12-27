@@ -21,7 +21,7 @@ interface Spot {
 
 const folder = (name: string) => `/desk/walls/${name}`
 
-export const loadWallPhotos = async (name: string) => ((await read<WallPhoto[]>(`${folder(name)}/walls.json`)) ?? []).filter(({ span }) => span)
+export const loadWallPhotos = async (name: string) => ((await read<WallPhoto[]>(`${folder(name)}/walls.json`)) ?? []).filter(({ stamp }) => stamp)
 
 export const loadTones = async (name: string) => (await read<Tones>(`${folder(name)}/tones.json`)) ?? {}
 

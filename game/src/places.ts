@@ -6,7 +6,7 @@ export interface Place {
 }
 
 export interface Build extends Place {
-  done: string[]
+  done: Record<string, number>
   stage: 'building' | 'ready' | 'failed'
   started: number
 }
@@ -62,13 +62,13 @@ const STEPS: [string, number, string][] = [
   ['distant', 200, 'Storefronts'],
 ]
 
-export function progress(done: string[], seconds: number) {
-  const next = STEPS.find(([step]) => !done.includes(step))
-  if (!next) return { share: 1, label: 'Ready' }
-  const reached = Math.max(0, ...STEPS.filter(([step]) => done.includes(step)).map(([, at]) => at).filter((at) => at < next[1]))
-  const gap = next[1] - reached
-  const crept = Math.max(0, seconds - reached)
-  return { share: (reached + gap * 0.95 * (1 - Math.exp((-1.5 * crept) / gap))) / STEPS.at(-1)![1], label: next[2] }
+export function progress(done: Record<string, number>, seconds: number) {
+  const next = STEPS.findIndex(([step]) => !(step in done))
+  if (next < 0) return { share: 1, label: 'Ready' }
+  const [step, reached] = STEPS[next - 1] ?? ['', 0]
+  const gap = STEPS[next][1] - reached
+  const crept = Math.max(0, seconds - (done[step] ?? 0))
+  return { share: (reached + gap * 0.95 * (1 - Math.exp((-1.5 * crept) / gap))) / STEPS.at(-1)![1], label: STEPS[next][2] }
 }
 
 const PULL: Record<string, number> = { city: 9000, town: 5000, village: 2500 }

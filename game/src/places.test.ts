@@ -22,10 +22,16 @@ test('the outline is as wide as the town', () => {
 })
 
 test('progress only moves forward and never finishes early', () => {
-  assert.equal(progress([], 0).share, 0)
-  assert.ok(progress([], 900).share < 15 / 104)
-  assert.ok(progress(['pull elevation', 'pull building'], 40).share > progress([], 900).share)
-  assert.equal(progress(['pull elevation', 'pull building', 'scan', 'pull segment', 'pull place'], 60).label, 'Aerial photo')
+  assert.equal(progress({}, 0).share, 0)
+  assert.ok(progress({}, 900).share < 0.05)
+  assert.ok(progress({ 'pull elevation': 10, 'pull building': 16 }, 40).share > progress({}, 900).share)
+  assert.equal(progress({ 'pull elevation': 10, 'pull building': 16, scan: 48, 'pull segment': 49, 'pull place': 50 }, 60).label, 'Aerial photo')
+})
+
+test('a slow step does not make the next one look nearly finished', () => {
+  const started = progress({ 'pull elevation': 200, 'pull building': 300 }, 301)
+  assert.ok(started.share < 0.1)
+  assert.ok(progress({ 'pull elevation': 200, 'pull building': 300 }, 340).share > started.share)
 })
 
 test('a spot is named for the town it is in, not a tiny place next door', () => {

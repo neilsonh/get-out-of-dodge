@@ -255,10 +255,12 @@ class Facade {
         const hole = { ...lowest, rows, bottom: lowest.bottom + row * STORY, top: lowest.top + row * STORY }
         frame.wall(skin, left, right, filled, hole.bottom, 0, wall)
         filled = hole.top
+        plain.level = THIN
         for (const [u, side] of [[left, 1], [right, -1]]) {
           plain.quad(frame.at(u, hole.bottom, -REVEAL), frame.at(u, hole.bottom, 0), frame.at(u, hole.top, 0), frame.at(u, hole.top, -REVEAL), frame.way(side, 0, 0), shade(wall, 0.8))
         }
         plain.quad(frame.at(left, hole.top, -REVEAL), frame.at(right, hole.top, -REVEAL), frame.at(right, hole.top, 0), frame.at(left, hole.top, 0), [0, -1, 0], shade(wall, 0.7))
+        plain.level = BOLD
         frame.upstairs(glass, left, right, hole.bottom, hole.top, -REVEAL + 0.02, GLASS)
         const middle = (hole.bottom + hole.top) / 2
         frame.box(plain, left, right, middle - 0.03, middle + 0.03, -REVEAL, -REVEAL + 0.07, trim)

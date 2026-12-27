@@ -71,7 +71,7 @@ async function drop(asked: unknown) {
   if (!place) return null
   if (job?.build.stage === 'building') return job.build
   const built = listPlaces().find(({ id }) => id === nameTown(place))
-  if (built) return { ...built, done: [], stage: 'ready' as const, started: Date.now() }
+  if (built) return { ...built, done: {}, stage: 'ready' as const, started: Date.now() }
   const mine = ++wanted
   await Promise.all([halt(), painter?.stop()])
   return mine === wanted ? begin(place) : null
@@ -79,7 +79,7 @@ async function drop(asked: unknown) {
 
 function begin(place: Omit<Place, 'id'>) {
   const id = nameTown(place)
-  const build: Build = { id, ...place, done: [], stage: 'building', started: Date.now() }
+  const build: Build = { id, ...place, done: {}, stage: 'building', started: Date.now() }
   const child = spawn(PYTHON, [join(ROOT, 'builder', 'make.py'), id, String(place.lon), String(place.lat)], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const { promise: over, resolve: finish } = Promise.withResolvers<void>()
   const mine = { build, child, over }
@@ -93,7 +93,7 @@ function begin(place: Omit<Place, 'id'>) {
     heard = lines.pop()!
     for (const line of lines) {
       const step = line.trim().replace(/^\d+s /, '')
-      if (step !== 'ready to play') build.done.push(step)
+      if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
       else {
         writeFileSync(join(TOWNS, id, 'place.json'), JSON.stringify(place))
         build.stage = 'ready'
