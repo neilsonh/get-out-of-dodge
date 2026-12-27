@@ -21,6 +21,7 @@ import { findShops, stationSpots } from './doors'
 import { Field } from './field'
 import { shelve } from './goods'
 import { Pumps } from './pumps'
+import { standOff } from './gates'
 import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game } from './game'
@@ -106,11 +107,13 @@ scene.add(player.body)
 
 const main = data.roads.filter((road) => road.kind === 'primary' || road.kind === 'secondary')
 const drivable = data.roads.filter((road) => road.width >= 5)
-const start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
+let start = nearestRoad(query.has('any') ? drivable : main.length ? main : data.roads, Number(query.get('x') ?? 0), Number(query.get('z') ?? 0))
+const reached = field.reachable(start.x, start.z)
+const posts = addPosts(scene, data, ground, walls, field, roads, reached)
+shops.push(...posts.shops)
+if (!query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), drivable, reached)
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
-const reached = field.reachable(start.x, start.z)
-shops.push(...addPosts(scene, data, ground, walls, field, roads, reached))
 shelve(shops, [start.x, start.z], reached)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
@@ -282,6 +285,7 @@ renderer.setAnimationLoop((now) => {
     if (game.driving || game.getaway.stage === 'gone') game.getaway.chase(camera, player, step)
     else player.aim(camera)
     game.update(step)
+    posts.update(step, player.position.x, player.position.z, game.driving)
     player.body.visible = !game.scoped && !game.driving && game.getaway.stage !== 'gone'
     if (landing < 1 && !menu.open) {
       landing = Math.min(1, landing + Math.min(0.4, passed) / LANDING)

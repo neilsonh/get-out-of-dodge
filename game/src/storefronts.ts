@@ -8,6 +8,7 @@ const YARD = 90
 const FAINT = 34
 const CLEAR = 24
 const HIGH = 2.7
+const ROOF = 3.85
 const WIDE = 0.62
 
 function table(name: string) {
@@ -64,7 +65,7 @@ export class Storefronts {
     if (!mark) {
       mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.picture(shop.trade), transparent: true, depthWrite: false, toneMapped: false }))
       mark.scale.setScalar(WIDE)
-      mark.position.set(shop.door[0] - shop.out[0] * 0.7, this.ground.at(...shop.door) + HIGH, shop.door[1] - shop.out[1] * 0.7)
+      mark.position.set(shop.door[0] - shop.out[0] * 0.7, this.ground.at(...shop.door) + (shop.trade === 'army' ? ROOF : HIGH), shop.door[1] - shop.out[1] * 0.7)
       this.marks.set(shop, mark)
       this.scene.add(mark)
     }
