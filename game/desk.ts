@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
+import { endGroup } from './ending.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
+import type { Answer, Order } from './src/orders.ts'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -22,8 +24,10 @@ const FARTHEST = 200
 const NEARBY = 150
 const run = promisify(execFile)
 
-let job: { build: Build; child: ChildProcess } | null = null
+let job: { build: Build; child: ChildProcess; over: Promise<void> } | null = null
 let last: Build | null = null
+let ending = Promise.resolve()
+let wanted = 0
 
 function send(reply: ServerResponse, code: number, body: unknown) {
   reply.statusCode = code
@@ -42,29 +46,37 @@ function readToken() {
   return line?.slice(line.indexOf('=') + 1).trim().replace(/^['"]|['"]$/g, '') ?? ''
 }
 
-async function readBody(request: IncomingMessage) {
-  let text = ''
-  for await (const piece of request) {
-    text += piece
-    if (text.length > LONGEST) throw new Error('too long')
-  }
-  return JSON.parse(text)
+function halt() {
+  if (!job) return ending
+  if (job.child.pid) void endGroup(job.child.pid)
+  ending = job.over
+  job = null
+  last = null
+  return ending
 }
 
-function halt() {
-  if (!job?.child.pid) return
-  try {
-    process.kill(-job.child.pid, 'SIGTERM')
-  } catch {
-    job = null
-  }
+function stop() {
+  wanted++
+  if (job?.build.stage === 'building') void halt()
+}
+
+async function drop(asked: unknown) {
+  const place = readRequest(asked)
+  if (!place) return null
+  if (job?.build.stage === 'building') return job.build
+  const built = listPlaces().find(({ id }) => id === nameTown(place))
+  if (built) return { ...built, done: [], stage: 'ready' as const, started: Date.now() }
+  const mine = ++wanted
+  await halt()
+  return mine === wanted ? begin(place) : null
 }
 
 function begin(place: Omit<Place, 'id'>) {
   const id = nameTown(place)
   const build: Build = { id, ...place, done: [], stage: 'building', started: Date.now() }
   const child = spawn(PYTHON, [join(ROOT, 'builder', 'make.py'), id, String(place.lon), String(place.lat), '--rest'], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  const mine = { build, child }
+  const { promise: over, resolve: finish } = Promise.withResolvers<void>()
+  const mine = { build, child, over }
   job = mine
   last = build
   let heard = ''
@@ -83,7 +95,8 @@ function begin(place: Omit<Place, 'id'>) {
     }
   })
   child.on('error', (error) => (problem = error.message))
-  child.on('close', () => {
+  child.on('close', async () => {
+    if (child.pid) await endGroup(child.pid)
     if (build.stage === 'building') {
       build.stage = 'failed'
       rmSync(join(TOWNS, id), { recursive: true, force: true })
@@ -91,6 +104,7 @@ function begin(place: Omit<Place, 'id'>) {
     }
     rmSync(join(ROOT, 'raw', id), { recursive: true, force: true })
     if (job === mine) job = null
+    finish()
   })
   return build
 }
@@ -169,20 +183,7 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
     return send(reply, text.length > 2 ? 200 : 400, text.length > 2 ? await search(text) : null)
   }
   if (path === '/places') return send(reply, 200, listPlaces())
-  if (path !== '/build') return send(reply, 404, null)
-  if (request.method === 'GET') return send(reply, 200, last)
-  if (request.headers.origin !== `http://${request.headers.host}`) return send(reply, 403, null)
-  if (request.method === 'DELETE') {
-    if (job?.build.stage === 'building') halt()
-    return send(reply, 200, null)
-  }
-  const place = readRequest(await readBody(request))
-  if (!place) return send(reply, 400, null)
-  if (job?.build.stage === 'building') return send(reply, 409, job.build)
-  const built = listPlaces().find(({ id }) => id === nameTown(place))
-  if (built) return send(reply, 200, { ...built, done: [], stage: 'ready', started: Date.now() })
-  halt()
-  return send(reply, 200, begin(place))
+  return send(reply, 404, null)
 }
 
 export function desk(): Plugin {
@@ -191,6 +192,11 @@ export function desk(): Plugin {
     configureServer(server) {
       server.middlewares.use('/desk', (request, reply) => {
         answer(request, reply).catch(() => send(reply, 500, null))
+      })
+      server.ws.on('desk:order', async (order: Order, page) => {
+        if (order.kind === 'stop') stop()
+        const build = order.kind === 'drop' ? await drop(order.place).catch(() => null) : last
+        page.send('desk:answer', { turn: order.turn, build } satisfies Answer)
       })
       server.httpServer?.on('close', halt)
     },
