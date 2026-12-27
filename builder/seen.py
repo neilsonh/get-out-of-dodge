@@ -10,6 +10,7 @@ UP, DOWN = 55, 30
 NOTHING = 255
 SOFTER = 0.25
 ALONG = np.linspace(-0.2, 1.2, 8)
+PAVED, BEFORE, PACE = (0, 1), np.arange(0.3, 4, 0.12), 6
 
 
 def camera_of(photo, move=(0, 0)):
@@ -111,6 +112,14 @@ class Seen:
             x = x % columns
         inside = np.isfinite(x) & np.isfinite(y) & (y >= 0) & (y < rows - 1) & (x >= 0) & (x < (columns if self.around else columns - 1))
         return np.where(inside, x, np.nan), np.where(inside, y, np.nan)
+
+    def paving(self, wall, move=(0, 0)):
+        start, end, out = (np.asarray(wall[key], float) for key in ("start", "end", "out"))
+        along = np.linspace(0, 1, max(2, round(wall["length"] * PACE)))[:, None, None]
+        spots = (start + along * (end - start) + BEFORE[:, None] * out).reshape(-1, 2)
+        x, y = self.project(np.column_stack([spots, np.full(len(spots), wall["bottom"])]), move)
+        paved = np.isin(self.at(x, y), PAVED)
+        return self.pixels[y[paved].astype(int), x[paved].astype(int)]
 
     def flat(self, wall, top, density, move=(0, 0), rise=0, stretch=1):
         points, size = grid(wall["start"], wall["end"], wall["bottom"], top, density)

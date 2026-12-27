@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from clean import LEVEL, SOFT, balanced, believable, bushes, erased, faces, filled, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, voted, wall_tone
+from clean import LEVEL, SOFT, believable, bushes, erased, faces, filled, grayed, hollow, level_share, lifted, odd_shares, open_sky, patched, prepared, roomy, sharpness, skyish, steepness, tidied, treetops, tried, upper_wall, usable, voted, wall_tone
 from finder import BUILDING, SKY
 
 
@@ -266,23 +266,25 @@ def test_a_low_building_still_gets_a_color_without_its_dark_windows():
     assert kept[:, 80:].all() and not kept[:, :80].any()
 
 
-def street(wall, ground):
-    pixels = np.zeros((200, 200, 3), "uint8")
-    pixels[:120], pixels[120:] = wall, ground
-    kinds = np.full((200, 200), 2)
-    kinds[120:] = 0
-    return Image.fromarray(pixels), kinds, np.ones((200, 200), bool)
+def street(wall, paving, count=200):
+    return grayed(np.tile(paving, (count, 1)), np.tile(wall, (20000, 1)))
 
 
 def test_a_wall_in_blue_shade_is_warmed_by_how_blue_its_pavement_is():
-    red, _, blue = np.asarray(balanced(*street((110, 105, 110), (80, 90, 105))))[0, 0]
-    assert red > 115 and blue < 105
+    red, green, blue = street((110, 105, 110), (80, 91.7, 105))
+    assert red > 1.05 and blue < 0.95 and abs(green - 1) < 0.01
 
 
-def test_a_sunlit_wall_neutral_pavement_and_neon_are_left_alone():
-    for wall, ground in (((200, 180, 160), (60, 70, 85)), ((110, 105, 110), (90, 90, 90)), ((40, 30, 120), (30, 40, 120))):
-        picture, kinds, shown = street(wall, ground)
-        assert balanced(picture, kinds, shown) is picture
+def test_a_wall_in_purple_shade_gets_the_green_its_pavement_lacks():
+    red, green, blue = street((80, 65, 80), (60, 60, 72))
+    assert green > 1.05 and red > 1.05 and blue < 0.95
+    assert street((80, 90, 85), (60, 72, 72))[1] == 1
+
+
+def test_a_sunlit_wall_neutral_pavement_brick_paving_and_neon_are_left_alone():
+    for wall, paving in (((200, 180, 160), (60, 70, 85)), ((110, 105, 110), (90, 90, 90)), ((110, 105, 110), (120, 80, 85)), ((40, 30, 120), (30, 40, 120))):
+        assert (street(wall, paving) == 1).all()
+    assert (street((110, 105, 110), (80, 90, 105), 20) == 1).all()
 
 
 class Gardener:

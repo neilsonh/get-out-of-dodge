@@ -53,3 +53,16 @@ def test_a_wall_can_be_read_higher_up_and_taller():
     assert edge(seen.flat(WALL, 6, 10)[1]) == 40
     assert edge(seen.flat(WALL, 6, 10, rise=0.5)[1]) == 45
     assert edge(seen.flat(WALL, 6, 10, stretch=1.25)[1]) == 35
+
+
+def test_the_pavement_in_front_of_a_wall_is_found_in_its_photo():
+    rows, columns = np.mgrid[0:500, 0:1000]
+    pixels = np.where((rows < 275)[..., None], (150, 90, 70), (70, 75, 90)).astype("uint8")
+    for photo in (AROUND, PLAIN):
+        seen = Seen(photo, pixels)
+        kinds = np.full((TALL, BROAD), BUILDING, "uint8")
+        seen.kinds = {part: kinds for part in range(4 if photo["around"] else 1)}
+        assert not len(seen.paving(WALL))
+        seen.kinds = {part: np.zeros_like(kinds) for part in seen.kinds}
+        found = seen.paving(WALL)
+        assert len(found) > 1000 and (np.median(found, axis=0) == (70, 75, 90)).all()

@@ -9,7 +9,7 @@ from PIL import Image
 
 from album import detail
 from align import Roofline, agreed
-from clean import BURNT, MOVING, glimpsed, larger, prepared, tidied
+from clean import BURNT, MOVING, glimpsed, grayed, larger, prepared, tidied
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
@@ -152,7 +152,7 @@ class Painter:
             beyond = crowned(wall["line"], wall["bottom"], kinds.shape, DENSITY, OVER if fit is None else SURE)
             kinds[beyond] = SKY
         density, facing = detail(wall, photo)
-        picture, color = finish(flat, margin, DENSITY, clear, beyond)
+        picture, color = finish(flat, margin, DENSITY, clear, beyond, grayed(seen.paving(wall, move), flat[kinds == BUILDING]))
         unread = (np.isfinite(flat[..., 0]) & (kinds == NOTHING)).mean() > UNREAD
         least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
         if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:

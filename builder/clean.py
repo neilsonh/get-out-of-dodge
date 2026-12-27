@@ -47,7 +47,7 @@ ABOVE = 0.2
 SHADOW = 60
 LIGHT = 0.25
 READABLE = sized(2000, 2)
-PAVEMENT = sized(1500, 2)
+PAVEMENT = 60
 USABLE = (25, 235)
 BLUE = (1.08, 1.8)
 SUNNIER = 1.5
@@ -135,19 +135,14 @@ def wall_tone(picture, solid):
     return "#%02x%02x%02x" % tuple(int(v) for v in np.median(near if len(near) else pixels, axis=0))
 
 
-def balanced(picture, kinds, shown):
-    pixels = np.asarray(picture, "f4")
-    light = pixels.mean(axis=2)
-    fair = shown & (light > USABLE[0]) & (light < USABLE[1])
-    ground, wall = fair & np.isin(kinds, GROUND), fair & np.isin(kinds, SOLID)
-    if ground.sum() < PAVEMENT or wall.sum() < READABLE:
-        return picture
-    red, _, blue = np.median(pixels[ground], axis=0)
-    cast = blue / max(red, 1)
-    if not BLUE[0] <= cast <= BLUE[1] or np.median(light[wall]) > SUNNIER * np.median(light[ground]):
-        return picture
-    shift = cast ** (STRENGTH / 2)
-    return Image.fromarray((pixels * (shift, 1, 1 / shift)).clip(0, 255).astype("uint8"))
+def grayed(paving, wall):
+    paving, wall = (part[(part.mean(axis=1) > USABLE[0]) & (part.mean(axis=1) < USABLE[1])] for part in (paving, wall))
+    if len(paving) < PAVEMENT or len(wall) < READABLE:
+        return np.ones(3)
+    red, _, blue = card = np.median(paving, axis=0)
+    if not BLUE[0] <= blue / max(red, 1) <= BLUE[1] or np.median(wall.mean(axis=1)) > SUNNIER * np.median(paving.mean(axis=1)):
+        return np.ones(3)
+    return np.maximum((np.sqrt(red * blue) / card) ** STRENGTH, (0, 1, 0))
 
 
 def around(spots, reach):
@@ -565,7 +560,6 @@ def tidied(cleaner, depth, views):
     elif views[best]["fit"] is None:
         pixels, clear = squared(np.asarray(picture), clear, margin, DENSITY)
         picture = Image.fromarray(pixels)
-    picture = balanced(picture, labels, ~clear)
     done = finished_tone(picture, np.isin(labels, SOLID) & ~clear)
     picture.putalpha(Image.fromarray(np.where(clear, 0, 255).astype("uint8")))
     return (best, picture, stretch), done or tone

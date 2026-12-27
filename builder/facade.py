@@ -35,9 +35,9 @@ def sky_mask(image, lowest):
     return np.isin(regions, touching[touching > 0])
 
 
-def finish(flat, margin, density, sky_near=None, cut=None):
+def finish(flat, margin, density, sky_near=None, cut=None, tint=1):
     empty = ~np.isfinite(flat).all(axis=2)
-    lit = even_light(flat)
+    lit = np.clip(even_light(flat) * tint, 0, 255)
     sky = sky_mask(flat, round((margin + SKY_REACH) * density))
     if sky_near is not None:
         sky &= binary_dilation(sky_near, iterations=round(HALO * density))
