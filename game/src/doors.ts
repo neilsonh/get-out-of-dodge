@@ -9,6 +9,7 @@ export interface Shop {
   out: Point
   goods: Good[]
   stand?: boolean
+  what?: string | null
 }
 
 function center(points: Point[]): Point {
@@ -50,7 +51,7 @@ export function findShops(data: TownData, matches: Map<Building, Place[]>, field
     for (const place of places) {
       const trade = tradeOf(place.kind, place.what, place.name)
       const spot = trade && trade !== 'army' && doorway(building, ...place.at, 1.6, streets, field)
-      if (trade && spot) shops.push({ name: place.name, trade, door: spot.door, out: spot.out, goods: [] })
+      if (trade && spot) shops.push({ name: place.name, trade, door: spot.door, out: spot.out, goods: [], what: place.what ?? place.kind })
     }
   }
   return [...shops, ...findStands(data, matches, field, streets, shops)]

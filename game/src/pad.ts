@@ -34,6 +34,7 @@ export const PAD_KEYS = () =>
     [label('T'), 'Flashbang'],
     [kind === 'sony' ? '✕' : 'A', 'Use, jump'],
     [label('F'), 'Barricade'],
+    [label('H'), 'Heal'],
     ['D-pad ←', 'Change view'],
     [kind === 'sony' ? 'Touchpad' : 'View', 'Town map'],
     [label('Enter'), 'Start round'],
@@ -103,6 +104,7 @@ export class Pad {
     if (game.driving) {
       player.stick = [0, 0]
       game.pedal = [(pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0), -move[0]]
+      if (presses.fresh.has('right')) game.heal()
       return this.jump()
     }
     if (game.browsing) return this.shop(now, move[1])
@@ -145,6 +147,7 @@ export class Pad {
     if (fresh.has('square')) game.reload()
     if (fresh.has('left')) player.first = !player.first
     if (fresh.has('down')) game.build()
+    if (fresh.has('right')) game.heal()
     if (fresh.has('up')) game.begin()
   }
 
@@ -177,7 +180,7 @@ export class Pad {
     const { held, health } = pockets
     const left = held ? pockets.loaded[held] : 0
     if (held && held === this.gun && left < this.shots) rumble(pad, 0.35, 0.7, 70)
-    if (health < this.health - 0.5) rumble(pad, 1, 0.5, 180)
+    if (health < this.health - 0.5) rumble(pad, Math.min(1, 0.3 + (this.health - health) / 40), 0.5, 180)
     this.gun = held
     this.shots = left
     this.health = health

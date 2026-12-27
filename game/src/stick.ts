@@ -59,7 +59,7 @@ export function assist(targets: Target[], delta: number, busy: boolean, raising:
   return { slow: 0.55, yaw: target.yaw * pull, pitch: target.pitch * pull }
 }
 
-const SONY: Record<string, string> = { E: '✕', R: '□', Q: '△', V: 'R3', G: 'R1', T: 'L1', F: 'D-pad ↓', Enter: 'D-pad ↑', Choose: 'D-pad ↑↓', Kind: 'D-pad →', Buy: '✕', Close: '○' }
+const SONY: Record<string, string> = { E: '✕', R: '□', Q: '△', V: 'R3', G: 'R1', T: 'L1', F: 'D-pad ↓', H: 'D-pad →', Enter: 'D-pad ↑', Choose: 'D-pad ↑↓', Kind: 'D-pad →', Buy: '✕', Close: '○' }
 const OTHER: Record<string, string> = { ...SONY, E: 'A', Buy: 'A', Close: 'B', R: 'X', Q: 'Y', G: 'RB', T: 'LB' }
 const TYPED: Record<string, string> = { Choose: 'W S', Kind: 'Tab', Buy: 'E', Close: 'Q' }
 

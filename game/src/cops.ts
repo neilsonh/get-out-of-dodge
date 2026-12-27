@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BARRIER, CAR, WALL, type Field } from './field'
+import type { Harm } from './harm'
 import { modelGun } from './guns'
 import { hold } from './hold'
 import type { Person } from './person'
@@ -27,7 +28,7 @@ export interface Target {
 }
 
 export interface Blow {
-  damage: number
+  harm: Harm
   shot: boolean
   hit: boolean
   from: THREE.Vector3
@@ -186,6 +187,10 @@ export class Cop {
   stagger(time: number) {
     this.dazed = Math.max(this.dazed, time)
     this.sees = false
+  }
+
+  again(time: number) {
+    this.wait = time
   }
 
   leave() {
@@ -504,7 +509,7 @@ export class Cop {
         this.wait = away < CLOSE ? 1.2 : (1.3 + Math.random() * 0.8) * (this.kind === 'swat' ? 0.6 : 1)
         this.pose = 0.4
         const chance = Math.max(0.12, 0.7 - away / 50) * (target.sprinting ? 0.5 : 1)
-        blow = firing ? { damage: 14, shot: true, hit: Math.random() < chance, from: this.position } : { damage: 34, shot: false, hit: true, from: this.position }
+        blow = firing ? { harm: this.kind === 'swat' ? 'rifle' : 'pistol', shot: true, hit: Math.random() < chance, from: this.position } : { harm: 'baton', shot: false, hit: true, from: this.position }
       }
     } else if (this.wait <= 0 || !this.sees) {
       const direct = this.sees && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER)
@@ -521,7 +526,7 @@ export class Cop {
           if (this.wait <= 0) {
             this.wait = 1.1
             this.pose = 0.4
-            blow = { damage: 0, shot: false, hit: false, from: this.position, board }
+            blow = { harm: 'baton', shot: false, hit: false, from: this.position, board }
           }
         } else {
           const pace = this.roam ? 1.8 : away > 32 ? Math.max(this.speed, HURRY) : this.speed

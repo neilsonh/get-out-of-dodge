@@ -64,7 +64,7 @@ export function profile(gun: Gun) {
   return image
 }
 
-const shape = (good: Good & { icon?: Icon }): Icon =>
+const shape = (good: Good): Icon =>
   good.icon ?? good.thrown ?? good.perk ?? good.melee ?? (good.tune ? 'tools' : good.revive ? 'revive' : good.boards ? 'boards' : good.disguise ? 'clothes' : good.heal ? 'meals' : 'buy')
 
 export function picture(good: Good) {

@@ -3,10 +3,12 @@ import { picture } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
 import { BLOWS, SHOTS, TRADES, type Thrown } from './goods'
+import { bearing } from './harm'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 const SHOWN = 7
+const LOW = 40
 const money = (amount: number) => `$${amount.toLocaleString('en-US')}`
 
 export class Hud {
@@ -16,6 +18,8 @@ export class Hud {
   private round = element('round')
   private money = element('money')
   private health = element('health')
+  private due = element('due')
+  private vital = element('vital')
   private stamina = element('stamina')
   private arm = element('arm')
   private ammo = element('ammo')
@@ -31,6 +35,7 @@ export class Hud {
   private parts = element('parts')
   private notice = element('notice')
   private hurt = element('hurt')
+  private hits = Array.from({ length: 4 }, () => element('hits').appendChild(document.createElement('i')))
   private aim = element('aim')
   private offer = element('offer')
   private scope = element('scope')
@@ -68,6 +73,7 @@ export class Hud {
       if (event.repeat) return
       if (event.code === 'KeyE') game.use()
       if (event.code === 'KeyF') game.build()
+      if (event.code === 'KeyH') game.heal()
       if (event.code === 'KeyV') game.punch()
       if (event.code === 'KeyG') game.toss('frag')
       if (event.code === 'KeyT') game.toss('flash')
@@ -104,7 +110,7 @@ export class Hud {
       const span = (className: string, text = '') => Object.assign(document.createElement('span'), { className, textContent: text })
       const shape = span('shape')
       shape.append(picture(shelf[i]))
-      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', blocked === null || blocked === 'Not enough' ? money(price) : blocked))
+      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
       list.append(row)
     })
     const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
@@ -167,6 +173,37 @@ export class Hud {
     fill(this.parts, 'Getaway car', rows)
   }
 
+  private body() {
+    const { pockets, wounds, change, meal, runner } = this.game
+    const { health, most, bleeding } = pockets
+    this.health.style.transform = `scaleX(${health / most})`
+    this.due.style.transform = `scaleX(${meal ? Math.min(1, (health + meal.good.heal!) / most) : 0})`
+    this.health.parentElement!.dataset.bleeding = String(bleeding > 0)
+    const amount = Math.round(change.amount)
+    fill(this.vital, 'Health', [
+      [{ text: String(Math.ceil(health)) }],
+      ...(bleeding > 0 ? [[{ icon: 'bleed' as const, text: String(Math.ceil(bleeding)), kind: 'bad' }]] : []),
+      ...(change.left > 0 && (amount || change.icon === 'bandage') ? [[{ icon: change.icon, text: `${amount < 0 ? '−' : '+'}${Math.abs(amount)}`, kind: amount < 0 ? 'bad' : 'good' }]] : []),
+    ])
+    this.hits.forEach((mark, i) => {
+      const wound = wounds[i]
+      mark.style.opacity = String(wound?.from ? Math.min(1, wound.left / 0.25) : 0)
+      if (!wound?.from) return
+      mark.style.setProperty('--turn', `${bearing(runner.yaw, wound.from.x - runner.position.x, wound.from.z - runner.position.z)}rad`)
+      mark.style.setProperty('--wide', `${Math.round(14 + Math.min(40, wound.lost) * 0.8)}deg`)
+    })
+    this.hurt.style.opacity = String(Math.max(this.game.hurt * 0.7, (1 - health / LOW) * 0.85, bleeding > 0 ? 0.18 : 0))
+  }
+
+  private carried() {
+    const { pockets, meal } = this.game
+    const { bag, ration } = pockets
+    if (!bag.length || meal) return []
+    const first = ration ?? bag[0]
+    const rest = bag.filter((_, i) => i !== bag.indexOf(first))
+    return [[{ key: keyLabel('H'), icon: first.icon, text: `+${first.heal}` }, ...rest.map((good) => ({ icon: good.icon }))]]
+  }
+
   update() {
     const { rounds, pockets, standing, powers, notice } = this.game
     const seconds = Math.ceil(rounds.left)
@@ -178,7 +215,7 @@ export class Hud {
     this.round.dataset.next = String(!fighting)
     this.money.textContent = money(pockets.money)
     this.pay()
-    this.health.style.transform = `scaleX(${pockets.health / pockets.most})`
+    this.body()
     this.stamina.style.transform = `scaleX(${Math.max(0, this.game.runner.stamina)})`
     const { held } = pockets
     this.arm.textContent = held ? SHOTS[held].label + (pockets.tuned.has(held) ? ' +' : '') : BLOWS[pockets.melee].label
@@ -186,7 +223,7 @@ export class Hud {
     this.scope.hidden = !this.game.scoped
     this.aim.hidden = this.game.driving || this.game.browsing || Boolean(held) && this.game.runner.zoom > 0.6
     const thrown = (['frag', 'flash'] as Thrown[]).filter((kind) => pockets.thrown[kind]).map((kind) => [{ key: keyLabel(kind === 'frag' ? 'G' : 'T'), icon: kind, text: String(pockets.thrown[kind]) }])
-    fill(this.boards, 'Gear', [[{ icon: 'gas' as const, text: `${pockets.gas} mi` }], ...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
+    fill(this.boards, 'Gear', [[{ icon: 'gas' as const, text: `${pockets.gas} mi` }], ...this.carried(), ...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
     const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
     if (pockets.revive) active.push([{ icon: 'revive' }])
@@ -202,7 +239,6 @@ export class Hud {
     this.prompt.hidden = !prompt
     if (prompt) fill(this.prompt, prompt.label, [[...(prompt.key ? [{ key: keyLabel(prompt.key) }] : []), ...prompt.icons.map((shape) => ({ icon: shape })), { text: prompt.note, kind: prompt.lacking ? 'lacking' : undefined }]])
     fill(this.notice, notice.left > 0 ? notice.label : '', notice.left > 0 ? [notice.icons.map((shape) => ({ icon: shape }))] : [])
-    this.hurt.style.opacity = String(Math.max(this.game.hurt * 0.7, 1 - pockets.health / pockets.most))
     this.aim.style.setProperty('--open', `${Math.round(this.game.open)}px`)
     this.aim.dataset.hit = String(this.game.struck > 0)
     if (rounds.phase === 'over' && !this.over.open) {
