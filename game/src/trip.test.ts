@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Point } from './town.ts'
-import { exits, hide, Roads, rough, SEARCH } from './trip.ts'
+import { exits, gasIn, Roads, rough, SEARCH, STAY, warmed } from './trip.ts'
 
-const shop = (name: string, trade: 'gas' | 'food' | 'tools' | 'bar' | 'coffee', door: Point) => ({ name, trade, door })
-
-test('each part goes to a shop that would have it', () => {
-  const parts = hide([shop('Cafe', 'coffee', [40, 0]), shop('Pumps', 'gas', [0, 60]), shop('Hardware', 'tools', [-70, 0]), shop('Saloon', 'bar', [0, -80])], [0, 0], () => true)
-  assert.deepEqual(parts.map(({ part, name }) => [part, name]), [['gas', 'Pumps'], ['battery', 'Hardware'], ['keys', 'Saloon']])
+test('parked cars hold anything from an empty tank to most of one', () => {
+  const tanks = Array.from({ length: 200 }, (_, i) => gasIn(i / 200))
+  assert.ok(tanks.filter((gas) => gas === 0).length > 10)
+  assert.ok(tanks.every((gas) => gas === 0 || (gas >= 4 && gas <= 90)))
+  assert.ok(tanks.filter((gas) => gas > 40).length < tanks.length / 2)
 })
 
-test('a town with few shops still hides three parts in three places', () => {
-  const parts = hide([shop('A', 'coffee', [40, 0]), shop('B', 'coffee', [48, 0]), shop('C', 'coffee', [56, 0])], [0, 0], () => true)
-  assert.equal(new Set(parts.map(({ at }) => at)).size, 3)
-})
-
-test('unreachable and next-door shops are left out', () => {
-  assert.equal(hide([shop('Here', 'food', [5, 0]), shop('Sealed', 'tools', [60, 0])], [0, 0], ([x]) => x < 50).length, 0)
+test('leaving early makes the next town harder, staying clears it', () => {
+  assert.deepEqual([warmed(0, 0), warmed(1, STAY - 1), warmed(3, STAY), warmed(5, 0)], [1, 2, 0, 5])
 })
 
 test('a car can only start where the road reaches the edge', () => {

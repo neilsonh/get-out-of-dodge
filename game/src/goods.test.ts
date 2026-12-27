@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
-import { GUNS, MILE, Pockets, RACK, REWARD, shelve, SHOTS, stock, TANK, tradeOf, type Good, type Trade } from './goods.ts'
+import { CAN, GUNS, MILE, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, type Good, type Trade } from './goods.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
 
@@ -71,14 +71,41 @@ test('real store names decide who sells guns', () => {
   assert.equal(tradeOf('gas_station', 'gas_station', 'Shell'), 'gas')
 })
 
-test('gas costs money and stops when the tank is full or the money runs out', () => {
+test('gas costs money and stops when the car or the can is full or the money runs out', () => {
   const pockets = new Pockets()
-  pockets.gas = TANK - 1
-  assert.deepEqual([pockets.pump(), pockets.pump()], [true, false])
+  const car = { gas: TANK - 1.4 }
+  assert.deepEqual([pockets.pump(car), pockets.pump(car)], [true, false])
   assert.equal(pockets.money, 500 - MILE)
-  Object.assign(pockets, { gas: 0, money: MILE * 3 })
-  while (pockets.pump());
-  assert.deepEqual([pockets.gas, pockets.money], [3, 0])
+  assert.equal(pockets.pump(null), false)
+  Object.assign(pockets, { can: 0, money: MILE * 3 })
+  while (pockets.pump(null));
+  assert.deepEqual([pockets.can, pockets.money], [3, 0])
+  pockets.money = 5000
+  while (pockets.pump(null));
+  assert.equal(pockets.can, CAN)
+})
+
+test('everything in the pack shares its room, and a bigger pack holds more', () => {
+  const pockets = Object.assign(new Pockets(), { money: 99999, boards: 0 })
+  const buy = (trade: Trade, label: string) => pockets.buy(find(trade, label))
+  assert.ok(buy('gas', 'Gas can'))
+  assert.equal(pockets.used, 2)
+  assert.equal(pockets.offer(find('gas', 'Gas can')).blocked, 'Owned')
+  for (let i = 0; i < 3; i++) assert.ok(buy('guns', 'Grenade'))
+  assert.ok(buy('used', 'Table and shelves'))
+  assert.equal(pockets.used, ROOM - 1)
+  assert.equal(pockets.offer(find('used', 'Table and shelves')).blocked, 'Full')
+  assert.ok(buy('outdoors', 'Big pack'))
+  assert.ok(buy('used', 'Table and shelves'))
+})
+
+test('ammo is priced by how much is missing, up to a limit', () => {
+  const pockets = Object.assign(new Pockets(), { money: 99999 })
+  pockets.take('rpg7')
+  pockets.spare.rpg7 = 0
+  assert.equal(pockets.offer(find('guns', 'RPG-7')).price, REFILL)
+  pockets.spare.rpg7 = SHOTS.rpg7.spare / 2
+  assert.equal(pockets.offer(find('guns', 'RPG-7')).price, REFILL / 2)
 })
 
 test('furniture becomes barricades', () => {
@@ -87,14 +114,14 @@ test('furniture becomes barricades', () => {
   assert.equal(pockets.boards, 3)
 })
 
-test('a gun already carried sells ammo at half price until it is full', () => {
+test('a gun already carried sells ammo by the share missing until it is full', () => {
   const pockets = new Pockets()
   const shotgun = find('guns', 'M1897 Trench Gun')
   pockets.money = 1800
   assert.equal(pockets.buy(shotgun), true)
   assert.deepEqual([pockets.money, pockets.held], [0, 'trench'])
   assert.equal(pockets.offer(shotgun).blocked, 'Full')
-  pockets.money = 900
+  pockets.money = 850
   pockets.spare.trench = 3
   assert.equal(pockets.buy(shotgun), true)
   assert.deepEqual([pockets.money, pockets.spare.trench], [0, SHOTS.trench.spare])

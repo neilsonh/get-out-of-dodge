@@ -4,8 +4,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
 import { TRADES, tradeOf, type Trade } from './goods'
 import { badge, icon } from './icons'
-import { apart, circle, drive, LEAST, milesApart, nearestTown, outline, progress, SIZE, type Build, type Place } from './places'
-import type { Pack } from './trip'
+import { apart, circle, drive, LEAST, milesApart, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
+import { warmed, type Pack } from './trip'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
 const TILES = 'https://tiles.openfreemap.org/planet'
@@ -60,7 +60,11 @@ let busy = false
 let turn = 0
 
 function play({ id, label, lon, lat }: Place) {
-  if (pack) sessionStorage.setItem('pack', JSON.stringify({ ...pack, gas: pack.gas - reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false }))
+  if (pack) {
+    const moved = !from || !same(from, { lon, lat })
+    const trail = moved ? { heat: warmed(pack.heat, pack.stayed), stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
+    sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false }))
+  }
   location.assign(`/?town=${encodeURIComponent(id)}`)
 }
 
@@ -179,7 +183,11 @@ function tank() {
     row.append(icon(trade), TRADES[trade].label)
     return row
   })
-  element('tank').replaceChildren(fuel, cash, ...kinds)
+  const heat = warmed(pack.heat, pack.stayed)
+  const danger = document.createElement('strong')
+  danger.className = 'danger'
+  danger.append(icon('heat'), `+${heat}`)
+  element('tank').replaceChildren(fuel, cash, ...(heat ? [danger] : []), ...kinds)
   element('tank').hidden = false
   element('legend').hidden = true
   go.textContent = 'Drive'

@@ -88,14 +88,14 @@ export class LootPile {
     for (const piece of [...this.pieces]) if (!LOOT[piece.kind].power) this.remove(piece)
   }
 
-  update(delta: number, x: number, z: number): Loot[] {
+  update(delta: number, x: number, z: number, wanted: (kind: Loot) => boolean = () => true): Loot[] {
     this.time += delta
     const taken: Loot[] = []
     for (const piece of [...this.pieces]) {
       piece.left -= delta
       if (LOOT[piece.kind].power) piece.body.children[0].rotation.y = this.time * 2
       piece.body.visible = piece.left > 7 || Math.floor(piece.left * 4) % 2 === 0
-      const reached = Math.hypot(piece.at[0] - x, piece.at[1] - z) < 1.7
+      const reached = Math.hypot(piece.at[0] - x, piece.at[1] - z) < 1.7 && wanted(piece.kind)
       if (reached) taken.push(piece.kind)
       if (reached || piece.left <= 0) this.remove(piece)
     }

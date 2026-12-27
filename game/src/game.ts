@@ -15,9 +15,11 @@ import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
 import { Throws } from './thrown'
 import type { Person } from './person'
-import { Getaway } from './getaway'
+import { Fleet, type Car } from './fleet'
+import { slotAt, steer, type Slot } from './wheel'
+import type { Parked } from './cars'
 import type { Pumps } from './pumps'
-import { HOLD, PARTS, type Pack } from './trip'
+import { LEAVE, type Pack } from './trip'
 import type { Player, Walls } from './player'
 import { Rounds, wave } from './rounds'
 import { Sentries, SQUAD } from './sentries'
@@ -25,7 +27,7 @@ import { sounds } from './sound'
 import type { Ground, Point, Road } from './town'
 
 export interface Prompt {
-  key?: 'E' | 'V'
+  key?: 'E' | 'V' | 'R'
   icons: Icon[]
   note?: string
   label: string
@@ -37,9 +39,7 @@ const CHEST = 1.3
 const DOOR = 3.5
 const POOL = 28
 const SWAT = 4
-const WATCHERS = 2
 const HEARD = 60
-const CROWD = 4
 const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
@@ -66,6 +66,7 @@ export interface World {
   stations: Point[]
   pumps: Pumps
   trees: Point[]
+  cars: Parked[]
   size: number
 }
 
@@ -142,6 +143,11 @@ const BLAST = 7
 const FLOW = 8
 const TIPPED = 0.07
 const LURE = 3
+const PRY = 2.5
+const ALARM = 2
+const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
+const PAID = 10
+const BESIDE = 3
 const THROW = 0.95
 const PIN = 0.2
 const RELEASE = 0.58
@@ -175,7 +181,11 @@ export class Game {
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
-  pumping = false
+  filling: { car: Car | null } | null = null
+  forcing: { car: Car; left: number } | null = null
+  wheel: [number, number] | null = null
+  primed: Thrown | null = null
+  private rebuilt = 0
   private poured = 0
   private lured = 0
   near: Shop | null = null
@@ -218,7 +228,7 @@ export class Game {
   private gripped: Thrown | null = null
   private hand = { frag: modelThrown('frag'), flash: modelThrown('flash') }
   readonly box: MysteryBox
-  readonly getaway: Getaway
+  readonly fleet: Fleet
   onAway: (pack: Pack) => void = () => undefined
   private arrived = 0
   readonly effects: Effects
@@ -252,7 +262,7 @@ export class Game {
     this.throws = new Throws(scene, world.ground, world.field)
     this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z])
     this.loot = new LootPile(scene, world.ground)
-    this.getaway = new Getaway(scene, world.ground, world.walls, world.field, roads, world.size)
+    this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
     this.known = [player.position.x, player.position.z]
     this.street = roads.flatMap(({ points }) =>
@@ -278,7 +288,7 @@ export class Game {
   }
 
   get driving() {
-    return this.getaway.stage === 'driving'
+    return this.fleet.driving !== null
   }
 
   private get mark() {
@@ -293,16 +303,20 @@ export class Game {
   }
 
   pack(night: boolean): Pack {
-    const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, gas } = this.pockets
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], gas, towns: this.towns, first: this.world.player.first, night }
+    const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, can, room } = this.pockets
+    const { driving } = this.fleet
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, towns, first }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first }: Pack) {
     const { pockets } = this
-    this.rounds.round = this.arrived = round
+    this.rounds.round = round
+    this.rounds.heat = heat
+    this.arrived = round - stayed
     this.downed = downed
     this.towns = towns
-    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, gas })
+    Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, can, room })
+    if (car) this.fleet.arrive({ ...car, gas }, [this.world.player.position.x, this.world.player.position.z])
     pockets.health = pockets.most
     this.world.player.first = first
     for (const { gun, loaded, spare, tuned } of guns) {
@@ -315,7 +329,11 @@ export class Game {
   }
 
   get stopped() {
-    return this.rounds.phase === 'over' || this.getaway.stage === 'gone'
+    return this.rounds.phase === 'over' || this.fleet.gone
+  }
+
+  get stayed() {
+    return this.rounds.round - this.arrived - Number(this.rounds.phase === 'round')
   }
 
   get hidden() {
@@ -323,7 +341,8 @@ export class Game {
   }
 
   trigger(down: boolean) {
-    this.firing = down && !this.stopped && !this.browsing
+    if (down && this.primed && !this.wheel) return this.toss(this.primed)
+    this.firing = down && !this.stopped && !this.browsing && !this.wheel
   }
 
   get open() {
@@ -376,32 +395,42 @@ export class Game {
   }
 
   get prompt(): Prompt | null {
-    if (this.driving || this.stopped || this.browsing) return null
+    if (this.stopped || this.browsing || this.wheel) return null
     const { x, z } = this.world.player.position
-    const { stage, missing, left } = this.getaway
-    if (this.getaway.beside(x, z)) {
-      if (stage === 'warming') return { icons: ['engine'], note: String(Math.ceil(left)), label: 'Engine warming up' }
-      if (stage === 'ready') return { key: 'E', icons: ['car'], label: 'Drive' }
-      if (missing.length) return { icons: ['car', ...missing.map(({ part }) => part)], label: `Needs ${missing.map(({ part }) => PARTS[part].label.toLowerCase()).join(', ')}`, lacking: true }
-      return { key: 'E', icons: ['engine'], label: 'Start car' }
+    const { driving } = this.fleet
+    if (this.filling) {
+      const { car } = this.filling
+      return { key: driving ? 'R' : 'E', icons: [car ? 'gas' : 'can', 'close'], note: car ? `${Math.floor(car.gas)} / ${TANK} mi` : `${this.pockets.can} / ${CAN} mi`, label: 'Stop pumping' }
     }
-    if (this.pumping) return { key: 'E', icons: ['gas', 'close'], note: `${this.pockets.gas} / ${TANK} mi`, label: 'Stop pumping' }
-    if (this.world.pumps.near(x, z)) {
-      const full = this.pockets.gas >= TANK
-      return { key: 'E', icons: ['gas'], note: full ? `${TANK} mi` : `$${MILE} / mi`, label: 'Pump gas', lacking: full || this.pockets.money < MILE }
+    if (driving) {
+      if (this.fleet.short) return { icons: ['way', 'gas'], note: `${LEAVE} mi`, label: 'Not enough gas to leave', lacking: true }
+      const pump = this.fleet.slow && this.world.pumps.near(x, z, ROLLED)
+      if (pump && driving.gas + 1 <= TANK) return { key: 'R', icons: ['gas'], note: `$${MILE} / mi`, label: 'Pump gas', lacking: this.pockets.money < MILE }
+      if (driving.gas <= 0 && this.pockets.can) return { key: 'R', icons: ['can'], note: `+${this.pockets.can} mi`, label: 'Pour gas' }
+      return this.fleet.slow ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
+    }
+    if (this.forcing) return { icons: ['lock'], note: this.forcing.left.toFixed(1), label: 'Breaking in' }
+    if (this.world.pumps.near(x, z, WALKED)) {
+      const target = this.thirsty
+      if (target) return { key: 'E', icons: [target.car ? 'car' : 'can', 'gas'], note: `$${MILE} / mi`, label: 'Pump gas', lacking: this.pockets.money < MILE }
+      if (!this.fleet.near(x, z)) return { icons: ['gas'], note: `$${MILE} / mi`, label: 'Needs a car or gas can', lacking: true }
     }
     if (this.mark) return { key: 'V', icons: ['knife'], label: 'Takedown' }
     if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
     if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
     if (this.boxed && this.box.state === 'offer') return { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
-    return this.broken ? { key: 'E', icons: ['mend'], note: '+$10', label: 'Rebuild barricade' } : null
+    if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
+    const car = this.fleet.near(x, z)
+    if (car) return car.locked ? { key: 'E', icons: ['car', 'lock'], label: 'Break into car' } : { key: 'E', icons: ['car'], note: car.known ? `${Math.floor(car.gas)} mi` : undefined, label: 'Drive', lacking: car.known && car.gas < 1 }
+    return Math.max(Math.abs(x), Math.abs(z)) > this.world.player.limit - BESIDE ? { icons: ['car', 'way'], label: 'Leave by car', lacking: true } : null
   }
 
   toss(kind: Thrown) {
     const { pockets } = this
     if (this.stopped || this.driving || this.throwing > 0 || this.meal || !pockets.thrown[kind]) return
     pockets.thrown[kind]--
+    this.primed = null
     this.throwing = THROW
     this.gripped = kind
     this.stow()
@@ -446,53 +475,66 @@ export class Game {
     for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
   }
 
-  private guard() {
-    const { ground, field, walls } = this.world
-    const { health } = wave(Math.max(1, this.rounds.round))
-    for (const { at } of this.getaway.parts) {
-      let sent = 0
-      for (let i = 0; i < 40 && sent < WATCHERS; i++) {
-        const cop = this.cops.slice(0, POOL - SWAT).find(({ active }) => !active)
-        const [turn, long] = [Math.random() * Math.PI * 2, 2 + Math.random() * 4]
-        const post: Point = [at[0] + Math.sin(turn) * long, at[1] + Math.cos(turn) * long]
-        if (!cop || field.solid(...post) || !walls.clear(...post, 0.5) || !field.clear(...at, ...post, 3, 0)) continue
-        cop.arrive(post[0], ground.at(...post) + 0.16, post[1], health, 3.6, false, 'patrol', post)
-        cop.person.body.rotation.y = Math.random() * 6
-        sent++
-      }
-    }
-  }
-
   private rouse(at: THREE.Vector3, range: number) {
     for (const cop of this.cops) if (cop.standing && cop.post && cop.position.distanceTo(at) < range) cop.alert()
   }
 
-  private road() {
-    const { getaway } = this
-    if (getaway.stage === 'ready') {
-      getaway.enter()
-      this.world.player.yaw = getaway.turn + Math.PI
-      this.stow()
-      for (const { body } of Object.values(this.guns)) body.visible = false
-      this.firing = false
-      this.queue = 0
-      sounds.engine(0)
+  private board(car: Car) {
+    if (car.locked) {
+      this.forcing = { car, left: PRY }
+      return sounds.crank()
+    }
+    this.fleet.enter(car)
+    this.world.player.yaw = this.fleet.turn + Math.PI
+    this.world.player.low = this.world.player.sighting = false
+    this.primed = null
+    this.stow()
+    for (const { body } of Object.values(this.guns)) body.visible = false
+    this.firing = false
+    this.queue = 0
+    if (car.gas > 0) sounds.engine(0)
+    else sounds.crank()
+  }
+
+  private pry(delta: number) {
+    if (!this.forcing) return
+    const { car } = this.forcing
+    const { position } = this.world.player
+    if (this.fleet.near(position.x, position.z) !== car) {
+      this.forcing = null
       return
     }
-    if (getaway.stage !== 'parts' || getaway.missing.length) return sounds.empty()
-    getaway.start()
-    sounds.crank()
-    if (this.rounds.phase === 'prep') this.begin()
-    else sounds.siren()
-    this.known = [this.world.player.position.x, this.world.player.position.z]
+    if ((this.forcing.left -= delta) > 0) return
+    this.forcing = null
+    car.locked = false
+    sounds.alarm()
+    this.known = [position.x, position.z]
     this.unseen = 0
+    this.rouse(position, HEARD)
+    if (this.rounds.phase === 'round') this.rounds.waiting += ALARM
+    this.board(car)
+  }
+
+  private alight() {
+    const spot = this.fleet.leave()
+    if (!spot) return sounds.empty()
+    const { player, ground } = this.world
+    this.filling = null
+    sounds.engine(null)
+    sounds.thud()
+    player.position.set(spot[0], ground.at(...spot) + 0.16, spot[1])
+    player.keys.clear()
+    player.body.rotation.y = player.yaw + Math.PI
+    this.think = 0
   }
 
   private ride(delta: number) {
-    const { getaway } = this
+    const { fleet } = this
     const { player } = this.world
     this.firing = false
-    const crash = getaway.drive(delta, player.keys, this.pedal)
+    const dry = fleet.driving!.gas <= 0
+    const crash = fleet.drive(delta, this.filling ? new Set(['Space']) : player.keys, this.filling ? [0, 0] : this.pedal)
+    if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
       sounds.thud()
       player.shake = 1
@@ -501,20 +543,20 @@ export class Game {
       this.dented = 0.8
       this.take('crash', dent(crash))
     }
-    sounds.engine(Math.abs(getaway.speed) / 23)
-    player.position.copy(getaway.at)
-    player.moving = Math.abs(getaway.speed) > 5
-    if (Math.abs(getaway.speed) > 3) {
-      const [fx, fz] = [Math.sin(getaway.turn), Math.cos(getaway.turn)].map((part) => part * Math.sign(getaway.speed))
+    sounds.engine(delta && fleet.driving!.gas > 0 ? Math.abs(fleet.speed) / 23 : null)
+    player.position.copy(fleet.at)
+    player.moving = Math.abs(fleet.speed) > 5
+    if (Math.abs(fleet.speed) > 3) {
+      const [fx, fz] = [Math.sin(fleet.turn), Math.cos(fleet.turn)].map((part) => part * Math.sign(fleet.speed))
       for (const cop of this.cops) {
-        if (!cop.standing || !getaway.runs(cop.position.x, cop.position.z)) continue
-        const fast = Math.abs(getaway.speed)
+        if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z)) continue
+        const fast = Math.abs(fleet.speed)
         sounds.thud()
         this.wound(cop, fast * 110, REWARD.kill, new THREE.Vector3(fx, 0, fz).multiplyScalar(fast * 0.5).setY(2.6))
-        getaway.speed *= 0.94
+        fleet.speed *= 0.94
       }
     }
-    if (getaway.stage !== 'gone') return
+    if (!fleet.gone) return
     sounds.engine(null)
     player.keys.clear()
     player.frozen = true
@@ -523,10 +565,12 @@ export class Game {
   }
 
   use() {
-    if (this.driving || this.stopped) return
+    if (this.stopped || this.forcing || this.wheel) return
+    if (this.driving) return this.alight()
     if (this.browsing) return this.purchase()
-    if (this.getaway.beside(this.world.player.position.x, this.world.player.position.z)) return this.road()
-    if (this.world.pumps.near(this.world.player.position.x, this.world.player.position.z)) return this.fuel()
+    const { x, z } = this.world.player.position
+    if (this.filling) return this.cap()
+    if (this.world.pumps.near(x, z, WALKED) && (this.thirsty || !this.fleet.near(x, z))) return this.fuel(this.thirsty)
     if (this.shut) return sounds.empty()
     if (this.near) return this.browse(true)
     if (this.boxed) {
@@ -544,43 +588,115 @@ export class Game {
       return
     }
     const barrier = this.broken
-    if (!barrier) return
+    if (!barrier) {
+      const car = this.fleet.near(x, z)
+      return car ? this.board(car) : undefined
+    }
     this.barriers.mend(barrier)
-    this.earn(REWARD.hit)
+    if (this.rebuilt++ < PAID) this.gain(REWARD.hit)
     sounds.thud()
   }
 
-  private fuel() {
-    this.pumping = !this.pumping && this.pockets.gas < TANK && this.pockets.money >= MILE
-    if (!this.pumping) return sounds.empty()
+  private get thirsty(): { car: Car | null } | null {
+    const { can } = this.pockets
+    if (can !== null && can < CAN) return { car: null }
+    const { mine } = this.fleet
+    const { x, z } = this.world.player.position
+    return mine && Math.hypot(mine.x - x, mine.z - z) < HOSE && mine.gas + 1 <= TANK ? { car: mine } : null
+  }
+
+  private cap() {
+    this.filling = null
+    sounds.clang()
+  }
+
+  private fuel(target: { car: Car | null } | null) {
+    if (!target || this.pockets.money < MILE) return sounds.empty()
+    this.filling = target
     this.poured = this.lured = 0
     sounds.clang()
-    if (this.rounds.phase === 'prep') this.begin()
+    if (target.car && this.rounds.phase === 'prep') this.begin()
+  }
+
+  refuel() {
+    const { driving } = this.fleet
+    if (!driving || this.stopped) return
+    if (this.filling) return this.cap()
+    const { x, z } = this.world.player.position
+    if (this.fleet.slow && this.world.pumps.near(x, z, ROLLED) && driving.gas + 1 <= TANK) return this.fuel({ car: driving })
+    this.empty(driving)
+  }
+
+  private empty(car: Car | null) {
+    const { can } = this.pockets
+    if (!car || !can) return sounds.empty()
+    const moved = Math.min(can, Math.floor(TANK - car.gas))
+    car.gas += moved
+    car.known = true
+    this.pockets.can = can - moved
+    sounds.gulp()
   }
 
   private pour(delta: number) {
+    if (!this.filling) return
     const { x, z } = this.world.player.position
-    if (!this.pumping) return
-    if (this.driving || !this.world.pumps.near(x, z)) {
-      this.pumping = false
+    const { car } = this.filling
+    if (!this.world.pumps.near(x, z, this.driving ? ROLLED : WALKED)) {
+      this.filling = null
       return
     }
-    this.known = [x, z]
-    this.unseen = 0
-    this.lured += delta
+    if (car) {
+      this.known = [x, z]
+      this.unseen = 0
+      this.lured += delta
+    }
     if (this.lured > LURE && this.rounds.phase === 'round') {
       this.lured = 0
       this.rounds.waiting++
     }
     for (this.poured += delta * FLOW; this.poured >= 1; this.poured--) {
-      if (this.pockets.pump()) {
-        if (this.pockets.gas % 4 === 0) sounds.tick()
-        continue
-      }
-      this.pumping = false
-      sounds.clang()
+      if (!this.pockets.pump(car)) return this.cap()
+      if (Math.floor(car ? car.gas : this.pockets.can!) % 4 === 0) sounds.tick()
+    }
+  }
+
+  reach(open: boolean) {
+    const { player } = this.world
+    if (open) {
+      if (this.wheel || this.stopped || this.browsing || this.driving) return
+      this.wheel = [0, 0]
+      this.firing = player.sighting = false
+      this.queue = 0
+      player.pointing = (x, y) => this.wheel && (this.wheel = steer(this.wheel, x, y))
       return
     }
+    const slot = this.slot
+    this.drop()
+    if (slot) this.pull(slot)
+  }
+
+  drop() {
+    this.wheel = this.world.player.pointing = null
+  }
+
+  get slot() {
+    return this.wheel && slotAt(...this.wheel)
+  }
+
+  private pull(slot: Slot) {
+    const { pockets } = this
+    const { guns, thrown } = pockets
+    if (slot === 'one') return this.hold(0)
+    if (slot === 'two') return this.hold(1)
+    if (slot === 'boards') return this.build()
+    if (slot === 'food' || slot === 'aid') return this.heal(pockets.best(slot === 'aid'))
+    if (slot === 'can') {
+      const { x, z } = this.world.player.position
+      return this.empty(this.fleet.near(x, z, WALKED))
+    }
+    if (!thrown[slot]) return sounds.empty()
+    this.primed = slot
+    if (guns.length) this.stow()
   }
 
   private purchase() {
@@ -600,9 +716,9 @@ export class Game {
     this.change = { icon, amount, left: MARKED }
   }
 
-  heal() {
+  heal(chosen: Good | null = this.pockets.ration) {
     if (this.stopped || this.browsing || this.meal || this.swing > 0 || this.throwing > 0) return
-    const good = this.pockets.unwrap()
+    const good = this.pockets.unwrap(chosen)
     if (!good) return sounds.empty()
     this.stow()
     this.queue = 0
@@ -627,7 +743,7 @@ export class Game {
 
   build() {
     const { player } = this.world
-    if (this.driving) return
+    if (this.driving || this.stopped) return
     if (!this.pockets.boards || !this.barriers.place(player.position.x, player.position.z, player.yaw)) return
     this.pockets.boards--
     this.think = 0
@@ -671,6 +787,7 @@ export class Game {
     const gun = this.pockets.guns[slot]
     if (!gun || gun === this.pockets.held) return
     this.pockets.held = gun
+    this.primed = null
     this.stow()
     this.queue = 0
     this.since = 9
@@ -724,7 +841,10 @@ export class Game {
   }
 
   private earn(amount: number) {
-    const paid = amount * (this.powers.double > 0 ? 2 : 1)
+    this.gain(amount * (this.powers.double > 0 ? 2 : 1))
+  }
+
+  private gain(paid: number) {
     this.pockets.money += paid
     this.gains.push(paid)
   }
@@ -776,7 +896,7 @@ export class Game {
     this.unseen = 0
     this.think = 0
     player.stamina = 1
-    this.powered = 0
+    this.powered = this.rebuilt = 0
     this.loot.clearSupplies()
     sounds.siren()
   }
@@ -790,7 +910,7 @@ export class Game {
     for (const wound of this.wounds) wound.left -= delta
     this.wounds = this.wounds.filter(({ left }) => left > 0)
     sounds.hum(delta && !this.stopped && !this.driving ? this.box.sense(player.position.x, player.position.z) : 0)
-    if (this.stopped) return
+    if (this.stopped) return this.drop()
     player.chased = this.rounds.phase === 'round' || this.standing > 0
     player.wind = this.pockets.perks.has('wind') ? 2 : 1
     const near = this.driving ? null : this.shopNear()
@@ -798,7 +918,7 @@ export class Game {
       this.near = near
       this.browse(false)
     }
-    this.sentries.update(player.position.x, player.position.z, this.rounds.round)
+    this.sentries.update(player.position.x, player.position.z, this.rounds.level)
     if (this.browsing && this.shut) this.browse(false)
     this.safe = Math.max(0, this.safe - delta)
     this.grace = Math.max(0, this.grace - delta)
@@ -823,19 +943,9 @@ export class Game {
     this.powers.double = Math.max(0, this.powers.double - delta)
     this.calm += delta
     this.pockets.rest(delta, this.calm)
-    for (const kind of this.loot.update(delta, player.position.x, player.position.z)) this.gather(kind)
-    if (this.getaway.stage === 'warming') this.rounds.waiting = Math.max(this.rounds.waiting, CROWD)
-    if (this.getaway.update(delta)) {
-      this.rounds.waiting = Math.min(this.rounds.waiting, CROWD)
-      this.say('Car ready', 'car', 'got')
-      sounds.rise()
-    }
-    for (const part of this.driving ? [] : this.getaway.collect(delta, player.position.x, player.position.z)) {
-      if (part === 'gas') this.pockets.gas = Math.min(TANK, this.pockets.gas + CAN)
-      this.say(PARTS[part].label, part)
-      sounds.pickup()
-    }
+    for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => kind !== 'boards' || this.pockets.fits(1))) this.gather(kind)
     this.pour(delta)
+    this.pry(delta)
     const event = this.rounds.update(delta, this.standing)
     if (event === 'began') this.start()
     if (event === 'send' && !this.send()) this.rounds.waiting++
@@ -940,15 +1050,11 @@ export class Game {
     this.unseen = FORGET
     this.supply()
     sounds.rise()
-    const { x, z } = this.world.player.position
-    if (this.getaway.stage !== 'none' || this.rounds.round - this.arrived < HOLD || !this.getaway.appear(this.world.shops, [x, z])) return
-    this.guard()
-    this.say('Getaway car', 'car')
   }
 
   private send() {
     const { field, ground, player, stations } = this.world
-    const { health, speed, armed, shield, swat } = wave(this.rounds.round)
+    const { health, speed, armed, shield, swat } = wave(this.rounds.level)
     const luck = Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(POOL - SWAT, POOL)) : undefined

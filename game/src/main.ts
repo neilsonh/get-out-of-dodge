@@ -19,6 +19,7 @@ import { addProps, sortObjects, updateProps } from './props'
 import { loadSides, loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
 import { findShops, stationSpots } from './doors'
 import { Field } from './field'
+import { addRim } from './rim'
 import { shelve } from './goods'
 import { Pumps } from './pumps'
 import { standOff } from './gates'
@@ -30,7 +31,6 @@ import type { Pack } from './trip'
 import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
 import { hush, KEYS, LANDING, swoop } from './arrive'
-import { SHOTS } from './goods'
 import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Point, type Shape, type Street, type StreetObject } from './town'
 import { bestStreet, seen, streets } from './view'
 
@@ -77,7 +77,7 @@ const roads = new RoadIndex(data.roads)
 const earth = addTerrain(scene, data, ground, photo, cover, tint, materials)
 addRoads(scene, data, ground, roads, materials, laid, earth, lots)
 const updateTrees = addTrees(scene, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
-const { footprints: cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
+const { cars, update: updateCars } = addCars(scene, parkingSpots(data, roads, lots), ground)
 addSignals(scene, lots?.signals ?? [], ground)
 const props = sortObjects(laid?.objects ?? objects, data, roads)
 const { glow: lamps, glows } = addLamps(scene, data, ground, roads, props.get('light') ?? [], laid?.lights ?? null)
@@ -101,6 +101,7 @@ const signs = new Signs(scene, data, ground)
 const walls = new Walls([...data.buildings, ...cars, ...backs])
 const player = new Player(ground, walls, data.size, canvas, person)
 const field = new Field(data.size, data.buildings.map(({ points }) => points), [...cars, ...backs].map(({ points }) => points))
+addRim(scene, ground, data.size, (x, z) => field.solid(x, z))
 const shops = findShops(data, matches, field)
 const storefronts = new Storefronts(scene, shops, ground)
 scene.add(player.body)
@@ -133,7 +134,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), size: data.size })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: drivable, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size })
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (pack) game.unpack(pack)
@@ -178,10 +179,11 @@ listKeys()
 const pause = element<HTMLDialogElement>('pause')
 const held = () => menu.open || pause.open || landing < 1
 const hold = () => {
-  if (eye || query.has('bench') || held() || game.stopped || game.driving) return
+  if (eye || query.has('bench') || held() || game.stopped) return
   player.keys.clear()
   player.sighting = false
   game.trigger(false)
+  game.drop()
   document.exitPointerLock()
   pause.showModal()
 }
@@ -209,22 +211,9 @@ function setLight() {
 }
 setLight()
 
-const away = element<HTMLDialogElement>('away')
-away.addEventListener('cancel', (event) => event.preventDefault())
 game.onAway = (carried) => {
-  document.exitPointerLock()
-  element('away-from').textContent = `Out of ${label}`
-  element('away-round').textContent = String(carried.round)
-  element('away-downed').textContent = String(carried.downed)
-  element('away-money').textContent = `$${carried.money.toLocaleString('en-US')}`
-  element('away-gun').textContent = carried.guns.map(({ gun }) => SHOTS[gun].label).join(', ') || 'Knife'
-  element('away-gas').textContent = `${carried.gas} miles`
-  element('away-towns').textContent = String(carried.towns)
-  element('onward').onclick = () => {
-    sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, leaving: true }))
-    location.assign('/')
-  }
-  away.showModal()
+  sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, leaving: true }))
+  location.assign('/')
 }
 
 const map = element<HTMLCanvasElement>('map')
@@ -239,6 +228,8 @@ addEventListener('keydown', (event) => {
     setLight()
   }
 })
+
+const SLOWED = 0.25
 
 function resize() {
   const ratio = Math.min(devicePixelRatio, 1.5)
@@ -280,20 +271,20 @@ renderer.setAnimationLoop((now) => {
   last = now
   if (!eye) {
     pad.update(delta)
-    const step = held() ? 0 : delta
+    const step = held() ? 0 : delta * (game.wheel ? SLOWED : 1)
     if (!game.stopped && !game.driving) player.update(step)
-    if (game.driving || game.getaway.stage === 'gone') game.getaway.chase(camera, player, step)
+    if (game.driving) game.fleet.chase(camera, player, step)
     else player.aim(camera)
     game.update(step)
     posts.update(step, player.position.x, player.position.z, game.driving)
-    player.body.visible = !game.scoped && !game.driving && game.getaway.stage !== 'gone'
+    player.body.visible = !game.scoped && !game.driving
     if (landing < 1 && !menu.open) {
       landing = Math.min(1, landing + Math.min(0.4, passed) / LANDING)
       swoop(camera, landing)
       if (landing === 1) element('hud').hidden = false
     }
     hud.update()
-    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.getaway)
+    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.fleet)
   }
   look.render(player.position)
   frames++

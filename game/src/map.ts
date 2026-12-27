@@ -3,7 +3,7 @@ import { ARMED, TRADES, type Trade } from './goods'
 import { ICONS } from './icons'
 import { LOOT, type Loot } from './loot'
 import type { Point, TownData } from './town'
-import { PARTS, rough, SEARCH, type Hidden } from './trip'
+import { rough, SEARCH } from './trip'
 
 const SECRET: Trade[] = ['army', 'surplus']
 
@@ -78,8 +78,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.stroke()
     pen.setLineDash([])
   }
-  const stamp = (x: number, y: number, size: number, trade: Shop['trade']) => {
-    dot(x, y, size, TRADES[trade].color)
+  const stamp = (x: number, y: number, size: number, trade: Shop['trade'] | 'car') => {
+    dot(x, y, size, trade === 'car' ? '#c21f16' : TRADES[trade].color)
     pen.save()
     pen.translate(x, y)
     pen.scale(size / 17, size / 17)
@@ -103,7 +103,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   const base = document.createElement('canvas')
   base.width = base.height = side
   base.getContext('2d')!.drawImage(canvas, 0, 0)
-  return (x: number, z: number, yaw: number, loot: { kind: Loot; at: Point }[], box: { at: Point; clue: Point | null; found: boolean }, trip: { stage: string; missing: Hidden[]; at: { x: number; z: number }; ways: Point[] }) => {
+  return (x: number, z: number, yaw: number, loot: { kind: Loot; at: Point }[], box: { at: Point; clue: Point | null; found: boolean }, trip: { driving: unknown; mine: { x: number; z: number } | null; ways: Point[] }) => {
     pen.drawImage(base, 0, 0)
     for (const { shop, area } of sought) {
       const { color } = TRADES[shop.trade]
@@ -132,26 +132,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
       pen.textAlign = 'center'
       pen.fillText('?', at(guess[0]), at(guess[1]) + 10)
     }
-    if (trip.stage !== 'none') {
-      const pins = [...trip.missing.map(({ part, at: [px, pz] }) => ({ text: PARTS[part].label, x: at(px), y: at(pz), color: '#d49a1c', ink: '#7a5200', size: 14 })), { text: 'Car', x: at(trip.at.x), y: at(trip.at.z), color: '#c21f16', ink: '#8f1410', size: 16 }]
-      for (const [px, pz] of trip.ways) dot(at(px), at(pz), 13, '#2f8a4c')
-      for (const { x: px, y: py, color, size } of pins) dot(px, py, size, color)
-      pen.font = '800 28px Georgia, serif'
-      pen.textAlign = 'left'
-      const used = pins.map(({ x: px, y: py }) => [px - 18, py - 18, px + 18, py + 18])
-      for (const { text, x: px, y: py, ink } of pins) {
-        const wide = pen.measureText(text).width
-        const spots = [[px + 26, py - 14], [px - wide - 26, py - 14], [px - wide / 2, py - 48], [px - wide / 2, py + 22], [px + 26, py - 44], [px - wide - 26, py + 16]].map(([left, top]) => [left, top, left + wide, top + 28])
-        const box = spots.find((next) => used.every((other) => next[2] < other[0] || next[0] > other[2] || next[3] < other[1] || next[1] > other[3])) ?? spots[0]
-        used.push(box)
-        pen.lineWidth = 8
-        pen.lineJoin = 'round'
-        pen.strokeStyle = '#fffaf0'
-        pen.strokeText(text, box[0], box[1] + 23)
-        pen.fillStyle = ink
-        pen.fillText(text, box[0], box[1] + 23)
-      }
-    }
+    if (trip.driving) for (const [px, pz] of trip.ways) dot(at(px), at(pz), 13, '#2f8a4c')
+    else if (trip.mine) stamp(at(trip.mine.x), at(trip.mine.z), 20, 'car')
     pen.save()
     pen.translate(at(x), at(z))
     pen.rotate(-yaw)

@@ -118,6 +118,10 @@ export const sounds = {
   gulp: () => (note(190, 330, 0.12, 0.25, 'sine'), note(420, 620, 0.16, 0.12, 'sine', 0.1)),
   pin: () => (click(0, 4200, 0.3), note(3300, 3100, 0.12, 0.05), click(0.07, 2900, 0.35)),
   clang: () => (note(1450, 1380, 0.16, 0.12, 'triangle'), click(0, 1900, 0.35)),
+  alarm: () => {
+    burst(0.6, 0.18, 3800, { type: 'highpass' })
+    for (let i = 0; i < 6; i++) note(i % 2 ? 520 : 690, i % 2 ? 515 : 685, 0.24, 0.16, 'square', 0.15 + i * 0.27)
+  },
   spot: () => (note(620, 940, 0.16, 0.16, 'triangle'), note(940, 930, 0.2, 0.12, 'triangle', 0.14)),
   crank: () => [0, 0.17, 0.34, 0.51, 0.68].forEach((at) => (burst(0.35, 0.12, 420, { after: at }), note(70, 95, 0.13, 0.4, 'sawtooth', at))),
   engine: (level: number | null) => {

@@ -40,7 +40,8 @@ test('gas decides how far you can go, and you have to leave', () => {
   const near = { lon: -120.38, lat: 38.7 }
   assert.deepEqual(drive({ gas: 50, from, leaving: true }, near), { miles: 50, open: true })
   assert.equal(drive({ gas: 49, from, leaving: true }, near).open, false)
-  assert.equal(drive({ gas: 50, from, leaving: true }, from).open, false)
+  assert.equal(drive({ gas: 50, from, leaving: true }, { ...from, lat: from.lat + 0.004 }).open, false)
+  assert.deepEqual(drive({ gas: 50, from, leaving: true }, from), { miles: 0, open: true })
   assert.equal(drive({ gas: 0, from, leaving: false }, from).open, true)
   for (const [lon, lat] of circle(from, 100)) assert.ok(Math.abs(milesApart(from, { lon, lat }) - 100) < 2)
 })

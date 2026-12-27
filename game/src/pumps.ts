@@ -8,7 +8,6 @@ import { pumpSpots } from './stations'
 import type { RoadIndex } from './streets'
 import { nearestRoad, NearRoads, type Ground, type Point, type TownData } from './town'
 
-const TOUCH = 2.7
 const [LONG, WIDE] = [1.5, 0.55]
 const MARGIN = 0.6
 
@@ -66,7 +65,7 @@ export class Pumps {
     }
   }
 
-  near(x: number, z: number) {
-    return this.spots.some(([px, pz]) => Math.hypot(px - x, pz - z) < TOUCH)
+  near(x: number, z: number, touch: number) {
+    return this.spots.some(([px, pz]) => Math.hypot(px - x, pz - z) < touch)
   }
 }

@@ -1,8 +1,10 @@
 import type { Game } from './game'
-import { picture } from './pictures'
+import { picture, profile } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
-import { BLOWS, kitchen, SHOTS, TRADES, type Thrown } from './goods'
+import { BLOWS, kitchen, SHOTS, THROWN, TRADES } from './goods'
+import { LEAVE } from './trip'
+import { SLOTS, type Slot } from './wheel'
 import { bearing } from './harm'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -40,7 +42,9 @@ export class Hud {
   private offer = element('offer')
   private scope = element('scope')
   private over = element<HTMLDialogElement>('over')
+  private wheel = element('wheel')
   private drawn = ''
+  private turned = ''
 
   constructor(private game: Game) {
     this.over.addEventListener('cancel', (event) => event.preventDefault())
@@ -52,6 +56,8 @@ export class Hud {
     addEventListener('mouseup', (event) => {
       if (event.button === 0) game.trigger(false)
     })
+    addEventListener('keyup', (event) => event.code === 'Tab' && game.reach(false))
+    addEventListener('blur', () => game.drop())
     let turned = 0
     addEventListener('wheel', (event) => {
       if (game.stopped || performance.now() - turned < 140 || Math.abs(event.deltaY) < 2) return
@@ -71,6 +77,8 @@ export class Hud {
         return
       }
       if (event.repeat) return
+      if (event.code === 'Tab') game.reach(true)
+      if (game.wheel) return
       if (event.code === 'KeyE') game.use()
       if (event.code === 'KeyF') game.build()
       if (event.code === 'KeyH') game.heal()
@@ -78,11 +86,17 @@ export class Hud {
       if (event.code === 'KeyG') game.toss('frag')
       if (event.code === 'KeyT') game.toss('flash')
       if (event.code === 'KeyQ') game.next(1)
-      if (event.code === 'Tab') event.preventDefault()
-      if (event.code === 'KeyR') game.reload()
+      if (event.code === 'KeyR') game.driving ? game.refuel() : game.reload()
       if (event.code === 'Enter') game.begin()
       if (event.code === 'Digit1' || event.code === 'Digit2') game.hold(Number(event.code.slice(-1)) - 1)
     })
+  }
+
+  private tote() {
+    const { pockets, primed } = this.game
+    const { used, room } = pockets
+    if (primed) return [[{ icon: primed, text: THROWN[primed] }]]
+    return [[{ key: keyLabel('Tab'), icon: 'pack' as const, text: `${used} / ${room}` }]]
   }
 
   private sell() {
@@ -161,16 +175,53 @@ export class Hud {
   }
 
   private trip() {
-    const { getaway, runner } = this.game
-    const { stage, parts, at, left, ways } = getaway
+    const { fleet, runner } = this.game
+    const { driving, mine, ways } = fleet
     const { x, z } = runner.position
-    const far = (px: number, pz: number) => `${Math.round(Math.hypot(px - x, pz - z))} m`
     const rows: { icon?: Icon; text?: string; kind?: string }[][] = []
-    if (stage === 'parts') for (const { part, got, at: spot } of parts) rows.push([{ icon: part, kind: String(got) }, got ? { icon: 'got' } : { text: far(...spot) }])
-    if (stage === 'parts' || stage === 'ready') rows.push([{ icon: 'car', text: far(at.x, at.z), kind: 'car' }])
-    if (stage === 'warming') rows.push([{ icon: 'engine', text: `${Math.floor(Math.ceil(left) / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`, kind: 'car' }])
-    if (stage === 'driving') rows.push([{ icon: 'way', text: `${Math.min(...ways.map(([px, pz]) => Math.round(Math.hypot(px - x, pz - z))))} m`, kind: 'car' }])
-    fill(this.parts, 'Getaway car', rows)
+    if (driving) {
+      rows.push([{ icon: 'gas', text: `${Math.floor(driving.gas)} mi`, kind: driving.gas < LEAVE ? 'low' : 'car' }])
+      if (ways.length) rows.push([{ icon: 'way', text: `${Math.round(Math.min(...ways.map(([px, pz]) => Math.hypot(px - x, pz - z))))} m`, kind: 'car' }])
+    } else if (mine) rows.push([{ icon: 'car', text: `${Math.round(Math.hypot(mine.x - x, mine.z - z))} m` }, { icon: 'gas', text: `${Math.floor(mine.gas)} mi`, kind: 'car' }])
+    fill(this.parts, 'Car', rows)
+  }
+
+  private choose() {
+    const { wheel, slot, pockets } = this.game
+    this.wheel.hidden = !wheel
+    if (!wheel) return
+    const { guns, thrown, boards, bag, can, used, room } = pockets
+    const kept = (stops: boolean) => bag.filter((good) => Boolean(good.stops) === stops).length
+    const gun = (i: number) => (guns[i] ? { shape: () => profile(guns[i]), name: SHOTS[guns[i]].label, count: '' } : { shape: () => icon('guns'), name: '', count: '0' })
+    const [food, aid] = [pockets.best(false), pockets.best(true)]
+    const all: Record<Slot, { shape: () => Node; name: string; count: string }> = {
+      one: gun(0),
+      two: gun(1),
+      frag: { shape: () => icon('frag'), name: THROWN.frag, count: String(thrown.frag) },
+      flash: { shape: () => icon('flash'), name: THROWN.flash, count: String(thrown.flash) },
+      food: { shape: () => icon(food?.icon ?? 'meals'), name: food?.label ?? 'Food', count: String(kept(false)) },
+      aid: { shape: () => icon(aid?.icon ?? 'bandage'), name: aid?.label ?? 'Bandages', count: String(kept(true)) },
+      boards: { shape: () => icon('boards'), name: 'Barricade', count: String(boards) },
+      can: { shape: () => icon('can'), name: 'Gas can', count: can === null ? '0' : `${can} mi` },
+    }
+    const key = JSON.stringify([slot, guns, thrown, boards, bag.map(({ label }) => label), can, food?.label, room])
+    if (key === this.turned) return
+    this.turned = key
+    const ring = SLOTS.map((name, i) => {
+      const { shape, count } = all[name]
+      const item = Object.assign(document.createElement('span'), { className: 'slot' })
+      item.style.setProperty('--at', `${i / SLOTS.length}turn`)
+      item.dataset.empty = String(count === '0')
+      item.append(shape(), count)
+      return item
+    })
+    const wedge = Object.assign(document.createElement('i'), { hidden: !slot })
+    if (slot) wedge.style.setProperty('--at', `${SLOTS.indexOf(slot) / SLOTS.length}turn`)
+    const middle = document.createElement('div')
+    const space = Object.assign(document.createElement('span'), { className: 'mark' })
+    space.append(icon('pack'), `${used} / ${room}`)
+    middle.append(Object.assign(document.createElement('strong'), { textContent: slot ? all[slot].name : '' }), space)
+    this.wheel.replaceChildren(wedge, ...ring, middle)
   }
 
   private body() {
@@ -197,11 +248,8 @@ export class Hud {
 
   private carried() {
     const { pockets, meal } = this.game
-    const { bag, ration } = pockets
-    if (!bag.length || meal) return []
-    const first = ration ?? bag[0]
-    const rest = bag.filter((_, i) => i !== bag.indexOf(first))
-    return [[{ key: keyLabel('H'), icon: first.icon, text: `+${first.heal}` }, ...rest.map((good) => ({ icon: good.icon }))]]
+    const { ration } = pockets
+    return ration && !meal ? [[{ key: keyLabel('H'), icon: ration.icon, text: `+${ration.heal}` }]] : []
   }
 
   update() {
@@ -221,16 +269,17 @@ export class Hud {
     this.arm.textContent = held ? SHOTS[held].label + (pockets.tuned.has(held) ? ' +' : '') : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
-    this.aim.hidden = this.game.driving || this.game.browsing || Boolean(held) && this.game.runner.zoom > 0.6
-    const thrown = (['frag', 'flash'] as Thrown[]).filter((kind) => pockets.thrown[kind]).map((kind) => [{ key: keyLabel(kind === 'frag' ? 'G' : 'T'), icon: kind, text: String(pockets.thrown[kind]) }])
-    fill(this.boards, 'Gear', [[{ icon: 'gas' as const, text: `${pockets.gas} mi` }], ...this.carried(), ...thrown, ...(pockets.boards ? [[{ key: keyLabel('F'), icon: 'boards' as const, text: String(pockets.boards) }]] : [])])
+    this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
+    fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.push([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)) }])
+    if (rounds.heat) active.push([{ icon: 'heat', text: `+${rounds.heat}` }])
     if (pockets.revive) active.push([{ icon: 'revive' }])
     if (powers.instant > 0) active.push([{ icon: 'instant', text: String(Math.ceil(powers.instant)) }])
     if (powers.double > 0) active.push([{ icon: 'double', text: String(Math.ceil(powers.double)) }])
     fill(this.perks, 'Active perks', active)
     this.trip()
+    this.choose()
     const state = fighting || standing || this.game.watched ? (this.game.hidden ? 'hidden' : this.game.unseen < 0.5 ? 'seen' : 'searching') : null
     fill(this.seen, state ?? '', state ? [[{ icon: state }]] : [])
     this.seen.dataset.state = state ?? ''

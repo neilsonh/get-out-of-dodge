@@ -22,14 +22,19 @@ export class Rounds {
   round = 0
   left = FIRST_PREP
   waiting = 0
+  heat = 0
   private gap = 0
+
+  get level() {
+    return this.round + this.heat
+  }
 
   begin() {
     if (this.phase !== 'prep') return
     this.round++
     this.phase = 'round'
     this.left = 0
-    this.waiting = wave(this.round).count
+    this.waiting = wave(this.level).count
     this.gap = 0
   }
 
@@ -52,7 +57,7 @@ export class Rounds {
     }
     this.gap -= delta
     if (this.gap > 0 || !this.waiting || standing >= MOST) return null
-    this.gap = wave(this.round).gap
+    this.gap = wave(this.level).gap
     this.waiting--
     return 'send'
   }

@@ -57,3 +57,13 @@ test('a barricade is walked around when the detour is short and pushed through w
   field.toward(20, 0)
   assert.ok(field.distance(-20, 0) < 50)
 })
+
+test('driving a car away clears only its own space', () => {
+  const box = (x: number): [number, number][] => [[x, 0], [x + 2, 0], [x + 2, 4], [x, 4]]
+  const [one, two] = [box(0), box(2.4)]
+  const field = new Field(40, [], [one, two])
+  field.unblock(one)
+  assert.ok(!field.solid(0.2, 0.2) && field.solid(2.5, 0.5))
+  field.unblock(two)
+  assert.ok(!field.solid(2.5, 0.5))
+})

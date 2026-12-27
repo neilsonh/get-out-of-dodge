@@ -102,8 +102,10 @@ interface Trip {
 
 export const LEAST = SIZE / MILE
 
+export const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => apart(a, b) < 1
+
 export function drive(trip: Trip, to: { lon: number; lat: number }) {
   if (!trip.from) return { miles: 0, open: true }
   const miles = Math.round(milesApart(trip.from, to))
-  return { miles, open: miles <= trip.gas && !(trip.leaving && apart(trip.from, to) < SIZE) }
+  return { miles, open: miles <= trip.gas && !(trip.leaving && apart(trip.from, to) < SIZE && !same(trip.from, to)) }
 }

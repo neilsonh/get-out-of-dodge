@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BAG, foodNamed, kitchen, menuOf, MENUS, Pockets, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
+import { foodNamed, kitchen, menuOf, MENUS, Pockets, ROOM, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
 import { ICONS } from './icons.ts'
 
 const seeded = (seed: number) => {
@@ -79,16 +79,18 @@ test('hot food is eaten there and heals its amount, up to full health', () => {
 
 test('packed food waits in the bag until it is eaten, and the bag has a limit', () => {
   const pockets = rich(100)
-  for (let i = 0; i < BAG; i++) assert.equal(pockets.buy(food('Beef jerky')), true)
+  pockets.boards = 0
+  for (let i = 0; i < ROOM; i++) assert.equal(pockets.buy(food('Beef jerky')), true)
   assert.equal(pockets.offer(food('Beef jerky')).blocked, 'Full')
   assert.equal(pockets.unwrap(), null)
   pockets.health = 40
   pockets.eat(pockets.unwrap()!)
-  assert.deepEqual([pockets.health, pockets.bag.length], [65, BAG - 1])
+  assert.deepEqual([pockets.health, pockets.bag.length], [65, ROOM - 1])
 })
 
 test('one key picks the right thing: bandages when bleeding, else the food that fits', () => {
   const pockets = rich(60, 'Bandages', 'Field ration', 'Candy bar', 'Trail mix')
+  assert.deepEqual([pockets.best(true)!.label, pockets.best(false)!.label], ['Bandages', 'Trail mix'])
   assert.equal(pockets.ration!.label, 'Trail mix')
   pockets.health = 95
   assert.equal(pockets.ration!.label, 'Candy bar')

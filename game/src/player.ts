@@ -19,19 +19,29 @@ export class Walls {
 
   constructor(buildings: { points: Point[] }[]) {
     for (const { points } of buildings) {
-      points.forEach((a, i) => {
-        const b = points[(i + 1) % points.length]
-        const x1 = Math.floor((Math.max(a[0], b[0]) + 1) / CELL)
-        const z1 = Math.floor((Math.max(a[1], b[1]) + 1) / CELL)
-        for (let x = Math.floor((Math.min(a[0], b[0]) - 1) / CELL); x <= x1; x++) {
-          for (let z = Math.floor((Math.min(a[1], b[1]) - 1) / CELL); z <= z1; z++) {
-            const key = `${x},${z}`
-            if (!this.cells.has(key)) this.cells.set(key, [])
-            this.cells.get(key)!.push([a, b])
-          }
-        }
+      this.edges(points, (key, edge) => {
+        if (!this.cells.has(key)) this.cells.set(key, [])
+        this.cells.get(key)!.push(edge)
       })
     }
+  }
+
+  private edges(points: Point[], visit: (key: string, edge: [Point, Point]) => void) {
+    points.forEach((a, i) => {
+      const b = points[(i + 1) % points.length]
+      const x1 = Math.floor((Math.max(a[0], b[0]) + 1) / CELL)
+      const z1 = Math.floor((Math.max(a[1], b[1]) + 1) / CELL)
+      for (let x = Math.floor((Math.min(a[0], b[0]) - 1) / CELL); x <= x1; x++) {
+        for (let z = Math.floor((Math.min(a[1], b[1]) - 1) / CELL); z <= z1; z++) visit(`${x},${z}`, [a, b])
+      }
+    })
+  }
+
+  remove(points: Point[]) {
+    this.edges(points, (key, [a]) => {
+      const kept = this.cells.get(key)?.filter((edge) => edge[0] !== a)
+      if (kept) this.cells.set(key, kept)
+    })
   }
 
   private loose: [Point, Point][] = []
@@ -78,6 +88,7 @@ export class Player {
   wind = 1
   frozen = false
   still = false
+  pointing: ((x: number, y: number) => void) | null = null
   moving = false
   aiming = 0
   low = false
@@ -98,7 +109,7 @@ export class Player {
   private lift = 0
   private ground: Ground
   private walls: Walls
-  private limit: number
+  readonly limit: number
 
   constructor(ground: Ground, walls: Walls, size: number, canvas: HTMLCanvasElement, person: Person) {
     this.person = person
@@ -131,6 +142,7 @@ export class Player {
     })
     addEventListener('mousemove', (event) => {
       if (this.frozen || this.still || (document.pointerLockElement !== canvas && !event.buttons)) return
+      if (this.pointing) return this.pointing(event.movementX, event.movementY)
       this.look(-event.movementX * 0.0025 * this.fine, event.movementY * 0.002 * this.fine)
     })
   }

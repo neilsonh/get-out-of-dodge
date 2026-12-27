@@ -31,7 +31,7 @@ export const PAD_KEYS = () =>
     [label('Q'), 'Swap gun'],
     ['R3', 'Melee'],
     [label('G'), 'Grenade'],
-    [label('T'), 'Flashbang'],
+    [label('Tab'), 'Pack, hold'],
     [kind === 'sony' ? '✕' : 'A', 'Use, jump'],
     [label('F'), 'Barricade'],
     [label('H'), 'Heal'],
@@ -105,7 +105,15 @@ export class Pad {
       player.stick = [0, 0]
       game.pedal = [(pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0), -move[0]]
       if (presses.fresh.has('right')) game.heal()
+      if (presses.fresh.has('square')) game.refuel()
+      if (presses.fresh.has('cross') && game.fleet.slow) return game.use()
       return this.jump()
+    }
+    if (presses.freed.has('l1') && game.wheel) game.reach(false)
+    if (game.wheel) {
+      player.stick = [move[0], -move[1]]
+      if (Math.hypot(...look) > SOFT) game.wheel = [look[0] * 70, look[1] * 70]
+      return
     }
     if (game.browsing) return this.shop(now, move[1])
     player.stick = [move[0], -move[1]]
@@ -142,7 +150,7 @@ export class Pad {
     if (fresh.has('circle')) player.low = !player.low
     if (fresh.has('r3')) game.punch()
     if (fresh.has('r1')) game.toss('frag')
-    if (fresh.has('l1')) game.toss('flash')
+    if (fresh.has('l1')) game.reach(true)
     if (fresh.has('triangle')) game.swap()
     if (fresh.has('square')) game.reload()
     if (fresh.has('left')) player.first = !player.first

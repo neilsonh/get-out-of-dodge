@@ -38,6 +38,7 @@
 #tank { position: absolute; left: 12px; top: 58px; padding: 10px 14px 12px 12px; border-radius: 6px; background: #14181dcc; display: grid; gap: 6px; pointer-events: none; text-shadow: 0 1px 3px #000c; font-variant-numeric: tabular-nums; }
 #tank strong, #tank span { display: flex; align-items: center; gap: 8px; }
 #tank strong { font-size: 20px; }
+#tank .danger { color: #ff8a7c; }
 #tank span { transition: opacity 200ms ease; }
 #tank[data-loading='true'] span { opacity: 0.4; }
 #tank .icon, #has-stores .icon { width: 20px; height: 20px; }

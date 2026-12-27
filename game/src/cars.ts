@@ -4,6 +4,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ground, Point } from './town'
 
 type Key = [z: number, half: number, bottom: number, belt: number, roof: number]
+export interface Parked {
+  x: number
+  z: number
+  angle: number
+  design: number
+  color: string
+  long: number
+  half: number
+  points: Point[]
+  hide?: () => void
+}
+
 interface Spot {
   x: number
   z: number
@@ -11,7 +23,7 @@ interface Spot {
   pick: number
 }
 
-const PAINTS = ['#e4e4e0', '#dcdcd8', '#c4c6c6', '#a9adb0', '#8e9396', '#70767a', '#4b5054', '#2b2d30', '#17181a', '#141517', '#101113', '#6e1a1d', '#7c1f1f', '#1d3050', '#2f4257', '#22384a', '#7d7563', '#34413a', '#a39c8b', '#3c5a6e']
+export const PAINTS = ['#e4e4e0', '#dcdcd8', '#c4c6c6', '#a9adb0', '#8e9396', '#70767a', '#4b5054', '#2b2d30', '#17181a', '#141517', '#101113', '#6e1a1d', '#7c1f1f', '#1d3050', '#2f4257', '#22384a', '#7d7563', '#34413a', '#a39c8b', '#3c5a6e']
 const RING = 11
 const STEP = 0.06
 const ROUGH = 0.24
@@ -100,6 +112,8 @@ const DESIGNS: Design[] = [
     doors: [-1.0, -0.06, 0.74],
   },
 ]
+
+export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half }))
 
 function stations(design: Design, step: number) {
   const keys = design.keys.map((key) => [...key] as Key)
@@ -391,10 +405,17 @@ function materials() {
   }
 }
 
-export function getawayCar() {
-  const parts = build(DESIGNS[0], true)
+const built = new Map<Design, ReturnType<typeof build>>()
+
+function detailed(design: Design) {
+  if (!built.has(design)) built.set(design, build(design, true))
+  return built.get(design)!
+}
+
+export function carBody(design: number, color: string) {
+  const parts = detailed(DESIGNS[design] ?? DESIGNS[0])
   const { paint, glass, trim } = materials()
-  paint.color.set('#c21f16')
+  paint.color.set(color)
   const body = new THREE.Group()
   for (const [geometry, material] of [[parts.paint, paint], [parts.glass, glass], [parts.trim, trim]] as const) {
     const mesh = new THREE.Mesh(geometry, material)
@@ -409,7 +430,7 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
   const dummy = new THREE.Object3D()
   dummy.rotation.order = 'YXZ'
   const color = new THREE.Color()
-  const footprints: { points: Point[] }[] = []
+  const cars: Parked[] = []
   const herds: Herd[] = []
   let from = 0
   for (const design of DESIGNS) {
@@ -419,7 +440,7 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
     })
     from += design.share
     if (!mine.length) continue
-    const parts = build(design, true)
+    const parts = detailed(design)
     const rough = build(design, false)
     const plain = speck(design)
     const places = new Float32Array(mine.length * 2)
@@ -433,16 +454,16 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
       dummy.rotation.set(-Math.atan2(ahead - behind, reach * 2), angle, 0)
       dummy.updateMatrix()
       dummy.matrix.toArray(matrices, i * 16)
-      color.set(PAINTS[Math.floor(pick * 997) % PAINTS.length]).toArray(colors, i * 3)
+      const coat = PAINTS[Math.floor(pick * 997) % PAINTS.length]
+      color.set(coat).toArray(colors, i * 3)
       places.set([x, z], i * 2)
       const corner = (s: number, t: number): Point => [
         x + (Math.sin(angle) * s * parts.long) / 2 + Math.cos(angle) * t * design.half,
         z + (Math.cos(angle) * s * parts.long) / 2 - Math.sin(angle) * t * design.half,
       ]
-      footprints.push({ points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)] })
+      cars.push({ x, z, angle, design: DESIGNS.indexOf(design), color: coat, long: parts.long, half: design.half, points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)], hide: () => herd.hide(i) })
     })
-    herds.push(
-      new Herd(
+    const herd = new Herd(
         scene,
         places,
         [
@@ -453,11 +474,11 @@ export function addCars(scene: THREE.Scene, spots: Spot[], ground: Ground) {
         NEAR,
         SECTOR,
         CAST,
-      ),
-    )
+      )
+    herds.push(herd)
   }
   const update = (x: number, z: number) => {
     for (const herd of herds) herd.update(x, z)
   }
-  return { footprints, update }
+  return { cars, update }
 }

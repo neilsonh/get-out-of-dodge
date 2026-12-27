@@ -102,6 +102,18 @@ export class Herd {
     })
   }
 
+  hide(i: number) {
+    this.places[i * 2] = Infinity
+    for (const sector of this.far) {
+      if (!sector.all.includes(i)) continue
+      sector.all = sector.all.filter((other) => other !== i)
+      sector.full = false
+    }
+    const last = this.at
+    this.at = null
+    if (last) this.update(...last)
+  }
+
   update(x: number, z: number) {
     if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < STEP) return
     this.at = [x, z]

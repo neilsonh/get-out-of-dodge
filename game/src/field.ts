@@ -18,17 +18,24 @@ export class Field {
   private queue = new Int32Array(WIDE * WIDE)
   private corner: Point = [0, 0]
   private ready = false
+  private parked: Uint8Array
 
   constructor(size: number, walls: Point[][], cars: Point[][]) {
     this.side = Math.ceil(size)
     this.half = size / 2
     this.cells = new Uint8Array(this.side * this.side)
+    this.parked = new Uint8Array(this.side * this.side)
     for (const points of walls) this.trace(points, WALL)
     for (const points of cars) this.trace(points, CAR)
   }
 
   block(points: Point[]) {
     this.trace(points, CAR)
+    this.ready = false
+  }
+
+  unblock(points: Point[]) {
+    this.trace(points, CAR, true)
     this.ready = false
   }
 
@@ -49,7 +56,11 @@ export class Field {
         for (let c = Math.max(0, x0); c <= Math.min(this.side - 1, x1); c++) {
           const [x, z] = [c + 0.5 - this.half, r + 0.5 - this.half]
           const t = length ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / length)) : 0
-          if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < THICK) this.cells[r * this.side + c] = clear ? this.cells[r * this.side + c] & ~mark : this.cells[r * this.side + c] | mark
+          if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) >= THICK) continue
+          const cell = r * this.side + c
+          if (mark === CAR) this.parked[cell] += clear ? -1 : 1
+          if (!clear) this.cells[cell] |= mark
+          else if (mark !== CAR || !this.parked[cell]) this.cells[cell] &= ~mark
         }
       }
     })

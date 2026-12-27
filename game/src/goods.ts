@@ -107,6 +107,8 @@ export interface Good {
   boards?: number
   tune?: boolean
   disguise?: boolean
+  can?: boolean
+  room?: number
 }
 
 const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) => [
@@ -130,16 +132,20 @@ const OUTFIT: Good = { label: 'New outfit', price: 400, detail: `Disguise, ${DIS
 const ARMOR: Good = { label: 'Body armor', price: 2000, detail: PERKS.numb, perk: 'numb' }
 const ENERGY: Good = { label: 'Energy drink', price: 2000, detail: PERKS.wind, perk: 'wind' }
 
+export const [ROOM, ROOMY] = [8, 14]
+const JERRY: Good = { label: 'Gas can', price: 150, detail: 'Carries 25 miles', icon: 'can', can: true }
+const BIG: Good = { label: 'Big pack', price: 1500, detail: `${ROOMY} spaces`, icon: 'pack', room: ROOMY }
+
 const SOLD: Record<Trade, Good[]> = {
   guns: [FRAG, { label: 'Speed loader', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, TUNE],
-  outdoors: [BAT, SHOES],
-  mart: [BAT, LUMBER, OUTFIT],
+  outdoors: [BAT, SHOES, BIG],
+  mart: [BAT, LUMBER, OUTFIT, JERRY],
   army: [FRAG, FLASH, ARMOR, TUNE],
-  surplus: [FRAG, FLASH, ARMOR],
-  gas: [ENERGY],
+  surplus: [FRAG, FLASH, ARMOR, BIG, JERRY],
+  gas: [JERRY, ENERGY],
   used: [BAT, SHELVES],
   sport: [BAT, SHOES],
-  tools: [LUMBER, { label: 'Crowbar', price: 2000, detail: '700 damage', melee: 'crowbar' }],
+  tools: [LUMBER, { label: 'Crowbar', price: 2000, detail: '700 damage', melee: 'crowbar' }, JERRY],
   furniture: [SHELVES],
   pawn: [FLASH, BAT],
   medicine: [{ label: 'First aid kit', price: 1500, detail: 'One revive', revive: true }],
@@ -148,7 +154,7 @@ const SOLD: Record<Trade, Good[]> = {
   bar: [{ label: 'Stiff drink', price: 2000, detail: PERKS.numb, perk: 'numb' }],
   food: [ENERGY],
   clothes: [OUTFIT],
-  garage: [{ ...LUMBER, label: 'Old door' }, BAT],
+  garage: [{ ...LUMBER, label: 'Old door' }, BAT, JERRY],
   stand: [],
 }
 
@@ -686,9 +692,9 @@ const odds = (gun: Gun) => (gun === 'm1911' ? 0 : SHOTS[gun].launch || SHOTS[gun
 const zero = () => Object.fromEntries(GUNS.map((gun) => [gun, 0])) as Record<Gun, number>
 
 export const TANK = 200
-export const CAN = 60
-export const MILE = 4
-export const BAG = 3
+export const CAN = 25
+export const MILE = 10
+export const REFILL = 1200
 
 export class Pockets {
   money = 500
@@ -704,9 +710,18 @@ export class Pockets {
   revive = false
   boards = 1
   disguise = 0
-  gas = 40
+  can: number | null = null
+  room = ROOM
   bag: Good[] = []
   bleeding = 0
+
+  get used() {
+    return this.thrown.frag + this.thrown.flash + this.boards + this.bag.length + (this.can === null ? 0 : 2)
+  }
+
+  fits(size: number) {
+    return this.used + size <= this.room
+  }
 
   get most() {
     return this.perks.has('tough') ? 200 : 100
@@ -754,10 +769,15 @@ export class Pockets {
     return kept.filter(({ heal }) => heal! <= missing).at(-1) ?? kept[0] ?? null
   }
 
-  unwrap() {
-    const { ration } = this
-    if (ration) this.bag.splice(this.bag.indexOf(ration), 1)
-    return ration
+  best(stops: boolean): Good | null {
+    const missing = this.most - this.health
+    const kept = this.bag.filter((good) => Boolean(good.stops) === stops).sort((a, b) => a.heal! - b.heal!)
+    return kept.filter(({ heal }) => heal! <= missing).at(-1) ?? kept[0] ?? null
+  }
+
+  unwrap(good = this.ration) {
+    if (good) this.bag.splice(this.bag.indexOf(good), 1)
+    return good
   }
 
   eat({ heal = 0, least = heal, stops }: Good, luck = Math.random()) {
@@ -767,9 +787,11 @@ export class Pockets {
     return this.health - before
   }
 
-  pump() {
-    if (this.gas >= TANK || this.money < MILE) return false
-    this.gas++
+  pump(car: { gas: number } | null) {
+    const full = car ? car.gas + 1 > TANK : this.can === null || this.can + 1 > CAN
+    if (full || this.money < MILE) return false
+    if (car) car.gas++
+    else this.can!++
     this.money -= MILE
     return true
   }
@@ -780,9 +802,10 @@ export class Pockets {
 
   offer(good: Good): { label: string; price: number; detail: string; blocked: string | null } {
     const ammo = good.gun && this.guns.includes(good.gun)
-    const price = ammo ? good.price / 2 : good.price
-    const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && BLOWS[this.melee].damage >= BLOWS[good.melee].damage) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0)
-    const full = (ammo && this.spare[good.gun!] >= SHOTS[good.gun!].spare) || (good.thrown && this.thrown[good.thrown] >= CARRY) || (good.bag && this.bag.length >= BAG)
+    const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / SHOTS[good.gun!].spare)) / 10) * 10) : good.price
+    const size = good.thrown || good.bag ? 1 : good.can ? 2 : (good.boards ?? 0)
+    const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && BLOWS[this.melee].damage >= BLOWS[good.melee].damage) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0) || (good.can && this.can !== null) || (good.room && this.room >= good.room)
+    const full = (ammo && this.spare[good.gun!] >= SHOTS[good.gun!].spare) || (good.thrown && this.thrown[good.thrown] >= CARRY) || (size > 0 && !this.fits(size))
     return {
       label: ammo ? `${good.label} ammo` : good.label,
       price,
@@ -807,6 +830,8 @@ export class Pockets {
     else if (good.heal) this.eat(good)
     if (good.boards) this.boards += good.boards
     if (good.disguise) this.disguise = DISGUISE
+    if (good.can) this.can = 0
+    if (good.room) this.room = good.room
     return true
   }
 

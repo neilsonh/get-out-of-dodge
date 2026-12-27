@@ -1,43 +1,22 @@
-import type { Gun, Melee, Perk, Thrown, Trade } from './goods'
+import type { Gun, Melee, Perk, Thrown } from './goods'
 import type { Point } from './town'
 
-export const HOLD = 3
-export const WARM = 60
+export const STAY = 3
+export const LOCKED = 0.45
+export const BURN = 300
+export const LEAVE = 2
+const HOTTEST = 5
 
-export type Part = 'gas' | 'battery' | 'keys'
+export const gasIn = (luck: number) => (luck < 0.15 ? 0 : Math.round(4 + ((luck - 0.15) / 0.85) ** 2 * 86))
 
-export const PARTS: Record<Part, { label: string; trades: Trade[] }> = {
-  gas: { label: 'Gas', trades: ['gas', 'tools', 'garage', 'food'] },
-  battery: { label: 'Battery', trades: ['tools', 'mart', 'garage', 'pawn', 'used', 'furniture'] },
-  keys: { label: 'Car keys', trades: ['bar', 'meals', 'coffee', 'clothes'] },
-}
+export const warmed = (heat: number, stayed: number) => (stayed < STAY ? Math.min(HOTTEST, heat + 1) : 0)
 
-const [NEAR, FAR, APART] = [30, 130, 25]
 export const SEARCH = 110
 
 export function rough([x, z]: Point, size: number, luck: () => number = Math.random): Point {
   const [turn, off] = [luck() * Math.PI * 2, SEARCH * (0.35 + luck() * 0.45)]
   const keep = (value: number) => Math.min(size / 2, Math.max(-size / 2, value))
   return [keep(x + Math.sin(turn) * off), keep(z + Math.cos(turn) * off)]
-}
-
-export interface Hidden {
-  part: Part
-  name: string
-  at: Point
-}
-
-export function hide(shops: { name: string; trade: Trade; door: Point }[], from: Point, reachable: (at: Point) => boolean): Hidden[] {
-  const away = (at: Point) => Math.hypot(at[0] - from[0], at[1] - from[1])
-  const open = shops.filter(({ door }) => away(door) > NEAR && away(door) < FAR && reachable(door)).sort((a, b) => away(a.door) - away(b.door))
-  const taken: Hidden[] = []
-  for (const part of Object.keys(PARTS) as Part[]) {
-    const free = open.filter(({ door }) => taken.every(({ at }) => Math.hypot(at[0] - door[0], at[1] - door[1]) > APART))
-    const left = free.length ? free : open.filter(({ door }) => taken.every(({ at }) => at !== door))
-    const shop = PARTS[part].trades.map((trade) => left.find((other) => other.trade === trade)).find(Boolean) ?? left[0]
-    if (shop) taken.push({ part, name: shop.name, at: shop.door })
-  }
-  return taken
 }
 
 export interface Pack {
@@ -53,6 +32,11 @@ export interface Pack {
   revive: boolean
   perks: Perk[]
   gas: number
+  car: { design: number; color: string } | null
+  can: number | null
+  room: number
+  stayed: number
+  heat: number
   towns: number
   first: boolean
   night: boolean
