@@ -249,8 +249,11 @@ const hold = () => {
   pause.showModal()
 }
 hush(held)
+let locked = false
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement) hold()
+  const had = locked
+  locked = Boolean(document.pointerLockElement)
+  if (had && !locked) hold()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hold()
@@ -261,7 +264,10 @@ addEventListener('keydown', (event) => {
   hold()
 })
 pause.addEventListener('close', grab)
-element('resume').addEventListener('click', () => pause.close())
+element('resume').addEventListener('click', () => {
+  pause.close()
+  grab()
+})
 element('back').addEventListener('click', () => location.assign('/'))
 const leave = element('leave')
 let sure = false

@@ -135,6 +135,7 @@ export class Player {
   slash = 0
   shake = 0
   loose = false
+  private asked = -Infinity
   private cursor: number | null = null
   private going: Point = [0, 0]
   private aside = SHOULDER
@@ -165,10 +166,17 @@ export class Player {
     })
     addEventListener('keyup', (event) => this.keys.delete(event.code))
     addEventListener('blur', () => this.keys.clear())
+    for (const kind of ['mousedown', 'click', 'keydown'] as const) {
+      addEventListener(kind, (event) => {
+        if (this.loose && !this.frozen && (event as KeyboardEvent).code !== 'Escape' && !document.querySelector('dialog[open]')) this.lock(canvas)
+      })
+    }
     canvas.addEventListener('click', () => {
       if (!this.frozen) this.lock(canvas)
     })
+    document.addEventListener('pointerlockerror', () => this.refused())
     document.addEventListener('pointerlockchange', () => {
+      this.asked = -Infinity
       if (document.pointerLockElement) this.free(false)
     })
     document.documentElement.addEventListener('mouseleave', () => (this.cursor = null))
@@ -194,8 +202,16 @@ export class Player {
     document.body.toggleAttribute('data-loose', loose)
   }
 
+  private refused() {
+    this.asked = -Infinity
+    this.free(true)
+  }
+
   lock(canvas: HTMLCanvasElement) {
-    Promise.resolve(canvas.requestPointerLock()).catch(() => this.free(true))
+    const now = performance.now()
+    if (document.pointerLockElement || now - this.asked < 500) return
+    this.asked = now
+    Promise.resolve(canvas.requestPointerLock()).catch(() => this.refused())
   }
 
   private get leaping() {
