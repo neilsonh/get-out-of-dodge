@@ -143,6 +143,12 @@ export function level(track: Track<number>, at: number) {
   return from + (to - from) * share
 }
 
+export function raised(well?: { y: number; z: number }) {
+  if (!well) return null
+  const [behind, below] = [Math.max(0, -well.z), Math.max(0, -well.y - 0.1)]
+  return { out: behind * 1.3 + below * 0.6, up: behind * 0.32 + below * 0.45 }
+}
+
 export class Reload {
   clock = 0
   carrying: 'mag' | 'round' | 'nothing' | null = null

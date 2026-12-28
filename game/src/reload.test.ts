@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SHOTS, GUNS, Pockets } from './goods.ts'
-import { level, planned, Reload, type Beat, type Job } from './reload.ts'
+import { level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
 
 const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
 const run = (reload: Reload, until = Infinity) => {
@@ -74,4 +74,11 @@ test('every gun puts its whole load in exactly once', () => {
     const single = feed === 'shell' || (feed === 'top' && !strip)
     assert.equal(heard.filter((beat) => beat === (single ? 'load' : 'in')).length, single ? clip : 1, gun)
   }
+})
+
+test('a gun is only held further out when its magazine sits low or behind the hand', () => {
+  assert.deepEqual(raised({ y: -0.09, z: 0.1 }), { out: 0, up: 0 })
+  const [behind, below] = [raised({ y: -0.09, z: -0.12 })!, raised({ y: -0.22, z: 0 })!]
+  for (const { out, up } of [behind, below]) assert.ok(out > 0 && up > 0 && out < 0.2 && up < 0.1)
+  assert.equal(raised(undefined), null)
 })
