@@ -2703,7 +2703,7 @@ export class Game {
       const turned = Math.min(1, since / 0.09)
       const when = (beat: string) => loading?.plan.beats.find(([, name]) => name === beat)?.[0] ?? Infinity
       const bare = loading !== null && loading.clock > when('eject') && loading.clock < when('in')
-      for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER)) part.visible = !bare
+      for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER || part.name === 'cases')) part.visible = !bare
       drum.rotation.z = (SHOTS[gun].clip - this.pockets.loaded[gun] - 1 + turned * turned * (3 - 2 * turned)) * SPIN
     }
     if (trigger) trigger.rotation.x = 0.26 * Math.max(0, Math.min(1, 1.5 - since / 0.1), Number(this.firing && !loading))
