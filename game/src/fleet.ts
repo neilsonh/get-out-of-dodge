@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { carBody, DESIGNED, PAINTS, POLICE, type Parked } from './cars'
+import { carBody, DESIGNED, PAINTS, POLICE, type Parked, type Steered } from './cars'
 import { WALL, type Field } from './field'
 import { edge } from './flank'
 import type { Controls } from './pedals'
@@ -15,6 +15,7 @@ const PARKED = 2.5
 const EDGE = 9
 const [NEAR, FAR] = [4, 70]
 const TUCK = 0.3
+const AIM = 0.5
 const [TOUGH, ARMORED] = [100, 170]
 
 export interface Car extends Parked {
@@ -22,7 +23,7 @@ export interface Car extends Parked {
   health: number
   locked: boolean
   known: boolean
-  body: THREE.Group | null
+  body: Steered | null
   free: (() => void)[]
 }
 
@@ -48,6 +49,8 @@ export class Fleet {
   slip = 0
   private bound = 0
   private lift = 0
+  private far = 0
+  private aimed = 0
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
     const ends = exits(streets, size)
@@ -254,6 +257,9 @@ export class Fleet {
     const fast = Math.abs(this.speed)
     const skid = Math.max(brake || braking ? (fast - 5) / 8 : 0, (Math.abs(steer * grip) * fast - 6) / 5, throttle && !braking && fast < 4 && fast > 0.5 ? 0.45 : 0)
     this.slip += (Math.min(1, Math.max(0, skid)) - this.slip) * Math.min(1, delta * 14)
+    this.far += this.speed * delta
+    this.aimed += (steer * AIM * (1 - (0.6 * fast) / FAST) - this.aimed) * Math.min(1, delta * 9)
+    car.body!.roll(this.far, this.aimed)
     const reach = car.long / 2 - car.half
     const wide = car.half + 0.04
     const steps = Math.max(1, Math.ceil((Math.abs(this.speed) * delta) / 0.2))

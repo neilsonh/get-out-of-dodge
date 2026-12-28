@@ -30,7 +30,7 @@ export function settle(material: THREE.MeshStandardMaterial, name = 'plain', bef
     before?.(shader)
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec4 vClose;\nuniform mat4 closeMatrix;\nvoid main() {')
-      .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvClose = closeMatrix * (modelMatrix * vec4(transformed, 1.0) + vec4(normalize(inverseTransformDirection(transformedNormal, viewMatrix)) * 0.0025, 0.0));')
+      .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvec4 held = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nheld = instanceMatrix * held;\n#endif\nvClose = closeMatrix * (modelMatrix * held + vec4(normalize(inverseTransformDirection(transformedNormal, viewMatrix)) * 0.0025, 0.0));')
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', SHADE)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= shadeClose();'))
