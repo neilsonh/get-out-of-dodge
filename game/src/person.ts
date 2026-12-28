@@ -7,7 +7,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { bounded } from './bounded'
 import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
-import { fabric, folded, reached, sewn, sleeved, tailor, tucked, without } from './jacket'
+import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { eased } from './hold'
 import { wardrobe } from './wardrobe'
@@ -384,12 +384,14 @@ export class Person {
   private async dress() {
     const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
     const { color, normal, detail } = await fabric()
-    this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })
-    enliven(this.jacket, { detail, close: true, face: false })
-    sewn(this.jacket)
     const armed = await this.armed(mesh, { color, normal, detail })
-    const { geometry, covered } = await tailor(mesh, this.cloth!, armed)
-    const jacket = new THREE.SkinnedMesh(geometry, this.jacket)
+    const pair = armed ? (await wardrobe()).get('jacket') : undefined
+    this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
+    enliven(this.jacket, { detail, close: true, face: false })
+    if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
+    else sewn(this.jacket)
+    const { geometry, covered } = await tailor(mesh, this.cloth!, armed, Boolean(pair))
+    const jacket = new THREE.SkinnedMesh(geometry ?? fitted(pair!.geometry), this.jacket)
     jacket.name = 'jacket'
     jacket.castShadow = jacket.receiveShadow = true
     jacket.frustumCulled = false
@@ -397,13 +399,14 @@ export class Person {
     jacket.position.copy(mesh.position)
     jacket.quaternion.copy(mesh.quaternion)
     jacket.scale.copy(mesh.scale)
-    jacket.bind(mesh.skeleton, new THREE.Matrix4())
+    jacket.bind(pair ? rigged(pair.bones, mesh.skeleton) : mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
+    if (pair) mesh.geometry = snug(mesh.geometry, mesh.bindMatrix)
     if (!(await this.handed(mesh))) mesh.geometry = refine(mesh)
     await breathe()
-    for (const { geometry } of [mesh, jacket]) limbs(geometry, mesh.skeleton)
+    for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
     this.plain = this.cloth!.map
     this.cloth!.map = fashioned(this.plain!, USUAL)

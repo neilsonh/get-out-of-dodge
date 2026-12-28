@@ -110,3 +110,23 @@ test('a sleeve folds with its elbow and stops at the limit', () => {
   assert.ok(Math.abs(bends[0] - 0.5) < 1e-6)
   assert.equal(bends[1], 1.35)
 })
+
+test('a body on its own keeps its bones and gets whole weights', () => {
+  const whole = scene()
+  const body = half('body')
+  whole.children[0].add(body)
+  const { bones, geometry, bend } = paired(whole)
+  assert.deepEqual(bones, whole.children[0].userData.bones)
+  assert.equal(geometry.getAttribute('position').count, body.geometry.getAttribute('position').count)
+  assert.equal(bend, 0)
+  const weights = geometry.getAttribute('skinWeight')
+  assert.ok(Math.abs([0, 1, 2, 3].reduce((sum, k) => sum + weights.getComponent(0, k), 0) - 1) < 1e-6)
+})
+
+test('the jacket file is small and light', () => {
+  const data = readFileSync(new URL('./worn/jacket.glb', import.meta.url))
+  const { nodes, accessors, meshes } = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString())
+  assert.ok(data.length < 1.3e6)
+  assert.ok(nodes.some(({ name }: { name: string }) => name === 'body'))
+  assert.ok(accessors[meshes[0].primitives[0].indices].count / 3 < 35000)
+})
