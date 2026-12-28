@@ -45,6 +45,7 @@ export interface Away {
   across: THREE.Vector3
   share: number
   clasp?: number
+  roll?: number
   over?: number
 }
 
@@ -151,7 +152,7 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   settle('L', ...mixed('L', second(), cup, lift), elbows.L.lerp(side.clone().multiplyScalar(0.3 + 0.3 * low).addScaledVector(UP, -1).addScaledVector(front, -0.45 * low).normalize(), holds.L.solid ? 0.15 + 0.85 * gone : 1).normalize(), CUPPED + (WRIST - CUPPED) * gone)
   const tight = clasp ? away[clasp.side]?.clasp ?? 0 : 0
   if (clasp && tight > 0) {
-    const turned = new THREE.Matrix4().makeRotationX(style === 'break' && action ? action.rotation.x : 0)
+    const turned = away.L?.roll ? new THREE.Matrix4().makeRotationZ(away.L.roll) : new THREE.Matrix4().makeRotationX(style === 'break' && action ? action.rotation.x : 0)
     const spot = body.worldToLocal(person.palm(clasp.side)).add(clasp.off.clone().applyMatrix4(turned))
     person.wrap(clasp.side, { matrixWorld: body.matrixWorld.clone().multiply(turned.setPosition(spot)) }, clasp.hold, tight === 1)
     if (tight < 1) person.open(clasp.side, 1 - tight, 0.72)

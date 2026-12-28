@@ -2,7 +2,7 @@ import { FITTINGS, type Part } from './fittings.ts'
 import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
-import { fit, lay, PART, SOFTER, type Parts } from './parts.ts'
+import { fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -796,6 +796,7 @@ export class Pockets {
   spare = zero()
   tuned = new Set<Gun>()
   parts: Parts = {}
+  turned = new Set<Gun>()
   perks = new Set<Perk>()
   revive = false
   boards = 1
@@ -819,7 +820,7 @@ export class Pockets {
 
   clip(gun: Gun) {
     const { clip, feed } = SHOTS[gun]
-    return this.tuned.has(gun) && feed === 'mag' ? Math.ceil(clip * 1.5) : clip
+    return held(gun, this.parts[gun] ?? [], clip, this.tuned.has(gun) && feed === 'mag')
   }
 
   full(gun: Gun) {
@@ -829,6 +830,14 @@ export class Pockets {
 
   force(gun: Gun) {
     return SHOTS[gun].damage * (this.tuned.has(gun) ? 2 : 1) * (this.fitted(gun, 'suppressor') ? SOFTER : 1)
+  }
+
+  slow(gun: Gun) {
+    return SHOTS[gun].reload * wait(this.parts[gun] ?? [])
+  }
+
+  flips(gun: Gun) {
+    return this.fitted(gun, 'taped') && !this.turned.has(gun)
   }
 
   fitted(gun: Gun, part: Part) {
@@ -858,6 +867,7 @@ export class Pockets {
   }
 
   private fill(gun: Gun) {
+    this.turned.delete(gun)
     this.loaded[gun] = this.clip(gun)
     this.spare[gun] = this.full(gun)
   }
@@ -964,7 +974,7 @@ export class Pockets {
     const { price, blocked } = this.offer(good)
     if (blocked) return false
     this.money -= price
-    if (good.part && good.on) this.parts[good.on] = fit(this.parts[good.on] ?? [], good.part)
+    if (good.part && good.on) this.mount(good.on, good.part)
     if (good.gun && this.guns.includes(good.gun)) this.spare[good.gun] = this.full(good.gun)
     else if (good.gun) this.take(good.gun)
     if (good.thrown) this.thrown[good.thrown]++
@@ -993,7 +1003,17 @@ export class Pockets {
     return fresh.find((gun) => (left -= odds(gun)) < 0) ?? 'thompson'
   }
 
+  private mount(gun: Gun, part: Part) {
+    this.parts[gun] = fit(this.parts[gun] ?? [], part)
+    this.turned.delete(gun)
+    const over = Math.max(0, this.loaded[gun] - this.clip(gun))
+    this.loaded[gun] -= over
+    this.spare[gun] += over
+  }
+
   reload(gun: Gun, most = Infinity) {
+    if (this.flips(gun)) this.turned.add(gun)
+    else this.turned.delete(gun)
     const moved = Math.min(most, this.clip(gun) - this.loaded[gun], this.spare[gun])
     this.loaded[gun] += moved
     this.spare[gun] -= moved

@@ -172,15 +172,22 @@ export interface Clasp {
   off: THREE.Vector3
 }
 
-export function beside(mag: THREE.Object3D, at: THREE.Vector3, high = at.y + 0.02, low = at.y - 0.02): Hold | null {
+export function beside(mag: THREE.Object3D, at: THREE.Vector3, high = at.y + 0.02, low = at.y - 0.02, middle = 0, most = 0.022): Hold | null {
   const [upper, lower] = [high, low].map((height) => cut(mag, 'y', height))
   if (!upper.length || !lower.length) return null
   const [a, b] = [span(upper), span(lower)]
-  const wide = Math.max(a.wide, b.wide)
-  if (wide > 0.022) return null
-  const frame = post(new THREE.Vector3(0, high, (a.low + a.high) / 2), new THREE.Vector3(0, low, (b.low + b.high) / 2))
+  const wide = Math.max(...[...upper, ...lower].map(([x]) => Math.abs(x - middle)))
+  if (wide > most) return null
+  const frame = post(new THREE.Vector3(middle, high, (a.low + a.high) / 2), new THREE.Vector3(middle, low, (b.low + b.high) / 2))
   const section = { y: 0, wide, tall: (a.high - a.low + b.high - b.low) / 4 }
-  return { frame, section, solid: solidOf(mag, new THREE.Vector3(0, (high + low) / 2, (a.low + a.high) / 2)), palm: at, along: aim(0, 0, 1), across: aim(0, 1, 0), thumb: new THREE.Vector3(wide + PAD + 0.002, 0.01, -0.03) }
+  return { frame, section, solid: solidOf(mag, new THREE.Vector3(middle, (high + low) / 2, (a.low + a.high) / 2)), palm: at, along: aim(0, 0, 1), across: aim(0, 1, 0), thumb: new THREE.Vector3(wide + PAD + 0.002, 0.01, -0.03) }
+}
+
+export function midst(mag: THREE.Object3D, height: number) {
+  const spots = cut(mag, 'y', height)
+  const [left, right] = [Math.max(...spots.map(([x]) => x)), Math.min(...spots.map(([x]) => x))]
+  const { low, high } = span(spots)
+  return { x: (left + right) / 2, z: (low + high) / 2, wide: (left - right) / 2 }
 }
 
 export function claw(item: THREE.Object3D | THREE.Box3, side: 'L' | 'R' = 'R', from: 'above' | 'below' = 'above', z?: number, away = 0.02, shape = item instanceof THREE.Box3 ? null : item): Hold {

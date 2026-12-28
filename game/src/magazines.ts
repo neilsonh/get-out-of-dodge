@@ -1,0 +1,73 @@
+import * as THREE from 'three'
+import { beside, claw, midst, shaped, type Clasp, type Hold } from './fingers'
+import type { Gun } from './goods'
+import type { Model } from './guns'
+
+export interface Magazine {
+  mag: THREE.Object3D
+  rounds?: THREE.Object3D
+  spare?: THREE.Object3D
+  turn: THREE.Vector3 | null
+  poses: Model['poses']
+  clasp: Clasp | null
+}
+
+const PAST = 0.017
+const THUMB = 0.02
+const SIDEWAYS: Gun[] = ['sten']
+const DRUM = 0.06
+
+const aim = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize()
+
+function gripped(mag: THREE.Object3D, height: number): { hold: Hold | null; at: THREE.Vector3 } {
+  const { x, z, wide } = midst(mag, height)
+  const at = new THREE.Vector3(x + wide + PAST, height, z - 0.006)
+  return { hold: beside(mag, at, height + 0.02, height - 0.02, x, 0.032), at }
+}
+
+export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<Model, 'mag' | 'poses' | 'clasp'>): Magazine {
+  const mag = new THREE.Group()
+  mag.name = name
+  mag.add(...root.children.filter(({ name: kind }) => kind !== 'turn').map((node) => node.clone()))
+  const turn = root.getObjectByName('turn')?.position.clone() ?? null
+  const rounds = mag.getObjectByName('rounds')
+  const spare = mag.getObjectByName('spare')
+  if (SIDEWAYS.includes(gun)) return { mag, rounds, spare, turn, poses: own.poses, clasp: own.clasp }
+  const box = new THREE.Box3().setFromObject(mag)
+  const old = new THREE.Box3().setFromObject(own.mag!)
+  const well = turn ? turn.y * 2 - old.min.y + THUMB : 0
+  const size = box.getSize(new THREE.Vector3())
+  let [hold, at]: [Hold | null, THREE.Vector3] = [null, new THREE.Vector3()]
+  if (!turn && size.x > DRUM - 0.01) {
+    hold = claw(new THREE.Box3(new THREE.Vector3(box.min.x, box.min.y, box.min.z), new THREE.Vector3(box.max.x, box.min.y + size.z, box.max.z)), 'L', 'below', undefined, 0.02, mag)
+    at = hold.palm.clone()
+  } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.36, 0.085)))
+  const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
+  const down = turn ? box.max.y - well + 0.012 : Math.min(0.17, size.y * 0.95)
+  const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
+  return { mag, rounds, spare, turn, poses, clasp: hold && { side: 'L', hold, off: at.clone().negate() } }
+}
+
+export async function fingered({ clasp }: Magazine, own: Clasp | null, pause: () => Promise<void>) {
+  if (!clasp || clasp === own) return
+  const { solid } = clasp.hold
+  clasp.hold.solid = undefined
+  await shaped([{ ...clasp.hold, solid }], pause)
+  clasp.hold.solid = solid
+}
+
+export function turned(palm: THREE.Vector3, grip: THREE.Vector3, turn: THREE.Vector3, spin: number, roll: number) {
+  const over = new THREE.Vector3(0, 0, 1)
+  const middle = palm.clone().sub(grip.clone().sub(turn).applyAxisAngle(over, roll))
+  return middle.sub(turn.clone().applyAxisAngle(over, spin))
+}
+
+export function rolled(body: THREE.Object3D, grip: THREE.Vector3, turn: THREE.Vector3, roll: number, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
+  const over = new THREE.Vector3(0, 0, 1)
+  const off = grip.clone().sub(turn)
+  const palm = body.worldToLocal(hand.at.clone()).sub(off).add(off.applyAxisAngle(over, roll))
+  hand.at.copy(body.localToWorld(palm))
+  const axis = over.transformDirection(body.matrixWorld)
+  hand.along.applyAxisAngle(axis, roll)
+  hand.across.applyAxisAngle(axis, roll)
+}

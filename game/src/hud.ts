@@ -182,7 +182,7 @@ export class Hud {
     }
     card.append(row)
     const list = document.createElement('dl')
-    for (const { icon: shape, label, now, then, better } of stats(gun, parts, part, SHOTS[gun], gold ? 2 : 1)) {
+    for (const { icon: shape, label, now, then, better } of stats(gun, parts, part, SHOTS[gun], gold ? 2 : 1, SHOTS[gun].feed === 'mag')) {
       const row = document.createElement('div')
       const [title, from, to] = ['dt', 'dd', 'dd'].map((tag) => document.createElement(tag))
       title.append(icon(shape), label)

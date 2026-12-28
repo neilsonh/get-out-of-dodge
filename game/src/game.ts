@@ -10,6 +10,7 @@ import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
+import { flipping } from './flip'
 import { Gunsmith } from './gunsmith'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
 import { firm, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
@@ -1284,12 +1285,13 @@ export class Game {
     const { pockets } = this
     const gun = pockets.held
     if (this.driving || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === pockets.clip(gun)) return
-    const { feed: usual, strip, reload: time, racks, clip } = SHOTS[gun]
+    const { feed: usual, strip, racks } = SHOTS[gun]
+    const clip = pockets.clip(gun)
     this.queue = 0
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
     this.drawn = gun
     this.cleared = Math.min(this.cleared, clip - pockets.loaded[gun])
-    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time, racks, count, empty: !pockets.loaded[gun], spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
+    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time: pockets.slow(gun), racks, count, flip: pockets.flips(gun), empty: !pockets.loaded[gun], spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
   }
 
   private stow() {
@@ -1299,6 +1301,7 @@ export class Game {
     for (const { mag, lid, round, strip } of Object.values(this.guns)) {
       if (mag) {
         mag.position.set(0, 0, 0)
+        mag.rotation.z = 0
         mag.visible = true
       }
       if (lid) lid.rotation.x = 0
@@ -2391,7 +2394,14 @@ export class Game {
     const turn = facing(a).slerp(facing(b), share)
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
-    return { clasp, over, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+    const { roll } = this.flipped
+    const found = { clasp, over, roll, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+    if (roll && model === this.guns[this.pockets.held!]) this.smith.roll(this.pockets.held!, roll, found)
+    return found
+  }
+
+  private get flipped() {
+    return this.loading ? flipping(this.loading.job, this.loading.clock, this.loading.carrying !== 'mag') : { spin: 0, roll: 0 }
   }
 
   private lidding({ plan, clock }: Reload) {
@@ -2419,8 +2429,10 @@ export class Game {
       const shown = style === 'tube' || feed === 'clip' ? carrying === 'mag' || (this.pockets.loaded[gun] > 0 && carrying !== 'nothing') : carrying !== 'nothing'
       mag.visible = shown
       mag.position.set(0, 0, 0)
-      if (carrying === 'mag' && poses.mag) mag.position.copy(body.worldToLocal(person.palm(side))).sub(poses.mag.at)
+      mag.rotation.z = 0
+      if (carrying === 'mag' && poses.mag) this.smith.swing(gun, body.worldToLocal(person.palm(side)), this.flipped)
     }
+    this.smith.refill(gun, !this.pockets.turned.has(gun) || past('fresh'))
     if (rounds) rounds.visible = this.pockets.loaded[gun] > 0 || past('fresh')
     for (const item of [round, strip]) {
       if (!item) continue
