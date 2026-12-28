@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 export const LEVELS = 3
 export const PARTS = ['paint', 'glass', 'trim', 'wheel', 'plate'] as const
 export const STAMPED = 10
+export const HELD = 50
+export const TILT = -0.42
+const [WIDE, DEEP] = [0.205, 0.05]
 
 export interface Level {
   paint: THREE.BufferGeometry
@@ -80,7 +83,8 @@ export function whole({ paint, glass, trim }: { paint: THREE.BufferGeometry; gla
     const [colors, use] = [new Float32Array(count * 3), new Float32Array(count * 2)]
     for (let i = 0; i < count; i++) {
       const plate = tint === 0 && spots && spots.getX(i) >= STAMPED
-      colors.set(plate ? [0.6, 0.6, 0.58] : [tones.getX(i), tones.getY(i), tones.getZ(i)], i * 3)
+      const lens = from === glass && tones.getX(i) > 0.3 && tones.getY(i) > 0.3 ? 0.45 : 1
+      colors.set(plate ? [0.6, 0.6, 0.58] : [tones.getX(i), tones.getY(i), tones.getZ(i)].map((tone) => Math.max(tone * lens, from === trim ? 0.02 : 0)), i * 3)
       use.set(plate ? [0.5, 0] : from === glass || !spots ? [0.05, 0] : [spots.getX(i), spots.getY(i)], i * 2)
     }
     into.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -110,6 +114,24 @@ export function hull({ paint, glass, trim }: Level) {
   return mergeGeometries([bare(paint, paint.index!), bare(glass, glass.index!), bare(trim, new THREE.BufferAttribute(Uint32Array.from(kept), 1))]).scale(0.98, 0.99, 0.992)
 }
 
+export function gripped(trim: THREE.BufferGeometry, [x, y, z]: Three) {
+  const [places, hub] = ['position', 'hub'].map((name) => trim.getAttribute(name) as THREE.BufferAttribute)
+  const faces = trim.index!.array
+  const near = Array.from({ length: places.count }, (_, i) => {
+    if (hub.getX(i)) return false
+    const [dy, dz] = [places.getY(i) - y, places.getZ(i) - z]
+    return Math.hypot(places.getX(i) - x, dy * Math.cos(TILT) + dz * Math.sin(TILT)) < WIDE && Math.abs(dz * Math.cos(TILT) - dy * Math.sin(TILT)) < DEEP
+  })
+  const loose = new Set<number>()
+  for (let i = 0; i < faces.length; i += 3) {
+    const face = [faces[i], faces[i + 1], faces[i + 2]]
+    if (!face.every((one) => near[one])) for (const one of face) loose.add(one)
+  }
+  near.forEach((held, i) => {
+    if (held && !loose.has(i)) hub.setX(i, HELD)
+  })
+}
+
 function fourfold(wheel: THREE.BufferGeometry, [x, y]: number[], axles: number[]) {
   return axles.flatMap((axle) => [1, -1].map((side) => {
     const one = wheel.clone()
@@ -134,6 +156,7 @@ export function dismantle(scene: THREE.Object3D): Cast {
     for (const part of [trim, plate]) part.setAttribute('hub', new THREE.BufferAttribute(new Float32Array(part.getAttribute('position').count), 1))
     return { paint: opaque(paint), glass, trim: mergeGeometries([...fourfold(opaque(wheel), hub, axles), opaque(trim), stamped(opaque(plate))]) }
   })
+  gripped(levels[0].trim, helm)
   const { normalMap: carved, map: coat } = (root.getObjectByName('paint0') as THREE.Mesh).material as THREE.MeshStandardMaterial
   return { levels, whole: whole(levels[LEVELS - 1]), hull: hull(levels[LEVELS - 1]), carved, coat, hub, seat, helm }
 }

@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { carBody, DESIGNED, PAINTS, POLICE, type Parked, type Steered } from './cars'
 import { WALL, type Field } from './field'
 import { edge } from './flank'
-import { stage } from './garage/dents'
+import { pierced, rammed, SPARED, stage } from './garage/dents'
 import { markOf } from './garage/plates'
 import type { Rider } from './garage/riders'
 import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
+import { apart, battered, type Mover } from './traffic'
 import { LEVEL, Trail } from './trail'
 import { BURN, exits, gasIn, LEAVE, LOCKED, Roads } from './trip'
 
@@ -18,6 +19,7 @@ const PARKED = 2.5
 const EDGE = 9
 const [NEAR, FAR] = [4, 70]
 const TUCK = 0.3
+const [CRASH, AGAIN, SHOT] = [3, 0.7, 0.35]
 const AIM = 0.5
 const [TOUGH, ARMORED] = [100, 170]
 
@@ -55,6 +57,7 @@ export class Fleet {
   private lift = 0
   private far = 0
   private aimed = 0
+  private wait = 0
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
     const ends = exits(streets, size)
@@ -118,8 +121,44 @@ export class Fleet {
     this.scene.add(car.body)
   }
 
-  private show({ body, health, design }: Car) {
-    body!.hurt(stage(health / toughness(design)))
+  private show({ body, health, design, harm }: Car) {
+    const worst = stage(health / toughness(design))
+    if (body) body.hurt(worst)
+    else harm?.(worst)
+  }
+
+  private harm(car: Car, much: number) {
+    const least = toughness(car.design) * SPARED
+    if (car === this.driving || car.health <= least) return
+    car.health = Math.max(least, car.health - much)
+    this.show(car)
+  }
+
+  shot(from: THREE.Vector3, ray: THREE.Vector3, reach: number, force: number, movers: Mover[]) {
+    const [hit, passing] = [new Set<Car | Mover>(), movers.filter(({ x, z, long }) => Math.hypot(x - from.x, z - from.z) < reach + long)]
+    for (let t = 0; t < reach + SHOT; t += SHOT) {
+      const [x, y, z] = [from.x + ray.x * t, from.y + ray.y * t, from.z + ray.z * t]
+      const high = y - this.ground.at(x, z)
+      if (high < 0.15 || high > 1.6) continue
+      const car = this.near(x, z, 0.05)
+      if (car && !hit.has(car)) this.harm(car, pierced(force))
+      if (car) hit.add(car)
+      const mover = passing.find((one) => apart(one, x, z) < SHOT)
+      if (mover && !hit.has(mover)) mover.harm = (mover.harm ?? 0) + pierced(force)
+      if (mover) hit.add(mover)
+    }
+  }
+
+  private ram(car: Car, crash: number) {
+    const way = Math.sign(this.speed) || 1
+    const [fx, fz] = [Math.sin(this.turn) * way, Math.cos(this.turn) * way]
+    for (const across of [0, 0.75, -0.75]) {
+      const [ahead, aside] = [car.long / 2 + 0.3, across * car.half]
+      const met = this.near(this.at.x + fx * ahead + fz * aside, this.at.z + fz * ahead - fx * aside, 0.6)
+      if (!met) continue
+      this.wait = AGAIN
+      return this.harm(met, rammed(crash))
+    }
   }
 
   private park(car: Car) {
@@ -154,8 +193,9 @@ export class Fleet {
     return this.gap(car, x, z)
   }
 
-  adopt({ design, color, x, z, angle, long, half, id }: Omit<Parked, 'points' | 'hide' | 'mark'> & { id?: number }) {
-    const car: Car = { design, color, mark: id === undefined ? Math.random() : markOf(id), x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: toughness(design), locked: false, known: true, body: null, free: [] }
+  adopt({ design, color, x, z, angle, long, half, id, harm = 0, chase }: Omit<Parked, 'points' | 'hide' | 'mark' | 'harm'> & Partial<Pick<Mover, 'id' | 'harm' | 'chase'>>) {
+    const tough = toughness(design)
+    const car: Car = { design, color, mark: id === undefined ? Math.random() : markOf(id), x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: Math.max(tough * SPARED, tough - battered({ harm, chase })), locked: false, known: true, body: null, free: [] }
     this.park(car)
     this.wear(car)
     car.body!.position.set(x, this.tilt(x, z, angle, half, car.body!, 0), z)
@@ -295,6 +335,8 @@ export class Fleet {
       }
     }
     const crash = struck > 0.35 ? Math.abs(this.speed) * struck : 0
+    this.wait -= delta
+    if (crash > CRASH && this.wait <= 0) this.ram(car, crash)
     if (struck > 0) this.speed *= Math.max(0, 1 - struck * Math.min(1, delta * 22))
     this.border(car)
     this.bound -= 15 * delta

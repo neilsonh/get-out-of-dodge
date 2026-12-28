@@ -38,6 +38,7 @@ export interface Mover {
   honked: number
   bold: number
   far: number
+  harm?: number
   chase?: { crew: number; age: number; slew: number; stopping: boolean; hits: number }
 }
 
@@ -57,6 +58,10 @@ export interface Scene {
 }
 
 type Box = Pick<Mover, 'x' | 'z' | 'angle' | 'long' | 'half'>
+
+const BUTTED = 62
+
+export const battered = ({ harm = 0, chase }: Pick<Mover, 'harm' | 'chase'>) => harm + (chase?.hits ?? 0) * BUTTED
 
 export function apart({ x, z, angle, long, half }: Box, px: number, pz: number) {
   const [dx, dz] = [px - x, pz - z]

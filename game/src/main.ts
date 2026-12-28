@@ -210,7 +210,7 @@ for (const [i, gun] of GUNS.entries()) {
   await breathe()
 }
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
-let seated = riding(person)
+let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 if (pack) game.unpack(pack)
@@ -223,7 +223,7 @@ await photoWalls.spread()
 game.onOutfit = () => {
   person.change()
   seated.geometry.dispose()
-  seated = riding(person)
+  seated = riding(person, undefined, true)
 }
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !query.has('bench')
@@ -467,6 +467,7 @@ renderer.setAnimationLoop((now) => {
   camera.getWorldDirection(ahead)
   sounds.field(camera.position, ahead, open)
   sounds.air(night, game.driving ? Math.abs(game.fleet.speed) : 0, held() || game.stopped)
+  updateCars(player.position.x, player.position.z)
   look.driving = Boolean(game.driving)
   pace.update(passed * 1000)
   look.scale = pace.scale

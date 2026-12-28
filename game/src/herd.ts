@@ -173,8 +173,12 @@ export class Herd {
   private cast: number
   private clear: number
   private first: number
+  private step: number
+  private blend: number
 
-  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast, first = 0, shape: THREE.BufferGeometry | null = null) {
+  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast, first = 0, shape: THREE.BufferGeometry | null = null, step = STEP, blend = 0) {
+    this.step = step
+    this.blend = blend
     this.shade = shape && new Shade(scene, shape, parts[0].matrices)
     this.places = places
     this.cast = cast
@@ -212,15 +216,22 @@ export class Herd {
     if (last) this.update(...last)
   }
 
+  refresh() {
+    const last = this.at
+    this.at = null
+    if (last) this.update(...last)
+  }
+
   update(x: number, z: number) {
-    if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < STEP) return
+    if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < this.step) return
     this.at = [x, z]
-    if (!this.from || Math.hypot(this.from[0] - x, this.from[1] - z) >= (this.clear > this.cast ? STRIDE : STEP)) this.gather(x, z)
+    if (!this.from || Math.hypot(this.from[0] - x, this.from[1] - z) >= (this.clear > this.cast ? STRIDE : this.step)) this.gather(x, z)
     const { near, middle, outer } = rings(this.places, this.inside, x, z, this.close, this.cast)
     const { near: closest, middle: close } = this.first ? rings(this.places, near, x, z, this.first, Infinity) : { near: [], middle: near }
     for (const rank of this.prime) rank.fill(closest)
     for (const rank of this.near) rank.fill(close)
-    for (const rank of this.middle) rank.fill(middle)
+    const both = this.blend ? near.filter((i) => Math.hypot(this.places[i * 2] - x, this.places[i * 2 + 1] - z) > this.close - this.blend) : []
+    for (const rank of this.middle) rank.fill([...middle, ...both])
     for (const rank of this.outer) rank.fill(outer)
     this.shade?.fill([...near, ...middle])
   }

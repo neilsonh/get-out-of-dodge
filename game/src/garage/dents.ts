@@ -1,6 +1,12 @@
 export const STAGES = [0.65, 0.3]
 
+export const SPARED = 0.2
+
 export const stage = (share: number) => STAGES.filter((least) => share < least).length
+
+export const pierced = (force: number) => Math.min(20, 2 + force * 0.025)
+
+export const rammed = (fast: number) => Math.max(36, fast * 5)
 
 export const BENT = `uniform vec3 girth;
 vec3 toss(float at) { return fract(sin(vec3(at, at + 1.7, at + 3.1) * vec3(12.9898, 78.233, 39.425)) * 43758.5453); }

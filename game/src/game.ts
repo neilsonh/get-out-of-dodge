@@ -1736,6 +1736,7 @@ export class Game {
         end = away
         const at = camera.position.clone().addScaledVector(this.ray, away)
         if (wall) this.effects.impact(at.addScaledVector(this.ray, -0.12))
+        if (!k) this.fleet.shot(camera.position, this.ray, away, pockets.force(gun), this.world.bustle.traffic.movers)
         if (local) {
           this.effects.hit(at)
           this.strike(local, this.ray)

@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { addConvoy, BAR, DESIGNED, PAINTS, POLICE } from './cars'
 import { CAR, WALL, type Field } from './field'
-import type { Car } from './fleet'
+import { toughness, type Car } from './fleet'
+import { rammed, stage } from './garage/dents'
 import { Locals, type Local } from './locals'
 import { riding } from './garage/riders'
 import type { Person } from './person'
@@ -9,7 +10,7 @@ import type { Walls } from './player'
 import type { Network } from './routes'
 import type { Stop } from './strolls'
 import type { Ground, Point } from './town'
-import { apart, Traffic, type Bystander, type Mover } from './traffic'
+import { apart, battered, Traffic, type Bystander, type Mover } from './traffic'
 
 const [BODY, HIT] = [0.45, 3.5]
 const SOLID = 60
@@ -18,6 +19,7 @@ const SETTLE = 9
 const [WIDE, DEEP, THROWN] = [4, 8, 13]
 const [BAIL, TOWED] = [1.6, 45]
 const RETIRED = 12
+const AGAIN = 0.7
 const [RIDERS, PARTNERS, TALL] = [6, 2, 0.5]
 const CIVIL = DESIGNED.map((size, design) => ({ ...size, design })).filter(({ design }) => design !== POLICE)
 const [BLINK, BRIGHT] = [5.5, 150]
@@ -30,6 +32,8 @@ export interface Setting {
   cops: Point[]
   camera: THREE.Camera
 }
+
+const NUDGE = 0.4
 
 function lamps(scene: THREE.Scene, room: number) {
   const canvas = document.createElement('canvas')
@@ -44,7 +48,17 @@ function lamps(scene: THREE.Scene, room: number) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(room * 12), 3))
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(room * 12), 3))
-  const points = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.6, map: new THREE.CanvasTexture(canvas), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))
+  geometry.setAttribute('facing', new THREE.BufferAttribute(new Float32Array(room * 12), 3))
+  const material = new THREE.PointsMaterial({ size: 0.6, map: new THREE.CanvasTexture(canvas), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute vec3 facing;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      if (dot(facing, facing) > 0.1) vColor *= smoothstep(-0.4, 0.4, dot(facing, normalize(cameraPosition - transformed)));
+      vec4 closer = projectionMatrix * vec4(mvPosition.xyz * max(0.3, 1.0 - ${NUDGE} / max(length(mvPosition.xyz), 0.001)), 1.0);
+      gl_Position.z = closer.z / closer.w * gl_Position.w;`)
+  }
+  const points = new THREE.Points(geometry, material)
   points.frustumCulled = false
   scene.add(points)
   return points
@@ -100,6 +114,8 @@ export class Bustle {
   readonly beacons: Car[] = []
   private hidden: (x: number, z: number) => boolean = () => true
   private clock = 0
+  private pace = 0
+  private hit = 0
   onBail: (mover: Mover) => Car | null = () => null
   onTow: (car: Car) => void = () => undefined
 
@@ -159,6 +175,7 @@ export class Bustle {
     camera.getWorldDirection(this.look)
     const flat = Math.hypot(this.look.x, this.look.z) || 1
     this.clock += delta
+    this.pace = Math.abs(driven?.speed ?? 0)
     const hidden = (this.hidden = (px: number, pz: number) => {
       const [dx, dz] = [px - camera.position.x, pz - camera.position.z]
       return (dx * this.look.x + dz * this.look.z) / (flat * (Math.hypot(dx, dz) || 1)) < AROUND || !this.field.clear(camera.position.x, camera.position.z, px, pz)
@@ -189,6 +206,7 @@ export class Bustle {
   private draw(x: number, z: number) {
     const spots = this.lights.geometry.getAttribute('position') as THREE.BufferAttribute
     const colors = this.lights.geometry.getAttribute('color') as THREE.BufferAttribute
+    const facing = this.lights.geometry.getAttribute('facing') as THREE.BufferAttribute
     let count = 0
     const matrix = new THREE.Matrix4()
     const lamp = new THREE.Vector3()
@@ -201,6 +219,7 @@ export class Bustle {
         for (const across of [0.2, 0.46]) {
           lamp.set(side * across, DESIGNED[POLICE].bar, BAR[1]).applyMatrix4(at)
           spots.setXYZ(count, lamp.x, lamp.y, lamp.z)
+          facing.setXYZ(count, 0, 0, 0)
           if (side > 0) colors.setXYZ(count, 1.6, 0.1, 0.08)
           else colors.setXYZ(count, 0.12, 0.25, 1.8)
           count++
@@ -223,16 +242,20 @@ export class Bustle {
           for (const end of [1, -1]) {
             const shown = end > 0 ? (this.night ? 1.4 : 0) : mover.braking ? 0.9 : this.night ? 0.35 : 0
             if (!shown) continue
-            lamp.set(side * DESIGNED[mover.design].across, end > 0 ? DESIGNED[mover.design].nose : DESIGNED[mover.design].tail, end * (mover.long / 2 + 0.08)).applyMatrix4(matrix)
+            const [across, high, along] = DESIGNED[mover.design][end > 0 ? 'nose' : 'tail']
+            lamp.set(side * across, high, along).applyMatrix4(matrix)
             spots.setXYZ(count, lamp.x, lamp.y, lamp.z)
+            facing.setXYZ(count, fx * end, 0, fz * end)
             if (end > 0) colors.setXYZ(count, shown, shown * 0.93, shown * 0.78)
             else colors.setXYZ(count, shown, shown * 0.08, shown * 0.05)
             count++
           }
         }
         if (mover.chase) flash(matrix)
-        return { design: mover.design, color: mover.color, matrix: matrix.clone(), away: Math.hypot(mover.x - x, mover.z - z), far: mover.far, who: mover.id }
+        return { design: mover.design, color: mover.color, matrix: matrix.clone(), away: Math.hypot(mover.x - x, mover.z - z), far: mover.far, who: mover.id, hurt: stage(1 - battered(mover) / toughness(mover.design)) }
       }),
+      x,
+      z,
     )
     this.lights.geometry.setDrawRange(0, count)
     this.beams.visible = this.night && this.traffic.movers.length > 0
@@ -252,7 +275,7 @@ export class Bustle {
       this.beams.geometry.setDrawRange(0, this.traffic.movers.length * WIDE * DEEP * 6)
       places.needsUpdate = true
     }
-    spots.needsUpdate = colors.needsUpdate = true
+    spots.needsUpdate = colors.needsUpdate = facing.needsUpdate = true
   }
 
   shove(position: THREE.Vector3) {
@@ -275,7 +298,11 @@ export class Bustle {
 
   bump(x: number, z: number) {
     const mover = this.traffic.nearest(x, z, 1.5)
-    if (mover) mover.speed = 0
+    if (!mover) return
+    mover.speed = 0
+    if (mover.chase || this.clock < this.hit) return
+    this.hit = this.clock + AGAIN
+    mover.harm = (mover.harm ?? 0) + rammed(this.pace)
   }
 
   stopped(x: number, z: number, reach: number) {

@@ -691,7 +691,9 @@ export class Person {
     }
   }
 
-  sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number) {
+  sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number, steer = 0) {
+    const axle = new THREE.Vector3(0, 0.408, 0.913)
+    const round = (from: THREE.Vector3, share = 1) => from.applyAxisAngle(axle, -steer * share)
     this.update(0, 'idle')
     this.body.updateWorldMatrix(true, true)
     const now = this.bone('Pelvis').getWorldPosition(new THREE.Vector3())
@@ -704,9 +706,9 @@ export class Person {
       this.lean(`${side}Thigh`, `${side}Calf`, goal.set(sign * 0.16, 0.12, 1).normalize())
       this.body.updateWorldMatrix(false, true)
       this.lean(`${side}Calf`, `${side}Foot`, goal.set(0, -0.8, 0.6).normalize())
-      const grip = helm.clone().add(new THREE.Vector3(sign * wide, 0.03, 0.01))
-      this.grasp(side, grip.clone().add(new THREE.Vector3(sign * 0.035, -0.03, -0.085)), new THREE.Vector3(sign * 0.7, -1, -0.1))
-      this.orient(side, new THREE.Vector3(-sign * 0.15, 0.35, 1), new THREE.Vector3(-sign * 0.35, 1, -0.3))
+      const grip = helm.clone().add(round(new THREE.Vector3(sign * wide, 0.03, 0.01)))
+      this.grasp(side, grip.clone().add(round(new THREE.Vector3(sign * 0.035, -0.03, -0.085))), new THREE.Vector3(sign * 0.7, -1, -0.1))
+      this.orient(side, round(new THREE.Vector3(-sign * 0.15, 0.35, 1), 0.8), round(new THREE.Vector3(-sign * 0.35, 1, -0.3), 0.8))
       this.curl(side, 1.15)
     }
     this.body.updateWorldMatrix(false, true)
