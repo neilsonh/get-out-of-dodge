@@ -38,20 +38,30 @@ export function fitted(plain: THREE.Object3D, made?: THREE.Object3D) {
   return plain
 }
 
-export function prop(kind: Odd | Heavy): Prop {
-  const known = props.get(kind)
-  if (known) return known
+export function furnished(kind: Odd | Heavy, made?: THREE.Object3D): Prop {
   dress()
-  const body = new THREE.Group().add(fitted(ODDITIES[kind](), casting(kind)))
+  const body = new THREE.Group().add(fitted(ODDITIES[kind](), made))
   body.updateMatrixWorld(true)
-  const made: Prop = {
+  return {
     body,
     spot: (name) => body.getObjectByName(name) ?? body,
     has: (name) => Boolean(body.getObjectByName(name)),
     part: (name) => body.getObjectByName(name) ?? null,
   }
-  props.set(kind, made)
-  return made
+}
+
+export function prop(kind: Odd | Heavy): Prop {
+  if (!props.has(kind)) props.set(kind, furnished(kind))
+  return props.get(kind)!
+}
+
+const plains = new Map<Heavy, THREE.Object3D[]>()
+
+export function reforge(kind: Heavy) {
+  const { body } = prop(kind)
+  if (!plains.has(kind)) plains.set(kind, [...body.children])
+  const made = casting(kind)
+  body.clear().add(...(made ? [...furnished(kind, made).body.children] : plains.get(kind)!))
 }
 
 export function shotOf(kind: Exclude<Odd, 'chainsaw'>) {

@@ -1,14 +1,15 @@
 import * as THREE from 'three'
-import { beside, claw, cradle, handle, support, tray, type Clasp, type Hold } from './fingers'
+import { pause } from './breath'
+import { beside, claw, cradle, handle, shaped, support, tray, type Clasp, type Hold } from './fingers'
 import type { Build, Placed, Style, Swinging } from './arsenal/build'
-import { forged } from './arsenal/forge'
+import { casting, forged } from './arsenal/forge'
 import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
 import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, lenses, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
-import { gripped, prop } from './mounts'
+import { furnished, gripped, prop } from './mounts'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import type { Spot } from './reload'
@@ -110,8 +111,7 @@ function hinged(body: THREE.Object3D, part: Swinging | undefined, x = 0) {
 
 const models = new Map<Gun, Model>()
 
-function modelOdd(gun: Odd): Model {
-  const made = prop(gun)
+function modelOdd(gun: Odd, made = prop(gun)): Model {
   const { body, spot } = made
   const model: Model = {
     body, holds: { R: gripped(spot('rightGrip'), 'R'), L: gripped(spot('leftGrip'), 'L') }, clasp: null, fore: spot('leftGrip').position.clone(), muzzle: spot('muzzle').position.clone(), port: new THREE.Vector3(),
@@ -119,7 +119,6 @@ function modelOdd(gun: Odd): Model {
     poses: {}, stroke: 0, rig: rigged(gun, made),
   }
   model.rig!({ draw: 0, cord: 0, spin: 0, squeeze: 0 })
-  models.set(gun, model)
   return model
 }
 
@@ -128,22 +127,38 @@ const LOW = 0.014
 export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
-  if (isOdd(gun)) return modelOdd(gun)
   dress()
-  const model = modelled(gun, forged(gun) ?? BUILD[gun]())
+  const model = isOdd(gun) ? modelOdd(gun) : modelled(gun, BUILD[gun]())
   models.set(gun, model)
   return model
 }
 
 const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
+const waiting = new Map<Gun, Model>()
+
+function reforged(gun: Gun) {
+  if (isOdd(gun)) return casting(gun) && modelOdd(gun, furnished(gun, casting(gun)))
+  const build = forged(gun)
+  return build && modelled(gun, build)
+}
+
+export async function prepare(gun: Gun) {
+  await pause()
+  const model = reforged(gun)
+  if (!model) return
+  await pause()
+  await shaped([model.holds.R, model.holds.L, model.clasp?.hold], pause)
+  waiting.set(gun, model)
+}
 
 export function refit(gun: Gun) {
   const model = modelGun(gun)
   const plain = plains.get(gun) ?? { model: { ...model }, pieces: [...model.body.children] }
   plains.set(gun, plain)
-  const build = forged(gun)
-  const next = build ? modelled(gun, build) : plain.model
-  const pieces = build ? [...next.body.children] : plain.pieces
+  const made = waiting.get(gun) ?? reforged(gun)
+  waiting.delete(gun)
+  const next = made ?? plain.model
+  const pieces = made ? [...made.body.children] : plain.pieces
   const old = [...model.body.children]
   model.body.clear()
   model.body.add(...pieces)
@@ -227,10 +242,13 @@ function modelled(gun: Gun, build: Build): Model {
   return model
 }
 
+const bare = new WeakMap<THREE.Mesh, THREE.Material>()
+
 export function gild(gun: Gun, on: boolean) {
   modelGun(gun).body.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
-    const plain = (node.userData.plain ??= node.material) as THREE.Material
+    const plain = bare.get(node) ?? (node.material as THREE.Material)
+    bare.set(node, plain)
     node.material = on ? gilded(plain) : plain
   })
 }

@@ -47,3 +47,14 @@ test('a gun that fails to load is left as it is', async () => {
   }
   assert.deepEqual(log, ['bring ak47'])
 })
+
+test('a heavy melee weapon is fetched and dropped like a gun', async () => {
+  const { armory, log } = stocked()
+  armory.update(new Set(['sword']), null, 1)
+  await armory.settled()
+  armory.update(new Set(['sword']), 'sword', 1)
+  assert.deepEqual(armory.fitted, [])
+  armory.update(new Set(['sword']), null, 1)
+  armory.update(new Set(), null, 30)
+  assert.deepEqual(log, ['bring sword', 'fit sword', 'shed sword'])
+})

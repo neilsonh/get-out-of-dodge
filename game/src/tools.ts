@@ -50,7 +50,7 @@ interface Goal {
   turn: THREE.Quaternion
 }
 
-const holds = new Map<THREE.Object3D, Hold>()
+const holds = new WeakMap<THREE.Object3D, Hold>()
 const held = (node: THREE.Object3D, side: Side) => holds.get(node) ?? holds.set(node, gripped(node, side)).get(node)!
 const smooth = (share: number) => share * share * (3 - 2 * share)
 const within = (share: number) => Math.max(0, Math.min(1, share))

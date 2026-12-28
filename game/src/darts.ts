@@ -42,7 +42,7 @@ const BONES: [high: number, bone: string][] = [[0.5, 'LCalf'], [0.95, 'LThigh'],
 
 export class Darts<T extends Mark> {
   private flying: Flying[] = []
-  private stuck: { body: THREE.Object3D; who: T | null }[] = []
+  private stuck: { kind: Dart; body: THREE.Object3D; who: T | null }[] = []
   private readonly models = new Map<Dart, { body: THREE.Object3D; long: number }>()
 
   private scene: THREE.Scene
@@ -102,7 +102,7 @@ export class Darts<T extends Mark> {
         if (!who && !low) this.flush(at, way)
         struck.push({ kind, who, at: at.clone(), way, force: dart.force })
         body.position.addScaledVector(way, SUNK[kind] - dart.long)
-        this.stick(body, who, at)
+        this.stick(kind, body, who, at)
       }
       if (!done) {
         body.lookAt(body.position.clone().add(speed))
@@ -113,6 +113,14 @@ export class Darts<T extends Mark> {
     }
     for (const piece of [...this.stuck]) if (piece.who && !piece.who.active) this.pluck(piece)
     return struck
+  }
+
+  forget(kind: Dart) {
+    this.models.delete(kind)
+  }
+
+  get out() {
+    return new Set([...this.flying, ...this.stuck].map(({ kind }) => kind))
   }
 
   bounce(who: T) {
@@ -128,7 +136,7 @@ export class Darts<T extends Mark> {
     }
   }
 
-  private stick(body: THREE.Object3D, who: T | null, at: THREE.Vector3) {
+  private stick(kind: Dart, body: THREE.Object3D, who: T | null, at: THREE.Vector3) {
     if (who) {
       const high = at.y - who.position.y
       who.person.bone(BONES.find(([most]) => high < most)![1]).attach(body)
@@ -136,11 +144,11 @@ export class Darts<T extends Mark> {
       body.parent!.worldToLocal(middle)
       body.position.lerp(middle, 0.55)
     }
-    this.stuck.push({ body, who })
+    this.stuck.push({ kind, body, who })
     if (this.stuck.length > MOST) this.pluck(this.stuck[0])
   }
 
-  private pluck(piece: { body: THREE.Object3D; who: T | null }) {
+  private pluck(piece: (typeof this.stuck)[number]) {
     piece.body.removeFromParent()
     this.stuck.splice(this.stuck.indexOf(piece), 1)
   }

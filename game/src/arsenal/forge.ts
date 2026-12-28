@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 import { pause } from '../breath'
 import { settle } from '../closeup'
 import type { Build } from './build'
@@ -19,7 +19,15 @@ const MOONLIT = `#include <map_fragment>
 
 type Coat = THREE.MeshStandardMaterial
 
-const loader = new GLTFLoader()
+const sealed = (parser: GLTFParser) => ({
+  name: 'EXT_texture_webp',
+  async loadTexture(index: number) {
+    const { textures, images } = parser.json
+    const { bufferView, mimeType } = images[textures[index].extensions.EXT_texture_webp.source]
+    return Object.assign(new THREE.Texture(), { image: new Blob([await parser.getDependency('bufferView', bufferView)], { type: mimeType }) })
+  },
+})
+const loader = new GLTFLoader().register(sealed)
 const made = new Map<string, THREE.Object3D>()
 const coats = new Map<string, Coat>()
 
@@ -37,7 +45,7 @@ function coated() {
 }
 
 async function dress(coat: Coat, from: Coat) {
-  const sheets = await Promise.all(MAPS.map(([slot, kind]) => pressed((from[slot] as THREE.Texture).image as ImageBitmap, kind)))
+  const sheets = await Promise.all(MAPS.map(([slot, kind]) => pressed((from[slot] as THREE.Texture).image as Blob, kind)))
   for (const [i, [slot]] of MAPS.entries()) {
     fill(coat[slot]!, sheets[i])
     show(coat[slot]!)
@@ -84,8 +92,11 @@ export async function forge(renderer: THREE.WebGLRenderer, later: (name: string)
 
 export function swatches() {
   const shape = new THREE.PlaneGeometry(0.01, 0.01)
-  return [...coats.values()].flatMap((coat) => [coat, gilded(coat)]).map((coat) => {
-    const mesh = new THREE.Mesh(shape, coat)
+  const supple = shape.clone()
+  supple.morphAttributes = { position: [shape.getAttribute('position')], normal: [shape.getAttribute('normal')] }
+  const worn = [...coats.values()].flatMap((coat) => [coat, gilded(coat)])
+  return [...worn.map((coat) => [shape, coat] as const), ...worn.slice(0, 2).map((coat) => [supple, coat] as const)].map(([form, coat]) => {
+    const mesh = new THREE.Mesh(form, coat)
     mesh.castShadow = mesh.receiveShadow = true
     return mesh
   })

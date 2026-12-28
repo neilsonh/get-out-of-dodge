@@ -39,7 +39,7 @@ import { addRim } from './rim'
 import { GUNS, shelve, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
 import { modelGun } from './guns'
-import { isOdd } from './oddments'
+import { isHeavy } from './oddments'
 import { Pumps } from './pumps'
 import { Pace, sharpness } from './pace'
 import { pictures, warm } from './warm'
@@ -203,7 +203,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-await forge(renderer, (name) => GUNS.includes(name as Gun) && !isOdd(name))
+await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name))
 for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
   fill(0.62 + (0.1 * (i + 1)) / GUNS.length)
@@ -482,7 +482,7 @@ updateCars(player.position.x, player.position.z)
 detail(player.position.x, player.position.z)
 updateProps(player.position.x, player.position.z)
 photoWalls.update(player.position.x, player.position.z)
-for (const _ of game.pockets.guns) {
+for (let i = 0; i <= game.pockets.guns.length; i++) {
   game.arm()
   await game.armory.settled()
   game.arm()
@@ -498,7 +498,7 @@ for (const [i, sheet] of sheets.entries()) {
 await loaded(0.9)
 const rides = DESIGNED.map((_, design) => carBody(design, PAINTS[0]))
 rides[0].seat(seated)
-const samples = new THREE.Group().add(...swatches())
+const samples = new THREE.Group().add(...swatches(), ...game.effects.samples())
 samples.position.copy(player.position)
 lamplight.reach(samples)
 await warm(look, renderer, scene, [...rides, samples], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))

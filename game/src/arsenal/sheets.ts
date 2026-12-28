@@ -34,13 +34,12 @@ function hired() {
   return crew
 }
 
-export async function pressed(source: CanvasImageSource & ImageBitmapSource, kind: Kind) {
-  const image = source instanceof ImageBitmap ? source : await createImageBitmap(source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+export function pressed(image: Blob, kind: Kind) {
   const id = asked++
   return new Promise<Level[]>((done, fail) => {
     due.set(id, { done, fail })
     const ask: Ask = { id, image, kind, packed, most: MOST[packed ? 'packed' : 'loose'][kind] }
-    hired()[id % HANDS].postMessage(ask, [image])
+    hired()[id % HANDS].postMessage(ask)
   })
 }
 

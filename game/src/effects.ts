@@ -57,6 +57,16 @@ export class Effects {
 
   constructor(private scene: THREE.Scene, private ground: Ground) {}
 
+  samples() {
+    const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, transparent: true, depthWrite: false }))
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)]), new THREE.LineBasicMaterial({ transparent: true }))
+    return [puff, line, this.decal(), this.brass.clone(), this.shell.clone()]
+  }
+
+  private decal() {
+    return new THREE.Mesh(this.disc, new THREE.MeshBasicMaterial({ map: this.smoke, color: '#0c0a08', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))
+  }
+
   puff(at: THREE.Vector3, { color = '#b9b2a6', from = 0.1, to = 0.6, life = 0.6, strong = 0.6, rise = 0.5, wild = 0.5, weight = 0, hot = false, must = false } = {}) {
     if (this.puffs.length > 260 && !must) return
     const tint = new THREE.Color(color)
@@ -93,7 +103,7 @@ export class Effects {
   }
 
   scorch(at: THREE.Vector3) {
-    const mark = new THREE.Mesh(this.disc, new THREE.MeshBasicMaterial({ map: this.smoke, color: '#0c0a08', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))
+    const mark = this.decal()
     mark.position.set(at.x, this.ground.at(at.x, at.z) + 0.19, at.z)
     mark.rotation.y = Math.random() * 6
     mark.scale.setScalar(4.5 + Math.random())

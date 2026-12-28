@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { depth, shell, solidify, type Solid } from './touch.ts'
+import { depth, shell, solidifying, type Solid } from './touch.ts'
 
 export interface Section {
   y: number
@@ -75,9 +75,34 @@ function cut(body: THREE.Object3D, axis: 'y' | 'z', at: number, from = -Infinity
 }
 
 function solidOf(body: THREE.Object3D, middle: THREE.Vector3, reach?: number) {
-  const faces = shell(body)
+  const work = solidifying(shell(body), middle, reach)
   let solid: Solid | null = null
-  return () => (solid ??= solidify(faces, middle, reach))
+  const step = () => {
+    const { done, value } = work.next()
+    if (done && value) solid = value
+    return !solid
+  }
+  const whole = () => {
+    while (!solid) step()
+    return solid
+  }
+  steps.set(whole, step)
+  return whole
+}
+
+const steps = new WeakMap<() => Solid, () => boolean>()
+const SLICE = 4
+
+export async function shaped(holds: (Hold | undefined)[], pause: () => Promise<void>) {
+  for (const hold of holds) {
+    const step = hold?.solid && steps.get(hold.solid)
+    for (let since = performance.now(); step?.(); ) {
+      if (performance.now() - since < SLICE) continue
+      await pause()
+      since = performance.now()
+    }
+    await pause()
+  }
 }
 
 const span = (spots: Spot[]) => ({ low: Math.min(...spots.map(([, other]) => other)), high: Math.max(...spots.map(([, other]) => other)), wide: Math.max(...spots.map(([x]) => Math.abs(x))) })

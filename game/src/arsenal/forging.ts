@@ -25,6 +25,7 @@ export function cast(scene: THREE.Object3D, dressed: (material: THREE.MeshStanda
   root.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return
     part.material = dressed(part.material)
+    part.geometry.userData.forged = true
     part.castShadow = part.receiveShadow = true
   })
   return root
@@ -43,7 +44,6 @@ export function assemble(root: THREE.Object3D): Build {
       if (!(part instanceof THREE.Mesh)) return
       const mesh = new THREE.Mesh(part.geometry.clone().applyMatrix4(part.matrixWorld), part.material)
       mesh.name = node.name
-      mesh.geometry.userData.forged = true
       mesh.castShadow = mesh.receiveShadow = true
       meshes.push(mesh)
     })

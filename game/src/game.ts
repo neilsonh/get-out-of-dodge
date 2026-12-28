@@ -8,9 +8,9 @@ import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, t
 import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
-import { Armory } from './armory'
+import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
-import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, refit, type Model } from './guns'
+import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
 import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
@@ -27,7 +27,7 @@ import { Spring } from './feel'
 import { wield } from './heft'
 import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way, HELD, LUNGE, worked, type Feat, type Stop, type Tool } from './motions'
 import { Glide } from './glide'
-import { prop, shotOf } from './mounts'
+import { prop, reforge, shotOf } from './mounts'
 import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
 import { casting } from './arsenal/forge'
@@ -291,7 +291,7 @@ export class Game {
   private brought = new THREE.Matrix4()
   private carried: { gun: Gun; frame: THREE.Matrix4 } | null = null
   private hafts = new Map<THREE.Object3D, { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }>()
-  readonly armory = new Armory({ has: (gun) => shaped(gun) && !isOdd(gun), bring, fit: (gun) => this.refit(gun), shed: (gun) => { shed(gun); this.refit(gun) } })
+  readonly armory = new Armory({ has: shaped, bring: async (arm) => (await bring(arm)) && (isHeavy(arm) || (await prepare(arm)), true), fit: (arm) => this.refit(arm), shed: (arm) => { shed(arm); this.refit(arm) } })
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
   private readonly darts: Darts<Cop | Local>
@@ -2279,13 +2279,16 @@ export class Game {
 
   arm(seconds = 0) {
     const { box, pockets } = this
-    const wanted = new Set(pockets.guns)
+    const wanted = new Set<Arm>([...pockets.guns, ...this.darts.out])
+    if (isHeavy(pockets.melee)) wanted.add(pockets.melee)
     if (box.state !== 'shut') wanted.add(box.prize)
-    if (this.browsing && this.good?.gun) wanted.add(this.good.gun)
-    this.armory.update(wanted, this.loading ? this.drawn : null, seconds)
+    for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
+    this.armory.update(wanted, this.loading ? this.drawn : this.swing > 0 && isHeavy(pockets.melee) ? pockets.melee : null, seconds)
   }
 
-  private refit(gun: Gun) {
+  private refit(gun: Arm) {
+    if (isHeavy(gun)) return reforge(gun)
+    if (isOdd(gun) && gun !== 'chainsaw') this.darts.forget(gun)
     const clean = refit(gun)
     const gold = this.pockets.tuned.has(gun)
     gild(gun, gold)
