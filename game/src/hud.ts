@@ -97,6 +97,7 @@ export class Hud {
       if (event.code === 'KeyV') game.punch()
       if (event.code === 'KeyG') game.toss('frag')
       if (event.code === 'KeyT') game.toss('flash')
+      if (event.code === 'KeyB') game.toss('claymore')
       if (event.code === 'KeyQ') game.next(1)
       if (event.code === 'KeyR') game.driving ? game.refuel() : game.reload()
       if (event.code === 'Enter') game.begin()
@@ -262,6 +263,7 @@ export class Hud {
       two: gun(1),
       frag: { shape: () => icon('frag'), name: THROWN.frag, count: String(thrown.frag) },
       flash: { shape: () => icon('flash'), name: THROWN.flash, count: String(thrown.flash) },
+      claymore: { shape: () => icon('claymore'), name: THROWN.claymore, count: String(thrown.claymore) },
       strike: { shape: () => icon('strike'), name: THROWN.strike, count: String(thrown.strike) },
       nuke: { shape: () => icon('nuke'), name: THROWN.nuke, count: String(thrown.nuke) },
       food: { shape: () => icon(food?.icon ?? 'meals'), name: food?.label ?? 'Food', count: String(kept(false)) },

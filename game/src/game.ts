@@ -37,6 +37,8 @@ import { line, Raids } from './raid'
 import { casting } from './arsenal/forge'
 import { knee } from './toggle'
 import { handle, thingOf } from './tools'
+import { Claymores } from './claymores'
+import { BURST, faces, PLANT } from './mines'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, toughness, type Car } from './fleet'
@@ -121,6 +123,7 @@ export interface World {
   size: number
   bustle: Bustle
   under: (x: number, z: number) => Surface
+  top: (x: number, z: number) => number
   police: Police
 }
 
@@ -255,6 +258,7 @@ export class Game {
   readonly sentries: Sentries
   readonly loot: LootPile
   readonly barriers: Barriers
+  readonly claymores: Claymores
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
@@ -401,6 +405,7 @@ export class Game {
       item.visible = false
     }
     for (const { body } of Object.values(this.guns)) scene.add(body)
+    this.claymores = new Claymores(scene, world.field, world.walls, world.ground, world.top, roads)
     for (const item of Object.values(this.hand)) scene.add(Object.assign(item, { visible: false }))
     for (const { body } of Object.values(this.heavies)) scene.add(Object.assign(body, { visible: false }))
     for (const holder of Object.values(this.holders)) scene.add(Object.assign(holder, { visible: false }))
@@ -622,6 +627,7 @@ export class Game {
   toss(kind: Thrown) {
     const { pockets } = this
     if (this.stopped || this.driving || this.throwing > 0 || this.meal || !pockets.thrown[kind]) return
+    if (kind === 'claymore') return this.plant()
     pockets.thrown[kind]--
     pockets.disguise = 0
     this.primed = null
@@ -632,13 +638,34 @@ export class Game {
     this.world.player.face()
   }
 
+  private plant() {
+    if (this.browsing || this.forcing || this.filling || !this.claymores.start(this.world.player, this.flinger)) return sounds.empty()
+    this.pockets.disguise = 0
+    this.throwing = PLANT.long
+    this.stow()
+    this.world.player.face()
+  }
+
+  private planting(delta: number) {
+    const { claymores, pockets } = this
+    if (pockets.thrown.claymore) claymores.fetch()
+    const beat = claymores.step(delta, this.world.player)
+    if (beat === 'touch') sounds.thud()
+    if (beat === 'set') {
+      sounds.pin()
+      pockets.thrown.claymore--
+      this.primed = null
+    }
+    for (const mine of claymores.sprung(this.cops)) this.ruin(new THREE.Vector3(mine.x, mine.y, mine.z), BURST.far, BURST.most, false, ({ x, z }) => faces(mine, x, z, BURST.far, BURST.half))
+  }
+
   private get flinger() {
     return this.pockets.held === 'bow' && this.swing <= 0 ? 'R' : 'L'
   }
 
   private unpin() {
     sounds.pin()
-    const ring = this.gripped && this.gripped !== 'nuke' ? this.hand[this.gripped].getObjectByName('ring') : null
+    const ring = this.gripped && this.gripped !== 'nuke' && this.gripped !== 'claymore' ? this.hand[this.gripped].getObjectByName('ring') : null
     if (!ring?.visible) return
     const { ahead, left } = this.world.person.chest()
     this.effects.discard(ring, left.multiplyScalar(this.flinger === 'L' ? 0.9 : -0.9).addScaledVector(ahead, 0.5).setY(1.7), 'pistol')
@@ -659,26 +686,26 @@ export class Game {
     sounds.swing()
   }
 
-  private ruin(at: THREE.Vector3, range: number, most: number, big = false) {
+  private ruin(at: THREE.Vector3, range: number, most: number, big = false, reaches: (spot: THREE.Vector3) => boolean = () => true) {
     const { player, field } = this.world
     const away = player.position.distanceTo(at)
     player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
     this.effects[big ? 'bomb' : 'blast'](at)
     this.effects.scorch(at)
     if (this.world.bustle.scare(at.x, at.z, EARSHOT * 1.5)) this.call()
-    for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
+    for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range && reaches(local.position)) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
     this.rouse(at, HEARD * 1.5)
     sounds.blast()
     this.flash.position.copy(at).setY(at.y + 1)
     this.flash.intensity = 260
     for (const cop of this.cops) {
       const gap = cop.position.distanceTo(at)
-      if (!cop.standing || gap > range || !field.clear(at.x, at.z, cop.position.x, cop.position.z)) continue
+      if (!cop.standing || gap > range || !reaches(cop.position) || !field.clear(at.x, at.z, cop.position.x, cop.position.z)) continue
       const near = 1 - gap / range
       const push = cop.position.clone().sub(at).setY(0).normalize().multiplyScalar(2 + near * 6).setY(2.5 + near * 4)
       this.wound(cop, most * (0.25 + 0.75 * near), REWARD.kill, push)
     }
-    if (away < range * 0.7 && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take('blast', 1 - away / (range * 0.7), at)
+    if (away < range * 0.7 && reaches(player.position) && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take('blast', 1 - away / (range * 0.7), at)
   }
 
   private explode(kind: Thrown, at: THREE.Vector3) {
@@ -1036,7 +1063,7 @@ export class Game {
   }
 
   use() {
-    if (this.stopped || this.forcing || this.wheel) return
+    if (this.stopped || this.forcing || this.wheel || this.claymores.busy) return
     if (this.driving) return this.alight()
     if (this.browsing) return this.purchase()
     const { x, z } = this.world.player.position
@@ -1270,7 +1297,7 @@ export class Game {
 
   hold(slot: number) {
     const gun = this.pockets.guns[slot]
-    if (!gun || gun === this.pockets.held) return
+    if (!gun || gun === this.pockets.held || this.claymores.busy) return
     this.pockets.held = gun
     sounds.swap()
     this.primed = null
@@ -1452,7 +1479,8 @@ export class Game {
     this.stick(delta)
     const before = THROW - this.throwing
     this.throwing = Math.max(0, this.throwing - delta)
-    if (this.throwing > 0 && before < PIN && THROW - this.throwing >= PIN) this.unpin()
+    this.planting(delta)
+    if (this.gripped && before < PIN && THROW - this.throwing >= PIN) this.unpin()
     if (this.gripped && THROW - this.throwing >= RELEASE) this.release(this.gripped)
     this.since += delta
     this.notice.left -= delta
@@ -1726,7 +1754,7 @@ export class Game {
   }
 
   punch() {
-    if (this.stopped || this.driving || this.meal || this.swing > 0) return
+    if (this.stopped || this.driving || this.meal || this.swing > 0 || this.claymores.busy) return
     const { player } = this.world
     const { melee } = this.pockets
     const quiet = this.mark
@@ -2164,6 +2192,7 @@ export class Game {
     const at = this.placed(person, stroke, ahead, left)
     at.addScaledVector(left, stride.side * (0.02 + this.rush * 0.03) * gait).y += stride.lift * (0.022 + this.rush * 0.03) * gait + breathing.lift * 0.003
     at.y -= this.sunk(at)
+    at.addScaledVector(ahead, this.claymores.aside * -0.5).addScaledVector(left, this.claymores.aside * -0.5)
     const [blade, edge] = [this.aimed(stroke.blade, ahead, left), this.aimed(stroke.edge, ahead, left)]
     const roll = this.rolling(blade, ahead, left)
     for (const way of [blade, edge]) way.applyQuaternion(roll)
@@ -2206,7 +2235,7 @@ export class Game {
     const [blade, edge] = [this.aimed(stroke.blade, ahead, left, firm), this.aimed(stroke.edge, ahead, left, firm)]
     const kick = held === 'nailgun' ? Math.exp(-since * 26) : held === 'crossbow' ? Math.exp(-since * 11) * Math.min(1, since * 60) : 0
     const purr = saw.running ? (saw.biting ? 0.0042 : this.firing ? 0.0026 : 0.0013) : 0
-    const lower = (1 - this.shown) ** 3
+    const lower = Math.max((1 - this.shown) ** 3, this.claymores.aside)
     at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait * hush + breathing.side * 0.002 * hush + Math.sin(clock * 151) * purr)
     at.y += stride.lift * (0.017 + rush * 0.02) * gait * hush + breathing.lift * 0.003 * hush - feel.dip * 0.15 + feel.sink * hush - lower * 0.42 + Math.sin(clock * 187 + 1) * purr
     at.addScaledVector(blade, -feel.back - kick * (held === 'nailgun' ? 0.02 : 0.03) + Math.sin(clock * 9) * 0.012 * this.thrust * Number(saw.biting))
@@ -2249,7 +2278,7 @@ export class Game {
     const at = this.placed(person, { body: mix(mix(low.body, run.body, rush), drawn.body, ease), eye: mix(mix(low.eye, run.eye, rush), drawn.eye, ease) }, ahead, left)
     const lower = (1 - this.shown) ** 3
     at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait + Math.sin(this.clock * 31) * tremble).y += stride.lift * (0.018 + rush * 0.02) * gait * (1 - ease) + breathing.lift * 0.003 - lower * 0.6 - dip * 0.12 + sink + Math.sin(this.clock * 23) * tremble
-    at.addScaledVector(this.ray, -back)
+    at.addScaledVector(this.ray, -back).addScaledVector(ahead, this.claymores.aside * -0.7).addScaledVector(left, this.claymores.aside * 0.4)
     const { spot, part } = prop('bow')
     const nock = spot('nockFree').position.clone().lerp(spot('nockDrawn').position, this.pulled)
     const load = part('load')!
@@ -2603,6 +2632,7 @@ export class Game {
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
     const eyes = player.eyes
     if (eyes * player.squat > 0.01) person.nudge(new THREE.Vector3(0, -0.13 * eyes * player.squat, 0))
+    if (this.claymores.busy) this.claymores.bend(person, player, camera, ahead, left)
     const base = person.shoulder('R', new THREE.Vector3())
     const rush = this.dash + (this.rush - this.dash) * eyes
     person.eye = eyes > 0 ? { at: camera.position.clone(), share: eyes } : null
@@ -2629,6 +2659,7 @@ export class Game {
         at.lerp(near, eyes)
       }
       at.addScaledVector(up, -this.sunk(at))
+      at.addScaledVector(ahead, this.claymores.aside * -0.5).addScaledVector(left, this.claymores.aside * -0.5)
       if (this.sheathing > 0 && eyes < 1) at.lerp(this.hung(person, melee).at, this.sheathing * (1 - eyes))
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
@@ -2687,7 +2718,7 @@ export class Game {
     const { side: airSide, lift: airLift } = feel.breathing
     const gait = Math.min(1, feel.pace / 6)
     const hush = 1 - sights * 0.85
-    const draw = (1 - this.shown) ** 3
+    const draw = Math.max((1 - this.shown) ** 3, this.claymores.aside)
     const { weight } = this
     const handled = this.loading ? between(this.loading.plan[this.loading.side === 'L' && this.loading.plan.left.length > 1 ? 'left' : 'right'], this.loading.clock) : null
     const racked = this.loading?.job.racks === 'R' ? between(this.loading.plan.right, this.loading.clock) : null
@@ -2822,6 +2853,7 @@ export class Game {
   }
 
   private fling(person: Person, side: 'L' | 'R', ahead: THREE.Vector3, left: THREE.Vector3) {
+    if (this.claymores.busy) return
     const { at, along, across, share } = this.lob(person, ahead, left, side)
     const hand = person.bone(`${side}Hand`)
     const wrist = hand.getWorldPosition(new THREE.Vector3())
@@ -2835,6 +2867,7 @@ export class Game {
   }
 
   private lob(person: Person, ahead: THREE.Vector3, left: THREE.Vector3, side: 'L' | 'R' = 'L') {
+    if (this.claymores.busy) return this.claymores.reach(person, this.world.player, this.world.camera, ahead, left)
     const out = side === 'L' ? 1 : -1
     const { camera, player } = this.world
     const now = THROW - this.throwing
@@ -2859,6 +2892,7 @@ export class Game {
   }
 
   private clutch(person: Person) {
+    if (this.claymores.busy) return this.claymores.hold(person, this.world.player, this.world.camera)
     const gone = THROW - this.throwing - RELEASE
     if (this.throwing > 0 && gone > -LETTING) person.open(this.flinger, Math.min(1, (gone + LETTING) / (LETTING * 2), this.throwing / 0.2), 0.12)
     if (this.gripped) person.flick(this.flinger, this.plucked)
