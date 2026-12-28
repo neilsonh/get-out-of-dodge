@@ -16,7 +16,7 @@ import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
-import { between, delved, level, raised, Reload, type Beat, type Spot } from './reload'
+import { between, level, raised, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
@@ -1581,6 +1581,7 @@ export class Game {
     runner.slash = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.swept : path(1 - this.swing / SWING).across) : 0
     runner.hips = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.sweep(LEAD) : path(Math.min(1, 1 - this.swing / SWING + LEAD)).across) : 0
     runner.lunge = this.swing > 0 ? Math.sin(Math.PI * (1 - this.swing / this.long)) : 0
+    runner.pain = this.hurt
     this.pose(person)
     this.fade(delta)
   }
@@ -2360,7 +2361,8 @@ export class Game {
       const out = side === 'L' ? 1 : -1
       world.at.copy(person.shoulder(side, new THREE.Vector3())).addScaledVector(ahead, 0.16).addScaledVector(left, out * 0.05).setY(world.at.y - 0.02)
       world.at.y = person.shoulder(side, new THREE.Vector3()).y - 0.44
-      const [deep, wide, down] = ['front', 'rear'].includes(this.loading?.job.feed ?? '') ? [0.44, 0.27, -0.31 - 0.2 * delved(this.loading!.clock / this.loading!.plan.long)] : [0.3, 0.2, -0.5]
+      const dive = this.loading?.dive ?? null
+      const [deep, wide, down] = dive === null ? [0.3, 0.2, -0.5] : this.loading?.job.feed === 'belt' ? [0.46, 0.25, -0.21 - 0.33 * dive] : [0.44, 0.27, -0.31 - 0.2 * dive]
       if (player.eyes > 0) world.at.lerp(camera.position.clone().addScaledVector(this.ray, deep).addScaledVector(left, out * wide).add(new THREE.Vector3(0, down, 0)), player.eyes)
       return world
     }
@@ -2582,6 +2584,9 @@ export class Game {
       const { stride, breathing, pace } = player.feel
       const gait = Math.min(1, pace / 6)
       at.addScaledVector(ahead, stride.side * 0.1 * gait * (1 - guard)).addScaledVector(up, stride.lift * 0.03 * gait + breathing.lift * 0.004)
+      const trot = player.gait.swinging * Math.max(0, 1 - guard * 2)
+      const arm = person.loose('R')
+      at.lerp(arm.at, trot)
       if (eyes > 0.01) {
         const near = camera.position.clone().addScaledVector(this.ray, 0.44 + slash.out * 0.16).addScaledVector(left, -0.2 + slash.across * 0.3 + stride.side * 0.012 * gait).addScaledVector(up, -0.19 + slash.high * 0.16 + stride.lift * 0.014 * gait + breathing.lift * 0.003)
         at.lerp(near, eyes)
@@ -2591,9 +2596,9 @@ export class Game {
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
       const { elbow, lean } = slash
-      person.grasp('R', at, left.clone().multiplyScalar(-0.7 - elbow * 0.5).addScaledVector(up, elbow * 1.15 - 1).addScaledVector(ahead, elbow * 0.2 - 0.3))
+      person.grasp('R', at, left.clone().multiplyScalar(-0.7 - elbow * 0.5).addScaledVector(up, elbow * 1.15 - 1).addScaledVector(ahead, elbow * 0.2 - 0.3).lerp(arm.elbow, trot))
       const tip = 0.62 - slash.high * 0.8 + slash.out * 0.6
-      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5 + elbow * 0.5).normalize()
+      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5 + elbow * 0.5).lerp(arm.along, trot).normalize()
       const along = eased(person.forearm('R'), wanted, 0.62)
       const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, lean)
       blade.addScaledVector(along, -blade.dot(along)).normalize()

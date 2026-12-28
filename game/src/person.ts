@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
 import { apart, jointed, swivel, type Bend, type Eye } from './elbow'
+import { Visage, type Feeling } from './face'
 import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
@@ -303,6 +304,7 @@ const BLEND = 0.26
 const ROOTS = ['', 'Spine', 'LThigh', 'RThigh', 'LClavicle', 'RClavicle']
 const TOE = -0.013
 const LAG = 0.045
+const TUCKED = 0.24
 const ARMS = ['L', 'R'].flatMap((side) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand'].map((name) => side + name))
 
 export class Person {
@@ -365,6 +367,12 @@ export class Person {
 
   private details!: Record<'body' | 'head', THREE.Texture>
   private worn = -1
+
+  private face: Visage | null = null
+
+  feel(delta: number, feeling: Feeling, toward: THREE.Vector3) {
+    this.face?.show(delta, feeling, toward)
+  }
 
   veil(on: boolean) {
     for (const material of [this.head, this.hair]) if (material) material.colorWrite = material.depthWrite = !on
@@ -439,6 +447,7 @@ export class Person {
     jacket.scale.copy(mesh.scale)
     jacket.bind(frame ?? mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
+    this.face = this.bone('LEye') ? new Visage((name) => this.bone(name), mesh.skeleton, this.clips[0]) : null
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
     if (pair) mesh.geometry = snug(mesh.geometry, mesh.bindMatrix)
@@ -707,7 +716,10 @@ export class Person {
       this.swing(name, left, look / 2 + 0.05 * sighted)
       this.swing(name, ahead, 0.11 * sighted)
       if (gait) this.tilt(name, gait, -0.35)
+      if (gait && Math.abs(gait.glance) > 0.002) this.swing(name, SKY, gait.glance / 2)
     }
+    const tucked = gait ? TUCKED * gait.jog * (1 - ready) : 0
+    if (tucked > 0.002) for (const [side, out] of [['L', 1], ['R', -1]] as const) this.swing(`${side}UpperArm`, ahead, -out * tucked)
     if (gait && gait.loose > 0.002) {
       this.swing('LUpperArm', ahead, gait.loose)
       this.swing('LForearm', left, -gait.loose * 1.3)
@@ -1014,6 +1026,11 @@ export class Person {
       way.addScaledVector(outward, 0.3)
     }
     return way
+  }
+
+  loose(side: 'L' | 'R') {
+    const [root, elbow, hand] = ['UpperArm', 'Forearm', 'Hand'].map((name) => this.bone(side + name).getWorldPosition(new THREE.Vector3()))
+    return { at: hand, elbow: elbow.clone().sub(root).normalize(), along: hand.clone().sub(elbow).normalize() }
   }
 
   arm(side: 'L' | 'R') {

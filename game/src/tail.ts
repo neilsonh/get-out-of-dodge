@@ -2,8 +2,8 @@ import * as THREE from 'three'
 
 const RADII = [2.1, 2.1, 1.5]
 const SHARES = [0.55, 0.27, 0.18]
-const [STIFF, DAMP, STEP] = [90, 9, 1 / 120]
-const [MOST, SIDEWAYS, HANG, RUSH] = [1.2, 0.5, 0.75, 5]
+const [STIFF, DAMP, STEP] = [90, 6, 1 / 120]
+const [MOST, SIDEWAYS, HANG, RUSH] = [1.2, 0.75, 0.95, 7]
 const SOFT = 2 * 2.2 ** 2
 
 const down = new THREE.Vector3()
@@ -87,11 +87,11 @@ export class Tail {
     if (!(delta > 0)) return this.shown
     delta = Math.min(delta, 0.05)
     const scale = head.copy(skull).getMaxScaleOnAxis()
-    const spot = this.points[0].clone().applyMatrix4(skull)
+    const spot = this.points[2].clone().applyMatrix4(skull)
     const moved = this.at ? pull.copy(spot).sub(this.at).divideScalar(delta) : pull.set(0, 0, 0)
     const jumped = !this.at || moved.length() * delta > 0.5
     if (jumped) moved.copy(this.pace)
-    one.copy(moved).sub(this.pace).divideScalar(delta).clampLength(0, 14)
+    one.copy(moved).sub(this.pace).divideScalar(delta).clampLength(0, 18)
     this.push.lerp(one, 1 - Math.exp(-delta * 14))
     this.pace.copy(moved)
     this.at = spot
