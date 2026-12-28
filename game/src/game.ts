@@ -19,11 +19,12 @@ import { Effects, type Brass } from './effects'
 import { draw as archery, pluck as plucked } from './archer'
 import { Darts, type Dart } from './darts'
 import { wield } from './heft'
-import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way } from './motions'
+import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way, HELD, LUNGE, worked, type Feat, type Stop, type Tool } from './motions'
 import { Glide } from './glide'
 import { prop, shotOf } from './mounts'
 import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
+import { handle, thingOf } from './tools'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, toughness, type Car } from './fleet'
@@ -276,7 +277,8 @@ export class Game {
   private readonly glide = new Glide(0.13)
   private readonly stringing = new Glide(0.2)
   private viewed = false
-  private wielded: Heavy | null = null
+  private wielded: Heavy | Odd | null = null
+  private thrust = 0
   private turn = 0
   private growl = 0
   private ready = 0
@@ -1950,9 +1952,9 @@ export class Game {
     return at.lerp(camera.position.clone().addScaledVector(this.ray, eye[0]).addScaledVector(side, eye[1]).addScaledVector(over, eye[2]), player.eyes)
   }
 
-  private aimed(way: Way, ahead: THREE.Vector3, left: THREE.Vector3) {
-    const front = ahead.clone().lerp(this.ray, this.world.player.eyes).normalize()
-    const side = left.clone().lerp(new THREE.Vector3(front.z, 0, -front.x).normalize(), this.world.player.eyes).normalize()
+  private aimed(way: Way, ahead: THREE.Vector3, left: THREE.Vector3, firm = this.world.player.eyes) {
+    const front = ahead.clone().lerp(this.ray, firm).normalize()
+    const side = left.clone().lerp(new THREE.Vector3(front.z, 0, -front.x).normalize(), firm).normalize()
     return front.clone().multiplyScalar(way[0]).addScaledVector(side, way[1]).addScaledVector(new THREE.Vector3().crossVectors(front, side), way[2]).normalize()
   }
 
@@ -1972,6 +1974,51 @@ export class Game {
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 2 * this.lapse)
+    this.clutch(person)
+  }
+
+  private handled(person: Person, held: Tool, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const { player, camera } = this.world
+    const { eyes, feel, zoom } = player
+    const { loading, rush, since, clock, saw, pockets } = this
+    const { stride, breathing, pace } = feel
+    const gait = Math.min(1, pace / 6)
+    const hush = 1 - zoom * 0.85
+    const fresh = this.wielded !== held
+    if (fresh) this.glide.forget()
+    this.wielded = held
+    const drive = held !== 'chainsaw' || loading ? 0 : saw.biting ? 1 : this.firing ? 0.4 : 0
+    this.thrust += (drive - this.thrust) * (1 - Math.exp(-this.lapse * (drive ? 11 : 6)))
+    const { low, ready, aim, run } = HELD[held]
+    const rest = blended(blended(blended(blended(low, ready, Math.max(eyes, this.ready)), aim, zoom), LUNGE, this.thrust), run, rush)
+    const share = loading ? loading.clock / loading.plan.long : 0
+    const work = loading ? worked(loading.job.feed as Feat, Math.min(1, share), rest) : null
+    const wanted = this.glide.to(`${held}${Boolean(loading)}${eyes < 0.5 && this.ready > 0.5}`, [...listed(work?.stroke ?? rest), Math.max(eyes, this.ready)], this.lapse)
+    const [stroke, firm] = [parted(wanted), wanted[12]]
+    const up = new THREE.Vector3(0, 1, 0)
+    const at = this.placed(person, stroke, ahead, left)
+    const [blade, edge] = [this.aimed(stroke.blade, ahead, left, firm), this.aimed(stroke.edge, ahead, left, firm)]
+    const kick = held === 'nailgun' ? Math.exp(-since * 26) : held === 'crossbow' ? Math.exp(-since * 11) * Math.min(1, since * 60) : 0
+    const purr = saw.running ? (saw.biting ? 0.0042 : this.firing ? 0.0026 : 0.0013) : 0
+    const lower = (1 - this.raise) ** 3
+    at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait * hush + breathing.side * 0.002 * hush + Math.sin(clock * 151) * purr)
+    at.y += stride.lift * (0.017 + rush * 0.02) * gait * hush + breathing.lift * 0.003 * hush + feel.dip * 0.22 - lower * 0.42 + Math.sin(clock * 187 + 1) * purr
+    at.addScaledVector(blade, -feel.back - kick * (held === 'nailgun' ? 0.02 : 0.03) + Math.sin(clock * 9) * 0.012 * this.thrust * Number(saw.biting))
+    blade.addScaledVector(left, -feel.across * hush - feel.twist * 0.5 + Math.sin(clock * 131) * purr * 1.6).addScaledVector(up, feel.along * hush + feel.rise * (1 - zoom * 0.6) + kick * (held === 'nailgun' ? 0.035 : 0.03) * (1 - zoom * 0.5) - lower * 0.8)
+    const pouch = (side: 'L' | 'R') => {
+      const out = side === 'L' ? 1 : -1
+      const spot = person.shoulder(side, new THREE.Vector3()).addScaledVector(ahead, 0.16).addScaledVector(left, out * 0.05).addScaledVector(up, -0.44)
+      return spot.lerp(camera.position.clone().addScaledVector(this.ray, 0.26).addScaledVector(left, out * 0.2).addScaledVector(up, -0.46), eyes)
+    }
+    const hands = { L: between<Stop>(work?.L ?? [[0, 'home']], share), R: between<Stop>(work?.R ?? [[0, 'home']], share) }
+    const model = prop(held)
+    const things = [thingOf(hands.L), thingOf(hands.R)]
+    for (const name of ['tool', 'round'] as const) model.part(name)?.traverse((piece) => (piece.visible = things.includes(name)))
+    const load = model.part('load')
+    if (load) load.visible = things.includes('load') || (held === 'nailgun' ? hands.L.from !== 'pouch' || hands.L.to !== 'pouch' : pockets.loaded[held] > 0)
+    handle(person, model, { at, blade, edge, chest: person.chest(), steady: eyes > 0.5, hands, pouch: { L: pouch('L'), R: pouch('R') } })
+    if (this.throwing > 0) this.fling(person, 'L', ahead, left)
+    person.settle(SETTLE * 1.6 * this.lapse)
     this.clutch(person)
   }
 
@@ -2040,8 +2087,9 @@ export class Game {
     if (!held) return
     const { loading, pockets, since } = this
     const travel = loading ? level(loading.plan.travel, loading.clock) : 0
-    const strung = held === 'bow' ? this.pulled || (pockets.loaded.bow ? 0 : Math.exp(-since * 13) * Math.cos(since * 120) * 0.05) : loading?.job.feed === 'span' ? travel : pockets.loaded[held] ? 1 : Math.max(0, 1 - since / 0.03)
-    this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, loaded: pockets.loaded[held] > 0 })
+    const hum = Math.exp(-since * 13) * Math.cos(since * 120) * 0.05
+    const strung = held === 'bow' ? this.pulled || (pockets.loaded.bow ? 0 : hum) : loading?.job.feed === 'span' ? travel : pockets.loaded[held] ? 1 : since < 0.03 ? 1 - since / 0.03 : hum * 0.5
+    this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, squeeze: Math.max(0, 1 - since / 0.25) })
   }
 
   private finish() {
@@ -2298,6 +2346,7 @@ export class Game {
     this.work(held, travel)
     this.bide(isOdd(held) ? held : null)
     if (held === 'bow') return this.nocked(person, ahead, left)
+    if (isOdd(held)) return this.handled(person, held as Tool, ahead, left)
     const busy = this.loading?.busy ?? 0
     const shown = ['mag', 'shell', 'belt'].includes(this.loading?.job.feed ?? '') ? eyes : 0
     const low = this.loading?.job.feed === 'belt' ? 0.05 : this.loading?.job.feed === 'shell' ? -0.035 : 0
@@ -2343,9 +2392,6 @@ export class Game {
     const loose = 1 - player.zoom * 0.7
     toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
     at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
-    if (model.hang) at.addScaledVector(left, model.hang.x).addScaledVector(over, model.hang.y).addScaledVector(this.ray, model.hang.z + (this.saw.biting ? 0.09 : 0))
-    if (held === 'chainsaw') toward.addScaledVector(left, 0.34 * (1 - this.rush)).addScaledVector(over, 0.16).normalize()
-    if (held === 'chainsaw' && this.saw.running) at.add(this.side.randomDirection().multiplyScalar(this.saw.biting ? 0.006 : this.firing ? 0.0035 : 0.0014))
     model.body.updateMatrixWorld(true)
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left), R: this.away(person, 'R', model, ahead, left) }
     hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })

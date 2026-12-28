@@ -39,8 +39,10 @@ function trace(gun: Gun) {
   const pen = canvas.getContext('2d')!
   const size = reach.getSize(new THREE.Vector2())
   const middle = reach.getCenter(new THREE.Vector2())
-  const scale = Math.min((canvas.width - 6) / size.x, (canvas.height - 6) / size.y)
+  const [long, tall] = size.y > size.x ? [size.y, size.x] : [size.x, size.y]
+  const scale = Math.min((canvas.width - 6) / long, (canvas.height - 6) / tall)
   pen.translate(canvas.width / 2, canvas.height / 2)
+  if (size.y > size.x) pen.rotate(Math.PI / 2)
   pen.lineWidth = 0.8
   for (const { flat: [ax, ay, bx, by, cx, cy], shade } of faces.sort((a, b) => a.near - b.near)) {
     const tone = Math.round(120 + shade * 130)
