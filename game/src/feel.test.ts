@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Feel, Spring } from './feel.ts'
+import { GUNS, SHOTS } from './goods.ts'
 
 const still = { yaw: 0, pitch: 0, speed: 0, side: 0, grounded: true, fall: 0 }
 
@@ -120,4 +121,29 @@ test('held fire leans into the shoulder and lets go again', () => {
   assert.ok(feel.heave > 0.012)
   for (let i = 0; i < 120; i++) feel.update(1 / 60, still)
   assert.ok(feel.heave < 0.001)
+})
+
+test('a burst rifle climbs with each of its three shots and settles before the next pull', () => {
+  const { gap = 0, kick, wait } = SHOTS.m16
+  const feel = new Feel()
+  const tops: number[] = []
+  for (let shot = 0; shot < 3; shot++) {
+    feel.fire(kick, true, () => 0.5)
+    let top = 0
+    for (let t = 0; t < (shot < 2 ? gap : wait); t += 1 / 240) {
+      feel.update(1 / 240, still)
+      top = Math.max(top, feel.rise)
+    }
+    tops.push(top)
+  }
+  assert.ok(tops[1] > tops[0] * 1.3 && tops[2] > tops[1] * 1.05, tops.join(' '))
+  assert.ok(Math.abs(feel.rise) < tops[2] * 0.25, `${feel.rise}`)
+})
+
+test('every burst gun needs a new pull for each burst and pauses longer than the gap between shots', () => {
+  for (const gun of GUNS.filter((gun) => SHOTS[gun].burst)) {
+    const { auto, gap = 0.055, wait } = SHOTS[gun]
+    assert.ok(!auto, gun)
+    assert.ok(wait > gap * 3, gun)
+  }
 })
