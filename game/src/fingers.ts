@@ -172,9 +172,13 @@ type Thumb = [bend: number, spread: number, fold: number]
 const LAID = new THREE.Vector3(0, 0.02, 0.028)
 const lain = new WeakMap<object, object>()
 const found = new WeakMap<object, Thumb>()
+const tried = new WeakMap<object, number>()
+const ENOUGH = 20
 
 function solve(key: object, cost: (at: Thumb) => number, settled: boolean) {
   const known = found.has(key)
+  const times = settled ? (tried.get(key) ?? 0) + 1 : 0
+  if (settled) tried.set(key, times)
   let best = found.get(key)
   if (!best) {
     let least = Infinity
@@ -183,7 +187,7 @@ function solve(key: object, cost: (at: Thumb) => number, settled: boolean) {
       if (value < least) [least, best] = [value, [bend, spread, fold]]
     }
   }
-  for (const size of settled && known ? [0.06, 0.02] : known ? [] : [0.08, 0.04, 0.02, 0.01]) for (const axis of [0, 1, 2]) for (const way of [-size, size]) {
+  for (const size of settled && known && times < ENOUGH ? [0.06, 0.02] : known ? [] : [0.08, 0.04, 0.02, 0.01]) for (const axis of [0, 1, 2]) for (const way of [-size, size]) {
     const next = [...best!] as Thumb
     next[axis] = axis === 2 ? Math.max(0, next[2] + way) : next[axis] + way
     if (cost(next) < cost(best!)) best = next
@@ -214,8 +218,13 @@ type Bead = [x: number, y: number, z: number, thick: number]
 const beads = new WeakMap<Hold, Bead[]>()
 
 function between(at: THREE.Vector3, list: Bead[] | undefined) {
+  if (!list) return Infinity
   let least = Infinity
-  for (const [x, y, z, thick] of list ?? []) least = Math.min(least, Math.hypot(at.x - x, at.y - y, at.z - z) - thick)
+  for (let i = 0; i < list.length; i++) {
+    const bead = list[i]
+    const far = Math.sqrt((at.x - bead[0]) ** 2 + (at.y - bead[1]) ** 2 + (at.z - bead[2]) ** 2) - bead[3]
+    if (far < least) least = far
+  }
   return least
 }
 
@@ -300,6 +309,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
   const key = early ? turned : rest
   const start = fit && !(settled && found.has(key)) ? turned.clone().invert().multiply(fit.hand).scale(hand.getWorldScale(spot)) : frames[0].multiplyMatrices(body.matrixWorld, turned).invert().multiply(hand.matrixWorld).clone()
   const unit = 1 / hand.getWorldScale(spot).x
+  const rested = (tried.get(key) ?? 0) >= ENOUGH
   const gap = (frame: THREE.Matrix4, long: number, thick = PAD) => {
     let least = Infinity
     if (!solid) {
@@ -357,7 +367,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
         }
       }
     }
-    if (settled || !cached.has(digit)) for (const size of cached.has(digit) ? [0.04, 0.012] : [0.08, 0.05, 0.03, 0.02, 0.01]) for (const axis of [0, 1, 2]) for (const way of [-size, size]) {
+    if ((settled && !rested) || !cached.has(digit)) for (const size of cached.has(digit) ? [0.04, 0.012] : [0.08, 0.05, 0.03, 0.02, 0.01]) for (const axis of [0, 1, 2]) for (const way of [-size, size]) {
       const next = [...best!] as Thumb
       next[axis] += way
       if (cost(next) < cost(best!) - 1e-6) best = next

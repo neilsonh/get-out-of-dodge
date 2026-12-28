@@ -283,6 +283,7 @@ export class Game {
   private spent = true
   private rush = 0
   private weight = new Weight()
+  private studied = new Set<object>()
   private raise = 1
   private drawn: Gun | null = null
   private throwing = 0
@@ -1300,8 +1301,19 @@ export class Game {
     if (!this.siren(2.2)) sounds.siren()
   }
 
+  private study() {
+    for (const gun of this.pockets.guns) for (const side of ['R', 'L'] as const) {
+      const { solid } = this.guns[gun].holds[side]
+      if (!solid || this.studied.has(solid)) continue
+      this.studied.add(solid)
+      solid()
+      return
+    }
+  }
+
   update(delta: number) {
     this.lapse = delta
+    this.study()
     this.clock += delta
     this.mouths.update(delta)
     this.climb(delta)
