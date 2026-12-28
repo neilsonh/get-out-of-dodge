@@ -17,6 +17,7 @@ import { Lamplight } from './lamplight'
 import { Look } from './look'
 import { Player, Walls } from './player'
 import { addCars, carBody, DESIGNED, PAINTS } from './cars'
+import { stock } from './garage/forge'
 import { addLamps, parkingSpots, RoadIndex } from './streets'
 import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
@@ -95,6 +96,7 @@ const [fronts, shapes, objects, materials, person, { locals, police }, photo] = 
   Person.load(),
   loadCast(PATROL, RIOT, SWAT),
   new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
+  stock(),
 ])
 THREE.DefaultLoadingManager.onProgress = () => undefined
 performance.mark('files')

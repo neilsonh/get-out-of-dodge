@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 export interface Part {
+  prime?: THREE.BufferGeometry
   near?: THREE.BufferGeometry
   far?: THREE.BufferGeometry
   distant?: THREE.BufferGeometry
@@ -10,6 +11,7 @@ export interface Part {
   matrices: Float32Array
   colors?: Float32Array
   matte?: boolean
+  flat?: boolean
 }
 
 const STEP = 4
@@ -82,6 +84,7 @@ class Rank {
 }
 
 export class Herd {
+  private prime: Rank[]
   private near: Rank[]
   private middle: Rank[]
   private outer: Rank[]
@@ -93,18 +96,21 @@ export class Herd {
   private close: number
   private cast: number
   private clear: number
+  private first: number
 
-  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast) {
+  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast, first = 0) {
     this.places = places
     this.cast = cast
     this.clear = clear
+    this.first = first
     this.close = close
     const distant = parts.filter((part) => part.far)
-    this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, true, true))
-    this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, true, !part.matte))
+    this.prime = first ? parts.filter((part) => part.prime).map((part) => new Rank(scene, part.prime!, part, 16, !part.flat, true)) : []
+    this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, !part.flat, true))
+    this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, !part.flat, !part.matte))
     this.outer = distant.filter((part) => part.distant).map((part) => new Rank(scene, part.distant!, part, 16, false, false))
-    for (const { mesh } of [...this.near, ...this.middle, ...this.outer]) mesh.frustumCulled = false
-    const last = distant.map((part) => ({ part, shape: part.distant ? part.dot : part.far })).filter(({ shape }) => shape)
+    for (const { mesh } of [...this.prime, ...this.near, ...this.middle, ...this.outer]) mesh.frustumCulled = false
+    const last = distant.filter(({ flat }) => !flat).map((part) => ({ part, shape: part.distant ? part.dot : part.far })).filter(({ shape }) => shape)
     this.far = sectors(places, size).map((all) => {
       const ranks = last.map(({ part, shape }) => new Rank(scene, shape!, part, all.length, false, false))
       for (const rank of ranks) {
@@ -134,7 +140,9 @@ export class Herd {
     this.at = [x, z]
     if (!this.from || Math.hypot(this.from[0] - x, this.from[1] - z) >= (this.clear > this.cast ? STRIDE : STEP)) this.gather(x, z)
     const { near, middle, outer } = rings(this.places, this.inside, x, z, this.close, this.cast)
-    for (const rank of this.near) rank.fill(near)
+    const { near: closest, middle: close } = this.first ? rings(this.places, near, x, z, this.first, Infinity) : { near: [], middle: near }
+    for (const rank of this.prime) rank.fill(closest)
+    for (const rank of this.near) rank.fill(close)
     for (const rank of this.middle) rank.fill(middle)
     for (const rank of this.outer) rank.fill(outer)
   }
