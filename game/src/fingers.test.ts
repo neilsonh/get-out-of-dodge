@@ -46,5 +46,6 @@ test('a straight stock is held low from behind, with the trigger in reach', () =
   assert.ok('hand' in held)
   const [heel, knuckle] = [new THREE.Vector3(), new THREE.Vector3(0.0944, -0.002, 0.0224)].map((at) => at.applyMatrix4(held.hand))
   assert.ok(heel.y < 0.02, `${heel.y}`)
+  assert.ok(held.along.y > -0.5, `${held.along.y}`)
   assert.ok(knuckle.distanceTo(trigger) < 0.072, `${knuckle.distanceTo(trigger)}`)
 })

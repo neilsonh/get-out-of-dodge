@@ -634,6 +634,9 @@ export function sewn(material: THREE.MeshStandardMaterial) {
   return material
 }
 
+const LONGER = 2.5
+const TUCK = 0.35
+
 export function sleeved(geometry: THREE.BufferGeometry) {
   const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
   const half = uv.count / 2
@@ -647,6 +650,27 @@ export function sleeved(geometry: THREE.BufferGeometry) {
   geometry.setAttribute('uv', new THREE.BufferAttribute(weave, 2))
   return geometry
 }
+
+function shaped(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, move: (spot: THREE.Vector3, way: THREE.Vector3) => THREE.Vector3) {
+  const position = (geometry.getAttribute('position') as THREE.BufferAttribute).clone()
+  const at = (name: string) => new THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex((bone) => bone.name.replace(/[^A-Za-z0-9]/g, '') === `Bip01${name}`)].clone().invert())
+  const [half, spot] = [position.count / 2, new THREE.Vector3()]
+  for (const [start, side] of [[0, 'L'], [half, 'R']] as const) {
+    const wrist = at(`${side}Hand`)
+    const way = wrist.clone().sub(at(`${side}Forearm`)).normalize()
+    for (let i = start; i < start + half; i++) position.setXYZ(i, ...move(spot.fromBufferAttribute(position, i).sub(wrist), way).add(wrist).toArray())
+  }
+  return geometry.clone().setAttribute('position', position)
+}
+
+export const reached = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) =>
+  shaped(geometry, skeleton, (spot, way) => spot.addScaledVector(way, THREE.MathUtils.clamp((spot.dot(way) + 22) / 16, 0, 1) * LONGER))
+
+export const tucked = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) =>
+  shaped(geometry, skeleton, (spot, way) => {
+    const along = spot.dot(way)
+    return spot.addScaledVector(way, -along).multiplyScalar(1 - TUCK * THREE.MathUtils.clamp((-0.8 - along) / 1.6, 0, 1)).addScaledVector(way, along)
+  })
 
 export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Texture[], bends: number[]) {
   for (const sheet of sheets) {

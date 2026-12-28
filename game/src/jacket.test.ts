@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { clip, closest, open, without } from './jacket.ts'
+import { clip, closest, open, reached, tucked, without } from './jacket.ts'
 
 const corner = (x: number, y: number) => ({ at: new THREE.Vector3(x, y, 0), bones: new Map([[x > 0 ? 1 : 0, 1]]), shade: 1 })
 
@@ -44,4 +44,25 @@ test('taking faces out twice keeps the rest where they were', () => {
   assert.deepEqual([...once.index!.array], [3, 4, 5, 6, 7, 8, 9, 10, 11])
   assert.deepEqual([...twice.index!.array], [3, 4, 5, 9, 10, 11])
   assert.deepEqual(twice.groups.map(({ start, count, materialIndex }) => [start, count, materialIndex]), [[0, 3, 0], [3, 3, 1]])
+})
+
+const arms = () => new THREE.Skeleton((['L', 'R'] as const).flatMap((side) => ([['Forearm', 20], ['Hand', 47]] as const).map(([name, x]) => {
+  const bone = new THREE.Bone()
+  bone.name = `Bip01 ${side} ${name}`
+  bone.position.x = side === 'L' ? x : -x
+  bone.updateMatrixWorld()
+  return bone
+})))
+
+test('the cuffs reach down to the wrists and the shoulders stay put', () => {
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([10, 0, 3, 44.3, 0, 3, -10, 0, 3, -44.3, 0, 3], 3))
+  const at = reached(geometry, arms()).getAttribute('position')
+  assert.deepEqual([0, 1, 2, 3].map((i) => Math.round(at.getX(i) * 10) / 10), [10, 46.8, -10, -46.8])
+})
+
+test('skin under the cuff is drawn in and the hand keeps its shape', () => {
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([44, 0, 3, 47, 0, 3, -44, 0, 3, -47, 0, 3], 3))
+  const at = tucked(geometry, arms()).getAttribute('position')
+  assert.deepEqual([0, 1, 2, 3].map((i) => Math.round(at.getZ(i) * 100) / 100), [1.95, 3, 1.95, 3])
+  assert.equal(geometry.getAttribute('position').getZ(0), 3)
 })

@@ -7,7 +7,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { bounded } from './bounded'
 import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
-import { fabric, folded, sewn, sleeved, tailor, without } from './jacket'
+import { fabric, folded, reached, sewn, sleeved, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
@@ -413,7 +413,7 @@ export class Person {
     if (!pair) return false
     try {
       const cloth = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, side: THREE.DoubleSide, roughness: 0.85 })
-      const sleeves = new THREE.SkinnedMesh(sleeved(pair.geometry), cloth)
+      const sleeves = new THREE.SkinnedMesh(reached(sleeved(pair.geometry), mesh.skeleton), cloth)
       sleeves.name = 'sleeves'
       sleeves.castShadow = sleeves.receiveShadow = true
       sleeves.frustumCulled = false
@@ -437,7 +437,7 @@ export class Person {
     const pair = (await wardrobe()).get('hands')
     if (!pair) return false
     try {
-      const hands = new THREE.SkinnedMesh(pair.geometry, supple(pair.material))
+      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, supple(pair.material))
       hands.name = 'hands'
       hands.castShadow = hands.receiveShadow = true
       hands.frustumCulled = false

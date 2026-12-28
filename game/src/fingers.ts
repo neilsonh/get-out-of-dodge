@@ -255,8 +255,8 @@ function basis(x: THREE.Vector3, y: THREE.Vector3) {
 
 type Fit = Pick<Hold, 'palm' | 'along' | 'across'> & { hand: THREE.Matrix4 }
 
-const INDEX = [0.034, -0.02, -0.055]
-const [NEAR, PULL] = [0.004, 5]
+const INDEX = [0.03, -0.022, -0.055]
+const [NEAR, PULL, FLAT, LEVEL] = [0.004, 5, 0.38, 0.4]
 const fits = new WeakMap<Hold, Fit>()
 
 export function seated(held: Hold, side: 'L' | 'R') {
@@ -298,6 +298,7 @@ export function seated(held: Hold, side: 'L' | 'R') {
       at.copy(spot).applyMatrix4(hand).add(wrist)
       sum += Math.max(0, PAD - depth(solid, at.x, at.y, at.z)) * 7
     }
+    if (reach) sum += Math.max(0, -along.y - FLAT) * LEVEL
     if (reach) sum += Math.max(0, at.copy(first).multiplyScalar(0.01).applyMatrix4(hand).add(wrist).distanceTo(reach) - NEAR) * PULL
     const up = x * held.across.x + y * held.across.y + z * held.across.z
     return sum + Math.hypot(x, y, z) * 0.25 + Math.abs(up) * 1.6 + (a * a + b * b + c * c) * 0.06
