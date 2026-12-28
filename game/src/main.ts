@@ -35,6 +35,7 @@ import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
 import { addRim } from './rim'
 import { GUNS, shelve } from './goods'
+import { forge } from './arsenal/forge'
 import { modelGun } from './guns'
 import { Pumps } from './pumps'
 import { Pace, sharpness } from './pace'
@@ -78,6 +79,7 @@ const counting = (from: number, to: number) => {
   }
 }
 
+const forging = forge()
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
 const place = known.find(({ id }) => id === name) ?? null
 const label = place?.label ?? name
@@ -198,6 +200,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
+await forging
 for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
   fill(0.62 + (0.1 * (i + 1)) / GUNS.length)

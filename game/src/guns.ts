@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { beside, claw, cradle, handle, support, type Clasp, type Hold } from './fingers'
 import type { Build, Placed, Style, Swinging } from './arsenal/build'
+import { forged } from './arsenal/forge'
 import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
-import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld } from './arsenal/smith'
+import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import type { Spot } from './reload'
@@ -38,6 +39,7 @@ export interface Model {
   trigger: THREE.Object3D | null
   hammer: THREE.Object3D | null
   mag: THREE.Object3D | null
+  rounds: THREE.Object3D | null
   lid: THREE.Object3D | null
   round: THREE.Object3D | null
   strip: THREE.Object3D | null
@@ -45,9 +47,11 @@ export interface Model {
   stroke: number
 }
 
-const BUILD: Record<Gun, () => Build> = { ...HANDGUNS, ...SMGS, ...RIFLES, ...HEAVIES }
+const BUILD: Record<Gun, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, ...SMGS, ...RIFLES, ...HEAVIES }
 export const LIFT = 1.05
 export const OPEN = 1.35
+
+const weld = (parts: THREE.Mesh[]) => (parts[0]?.geometry.userData.forged ? new THREE.Group().add(...parts.map((part) => part.clone())) : fuse(parts))
 
 const metres = ([x, y, z]: readonly [number, number, number]) => new THREE.Vector3(x, y, z).multiplyScalar(0.001)
 const pose = ({ at, along, across, rides }: Placed): Pose => ({ at: metres(at), along: new THREE.Vector3(...along).normalize(), across: new THREE.Vector3(...across).normalize(), rides })
@@ -100,7 +104,7 @@ export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
   dress()
-  const build = BUILD[gun]()
+  const build = forged(gun) ?? BUILD[gun]()
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
   const body = weld(parts)
@@ -131,7 +135,7 @@ export function modelGun(gun: Gun): Model {
   const model: Model = {
     body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
-    action: moving, bolt: sliding, drum, trigger, hammer, mag, lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
+    action: moving, bolt: sliding, drum, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds') ?? null, lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
     holds, clasp: null,
   }
   const { poses } = model
