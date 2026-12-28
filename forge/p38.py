@@ -68,7 +68,32 @@ def unclouded(color, metal):
     return color
 
 
+def even(color, left, top, right, bottom):
+    area = color[len(color) - bottom:len(color) - top, left:right]
+    tone = area[:, :, :3].mean(axis=2)
+    fine = tone - spread(spread(tone, 7), 7)
+    calm = 0.27 + fine * (np.abs(fine) < 0.14) * 0.8
+    dull = tone[:, :, None] < 0.62
+    tint = np.array([1.0, 0.985, 0.955])
+    area[:, :, :3] = np.where(dull, calm[:, :, None] * tint, area[:, :, :3])
+
+
+def eight(maps, x, y, reach):
+    rows, columns = slice(-y - reach - 1 + 2048, 2048 - y + reach), slice(x - reach, x + reach + 1)
+    ways = maps['nor_gl'][rows, columns].copy()
+    turned = ways[::-1, ::-1].copy()
+    turned[:, :, :2] = 1 - turned[:, :, :2]
+    lean = [np.abs(one[:, :, :2] - 0.5).sum(axis=2, keepdims=True) for one in (ways, turned)]
+    maps['nor_gl'][rows, columns] = np.where(lean[0] >= lean[1], ways, turned)
+    color, surface = maps['diff'][rows, columns].copy(), maps['arm'][rows, columns].copy()
+    maps['diff'][rows, columns] = np.minimum(color, color[::-1, ::-1])
+    maps['arm'][rows, columns] = np.maximum(surface, surface[::-1, ::-1])
+
+
+eight(held, 1583, 1268, 6)
 held['diff'] = unclouded(held['diff'], held['arm'][:, :, 2])
+even(held['diff'], 1815, 1455, 1985, 2048)
+even(held['diff'], 338, 416, 645, 536)
 used = pack.covered(found.values(), held['diff'].shape[0])
 color, normal, surface = [pack.picture(name, pack.quieted(held[key], used), key != 'diff') for name, key in (('color', 'diff'), ('normal', 'nor_gl'), ('surface', 'arm'))]
 marks = {
