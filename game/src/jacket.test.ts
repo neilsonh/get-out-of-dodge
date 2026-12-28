@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { clip, closest, open, reached, tucked, without } from './jacket.ts'
+import { clip, closest, open, reached, snug, tucked, without } from './jacket.ts'
 
 const corner = (x: number, y: number) => ({ at: new THREE.Vector3(x, y, 0), bones: new Map([[x > 0 ? 1 : 0, 1]]), shade: 1 })
 
@@ -65,4 +65,12 @@ test('skin under the cuff is drawn in and the hand keeps its shape', () => {
   const at = tucked(geometry, arms()).getAttribute('position')
   assert.deepEqual([0, 1, 2, 3].map((i) => Math.round(at.getZ(i) * 100) / 100), [1.95, 3, 1.95, 3])
   assert.equal(geometry.getAttribute('position').getZ(0), 3)
+})
+
+test('the jeans draw in under the hem and stay put below it and at the fly', () => {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([16, 84, 0, 16, 70, 0, 2, 84, 12], 3))
+  const position = snug(geometry).getAttribute('position')
+  assert.ok(position.getX(0) < 15)
+  assert.deepEqual([position.getX(1), position.getX(2), position.getZ(2)], [16, 2, 12])
 })

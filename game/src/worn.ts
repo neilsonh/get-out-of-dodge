@@ -13,11 +13,35 @@ export interface Pair {
   bend: number
 }
 
+const NAMES = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
+
+function balanced(geometry: THREE.BufferGeometry) {
+  const weights = geometry.getAttribute('skinWeight') as THREE.BufferAttribute
+  for (let i = 0; i < weights.count; i++) {
+    const total = [0, 1, 2, 3].reduce((sum, k) => sum + weights.getComponent(i, k), 0)
+    for (let k = 0; k < 4; k++) weights.setComponent(i, k, weights.getComponent(i, k) / total)
+  }
+  return geometry
+}
+
+function whole({ geometry: from, material }: THREE.Mesh, bones: string[]): Pair {
+  const geometry = new THREE.BufferGeometry()
+  for (const name of NAMES) {
+    const part = from.getAttribute(name) as THREE.BufferAttribute
+    const values = new (name === 'skinIndex' ? Uint16Array : Float32Array)(part.count * part.itemSize)
+    for (let i = 0; i < part.count; i++) for (let k = 0; k < part.itemSize; k++) values[i * part.itemSize + k] = part.getComponent(i, k)
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, part.itemSize))
+  }
+  geometry.setIndex(from.index!.clone())
+  return { bend: 0, geometry: balanced(geometry), bones, material: material as THREE.MeshStandardMaterial }
+}
+
 export function paired(scene: THREE.Object3D): Pair {
   const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
+  const body = scene.getObjectByName('body') as THREE.Mesh | undefined
+  if (bones.length && body?.geometry) return whole(body, bones)
   const halves = ['L', 'R'].map((side) => scene.getObjectByName(side) as THREE.Mesh | undefined)
   if (!bones.length || halves.some((half) => !half?.geometry)) throw new Error('No hands')
-  const names = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
   const join = (name: string, [a, b]: THREE.BufferAttribute[]) => {
     const size = a.itemSize
     const values = new (name === 'skinIndex' ? Uint16Array : Float32Array)((a.count + b.count) * size)
@@ -28,16 +52,12 @@ export function paired(scene: THREE.Object3D): Pair {
   }
   const [left, right] = halves.map((half) => half!.geometry)
   const geometry = new THREE.BufferGeometry()
-  for (const name of names) {
+  for (const name of NAMES) {
     geometry.setAttribute(name, join(name, [left, right].map((one) => one.getAttribute(name) as THREE.BufferAttribute)))
   }
   const count = left.getAttribute('position').count
   geometry.setIndex([...left.index!.array, ...[...right.index!.array].map((i) => i + count)])
-  const weights = geometry.getAttribute('skinWeight') as THREE.BufferAttribute
-  for (let i = 0; i < weights.count; i++) {
-    const total = [0, 1, 2, 3].reduce((sum, k) => sum + weights.getComponent(i, k), 0)
-    for (let k = 0; k < 4; k++) weights.setComponent(i, k, weights.getComponent(i, k) / total)
-  }
+  balanced(geometry)
   const folded = ['L', 'R'].map((side) => (scene.getObjectByName(`${side}Bent`) as THREE.Mesh | undefined)?.geometry)
   if (folded.every(Boolean)) {
     geometry.morphTargetsRelative = true

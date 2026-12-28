@@ -7,3 +7,13 @@ export function drawing({ raise, change, busy, delta }: { raise: number; change:
   const left = Math.max(0, raise - delta / DOWN)
   return [change && left === 0, left]
 }
+
+export const STOWED = 4 / 60
+const RISEN = 0.14
+
+export const stowing = (since: number) => 1 - Math.min(1, Math.max(0, since / STOWED)) ** (2 / 3)
+
+export function dipped(since: number, left: number) {
+  const into = Math.max(0, Math.min(1, (since - STOWED) / (RISEN - STOWED), left / RISEN))
+  return 1 - into * into * (3 - 2 * into)
+}

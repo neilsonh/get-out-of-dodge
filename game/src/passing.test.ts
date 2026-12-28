@@ -17,3 +17,10 @@ test('a hand travels to its new place instead of jumping there', () => {
   assert.ok(most < 0.15)
   assert.equal(passing.mix(true, side, 1 / 60), null)
 })
+
+test('a hand leaving a stowed gun sets off from lower down', () => {
+  const passing = new Passing()
+  passing.mix(false, new THREE.Vector3(0, 0, 0.5), 1 / 60)
+  const at = passing.mix(true, new THREE.Vector3(0, -0.6, 0), 1 / 60, 0.3)!
+  assert.ok(at.y < -0.29, `${at.y}`)
+})

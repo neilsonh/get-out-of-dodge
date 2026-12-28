@@ -8,9 +8,10 @@ export class Passing {
   private mode: boolean | null = null
   private left = 0
 
-  mix(mode: boolean, wanted: THREE.Vector3, delta: number) {
+  mix(mode: boolean, wanted: THREE.Vector3, delta: number, drop = 0) {
     if (this.mode !== null && mode !== this.mode && this.last) {
       this.from = this.last.clone()
+      this.from.y -= drop
       this.left = LASTS
     }
     this.mode = mode
