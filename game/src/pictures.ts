@@ -82,5 +82,5 @@ const shape = (good: Good): Icon =>
 
 export function picture(good: Good) {
   const gun = good.gun ?? good.sold
-  return good.part ? pieced(good.part, good.on, LARGE) : gun ? profile(gun, LARGE) : icon(shape(good))
+  return good.part ? pieced(good.part, good.on, LARGE) : gun ? profile(gun, LARGE) : good.thrown && portrait(good.thrown) ? framed(portrait(good.thrown), LARGE) : icon(shape(good))
 }

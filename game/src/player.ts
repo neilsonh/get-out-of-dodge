@@ -143,6 +143,8 @@ export class Player {
   zoom = 0
   lens = 34
   squat = 0
+  deep = 0
+  lean = 0
   eyes = 0
   first = false
   mouse = 1
@@ -293,7 +295,7 @@ export class Player {
     const amount = Math.hypot(ahead, right)
     const pushing = amount > 0 && !this.sighting && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !this.spent
     if (pushing || this.leaping) this.low = false
-    this.squat += (Number(this.low) - this.squat) * Math.min(1, delta * 12)
+    this.squat += (Math.max(Number(this.low), this.deep) - this.squat) * Math.min(1, delta * 12)
     this.zoom += (Number(this.sighting) - this.zoom) * Math.min(1, delta * 14)
     this.eyes += (Number(this.sighting || this.first) - this.eyes) * Math.min(1, delta * 14)
     this.shake *= Math.exp(-delta * 5)
@@ -438,7 +440,7 @@ export class Player {
     const ease = this.eyes * this.eyes * (3 - 2 * this.eyes)
     const mix = (from: number, to: number) => from + (to - from) * ease
     const { stride, pace, dip } = this.feel
-    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 - dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
+    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * (EYE + this.lean), this.position.y + 1.63 - this.squat * 0.62 - dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * (EYE + this.lean)]
     camera.position.set(mix(x, ex), mix(y, ey), mix(z, ez))
     const { position: at } = camera
     camera.lookAt(at.x - Math.sin(this.yaw) * flat, at.y - Math.sin(pitch), at.z - Math.cos(this.yaw) * flat)

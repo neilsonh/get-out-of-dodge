@@ -101,9 +101,9 @@ export const BLOWS: Record<Melee, { label: string; damage: number; reach: number
   ...HEAVY_BLOWS,
 }
 
-export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
-export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', strike: 'Air strike', nuke: 'Nuke' }
-export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, strike: 2, nuke: 1 }
+export type Thrown = 'frag' | 'flash' | 'claymore' | 'strike' | 'nuke'
+export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', claymore: 'Claymore', strike: 'Air strike', nuke: 'Nuke' }
+export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, claymore: 3, strike: 2, nuke: 1 }
 export const PUNCHED: Record<Gun, string> = {
   m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', luger: 'Toggle Boggle', colt: 'Snake Oil', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
   sten: 'Plumber\'s Friend', mac10: 'Big Mac', uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga', p90: 'Fish Tank',
@@ -155,6 +155,7 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
 export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].unit ? `${SHOTS[gun].spare} ${SHOTS[gun].unit}` : `${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
+const CLAYMORE: Good = { label: 'Claymore', price: 600, detail: 'Blast, 8 m ahead', thrown: 'claymore' }
 const STRIKE: Good = { label: 'Air strike', price: 4500, detail: 'Bombs a street', thrown: 'strike' }
 const NUKE: Good = { label: 'Nuke', price: 15000, detail: 'Every cop in town', thrown: 'nuke' }
 const TUNE: Good = { label: 'Pack-a-Punch', price: 5000, detail: 'Double damage, more ammo', tune: true }
@@ -173,8 +174,8 @@ const SOLD: Record<Trade, Good[]> = {
   guns: [{ label: 'Light trigger', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, { label: 'Speed loader', price: 3000, detail: PERKS.quick, perk: 'quick' }, TUNE],
   outdoors: [SHOES, BIG],
   mart: [LUMBER, PLAIN],
-  army: [FRAG, FLASH, STRIKE, NUKE, ARMOR],
-  surplus: [FRAG, FLASH, STRIKE, ARMOR],
+  army: [FRAG, FLASH, CLAYMORE, STRIKE, NUKE, ARMOR],
+  surplus: [FRAG, FLASH, CLAYMORE, STRIKE, ARMOR],
   gas: [JERRY],
   used: [BAT, { ...LUMBER, label: 'Old door' }],
   sport: [SHOES, BIG],
@@ -762,7 +763,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
     const menu = menuOf(shop.trade, shop.what, shop.name)
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
@@ -790,6 +791,7 @@ export const TANK = 200
 export const CAN = 25
 export const MILE = 10
 export const REFILL = 1200
+const MINED = 0.4
 const RESALE = 0.25
 
 export class Pockets {
@@ -798,7 +800,7 @@ export class Pockets {
   guns: Gun[] = []
   held: Gun | null = null
   melee: Melee = 'knife'
-  thrown: Record<Thrown, number> = { frag: 0, flash: 0, strike: 0, nuke: 0 }
+  thrown: Record<Thrown, number> = { frag: 0, flash: 0, claymore: 0, strike: 0, nuke: 0 }
   loaded = zero()
   spare = zero()
   tuned = new Set<Gun>()

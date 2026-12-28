@@ -305,6 +305,7 @@ const LEVER: [number, number][] = [[4, 52], [20, 52], [33, 44], [38, 20], [38, -
 export function modelThrown(kind: Thrown) {
   dress()
   const upright = (meshes: THREE.Mesh[]) => meshes.map((mesh) => (mesh.geometry.rotateX(-Math.PI / 2), mesh))
+  if (kind === 'claymore') return weld([box(200, 80, 32, [0, 98, -16], OLIVE, 6), ...[-68, 68].flatMap((x) => [-1, 1].map((lean) => { const leg = box(10, 64, 2, [0, 0, 0], PARK, 0.5); leg.rotation.x = lean * 0.55; leg.position.set(x, 32, -16 + lean * 17); return leg }))])
   const spoon = strap(LEVER, 2, 13, STEEL)
   const ring = Object.assign(weld([hoop(-1.4, 1.4, 14, 11, STEEL, 48, -24), rod(-1.6, 1.6, 48, 4.4, STEEL, -11), pin(48, 0, 1.6, 30, STEEL, 4)]), { name: 'ring' })
   if (kind === 'strike') return weld([...upright([rod(-62, 50, 0, 26, GREEN), rod(20, 40, 0, 26.6, RED), rod(-70, -62, 0, 27.5, PARK), rod(50, 58, 0, 27.5, PARK), rod(58, 68, 0, 10, STEEL)]), spoon]).add(ring)
