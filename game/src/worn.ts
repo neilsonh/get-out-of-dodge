@@ -11,6 +11,7 @@ export interface Pair {
   bones: string[]
   material: THREE.MeshStandardMaterial
   bend: number
+  rest?: number[]
 }
 
 const NAMES = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
@@ -32,16 +33,18 @@ function whole({ geometry: from, material }: THREE.Mesh, bones: string[]): Pair 
     for (let i = 0; i < part.count; i++) for (let k = 0; k < part.itemSize; k++) values[i * part.itemSize + k] = part.getComponent(i, k)
     geometry.setAttribute(name, new THREE.BufferAttribute(values, part.itemSize))
   }
+  const trait = from.getAttribute('color')
+  if (trait) geometry.setAttribute('trait', trait)
   geometry.setIndex(from.index!.clone())
   return { bend: 0, geometry: balanced(geometry), bones, material: material as THREE.MeshStandardMaterial }
 }
 
 export function paired(scene: THREE.Object3D): Pair {
-  const hair = scene.getObjectByName('hair') as THREE.Mesh | undefined
-  if (hair?.geometry) return { bend: 0, geometry: hair.geometry, bones: [], material: hair.material as THREE.MeshStandardMaterial }
+  const lone = ['hair', 'cap', 'shades'].map((name) => scene.getObjectByName(name) as THREE.Mesh | undefined).find((mesh) => mesh?.geometry)
+  if (lone) return { bend: 0, geometry: lone.geometry, bones: [], material: lone.material as THREE.MeshStandardMaterial }
   const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
   const body = scene.getObjectByName('body') as THREE.Mesh | undefined
-  if (bones.length && body?.geometry) return whole(body, bones)
+  if (bones.length && body?.geometry) return { ...whole(body, bones), rest: scene.getObjectByName('root')?.userData.rest }
   const halves = ['L', 'R'].map((side) => scene.getObjectByName(side) as THREE.Mesh | undefined)
   if (!bones.length || halves.some((half) => !half?.geometry)) throw new Error('No hands')
   const join = (name: string, [a, b]: THREE.BufferAttribute[]) => {
@@ -134,6 +137,35 @@ export function bending(mesh: THREE.SkinnedMesh, most: number) {
   const bends = mesh.morphTargetInfluences!
   skeleton.update = function () {
     sides.forEach(({ bone, rest }, i) => (bends[i] = Math.min(MOST, rest.angleTo(bone.quaternion) / most)))
+    plain.call(this)
+  }
+  return bends
+}
+
+const HANGING = 0.35
+const RAISED = 1.35
+const STOOPED = 0.7
+const SEATED = 1.5
+
+export function flexing(skeleton: THREE.Skeleton) {
+  const at = new Map(skeleton.bones.map((bone) => [tidy(bone.name), bone]))
+  const [pelvis, spine, neck] = ['Pelvis', 'Spine2', 'Neck'].map((name) => at.get(name)!)
+  const limbs = ['LUpperArm', 'RUpperArm', 'LThigh', 'RThigh'].map((name) => at.get(name)!)
+  const ends = limbs.map((bone, i) => bone.children.find((child) => tidy(child.name) === ['LForearm', 'RForearm', 'LCalf', 'RCalf'][i])!)
+  const bends = new THREE.Vector3()
+  const [low, middle, high, way, up] = Array.from({ length: 5 }, () => new THREE.Vector3())
+  const plain = skeleton.update
+  const share = (angle: number, from: number, to: number) => THREE.MathUtils.clamp((angle - from) / (to - from), 0, 1)
+  skeleton.update = function () {
+    low.setFromMatrixPosition(pelvis.matrixWorld)
+    middle.setFromMatrixPosition(spine.matrixWorld)
+    high.setFromMatrixPosition(neck.matrixWorld)
+    const [left, right, near, far] = limbs.map((limb, i) => {
+      way.setFromMatrixPosition(ends[i].matrixWorld).sub(up.setFromMatrixPosition(limb.matrixWorld))
+      return Math.PI - way.angleTo(i < 2 ? up.copy(high).sub(middle) : up.copy(middle).sub(low))
+    })
+    const stoop = way.copy(high).sub(middle).angleTo(up.copy(middle).sub(low))
+    bends.set(share(left, HANGING, RAISED), share(right, HANGING, RAISED), Math.min(1, share(stoop, 0.1, STOOPED) + share(Math.max(near, far), 0.3, SEATED)))
     plain.call(this)
   }
   return bends

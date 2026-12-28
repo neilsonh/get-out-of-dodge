@@ -28,7 +28,9 @@ test('the old loose hair and ponytail go and the face stays', () => {
 
 test('hair is cut off at the rim only under a cap', () => {
   cap(true)
-  assert.ok(lid.value > 170 && lid.value < 175)
+  assert.deepEqual([lid.value.x > 170 && lid.value.x < 175, lid.value.y], [true, 0])
+  cap(true, true)
+  assert.ok(lid.value.x > 170 && lid.value.y > 0)
   cap(false)
-  assert.ok(lid.value > 200)
+  assert.ok(lid.value.x > 200)
 })

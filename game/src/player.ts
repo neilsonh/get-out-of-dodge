@@ -151,6 +151,8 @@ export class Player {
   armed = false
   guard = 0
   slash = 0
+  hips = 0
+  lunge = 0
   shake = 0
   loose = false
   private asked = -Infinity
@@ -367,6 +369,8 @@ export class Player {
       armed: this.held,
       guard: this.guard,
       slash: this.slash,
+      hips: this.hips,
+      lunge: this.lunge,
       sighted: this.held * this.sighted,
       squat: this.gait.squat,
       wide: this.wide,

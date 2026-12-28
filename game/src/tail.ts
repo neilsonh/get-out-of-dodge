@@ -165,19 +165,19 @@ export function tied(points: THREE.Vector3[], bone: THREE.Bone, inverse: THREE.M
   const [skull, over, free] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
   let root: THREE.Object3D = bone
   while ((root.parent as THREE.Bone | null)?.isBone) root = root.parent!
-  const held = patches(coat)
-  const cloth = held.map(() => ({ at: new THREE.Vector3(), out: new THREE.Vector3() }))
+  const rested = () => patches(coat).map((patch) => ({ ...patch, moved: { at: new THREE.Vector3(), out: new THREE.Vector3() } }))
+  let [worn, held] = [coat.geometry, rested()]
   const swing = (delta: number) => {
     if (!(delta > 0)) return
+    if (coat.geometry !== worn) [worn, held] = [coat.geometry, rested()]
     root.updateWorldMatrix(true, true)
     skull.multiplyMatrices(bone.matrixWorld, inverse)
     over.copy(coat.bindMatrixInverse).invert().premultiply(free.copy(skull).invert())
-    held.forEach(({ i, at, out }, k) => {
-      const patch = cloth[k]
+    held.forEach(({ i, at, out, moved: patch }) => {
       coat.applyBoneTransform(i, patch.at.copy(at)).applyMatrix4(over)
       coat.applyBoneTransform(i, patch.out.copy(at).add(out)).applyMatrix4(over).sub(patch.at).normalize()
     })
-    const { x, z } = tail.swing(delta, skull, cloth)
+    const { x, z } = tail.swing(delta, skull, held.map(({ moved }) => moved))
     links.forEach((link, i) => {
       link.quaternion.setFromEuler(bent.set(x * SHARES[i], 0, z * SHARES[i]))
       if (!i) link.quaternion.premultiply(rest)

@@ -13,7 +13,7 @@ const vec = ({ x, y, z }: THREE.Vector3) => `vec3(${[x, y, z].map((value) => val
 const FLOW = `
 varying vec4 vTrait;
 varying vec3 vRest;
-uniform float lid;
+uniform vec4 lid;
 uniform sampler2D flowMap;
 void flow(out float root) {
   vec3 at = vRest - ${vec(MIDDLE)};
@@ -52,7 +52,7 @@ export function tressed({ geometry, material }: { geometry: THREE.BufferGeometry
       .replace('void main() {', 'attribute vec4 strand, trait;\nvarying vec4 vTrait;\nvarying vec3 vRest;\nvoid main() {\nvTrait = trait;\nvRest = position;')
       .replace(/vec3 combed = [^;]*;/, 'vec3 combed = strand.xyz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${FLOW}\nvoid main() {\nif (vRest.y > lid) discard;`)
+      .replace('void main() {', `${FLOW}\nvoid main() {\nif (vRest.y > lid.x + lid.y * vRest.z && (lid.y == 0.0 || vRest.z > 0.0 || length(vRest.xy - vec2(0.0, lid.z)) > lid.w)) discard;`)
       .replace('#include <map_fragment>', `float deep = mix(0.5, 1.0, vTrait.w);
         if (vTrait.x > 0.5) {
           float root;

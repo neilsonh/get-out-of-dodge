@@ -20,14 +20,22 @@ PEOPLE = HERE.parent / 'towns/shared/people'
 SLEEVES = HERE.parent / 'game/src/worn/sleeves.glb'
 OUT = HERE.parent / 'game/src/worn/jacket.glb'
 SIDE = 1024
-STEP = 1.06
+STEP = 1.12
 LOW, HIGH = np.array([-38.0, -24, 76]), np.array([38.0, 24, 160])
-HEM, BAND, EDGE = 81.5, 86.6, 0.5
+HEM, BAND, EDGE = 85.5, 90.6, 0.5
 ROUNDS = 700
 SHUT, CLOSED = 0.85, 119.0
 SEAM = 0.8
 PANELS, ZIP, KNIT, COLLAR = (0.006, 0.705), (0.722, 0.782), (0.808, 0.894), (0.904, 0.992)
 BONES = ('Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LClavicle', 'LShoulder', 'LUpperArm', 'RClavicle', 'RShoulder', 'RUpperArm', 'LThigh', 'RThigh')
+
+
+HIGHS = [82, 91, 97, 104, 112, 119, 127, 135]
+SIDES = [0.88, 0.87, 0.88, 0.85, 0.88, 0.93, 0.97, 1]
+BACKS = [0.92, 0.9, 0.88, 0.83, 0.86, 0.92, 0.97, 1]
+FRONTS = [0.93, 0.92, 0.92, 0.91, 0.95, 1, 1, 1]
+SPARE = 724
+SWELL = 1.0
 
 
 def opened(high):
@@ -48,6 +56,32 @@ def blurred(held, wide):
     return held
 
 
+def ridge(phase):
+    return np.abs(np.sin(phase * np.pi)) ** 0.8 - 0.6
+
+
+def folds(at):
+    x, y, high = at.T
+    wide, up = np.abs(x), high - BAND
+    turn = np.arctan2(x, -(y - 1.0))
+    run = turn * 15
+    drift = lambda cell, seed: (noise(at, 1 / cell, seed) - 0.5) * 2
+    warp = drift(9, 61) * 1.2 + drift(4, 62) * 0.5
+    front = smoothstep(9, 6, np.abs(run)) * 0.6
+    still = ridge((run + warp * (0.4 + up * 0.09)) / 2.7) * np.exp(-np.maximum(up, 0) / 4) * 0.3 * (0.7 + 0.5 * drift(5, 63))
+    still += ridge((run + warp * (0.6 + up * 0.08)) / 5.2) * np.exp(-np.maximum(up, 0) / 10) * 0.34 * (0.6 + 0.6 * drift(8, 64))
+    still *= smoothstep(-0.2, 2.2, up) * (1 - front)
+    flank = smoothstep(6, 15, wide)
+    ray, far = np.arctan2(129.5 - high, np.maximum(17.5 - wide, 0.01)), np.hypot(17.5 - wide, 129.5 - high)
+    spray = ridge(ray * 2.5 + warp * 0.24 + drift(6, 65) * 0.5 + np.sign(y) * 0.4) * bump(far - 7.5, 5.2 + 2 * drift(5, 66)) * smoothstep(1.5, 5, far) * (0.8 + 0.8 * drift(4.5, 67))
+    slump = ridge((high + 0.38 * wide * np.where(y > 0, 1, -0.7) + warp * 1.7) / 6.4) * bump(high - 105, 8) * (0.35 + 0.65 * flank)
+    still += (0.2 * spray + 0.2 * slump) * (1 - front)
+    pulled = ridge((high - 0.3 * wide + warp * 1.4) / 5.4) * bump(high - 127, 8) * smoothstep(2, 6, y) * smoothstep(1, 7, wide)
+    squeeze = ridge((high + 0.62 * np.abs(y - 1) * flank + 0.2 * wide * (1 - flank) + warp * 1.2) / 4.1) * bump(high - 103, 7) * (0.4 + 0.6 * flank)
+    moved = 0.74 * spray + 0.34 * pulled + 0.55 * squeeze * (1 - front * 0.6)
+    return still, moved
+
+
 class Shell:
     def __init__(self, body):
         middle = body.spots[body.faces].mean(1) * 100
@@ -57,18 +91,29 @@ class Shell:
         self.arms = [(body.at(f'{side}UpperArm') * 100, body.at(f'{side}Forearm') * 100) for side in 'LR']
         self.size = np.ceil((HIGH - LOW) / STEP).astype(int) + 1
         spots = LOW + np.stack(np.meshgrid(*[np.arange(n) for n in self.size], indexing='ij'), -1).reshape(-1, 3) * STEP
+        whole = spots
+        spots = self.loosened(spots)
         near, facing, _, _ = self.solid.nearest(spots)
         away = spots - near
         gap = np.linalg.norm(away, axis=1) * np.where((away * facing).sum(1) < 0, -1, 1)
         gap = np.where((spots[:, 1] < -17.5) | (np.abs(spots[:, 0]) > 22.5) & (spots[:, 2] < 112), np.abs(gap), gap)
+        spots = whole
         depth, beside = self.arm(spots)
         high = spots[:, 2]
-        ease = 1.55 + 0.75 * bump(high - 93, 6) - 0.5 * smoothstep(90, 86, high) + 0.45 * smoothstep(-4, -11, spots[:, 1]) * smoothstep(98, 118, high)
+        ease = 1.45 + 0.7 * bump(high - 96.5, 4.5) - 0.5 * smoothstep(94, 90, high) + 0.45 * smoothstep(-4, -11, spots[:, 1]) * smoothstep(98, 118, high)
         sleeve = smoothstep(0.1, 0.4, depth) * smoothstep(13, 9, beside)
         ease += (0.95 - ease) * sleeve
         ease -= 0.55 * smoothstep(143, 150, high) * (1 - sleeve)
         held = (gap - ease).reshape(self.size)
         self.field = blurred(held, 1.45) * 0.75 + held * 0.25 - 0.12
+
+    def loosened(self, spots):
+        depth, beside = self.arm(spots)
+        part = 1 - smoothstep(-0.12, 0.12, depth) * smoothstep(14.5, 10.5, beside)
+        x, y, high = spots.T
+        side, back, front = (1 + (np.interp(high, HIGHS, row) - 1) * part for row in (SIDES, BACKS, FRONTS))
+        behind = smoothstep(-4, 4, y - 1)
+        return np.stack([x / side, 1 + (y - 1) / (back * behind + front * (1 - behind)), high], 1)
 
     def arm(self, spots):
         depth, beside = np.full(len(spots), -1.0), np.full(len(spots), 99.0)
@@ -334,7 +379,7 @@ def draped(shell, net, rest, pin, slack):
     size = size * (1 + amount[:, 0] * up + amount[:, 1] * (1 - up))
     near = net.near[:, None]
     loose = (1 - pin)[:, None]
-    spots = rest + (np.stack([noise(rest, 0.35, k) for k in (41, 42, 43)], 1) - 0.5) * 0.7 * loose
+    spots = rest + (np.stack([noise(rest, 0.35, k) for k in (41, 42, 43)], 1) - 0.5) * 0.35 * loose
 
     def spread(values):
         out = np.stack([np.bincount(ends[:, 0], values[:, k], len(rest)) - np.bincount(ends[:, 1], values[:, k], len(rest)) for k in range(3)], 1)
@@ -416,11 +461,13 @@ def panelled(rest, depth, beside):
     arm = (depth > 0.02) & (beside < 12.5)
     body = ~arm
     patch(front & body, high - 133.5 - (x - 9) * 0.1, rest[:, 0])
-    patch(~front & body, high - 136 + 0.012 * rest[:, 0] ** 2 * 0.4, rest[:, 0])
+    yoke = high - 137.2 - 1.1 * np.cos(rest[:, 0] / 5.6)
+    patch(~front & body, yoke, rest[:, 0])
+    patch(~front & body & (yoke < 0), x - 8.6 - 3.4 * smoothstep(100, 136, high), high)
     patch((x > 8) & ~(arm & (depth > 0.13)), rest[:, 1] - SEAM, np.where(high > 140, x, high))
     patch(front & (high < 147), x - opened(high) - 2.3, high)
     patch(arm, (0.13 + 0.05 * smoothstep(3, -5, rest[:, 2] - 141) - depth) * 28.5, rest[:, 1])
-    slit = np.stack([x - 12.4, high - 100], 1) @ np.array([[0.94, 0.34], [-0.34, 0.94]])
+    slit = np.stack([x - 12.4, high - 103.5], 1) @ np.array([[0.94, 0.34], [-0.34, 0.94]])
     off = np.abs(slit) - [0.85, 7.4]
     welt = np.where(front & body, np.hypot(np.maximum(off[:, 0], 0), np.maximum(off[:, 1], 0)) + np.minimum(off.max(1), 0), 9)
     raised += smoothstep(0.1, -0.1, welt) * 0.17 - bump(welt - 0.08, 0.12) * 0.06
@@ -517,13 +564,18 @@ def main():
     hem, arms, top, front = (gap(k) for k in range(4))
     pin = np.maximum.reduce([smoothstep(1.4, 0.4, hem), smoothstep(2.6, 1.2, arms), smoothstep(0.2, 0.36, depth) * (beside < 12), smoothstep(3.4, 1.2, top), smoothstep(2.2, 0.9, front)])
     side = smoothstep(6, 16, np.abs(rest[:, 0]))
-    slack = np.stack([0.03 + 0.045 * bump(rest[:, 2] - 96, 9) + 0.06 * side * bump(rest[:, 2] - 126, 10), 0.03 + 0.03 * bump(rest[:, 2] - 92, 7) + 0.03 * side * bump(rest[:, 2] - 128, 9)], 1)
+    slack = np.stack([0.03 + 0.045 * bump(rest[:, 2] - 99, 8) + 0.06 * side * bump(rest[:, 2] - 126, 10), 0.03 + 0.03 * bump(rest[:, 2] - 96, 7) + 0.03 * side * bump(rest[:, 2] - 128, 9)], 1)
+    slack *= 0.4
     slack *= ((1 - np.maximum(smoothstep(2.4, 1, arms), smoothstep(3, 1, top))) * (1 - 0.8 * smoothstep(3, 0.5, front)))[:, None]
     spots = draped(shell, net, rest, pin, slack)
     say(f'draped {(spots - rest).mean(0).round(2)} {np.linalg.norm(spots - rest, axis=1).mean():.2f} {np.linalg.norm(spots - rest, axis=1).max():.2f}')
+    still, moved = folds(rest)
+    free = smoothstep(0.3, 3, front) * smoothstep(0.5, 4, top) * (1 - smoothstep(0.1, 0.36, depth) * (beside < 12)) * smoothstep(0.2, 3, arms)
+    still, moved = still * free, moved * free * smoothstep(0.3, 2.5, hem)
     own = kind == 3
     fine, broad = net.soften(spots, 2, 0.5, True), net.soften(spots, 24, 0.5, True)
     spots = fine + (fine - broad) * (0.45 * (1 - pin))[:, None]
+    spots = spots + facings(spots, faces) * still[:, None]
     shift = net.soften((spots - rest) * own[:, None], 30, 0.5, True)
     spots[own] = rest[own] + shift[own]
     for side in (1, -1):
@@ -671,7 +723,12 @@ def main():
         flat = np.tile([0.5, ZIP[0] + (ZIP[1] - ZIP[0]) * 0.73], (24, 1)) + block[:, [2, 0]] * [0.0008, 0.0004]
         parts.append((points, ways, index, flat, lent(np.repeat(top[None], 24, 0)), 'pull'))
     say(f'parts {[(part[-1], len(part[2])) for part in parts]}')
-    bake(parts, spots, rest, faces, shell, knits, say)
+    high = rest[:, 2]
+    across = smoothstep(-6, 6, rest[:, 0])
+    upper = smoothstep(110, 120, high)
+    traits = np.stack([np.clip(moved / SWELL / 2 + 0.5, 0, 1), upper * across, upper * (1 - across), 1 - upper], 1)
+    traits[:, 1:] *= (free > 0.001)[:, None]
+    bake(parts, spots, rest, faces, shell, knits, (still, free, traits[keys[:, 0]]), say)
 
 
 def slanted(height, used, pitch):
@@ -684,7 +741,7 @@ def slanted(height, used, pitch):
     return out
 
 
-def bake(parts, spots, rest, faces, shell, knits, say):
+def bake(parts, spots, rest, faces, shell, knits, creases, say):
     points = np.concatenate([part[0] for part in parts])
     shift = np.cumsum([0] + [len(part[0]) for part in parts])
     index = np.concatenate([part[2] + at for part, at in zip(parts, shift)])
@@ -697,6 +754,8 @@ def bake(parts, spots, rest, faces, shell, knits, say):
 
     normal = np.dstack([np.full((SIDE, SIDE), 0.5)] * 2)
     paint = np.full((SIDE, SIDE), 0.75)
+    second = np.dstack([np.full((SPARE, SIDE), 0.5)] * 2 + [np.full((SPARE, SIDE), 0.75)])
+    held, free, traits = creases
     names, first = [part[-1] for part in parts], {}
     for i, (own, out, tri, flat, _, name) in enumerate(parts):
         if name in first or name in ('lip', 'pull'):
@@ -718,8 +777,14 @@ def bake(parts, spots, rest, faces, shell, knits, say):
             raised += (crumple[0] - 0.5) * 0.05 + (crumple[1] - 0.5) * 0.08 + (crumple[2] - 0.5) * 0.22
             worn, fine = noise(before, 0.32, 9), noise(before, 1.4, 4)
             proud = smoothstep(0.8, 1, lit)
-            dirt = bump(before[:, 2] - BAND, 3.5) * 0.14 + bump(before[:, 2] - 100, 7) * bump(np.abs(before[:, 0]) - 11, 4) * 0.1 * (before[:, 1] < 0)
+            dirt = bump(before[:, 2] - BAND, 3.5) * 0.14 + bump(before[:, 2] - 103.5, 7) * bump(np.abs(before[:, 0]) - 11, 4) * 0.1 * (before[:, 1] < 0)
             tone = tone * (0.9 + 0.1 * proud + 0.08 * (worn - 0.5) + 0.07 * (fine - 0.5) - dirt * smoothstep(0.35, 0.75, worn) + 0.04 * proud * smoothstep(0.5, 0.9, worn))
+            still, moved = folds(before)
+            loose = (free[faces[owner]] * share).sum(1)
+            raised += still * loose - (held[faces[owner]] * share).sum(1)
+            tone *= 1 - 0.3 * smoothstep(0.02, -0.14, still * loose)
+            moved = moved * loose
+            deeper = raised + moved, tone * (1 - 0.42 * smoothstep(0.03, -0.3, moved)) * (1 + 0.05 * smoothstep(0.1, 0.3, moved))
         elif name in ('band', 'collar'):
             _, grid, _, long, down = knits[0 if name == 'band' else 1]
             low, high = KNIT if name == 'band' else COLLAR
@@ -741,8 +806,6 @@ def bake(parts, spots, rest, faces, shell, knits, say):
             stitch = bump(wide - 0.14, 0.035) * smoothstep(0.3, 0.6, np.abs((run * 2.4) % 1 - 0.5) * 2)
             raised = teeth * tooth * 0.1 + (1 - teeth) * weave * 0.012 + stitch * 0.04
             tone = np.where(teeth > 0.5, 0.35 + 1.0 * tooth, (0.82 + 0.08 * weave) * (1 + 0.35 * stitch) * np.where(wide > 0.36, 0.7, 1))
-        height, used = np.zeros((SIDE, SIDE)), np.zeros((SIDE, SIDE), bool)
-        height[made.where], used[made.where] = raised, True
         across, upward = made.frame()
         a, b, c = (own[tri[:, k]] for k in range(3))
         ua, ub, uc = (flat[tri[:, k]] for k in range(3))
@@ -751,25 +814,37 @@ def bake(parts, spots, rest, faces, shell, knits, say):
         along = ((b - a) * (uc[:, 1:] - ua[:, 1:]) - (c - a) * (ub[:, 1:] - ua[:, 1:])) / area
         above = ((c - a) * (ub[:, :1] - ua[:, :1]) - (b - a) * (uc[:, :1] - ua[:, :1])) / area
         pitch = np.ones((SIDE, SIDE)), np.ones((SIDE, SIDE))
-        for held, value in zip(pitch, (along, above)):
-            held[made.where] = np.clip(np.linalg.norm(value, axis=1)[made.owner] / SIDE, 0.01, 0.4)
-        rise, climb = slanted(height, used, pitch)
-        out = np.stack([-rise[made.where], -climb[made.where], np.ones(len(u))], 1)
-        out /= np.linalg.norm(out, axis=1, keepdims=True)
-        value = tone * (0.4 + 0.6 * np.clip(lit, 0, 1))
-        sheeted = made.spread(np.stack([out[:, 0] * 0.5 + 0.5, out[:, 1] * 0.5 + 0.5, np.clip(value / 1.4, 0, 1)], 1), np.array([-1.0, -1, -1]))
+        for scale, value in zip(pitch, (along, above)):
+            scale[made.where] = np.clip(np.linalg.norm(value, axis=1)[made.owner] / SIDE, 0.01, 0.4)
+
+        def printed(raised, tone):
+            height, used = np.zeros((SIDE, SIDE)), np.zeros((SIDE, SIDE), bool)
+            height[made.where], used[made.where] = raised, True
+            rise, climb = slanted(height, used, pitch)
+            out = np.stack([-rise[made.where], -climb[made.where], np.ones(len(u))], 1)
+            out /= np.linalg.norm(out, axis=1, keepdims=True)
+            value = tone * (0.4 + 0.6 * np.clip(lit, 0, 1))
+            return made.spread(np.stack([out[:, 0] * 0.5 + 0.5, out[:, 1] * 0.5 + 0.5, np.clip(value / 1.4, 0, 1)], 1), np.array([-1.0, -1, -1]))
+
+        sheeted = printed(raised, tone)
         own = sheeted[:, :, 0] >= 0
         normal[own], paint[own] = sheeted[own][:, :2], sheeted[own][:, 2]
+        if name == 'cloth':
+            sheeted = printed(*deeper)[:SPARE]
+            own = sheeted[:, :, 0] >= 0
+            second[own] = sheeted[own]
     say(f"sheet {[round(float(paint[int(low * SIDE):int(high * SIDE)].mean() * 1.4), 3) for low, high in (PANELS, ZIP, KNIT, COLLAR)]}")
-    picture = sheet.webp('jacket', np.dstack([normal, paint]), 90)
+    picture, spare = sheet.webp('jacket', np.dstack([normal, paint]), 90), sheet.webp('moved', second, 88)
+    trait = np.tile([0.5, 0, 0, 0], (len(points), 1))
+    trait[:len(traits)] = traits
     order = np.argsort(-weights, axis=1)[:, :4]
     top = np.take_along_axis(weights, order, 1)
     top /= top.sum(1, keepdims=True)
     share = np.round(top * 255).astype(int)
     share[:, 0] += 255 - share.sum(1)
     turned = lambda held: np.stack([held[:, 0], held[:, 2], -held[:, 1]], 1)
-    part = {'position': turned(points), 'normal': turned(facing), 'uv': np.stack([page[:, 0], 1 - page[:, 1]], 1), 'joints': np.where(share > 0, order, 0), 'weights': share, 'index': index.ravel()}
-    sheet.ship(OUT, {'body': part}, {'color': picture}, {'bones': list(BONES)})
+    part = {'position': turned(points), 'normal': turned(facing), 'uv': np.stack([page[:, 0], 1 - page[:, 1]], 1), 'joints': np.where(share > 0, order, 0), 'weights': share, 'trait': trait, 'index': index.ravel()}
+    sheet.ship(OUT, {'body': part}, {'color': picture, 'normal': spare}, {'bones': list(BONES)})
     say(f'{len(index)} triangles, {len(points)} spots, {OUT.stat().st_size} bytes')
 
 

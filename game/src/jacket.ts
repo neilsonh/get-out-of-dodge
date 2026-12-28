@@ -14,6 +14,7 @@ type Triangle = [Vertex, Vertex, Vertex]
 const EASE = 1.2
 const WAIST = 110
 const HEM = 81.5
+const CROPPED = 85.5
 const BAND = 86.5
 const TURN = 132
 const ARMHOLE = 0.42
@@ -206,7 +207,8 @@ export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material, arm
   const arms: Record<string, { vertex: Vertex; along: number }[]> = { L: [], R: [] }
   const covered = new Set<number>()
   const gap = (height: number) => (bodiless ? fronted(height) : open(height) + bared(height))
-  const lowest = bodiless ? HEM + 1 : -Infinity
+  const hem = bodiless ? CROPPED : HEM
+  const lowest = bodiless ? hem + 4 : -Infinity
   const hips: Vertex[] = []
   for (const { start, count, materialIndex = 0 } of geometry.groups) {
     if (materials[materialIndex] !== cloth) continue
@@ -215,14 +217,14 @@ export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material, arm
       const [u, v] = [(uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3, 1 - (uv.getY(i) + uv.getY(i + 1) + uv.getY(i + 2)) / 3]
       const middle = corners[0].at.clone().add(corners[1].at).add(corners[2].at).divideScalar(3)
       if (middle.y > HEM - 5 && middle.y < WAIST + 6 && Math.abs(middle.x) < 23) for (const corner of corners) hips.push({ ...corner, at: corner.at.clone() })
-      if (middle.y > HEM - 1.4 && middle.y < WAIST && Math.abs(middle.x) < 23 && Math.min(...corners.map(({ at }) => at.y)) > lowest && !(middle.z > 0 && Math.abs(middle.x) < gap(middle.y))) covered.add(i)
+      if (middle.y > hem - 1.4 && middle.y < WAIST && Math.abs(middle.x) < 23 && Math.min(...corners.map(({ at }) => at.y)) > lowest && !(middle.z > 0 && Math.abs(middle.x) < gap(middle.y))) covered.add(i)
       const outer = u < 0.31 || u > 0.69
       const torso = !outer && v > 0.0895 && v < 0.832
       const sleeve = outer && v > 0.42 && v < 0.585
       const bare = outer && v >= 0.57 && Math.abs(middle.x) > 17 && middle.y > 60
       if (torso || sleeve) {
         shirt.push(corners)
-        if (sleeve || !(middle.z > 0 && Math.abs(middle.x) < gap(middle.y))) if (bodiless || middle.y > HEM + 2) covered.add(i)
+        if (sleeve || !(middle.z > 0 && Math.abs(middle.x) < gap(middle.y))) if (bodiless ? Math.min(...corners.map(({ at }) => at.y)) > lowest : middle.y > HEM + 2) covered.add(i)
       }
       if (sleeve || bare) {
         const side = middle.x > 0 ? 'L' : 'R'
@@ -640,7 +642,7 @@ export function sewn(material: THREE.MeshStandardMaterial) {
 
 const LONGER = 2.5
 const TUCK = 0.35
-const TIGHT = 1.6
+const TIGHT = 3.2
 
 export function sleeved(geometry: THREE.BufferGeometry) {
   const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
@@ -670,9 +672,9 @@ export function snug(geometry: THREE.BufferGeometry, bind = new THREE.Matrix4())
   const [back, at] = [bind.clone().invert(), new THREE.Vector3()]
   for (let i = 0; i < position.count; i++) {
     at.fromBufferAttribute(position, i).applyMatrix4(bind)
-    if (at.y < HEM - 4 || at.y > WAIST || Math.abs(at.x) > 23) continue
+    if (at.y < CROPPED - 1.5 || at.y > WAIST || Math.abs(at.x) > 23) continue
     const far = Math.hypot(at.x, at.z)
-    const share = 1 - (TIGHT * smoothstep(HEM - 4, HEM - 0.5, at.y)) / Math.max(far, 1)
+    const share = 1 - (TIGHT * smoothstep(CROPPED - 1.5, CROPPED + 1.5, at.y)) / Math.max(far, 1)
     at.x *= share
     at.z *= share
     position.setXYZ(i, ...at.applyMatrix4(back).toArray())
@@ -701,7 +703,10 @@ export const tucked = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton)
     return spot.addScaledVector(way, -along).multiplyScalar(1 - TUCK * THREE.MathUtils.clamp((-0.8 - along) / 1.6, 0, 1)).addScaledVector(way, along)
   })
 
-export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Texture[], bends: number[], zipped = false) {
+const SWELL = 1
+const SPARE = 1024 / 724
+
+export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Texture[], bends: number[] | THREE.Vector3, zipped = false, moving = false) {
   for (const sheet of sheets) {
     sheet.colorSpace = THREE.NoColorSpace
     sheet.anisotropy = 8
@@ -710,11 +715,12 @@ export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Textu
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer)
     Object.assign(shader.uniforms, { straightSheet: { value: sheets[0] }, bentSheet: { value: sheets[1] }, bends: { value: bends } })
-    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 page;\nuniform float bends[2];\nvarying vec2 vPage;\nvarying float vBend;\nvoid main() {\nvPage = page;\nvBend = clamp(page.x > 1.5 ? bends[1] : bends[0], 0.0, 1.0);')
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute vec2 page;\n${moving ? 'attribute vec4 trait;\nuniform vec3 bends;' : 'uniform float bends[2];'}\nvarying vec2 vPage;\nvarying float vBend;\nvoid main() {\nvPage = page;\nvBend = clamp(${moving ? 'dot(trait.yzw, bends)' : 'page.x > 1.5 ? bends[1] : bends[0]'}, 0.0, 1.0);`)
+    if (moving) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * (trait.x * 2.0 - 1.0) * vBend * ${SWELL.toFixed(2)};`)
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', 'uniform sampler2D straightSheet, bentSheet;\nvarying vec2 vPage;\nvarying float vBend;\nvoid main() {')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 sewn = mix(texture2D(straightSheet, vPage).rgb, texture2D(bentSheet, vPage).rgb, vBend);
+        vec3 sewn = mix(texture2D(straightSheet, vPage).rgb, ${moving ? `texture2D(bentSheet, vec2(vPage.x, 1.0 - (1.0 - vPage.y) * ${SPARE.toFixed(5)})).rgb` : 'texture2D(bentSheet, vPage).rgb'}, vBend);
         float knitted = smoothstep(0.205, 0.195, vPage.y);
         float metal = ${zipped ? 'step(0.2246, vPage.y) * step(vPage.y, 0.2436)' : '0.0'};
         ${zipped ? '' : 'sewn.b = mix(0.66, sewn.b, smoothstep(0.92, 0.78, vPage.y));'}
@@ -731,6 +737,6 @@ export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Textu
         normal = normalize(tbn[0] * threads.x + tbn[1] * threads.y + normal * threads.z);`)
   }
   const named = material.customProgramCacheKey
-  material.customProgramCacheKey = () => `${named.call(material)}-folded${zipped ? '-zipped' : ''}`
+  material.customProgramCacheKey = () => `${named.call(material)}-folded${zipped ? '-zipped' : ''}${moving ? '-moving' : ''}`
   return material
 }

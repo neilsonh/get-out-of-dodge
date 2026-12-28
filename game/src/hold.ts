@@ -98,8 +98,9 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     const here = 1 - (away[side]?.share ?? 0)
     const { upper, fore } = person.arm(side)
     const low = side === 'R' ? loading : 0
+    const crossed = side === 'R' ? Math.max(0, -person.chest().left.dot(ahead)) * loading : 0
     const upright = side === 'L' && !holds.L.over && !holds.L.slides
-    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low).normalize().lerp(along, 0.3).normalize()
+    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low + 2 * crossed).normalize().lerp(along, 0.3).normalize()
     const elbow = person.trail(side, spot().addScaledVector(line, -fore))
     if (steady && (side === 'R' || holds.L.over)) {
       const from = person.shoulder(side, new THREE.Vector3())

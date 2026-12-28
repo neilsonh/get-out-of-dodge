@@ -162,7 +162,7 @@ export class Effects {
     this.casings.push({ mesh, speed: away.clone().multiplyScalar(1.6 + Math.random()).add(new THREE.Vector3(random(0.5), 1.8 + Math.random(), random(0.5))), spin: new THREE.Vector3(14 + random(10), random(16), 0), left: 6, rest: 0.006, kind, landed: false })
   }
 
-  discard(part: THREE.Object3D, speed: THREE.Vector3) {
+  discard(part: THREE.Object3D, speed: THREE.Vector3, kind: Casing['kind'] = 'mag') {
     const mesh = part.clone()
     part.updateWorldMatrix(true, false)
     const box = new THREE.Box3()
@@ -176,7 +176,7 @@ export class Effects {
     mesh.rotation.set(0, 0, 0)
     holder.add(mesh)
     this.scene.add(holder)
-    this.casings.push({ mesh: holder, speed: speed.clone(), spin: new THREE.Vector3(1.5 + random(3), random(2), random(4)), left: 14, rest: size.x / 2, kind: 'mag', landed: false })
+    this.casings.push({ mesh: holder, speed: speed.clone(), spin: new THREE.Vector3(1.5 + random(3), random(2), random(4)), left: 14, rest: kind === 'mag' ? size.x / 2 : 0.004, kind, landed: false })
   }
 
   private drop(casing: Casing) {

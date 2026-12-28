@@ -31,6 +31,7 @@ export class Throws {
 
   toss(kind: Thrown, from: THREE.Vector3, toward: THREE.Vector3) {
     const body = modelThrown(kind)
+    body.getObjectByName('ring')?.removeFromParent()
     body.position.copy(from)
     this.scene.add(body)
     this.pieces.push({ kind, body, speed: toward.clone().multiplyScalar(17).add(new THREE.Vector3(0, 4, 0)), left: FUSE[kind] })

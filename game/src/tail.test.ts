@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { above, Tail, type Patch } from './tail.ts'
+import { above, Tail, type Patch, tied } from './tail.ts'
 
 const POINTS = [[0, 160, -12], [0, 154.4, -14.6], [0, 149, -15.4], [0, 143, -16]].map(([x, y, z]) => new THREE.Vector3(x, y, z))
 const posed = ({ x = 0, y = 0, z = 0, tip = 0, roll = 0 }) => {
@@ -46,4 +46,28 @@ test('the tail is pushed out by the coat and never jumps doing so', () => {
 test('height above the coat is signed', () => {
   assert.ok(above(new THREE.Vector3(0, 150, -12), wall(-8)) > 3.9)
   assert.ok(above(new THREE.Vector3(0, 150, -5), wall(-8)) < -2.9)
+})
+
+test('the ponytail finds the jacket again after its corners are renumbered', () => {
+  const corners = (list: number[][]) => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(list.flatMap(() => [0, 0, -1]), 3))
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(list.flatMap(() => [0, 0, 0, 0]), 4))
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(list.flatMap(() => [1, 0, 0, 0]), 4))
+    return geometry
+  }
+  const back = [0, 140, -12]
+  const bone = new THREE.Bone()
+  const coat = new THREE.SkinnedMesh(corners([...Array(40).fill([0, 0, 0]), back]))
+  coat.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4())
+  const points = [0, 1, 2, 3].map((i) => new THREE.Vector3(0, 165 - i * 10, -12))
+  const { swing } = tied(points, bone, new THREE.Matrix4(), coat)
+  const asked: number[] = []
+  const move = coat.applyBoneTransform.bind(coat)
+  coat.applyBoneTransform = ((i: number, spot: THREE.Vector3) => (asked.push(i), move(i, spot))) as typeof coat.applyBoneTransform
+  swing(1 / 60)
+  coat.geometry = corners([back])
+  swing(1 / 60)
+  assert.deepEqual(asked, [40, 40, 0, 0])
 })

@@ -5,7 +5,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
-import { swivel, type Eye } from './elbow'
+import { apart, jointed, swivel, type Bend, type Eye } from './elbow'
 import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
@@ -15,8 +15,9 @@ import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { tressed } from './hair'
 import { cap, shorn } from './shear'
 import { hung, tied } from './tail'
+import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
-import { bending, hidden, rigged } from './worn'
+import { bending, flexing, hidden, rigged, type Pair } from './worn'
 import { refine } from './hands'
 import { articulate, flex } from './joints'
 import { staggered } from './weight'
@@ -266,6 +267,8 @@ export interface Stance {
   armed: number
   guard: number
   slash: number
+  hips: number
+  lunge: number
   sighted: number
   squat: number
   wide: number
@@ -293,6 +296,8 @@ function limbs(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   geometry.setAttribute('arm', new THREE.BufferAttribute(amount, 1))
 }
 
+const placed = new THREE.Matrix4()
+const TRUNK = 0.235
 const TRAIL = 15
 const BLEND = 0.26
 const ROOTS = ['', 'Spine', 'LThigh', 'RThigh', 'LClavicle', 'RClavicle']
@@ -378,17 +383,31 @@ export class Person {
     this.cloth!.map = fashioned(this.plain!, outfit)
     for (const extra of this.extras) extra.removeFromParent()
     this.extras = []
-    cap(Boolean(outfit.cap))
-    if (outfit.cap) this.extras.push(ballcap(outfit.cap))
-    if (outfit.cap) this.wear(this.extras[0], 'Head', new THREE.Vector3(0, 0.138, 0.008))
+    cap(Boolean(outfit.cap), Boolean(this.hat))
+    if (outfit.cap) {
+      const hat = this.hat ? sewnCap(this.hat, outfit.cap) : ballcap(outfit.cap)
+      if (this.hat) this.crown(hat)
+      else this.wear(hat, 'Head', new THREE.Vector3(0, 0.138, 0.008))
+      this.extras.push(hat)
+    }
     if (outfit.shades) {
-      const pair = shades()
-      this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
+      const pair = this.pair ? glasses(this.pair) : shades()
+      if (this.pair) this.crown(pair)
+      else this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
       this.extras.push(pair)
     }
   }
 
+  private crown(item: THREE.Object3D) {
+    this.wear(item, 'Head', new THREE.Vector3())
+    const { skeleton } = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
+    skeleton.boneInverses[skeleton.bones.indexOf(this.bone('Head') as THREE.Bone)].decompose(item.position, item.quaternion, item.scale)
+  }
+
+  private hat: Pair | undefined
+  private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
+  private belt: { mesh: THREE.SkinnedMesh; thigh: THREE.Bone; rest: THREE.Matrix4 } | null = null
   private swish: ((delta: number) => void) | null = null
   private plain: THREE.Texture | null = null
   private jacket: THREE.MeshStandardMaterial | null = null
@@ -405,7 +424,9 @@ export class Person {
     const pair = armed ? (await wardrobe()).get('jacket') : undefined
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
     enliven(this.jacket, { detail, close: true, face: false })
-    if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
+    const frame = pair && rigged(pair.bones, mesh.skeleton)
+    if (pair?.geometry.hasAttribute('trait')) folded(this.jacket, [pair.material.map!, pair.material.normalMap!], flexing(mesh.skeleton), true, true)
+    else if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
     else sewn(this.jacket)
     const { geometry, covered } = await tailor(mesh, this.cloth!, armed, Boolean(pair))
     const jacket = new THREE.SkinnedMesh(geometry ?? fitted(pair!.geometry), this.jacket)
@@ -416,7 +437,7 @@ export class Person {
     jacket.position.copy(mesh.position)
     jacket.quaternion.copy(mesh.quaternion)
     jacket.scale.copy(mesh.scale)
-    jacket.bind(pair ? rigged(pair.bones, mesh.skeleton) : mesh.skeleton, new THREE.Matrix4())
+    jacket.bind(frame ?? mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
@@ -426,6 +447,10 @@ export class Person {
     await breathe()
     for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
+    const kept = await wardrobe()
+    this.girdled(mesh, kept.get('belt'))
+    this.hat = kept.get('cap')
+    this.pair = kept.get('shades')
     this.plain = this.cloth!.map
     this.cloth!.map = fashioned(this.plain!, USUAL)
   }
@@ -453,6 +478,33 @@ export class Person {
       console.warn('sleeves', error)
       return false
     }
+  }
+
+  private girdled(mesh: THREE.SkinnedMesh, pair: Pair | undefined) {
+    if (!pair?.rest) return
+    const belt = new THREE.SkinnedMesh(pair.geometry, pair.material)
+    pair.material.roughness = 0.62
+    belt.name = 'belt'
+    belt.castShadow = belt.receiveShadow = true
+    belt.frustumCulled = belt.visible = false
+    belt.position.copy(mesh.position)
+    belt.quaternion.copy(mesh.quaternion)
+    belt.scale.copy(mesh.scale)
+    belt.bind(rigged(pair.bones, mesh.skeleton), new THREE.Matrix4())
+    mesh.parent!.add(belt)
+    const thigh = this.bone('RThigh') as THREE.Bone
+    this.belt = { mesh: belt, thigh, rest: mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(thigh)].clone().multiply(new THREE.Matrix4().fromArray(pair.rest)) }
+  }
+
+  gird(on: boolean) {
+    if (this.belt) this.belt.mesh.visible = on
+    return Boolean(this.belt)
+  }
+
+  holster(item: THREE.Object3D) {
+    const { thigh, rest } = this.belt!
+    thigh.updateWorldMatrix(true, false)
+    placed.multiplyMatrices(thigh.matrixWorld, rest).decompose(item.position, item.quaternion, spot)
   }
 
   private async haired(mesh: THREE.SkinnedMesh, coat: THREE.SkinnedMesh) {
@@ -580,7 +632,7 @@ export class Person {
     this.swing(name, new THREE.Vector3(1, 0, 0).applyQuaternion(turned), angle)
   }
 
-  stand({ aim, pitch, armed, guard, slash, sighted, squat, wide, shove, dip, lean, breath }: Stance) {
+  stand({ aim, pitch, armed, guard, slash, hips, lunge, sighted, squat, wide, shove, dip, lean, breath }: Stance) {
     const { gait } = this
     this.stood = null
     this.body.position.set(0, 0, 0)
@@ -612,9 +664,17 @@ export class Person {
         turn.premultiply(settle)
       }
     }
+    const still = gait ? gait.still * gait.own * (1 - gait.air) : 0
+    feet[0].at.addScaledVector(facing, 0.2 * Number(lunge > 0.25) * still)
     const poles = gait ? this.tread(gait, feet, facing, beside, spread) : null
     this.body.position.set(0, -drop, 0)
     if (gait) this.weigh(gait, facing, beside)
+    const swivel = hips * 0.42 * (gait?.own ?? 0)
+    if (gait && still * lunge > 0.002) this.body.position.add(settled.copy(facing).multiplyScalar(0.09 * still * lunge).applyQuaternion(this.body.parent!.getWorldQuaternion(parent).invert()))
+    if (swivel) {
+      this.body.updateWorldMatrix(false, true)
+      this.swing('Pelvis', SKY, swivel)
+    }
     this.body.updateWorldMatrix(false, true)
     if (poles || drop > 0.001 || spread > 0.01) {
       this.planted = feet.map(({ side, at, turn }) => {
@@ -626,7 +686,7 @@ export class Person {
     }
     const ahead = new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
-    const twist = Math.min(1.5, Math.max(-1.5, around(aim - legs) + blade)) + turned
+    const twist = Math.min(1.5, Math.max(-1.5, around(aim - legs) + blade)) + turned - swivel
     const tip = (0.1 * armed + 0.2 * guard + 0.3 * squat + pitch * 0.45 * armed - shove + breath * 0.006) / 3
     for (const name of ['Spine', 'Spine1', 'Spine2']) {
       this.swing(name, SKY, twist / 3)
@@ -759,6 +819,11 @@ export class Person {
     return { left, ahead: new THREE.Vector3(-left.z, 0, left.x) }
   }
 
+  hips() {
+    const left = this.bone('LThigh').getWorldPosition(new THREE.Vector3()).sub(this.bone('RThigh').getWorldPosition(new THREE.Vector3())).setY(0).normalize()
+    return { left, ahead: new THREE.Vector3(-left.z, 0, left.x), at: this.bone('Pelvis').getWorldPosition(new THREE.Vector3()) }
+  }
+
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
   private settled = new Map<THREE.Object3D, THREE.Quaternion>()
   private gripped = new Map<THREE.Object3D, THREE.Quaternion>()
@@ -861,6 +926,14 @@ export class Person {
     }
   }
 
+  flick(side: 'L' | 'R', share: number) {
+    for (const joint of ['', '1', '2']) {
+      const bone = this.bone(`${side}Finger0${joint}`)
+      const rest = this.fingers.get(bone)
+      if (rest) bone.quaternion.slerp(rest, share)
+    }
+  }
+
   sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number, steer = 0) {
     const axle = new THREE.Vector3(0, 0.408, 0.913)
     const round = (from: THREE.Vector3, share = 1) => from.applyAxisAngle(axle, -steer * share)
@@ -912,9 +985,24 @@ export class Person {
     const back = turn.clone().invert()
     const [before, now] = this.swung.get(side) ?? [null, null]
     const last = this.lapse ? (now && now.beat !== this.beat ? now : before) : null
-    const out = swivel({ from, to: target, ...this.arm(side) }, elbow, this.eye, last && this.beat - last.beat < 3 ? last.way.clone().applyQuaternion(turn) : null, SWIVEL * this.lapse)
+    const bend = { from, to: target, ...this.arm(side) }
+    const out = swivel(bend, this.gait && !this.eye ? this.freed(side, bend, elbow) : elbow, this.eye, last && this.beat - last.beat < 3 ? last.way.clone().applyQuaternion(turn) : null, SWIVEL * this.lapse)
     this.swung.set(side, [last, { beat: this.beat, way: out.clone().applyQuaternion(back) }])
     this.hinge([`${side}UpperArm`, `${side}Forearm`, `${side}Hand`], target, out)
+  }
+
+  private freed(side: 'L' | 'R', bend: Bend, elbow: THREE.Vector3) {
+    const [low, high] = ['Pelvis', 'Neck'].map((name) => this.bone(name).getWorldPosition(new THREE.Vector3()))
+    const { left, ahead } = this.chest()
+    const line = bend.to.clone().sub(bend.from).normalize()
+    const outward = left.multiplyScalar(side === 'L' ? 1 : -1).addScaledVector(ahead, 0.25)
+    const way = elbow.clone().normalize()
+    for (let i = 0; i < 8; i++) {
+      const flat = way.clone().addScaledVector(line, -way.dot(line)).normalize()
+      if (apart(jointed(bend, flat), low, high) > TRUNK) return way
+      way.addScaledVector(outward, 0.3)
+    }
+    return way
   }
 
   arm(side: 'L' | 'R') {
