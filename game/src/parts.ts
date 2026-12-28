@@ -1,0 +1,95 @@
+import { FITTINGS, PARTS, SLOT, SLOTS, type Part } from './fittings.ts'
+import type { Good, Gun, Trade } from './goods'
+
+export const PART: Record<Part, { label: string; price: number }> = {
+  scope: { label: 'Scope', price: 1200 },
+  suppressor: { label: 'Suppressor', price: 2400 },
+}
+
+export const SOFTER = 0.9
+export const [LOUD, QUIET] = [60, 16]
+const [BARE, AIMED] = [60, 42]
+
+const COUNTER: Partial<Record<Trade, Partial<Record<Part, number>>>> = {
+  guns: { scope: 0.85, suppressor: 0.2 },
+  outdoors: { scope: 0.85 },
+  mart: { scope: 0.4 },
+  pawn: { scope: 0.3 },
+  army: { scope: 0.5, suppressor: 1 },
+  surplus: { scope: 0.6, suppressor: 0.9 },
+}
+
+const LAST: Trade[] = ['used', 'garage']
+
+export type Parts = Partial<Record<Gun, Part[]>>
+
+export const takes = (gun: Gun) => PARTS.filter((part) => FITTINGS[gun]?.[part])
+export const fit = (worn: readonly Part[], part: Part) => [...worn.filter((other) => SLOT[other] !== SLOT[part]), part]
+export const sane = (gun: Gun, parts: readonly string[] = []) => takes(gun).filter((part) => parts.includes(part)).reduce<Part[]>(fit, [])
+
+export const slots = (gun: Gun, worn: readonly Part[], next: Part | null) =>
+  SLOTS.flatMap((slot) => {
+    const kinds = takes(gun).filter((part) => SLOT[part] === slot)
+    if (!kinds.length) return []
+    const [now] = worn.filter((part) => SLOT[part] === slot)
+    const fresh = next && SLOT[next] === slot && next !== now ? next : null
+    return [{ slot, icon: fresh ?? now ?? kinds[0], state: fresh ? 'fresh' : now ? 'worn' : 'bare', out: fresh && now ? now : null }]
+  })
+
+const LOOSE = PARTS.map((part): Good => ({ ...PART[part], detail: '', part }))
+const rows = new Map<string, Good>()
+
+function row(part: Part, on: Gun) {
+  const key = `${on} ${part}`
+  if (!rows.has(key)) rows.set(key, { ...PART[part], detail: '', part, on })
+  return rows.get(key)!
+}
+
+interface Counter {
+  trade: Trade
+  goods: Good[]
+}
+
+export function lay(near: Counter[], luck: () => number) {
+  for (const { trade, goods } of near) for (const good of LOOSE) if (luck() < (COUNTER[trade]?.[good.part!] ?? 0)) goods.push(good)
+  for (const good of LOOSE) {
+    if (near.some(({ goods }) => goods.includes(good))) continue
+    const seller = near.find(({ trade }) => COUNTER[trade]?.[good.part!]) ?? near.find(({ trade, goods }) => LAST.includes(trade) && goods.some(({ gun }) => gun === 'm1911'))
+    seller?.goods.push(good)
+  }
+}
+
+export function counter(goods: Good[], guns: Gun[], held: Gun | null) {
+  const kinds = goods.flatMap(({ part, on }) => (part && !on ? [part] : []))
+  if (!kinds.length) return goods
+  const mine = [...guns].sort((a, b) => Number(b === held) - Number(a === held)).flatMap((gun) => takes(gun).filter((part) => kinds.includes(part)).map((part) => row(part, gun)))
+  const idle = LOOSE.filter(({ part }) => kinds.includes(part!) && !mine.some((good) => good.part === part))
+  const arms = goods.filter(({ gun }) => gun)
+  return [...arms, ...mine, ...idle, ...goods.filter(({ gun, part }) => !gun && !part)]
+}
+
+export interface Stat {
+  icon: 'scope' | 'ammo' | 'sound'
+  label: string
+  now: string
+  then: string | null
+  better: boolean
+}
+
+const times = (lens: number) => Math.tan((BARE * Math.PI) / 360) / Math.tan((lens * Math.PI) / 360)
+
+export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage: number; pellets: number; scope?: number }, punch: number): Stat[] {
+  const read = (parts: Part[]) => ({
+    aim: times(shot.scope ?? (parts.includes('scope') ? FITTINGS[gun]!.scope!.lens! : AIMED)),
+    damage: shot.damage * punch * (parts.includes('suppressor') ? SOFTER : 1),
+    heard: parts.includes('suppressor') ? QUIET : LOUD,
+  })
+  const now = read(worn)
+  const then = read(next ? fit(worn, next) : worn)
+  const line = (icon: Stat['icon'], label: string, a: number, b: number, show: (value: number) => string, up: boolean): Stat => ({ icon, label, now: show(a), then: show(a) === show(b) ? null : show(b), better: b > a === up })
+  return [
+    line('scope', 'Aim', now.aim, then.aim, (value) => `${value.toFixed(1)}×`, true),
+    line('ammo', 'Damage', now.damage, then.damage, (value) => `${shot.pellets > 1 ? `${shot.pellets} × ` : ''}${Math.round(value).toLocaleString('en-US')}`, true),
+    line('sound', 'Heard', now.heard, then.heard, (value) => `${value} m`, false),
+  ]
+}

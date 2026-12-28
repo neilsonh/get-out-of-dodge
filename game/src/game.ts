@@ -10,7 +10,9 @@ import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
-import { firm, gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
+import { Gunsmith } from './gunsmith'
+import { counter, LOUD as HEARD, QUIET, sane } from './parts'
+import { firm, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
 import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
@@ -71,7 +73,6 @@ const ASSISTED = 45
 const CHEST = 1.3
 const DOOR = 3.5
 export const [PATROL, RIOT, SWAT] = [24, 4, 4]
-const HEARD = 60
 const FORGET = 6
 const TIP = 22
 const [NEAREST, FARTHEST] = [28, 80]
@@ -298,6 +299,7 @@ export class Game {
   private hafts = new Map<THREE.Object3D, { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }>()
   readonly armory = new Armory({ has: shaped, bring: async (arm) => { const here = await bring(arm); if (!isHeavy(arm)) await (here ? prepare(arm) : firm(arm)); return here }, fit: (arm) => this.refit(arm), shed: (arm) => { shed(arm); this.refit(arm) } })
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
+  readonly smith = new Gunsmith(this.guns)
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
   private readonly darts: Darts<Cop | Local>
   readonly saw = new Saw()
@@ -464,9 +466,9 @@ export class Game {
   }
 
   pack(night: boolean): Pack {
-    const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, can, room } = this.pockets
+    const { money, melee, guns, held, loaded, spare, tuned, parts, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
   }
 
   unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first, seed }: Pack) {
@@ -481,9 +483,10 @@ export class Game {
     if (car) this.fleet.arrive({ ...car, gas }, [this.world.player.position.x, this.world.player.position.z])
     pockets.health = pockets.most
     this.world.player.first = first
-    for (const { gun, loaded, spare, tuned } of guns) {
+    for (const { gun, loaded, spare, tuned, parts } of guns) {
       pockets.take(gun)
       if (tuned) pockets.tuned.add(gun)
+      if (parts?.length) pockets.parts[gun] = sane(gun, parts)
       pockets.loaded[gun] = loaded
       pockets.spare[gun] = spare
     }
@@ -534,7 +537,8 @@ export class Game {
 
   get shelf() {
     if (!this.near) return []
-    return [...stock(this.near.goods, this.pockets.guns), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
+    const { pockets } = this
+    return [...counter(stock(this.near.goods, pockets.guns), pockets.guns, pockets.held), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
   }
 
   browse(open: boolean) {
@@ -566,7 +570,7 @@ export class Game {
 
   get scoped() {
     const { held } = this.pockets
-    return Boolean(held && SHOTS[held].scope) && this.world.player.zoom > 0.93 && !this.loading
+    return Boolean(held && this.pockets.lens(held)) && this.world.player.zoom > 0.93 && !this.loading
   }
 
   private get shut() {
@@ -1256,7 +1260,7 @@ export class Game {
 
   skip() {
     const goods = this.browsing ? this.shelf : []
-    const kind = ({ gun }: Good) => (gun ? SHOTS[gun].rack : 'Gear')
+    const kind = ({ gun, part, on }: Good) => on ?? (part ? 'Parts' : gun ? SHOTS[gun].rack : 'Gear')
     const next = goods.findIndex((good, i) => i > this.pick && kind(good) !== kind(goods[this.pick]))
     if (goods.length) this.pick = Math.max(0, next)
   }
@@ -1569,7 +1573,7 @@ export class Game {
     this.tapped = Math.max(0, this.tapped - delta)
     this.cycle()
     const { player: runner } = this.world
-    runner.lens = (held && SHOTS[held].scope) || (held ? 42 : 60)
+    runner.lens = (held && this.pockets.lens(held)) || (held ? 42 : 60)
     const up = runner.aiming > 0 && !this.loading && !runner.moving
     const lifted = up || (this.since < 0.25 && !this.loading)
     const pace = 1 - Math.exp(-delta * (this.since < 0.25 ? 34 : up ? 22 : 14))
@@ -1774,12 +1778,10 @@ export class Game {
     pockets.loaded[gun]--
     if (isOdd(gun)) return this.shed(gun as Dart)
     pockets.disguise = 0
-    sounds.shot(gun)
-    this.unseen = Math.min(this.unseen, 1)
-    this.rouse(player.position, HEARD)
-    if (this.world.bustle.scare(player.position.x, player.position.z, EARSHOT)) this.call()
-    this.panic()
-    this.known = [player.position.x, player.position.z]
+    const quiet = pockets.fitted(gun, 'suppressor')
+    sounds.shot(gun, quiet)
+    if (quiet) this.hush()
+    else this.din(HEARD)
     camera.updateMatrixWorld()
     this.lift()
     this.drawn = gun
@@ -1788,15 +1790,15 @@ export class Game {
     this.pose(this.world.person)
     const model = this.guns[gun]
     model.body.updateMatrixWorld(true)
-    const muzzle = model.body.localToWorld(model.muzzle.clone())
+    const muzzle = model.body.localToWorld(this.smith.muzzle(gun, pockets.parts[gun]))
     camera.getWorldDirection(this.ray)
-    this.effects.muzzle(muzzle, this.ray, shot.kick > 0.025)
+    this.effects.muzzle(muzzle, this.ray, shot.kick > 0.025 && !quiet)
     this.flash.position.copy(muzzle)
-    this.flash.intensity = Math.min(34, (model.long ? 20 : 6) + shot.kick * 160)
+    this.flash.intensity = Math.min(34, (model.long ? 20 : 6) + shot.kick * 160) * (quiet ? 0.08 : 1)
     this.burst.position.copy(muzzle).addScaledVector(this.ray, 0.05)
     this.burst.material.rotation = Math.random() * 6
     this.burst.scale.setScalar((model.long ? 0.34 : 0.24) + shot.kick * 3)
-    this.burst.scale.multiplyScalar((1 - player.zoom * 0.45) * (0.8 + Math.random() * 0.5))
+    this.burst.scale.multiplyScalar((1 - player.zoom * 0.45) * (0.8 + Math.random() * 0.5) * (quiet ? 0.3 : 1))
     let rang = false
     const hits = new Map<Cop, { damage: number; head: boolean; spot: THREE.Vector3 }>()
     if (shot.launch) this.launch(gun, muzzle, shot.launch)
@@ -1929,6 +1931,13 @@ export class Game {
     this.known = [player.position.x, player.position.z]
     this.rouse(player.position, range)
     if (bustle.scare(player.position.x, player.position.z, Math.min(EARSHOT, range))) this.call()
+    this.panic()
+  }
+
+  private hush() {
+    const { player, bustle } = this.world
+    if (this.cops.some((cop) => cop.standing && cop.position.distanceTo(player.position) < QUIET)) return this.din(QUIET)
+    if (bustle.scare(player.position.x, player.position.z, QUIET)) this.call()
     this.panic()
   }
 
@@ -2291,15 +2300,17 @@ export class Game {
     if (isHeavy(pockets.melee)) wanted.add(pockets.melee)
     if (box.state !== 'shut') wanted.add(box.prize)
     for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
+    this.smith.dress(pockets.guns, pockets.parts).forEach((gun) => this.smith.gild(gun, pockets.tuned.has(gun)))
     this.armory.update(wanted, this.loading ? this.drawn : this.swing > 0 && isHeavy(pockets.melee) ? pockets.melee : null, seconds)
   }
 
   private refit(gun: Arm) {
     if (isHeavy(gun)) return reforge(gun)
     if (isOdd(gun) && gun !== 'chainsaw') this.darts.forget(gun)
+    this.smith.strip(gun)
     const clean = refit(gun)
     const gold = this.pockets.tuned.has(gun)
-    gild(gun, gold)
+    this.smith.gild(gun, gold)
     if (gold) this.gilt.add(gun)
     else this.gilt.delete(gun)
     this.box.renew(gun)
@@ -2310,7 +2321,7 @@ export class Game {
     const { tuned } = this.pockets
     for (const gun of new Set([...tuned, ...this.gilt])) {
       if (tuned.has(gun) === this.gilt.has(gun)) continue
-      gild(gun, tuned.has(gun))
+      this.smith.gild(gun, tuned.has(gun))
       if (tuned.has(gun)) this.gilt.add(gun)
       else this.gilt.delete(gun)
     }
@@ -2637,7 +2648,8 @@ export class Game {
       return
     }
     const model = this.guns[held]
-    const { long, style, sight, tilt, eye } = model
+    const { long, style, tilt } = model
+    const { sight, eye } = this.smith.sights(held, this.pockets.parts[held])
     const lidded = this.loading?.job.feed === 'belt' ? this.lidding(this.loading) * eyes : 0
     const travel = this.travel
     this.work(held, travel)

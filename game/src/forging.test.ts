@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { assemble, cast, gather, MARKS } from './arsenal/forging.ts'
+import { PIECES } from './fittings.ts'
 import { SHOTS, type Gun } from './goods.ts'
 import { between } from './hold.ts'
 import { HEAVY, ODD } from './oddments.ts'
@@ -55,6 +56,10 @@ test('every model file is small and has the parts and spots a gun needs', () => 
     }
     if (ODDS.has(file.replace('.glb', ''))) {
       assert.ok(names.includes('body'), file)
+      continue
+    }
+    if ((PIECES as readonly string[]).includes(file.replace('.glb', ''))) {
+      assert.ok(names.includes('body') && size < 1.2e6, file)
       continue
     }
     const style = nodes.find(({ name }) => name === 'gun')?.extras?.style

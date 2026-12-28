@@ -1,3 +1,4 @@
+import type { Part } from './fittings'
 import type { Gun, Headline, Melee, Perk, Thrown } from './goods'
 import type { Point } from './town'
 
@@ -24,7 +25,7 @@ export interface Pack {
   downed: number
   money: number
   melee: Melee
-  guns: { gun: Gun; loaded: number; spare: number; tuned: boolean }[]
+  guns: { gun: Gun; loaded: number; spare: number; tuned: boolean; parts?: Part[] }[]
   held: Gun | null
   thrown: Record<Thrown, number>
   boards: number
