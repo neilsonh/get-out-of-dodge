@@ -1,6 +1,6 @@
 import { toughness } from './fleet'
 import type { Game } from './game'
-import { picture, profile } from './pictures'
+import { pieced, picture, profile } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
 import { BLOWS, kitchen, SHOTS, THROWN, TRADES, type Good } from './goods'
@@ -172,10 +172,10 @@ export class Hud {
     void this.showcase.show(gun, parts, part, gold)
     const row = document.createElement('div')
     row.className = 'slots'
-    for (const { icon: shape, state, out } of slots(gun, parts, part)) {
+    for (const { part: kind, state, out } of slots(gun, parts, part)) {
       const slot = document.createElement('span')
       slot.dataset.state = state
-      slot.append(...(out ? [icon(out)] : []), icon(shape))
+      slot.append(...(out ? [out, kind] : [kind]).map((one) => pieced(one, gun, [78, 26])))
       row.append(slot)
     }
     card.append(row)

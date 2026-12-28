@@ -4,8 +4,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+import portrait
+
 GAP = 6
-PORTRAIT = 232, 76
 
 
 def clear():
@@ -102,48 +103,6 @@ def settle(item, pivot, shift):
     item.location = at
 
 
-def portrait(out, items):
-    scene = bpy.context.scene
-    material = bpy.data.materials.new('portrait')
-    material.use_nodes = True
-    nodes, links = material.node_tree.nodes, material.node_tree.links
-    nodes.clear()
-    turned = nodes.new('ShaderNodeVectorMath')
-    turned.operation = 'DOT_PRODUCT'
-    links.new(nodes.new('ShaderNodeNewGeometry').outputs['Normal'], turned.inputs[0])
-    turned.inputs[1].default_value = Vector((0.55, -0.25, 0.8)).normalized()
-    tone = nodes.new('ShaderNodeMapRange')
-    links.new(turned.outputs['Value'], tone.inputs[0])
-    for socket, value in zip(tone.inputs[1:5], (0, 1, 0.42, 0.98)):
-        socket.default_value = value
-    glow, end = nodes.new('ShaderNodeEmission'), nodes.new('ShaderNodeOutputMaterial')
-    links.new(tone.outputs[0], glow.inputs[0])
-    links.new(glow.outputs[0], end.inputs[0])
-    for item in bpy.data.objects:
-        item.hide_render = item not in items
-    for item in items:
-        item.data.materials[0] = material
-    bpy.context.view_layer.update()
-    spots = np.array([item.matrix_world @ vert.co for item in items for vert in item.data.vertices])
-    low, high = spots.min(axis=0), spots.max(axis=0)
-    wide, tall = PORTRAIT
-    eye = bpy.data.objects.new('eye', bpy.data.cameras.new('eye'))
-    scene.collection.objects.link(eye)
-    eye.data.type, eye.data.sensor_fit = 'ORTHO', 'HORIZONTAL'
-    eye.data.ortho_scale = max((high[1] - low[1]) * wide / (wide - 6), (high[2] - low[2]) * wide / (tall - 6))
-    eye.location = (high[0] + 1, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2)
-    eye.rotation_euler = (math.pi / 2, 0, math.pi / 2)
-    scene.camera = eye
-    scene.render.engine, scene.cycles.device, scene.cycles.samples = 'CYCLES', 'CPU', 64
-    scene.cycles.use_denoising = False
-    scene.render.film_transparent = True
-    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = wide, tall, 100
-    scene.view_settings.view_transform = 'Raw'
-    scene.render.image_settings.file_format, scene.render.image_settings.color_mode, scene.render.image_settings.quality = 'WEBP', 'RGBA', 90
-    scene.render.filepath = str(out)
-    bpy.ops.render.render(write_still=True)
-
-
 def ship(out, parts, pivots, marks, notes, material, shift=(0, 0, 0), quality=82):
     kept = []
     for name, item in parts.items():
@@ -173,4 +132,4 @@ def ship(out, parts, pivots, marks, notes, material, shift=(0, 0, 0), quality=82
         filepath=str(out), export_format='GLB', use_selection=True, export_extras=True, export_yup=True, export_apply=True,
         export_animations=False, export_tangents=False, export_vertex_color='NONE', export_image_format='WEBP', export_image_quality=quality,
     )
-    portrait(out.with_suffix('.webp'), [item for item in kept if item.type == 'MESH'])
+    portrait.shoot(out)

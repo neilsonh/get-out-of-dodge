@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
-import { FITTINGS, PARTS, SLOT } from './fittings.ts'
+import { FITTINGS, PARTS, PIECES, SLOT } from './fittings.ts'
 import { ARMED, GUNS, Pockets, shelve, SHOTS, stock, type Good, type Gun, type Trade } from './goods.ts'
-import { counter, PART, QUIET, LOUD, fit, sane, slots, stats, takes } from './parts.ts'
+import { counter, PART, QUIET, LOUD, fit, kindOf, sane, slots, stats, takes } from './parts.ts'
 
 const town = (trades: Trade[], luck: () => number = Math.random) => {
   const shops = trades.map((trade, i) => ({ trade, door: [i * 10, 0] as [number, number], goods: [] as Good[] }))
@@ -128,4 +128,9 @@ test('a slot holds one part, and the screen shows each slot a gun has', () => {
   assert.deepEqual(slots('ak47', ['scope'], 'suppressor').map(({ slot, state }) => `${slot} ${state}`), ['top worn', 'muzzle fresh'])
   assert.deepEqual(slots('ak47', [], null).map(({ state }) => state), ['bare', 'bare'])
   assert.deepEqual(slots('python', [], null), [])
+})
+
+test('every part has a picture', () => {
+  for (const piece of PIECES) assert.ok(existsSync(new URL(`./arsenal/forged/${piece}.webp`, import.meta.url)), piece)
+  for (const part of PARTS) assert.ok(FITTINGS[kindOf(part)]![part])
 })

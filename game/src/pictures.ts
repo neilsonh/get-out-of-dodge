@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { portrait } from './arsenal/forge'
+import { FITTINGS, type Part } from './fittings'
 import type { Good, Gun } from './goods'
 import { modelGun } from './guns'
 import { icon, type Icon } from './icons'
+import { kindOf } from './parts'
 
 const [WIDE, TALL] = [116, 38]
+const LARGE = [132, 44] as const
 const SHARP = 2
 const LIGHT = new THREE.Vector3(0.55, 0.8, 0.25).normalize()
 
@@ -59,18 +62,25 @@ function trace(gun: Gun) {
   return canvas.toDataURL()
 }
 
-export function profile(gun: Gun) {
-  if (!profiles.has(gun)) profiles.set(gun, portrait(gun) ?? trace(gun))
-  const image = new Image(WIDE, TALL)
-  image.src = profiles.get(gun)!
+function framed(source: string, [wide, tall]: readonly [number, number]) {
+  const image = new Image(wide, tall)
+  image.src = source
   image.alt = ''
+  image.className = 'shot'
   return image
 }
 
+export function profile(gun: Gun, size: readonly [number, number] = [WIDE, TALL]) {
+  if (!profiles.has(gun)) profiles.set(gun, portrait(gun) ?? trace(gun))
+  return framed(profiles.get(gun)!, size)
+}
+
+export const pieced = (part: Part, gun: Gun | undefined, size: readonly [number, number]) => framed(portrait(FITTINGS[gun ?? kindOf(part)]![part]!.piece), size)
+
 const shape = (good: Good): Icon =>
-  good.part ?? good.icon ?? good.thrown ?? good.perk ?? good.melee ?? (good.tune ? 'tools' : good.revive ? 'revive' : good.boards ? 'boards' : good.disguise ? 'clothes' : good.heal ? 'meals' : 'buy')
+  good.icon ?? good.thrown ?? good.perk ?? good.melee ?? (good.tune ? 'tools' : good.revive ? 'revive' : good.boards ? 'boards' : good.disguise ? 'clothes' : good.heal ? 'meals' : 'buy')
 
 export function picture(good: Good) {
   const gun = good.gun ?? good.sold
-  return gun ? profile(gun) : icon(shape(good))
+  return good.part ? pieced(good.part, good.on, LARGE) : gun ? profile(gun, LARGE) : icon(shape(good))
 }

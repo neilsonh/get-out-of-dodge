@@ -23,6 +23,7 @@ const LAST: Trade[] = ['used', 'garage']
 
 export type Parts = Partial<Record<Gun, Part[]>>
 
+export const kindOf = (part: Part) => (Object.keys(FITTINGS) as Gun[]).find((gun) => FITTINGS[gun]![part])!
 export const takes = (gun: Gun) => PARTS.filter((part) => FITTINGS[gun]?.[part])
 export const fit = (worn: readonly Part[], part: Part) => [...worn.filter((other) => SLOT[other] !== SLOT[part]), part]
 export const sane = (gun: Gun, parts: readonly string[] = []) => takes(gun).filter((part) => parts.includes(part)).reduce<Part[]>(fit, [])
@@ -33,7 +34,7 @@ export const slots = (gun: Gun, worn: readonly Part[], next: Part | null) =>
     if (!kinds.length) return []
     const [now] = worn.filter((part) => SLOT[part] === slot)
     const fresh = next && SLOT[next] === slot && next !== now ? next : null
-    return [{ slot, icon: fresh ?? now ?? kinds[0], state: fresh ? 'fresh' : now ? 'worn' : 'bare', out: fresh && now ? now : null }]
+    return [{ slot, part: fresh ?? now ?? kinds[0], state: fresh ? 'fresh' : now ? 'worn' : 'bare', out: fresh && now ? now : null }]
   })
 
 const LOOSE = PARTS.map((part): Good => ({ ...PART[part], detail: '', part }))
@@ -69,7 +70,7 @@ export function counter(goods: Good[], guns: Gun[], held: Gun | null) {
 }
 
 export interface Stat {
-  icon: 'scope' | 'ammo' | 'sound'
+  icon: 'aim' | 'ammo' | 'sound'
   label: string
   now: string
   then: string | null
@@ -88,7 +89,7 @@ export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage:
   const then = read(next ? fit(worn, next) : worn)
   const line = (icon: Stat['icon'], label: string, a: number, b: number, show: (value: number) => string, up: boolean): Stat => ({ icon, label, now: show(a), then: show(a) === show(b) ? null : show(b), better: b > a === up })
   return [
-    line('scope', 'Aim', now.aim, then.aim, (value) => `${value.toFixed(1)}×`, true),
+    line('aim', 'Aim', now.aim, then.aim, (value) => `${value.toFixed(1)}×`, true),
     line('ammo', 'Damage', now.damage, then.damage, (value) => `${shot.pellets > 1 ? `${shot.pellets} × ` : ''}${Math.round(value).toLocaleString('en-US')}`, true),
     line('sound', 'Heard', now.heard, then.heard, (value) => `${value} m`, false),
   ]
