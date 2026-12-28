@@ -294,6 +294,7 @@ function limbs(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   geometry.setAttribute('arm', new THREE.BufferAttribute(amount, 1))
 }
 
+const placed = new THREE.Matrix4()
 const TRUNK = 0.235
 const TRAIL = 15
 const BLEND = 0.26
@@ -404,6 +405,7 @@ export class Person {
   private hat: Pair | undefined
   private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
+  private belt: { mesh: THREE.SkinnedMesh; thigh: THREE.Bone; rest: THREE.Matrix4 } | null = null
   private swish: ((delta: number) => void) | null = null
   private plain: THREE.Texture | null = null
   private jacket: THREE.MeshStandardMaterial | null = null
@@ -444,6 +446,7 @@ export class Person {
     for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
     const kept = await wardrobe()
+    this.girdled(mesh, kept.get('belt'))
     this.hat = kept.get('cap')
     this.pair = kept.get('shades')
     this.plain = this.cloth!.map
@@ -473,6 +476,33 @@ export class Person {
       console.warn('sleeves', error)
       return false
     }
+  }
+
+  private girdled(mesh: THREE.SkinnedMesh, pair: Pair | undefined) {
+    if (!pair?.rest) return
+    const belt = new THREE.SkinnedMesh(pair.geometry, pair.material)
+    pair.material.roughness = 0.62
+    belt.name = 'belt'
+    belt.castShadow = belt.receiveShadow = true
+    belt.frustumCulled = belt.visible = false
+    belt.position.copy(mesh.position)
+    belt.quaternion.copy(mesh.quaternion)
+    belt.scale.copy(mesh.scale)
+    belt.bind(rigged(pair.bones, mesh.skeleton), new THREE.Matrix4())
+    mesh.parent!.add(belt)
+    const thigh = this.bone('RThigh') as THREE.Bone
+    this.belt = { mesh: belt, thigh, rest: mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(thigh)].clone().multiply(new THREE.Matrix4().fromArray(pair.rest)) }
+  }
+
+  gird(on: boolean) {
+    if (this.belt) this.belt.mesh.visible = on
+    return Boolean(this.belt)
+  }
+
+  holster(item: THREE.Object3D) {
+    const { thigh, rest } = this.belt!
+    thigh.updateWorldMatrix(true, false)
+    placed.multiplyMatrices(thigh.matrixWorld, rest).decompose(item.position, item.quaternion, spot)
   }
 
   private async haired(mesh: THREE.SkinnedMesh, coat: THREE.SkinnedMesh) {

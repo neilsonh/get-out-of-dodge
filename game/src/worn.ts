@@ -11,6 +11,7 @@ export interface Pair {
   bones: string[]
   material: THREE.MeshStandardMaterial
   bend: number
+  rest?: number[]
 }
 
 const NAMES = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
@@ -32,9 +33,9 @@ function whole({ geometry: from, material }: THREE.Mesh, bones: string[]): Pair 
     for (let i = 0; i < part.count; i++) for (let k = 0; k < part.itemSize; k++) values[i * part.itemSize + k] = part.getComponent(i, k)
     geometry.setAttribute(name, new THREE.BufferAttribute(values, part.itemSize))
   }
-  geometry.setIndex(from.index!.clone())
   const trait = from.getAttribute('color')
   if (trait) geometry.setAttribute('trait', trait)
+  geometry.setIndex(from.index!.clone())
   return { bend: 0, geometry: balanced(geometry), bones, material: material as THREE.MeshStandardMaterial }
 }
 
@@ -43,7 +44,7 @@ export function paired(scene: THREE.Object3D): Pair {
   if (lone) return { bend: 0, geometry: lone.geometry, bones: [], material: lone.material as THREE.MeshStandardMaterial }
   const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
   const body = scene.getObjectByName('body') as THREE.Mesh | undefined
-  if (bones.length && body?.geometry) return whole(body, bones)
+  if (bones.length && body?.geometry) return { ...whole(body, bones), rest: scene.getObjectByName('root')?.userData.rest }
   const halves = ['L', 'R'].map((side) => scene.getObjectByName(side) as THREE.Mesh | undefined)
   if (!bones.length || halves.some((half) => !half?.geometry)) throw new Error('No hands')
   const join = (name: string, [a, b]: THREE.BufferAttribute[]) => {

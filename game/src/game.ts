@@ -2431,7 +2431,7 @@ export class Game {
     const base = person.shoulder('R', new THREE.Vector3())
     const rush = this.dash + (this.rush - this.dash) * eyes
     person.eye = eyes > 0 ? { at: camera.position.clone(), share: eyes } : null
-    if (seen && eyes < 0.4) this.sling(person)
+    this.sling(person, seen && eyes < 0.4, swinging ? null : held)
     for (const [name, { body }] of Object.entries(this.heavies)) body.visible = swinging && seen && name === melee
     if (swinging && isHeavy(melee)) return this.swung(person, melee, ahead, left)
     if (swinging || this.wielded !== held) this.wielded = null
@@ -2609,9 +2609,18 @@ export class Game {
     if (lid) lid.rotation.x = loading ? level(loading.plan.lid, loading.clock) * (lid.position.z > 0 ? LIFT : -LIFT) : 0
   }
 
-  private sling(person: Person) {
+  private sling(person: Person, seen: boolean, held: Gun | null) {
+    const pistol = (gun: Gun) => !isOdd(gun) && !this.guns[gun].long
+    const girt = person.gird(seen && this.pockets.guns.some(pistol))
+    if (!seen) return
     const { ahead, left } = person.chest()
-    const spare = this.pockets.guns.find((gun) => gun !== (this.drawn ?? this.pockets.held))
+    const spares = this.pockets.guns.filter((gun) => gun !== held)
+    const worn = girt ? spares.find(pistol) : undefined
+    if (worn) {
+      this.guns[worn].body.visible = true
+      person.holster(this.guns[worn].body)
+    }
+    const spare = spares.find((gun) => gun !== worn && !(girt && pistol(gun)) && gun !== (this.drawn ?? this.pockets.held)) ?? spares.find((gun) => gun !== worn && !(girt && pistol(gun)))
     if (!spare) return
     const { body, long } = this.guns[spare]
     const middle = person.shoulder('R', new THREE.Vector3()).lerp(person.shoulder('L', new THREE.Vector3()), 0.5)
