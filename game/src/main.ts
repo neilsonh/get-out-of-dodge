@@ -7,6 +7,7 @@ import { Fixed } from './fixed'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { Bustle } from './bustle'
+import { riding } from './garage/riders'
 import { loadCast } from './cast'
 import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
@@ -187,7 +188,7 @@ const under = surfaces({ size: data.size, side: cover?.image.width ?? 0, pixels:
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
-const bustle = new Bustle(scene, net, walks, locals, shops, ground, field, walls)
+const bustle = new Bustle(scene, net, walks, locals, police.patrol, shops, ground, field, walls)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
 const eye = query.get('eye')?.split(',').map(Number)
@@ -209,6 +210,8 @@ for (const [i, gun] of GUNS.entries()) {
   await breathe()
 }
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
+let seated = riding(person)
+game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 if (pack) game.unpack(pack)
 look.closeup.casters = [player.body, ...Object.values(game.guns).map(({ body }) => body)]
@@ -217,7 +220,11 @@ const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door
 lamplight.reach(scene)
 photoWalls.added = (mesh) => lamplight.reach(mesh)
 await photoWalls.spread()
-game.onOutfit = () => person.change()
+game.onOutfit = () => {
+  person.change()
+  seated.geometry.dispose()
+  seated = riding(person)
+}
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !query.has('bench')
 
@@ -488,10 +495,12 @@ for (const [i, sheet] of sheets.entries()) {
   await breathe()
 }
 await loaded(0.9)
+const rides = DESIGNED.map((_, design) => carBody(design, PAINTS[0]))
+rides[0].seat(seated)
 const samples = new THREE.Group().add(...swatches())
 samples.position.copy(player.position)
 lamplight.reach(samples)
-await warm(look, renderer, scene, [...DESIGNED.map((_, design) => carBody(design, PAINTS[0])), samples], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
+await warm(look, renderer, scene, [...rides, samples], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
 warmed = true
 await loaded(1)
 element('loading').hidden = true

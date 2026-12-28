@@ -12,7 +12,7 @@ const single = { pellets: 1, racks: null, voice: 'pistol' } as const
 
 export const ODD_SHOTS: Record<Odd, Shot> = {
   bow: { ...single, label: 'Bow', price: 700, rack: 'Bows', damage: 460, reach: 120, wait: 0.2, spread: 0.01, clip: 1, spare: 30, reload: 0.95, feed: 'quiver', auto: false, kick: 0.004, unit: 'arrows' },
-  crossbow: { ...single, label: 'Crossbow', price: 1400, rack: 'Bows', damage: 620, reach: 150, wait: 0.3, spread: 0.008, clip: 1, spare: 24, reload: 2.5, feed: 'span', auto: false, kick: 0.012, unit: 'bolts' },
+  crossbow: { ...single, label: 'Crossbow', price: 1400, rack: 'Bows', damage: 620, reach: 150, wait: 0.3, spread: 0.008, clip: 1, spare: 24, reload: 3.1, feed: 'span', auto: false, kick: 0.012, unit: 'bolts' },
   nailgun: { ...single, label: 'Nail gun', price: 1200, rack: 'Tools', damage: 48, reach: 24, wait: 0.085, spread: 0.035, clip: 40, spare: 320, reload: 1.9, feed: 'nails', auto: true, kick: 0.005, unit: 'nails' },
   chainsaw: { ...single, label: 'Chainsaw', price: 2600, rack: 'Tools', damage: 75, reach: 1.9, wait: 0.1, spread: 0.01, clip: 100, spare: 400, reload: 3.4, feed: 'fuel', auto: true, kick: 0, unit: 'fuel' },
 }
@@ -79,7 +79,7 @@ export interface Blow {
 export const HEAVY_BLOWS: Record<Heavy, { label: string; damage: number; reach: number }> = {
   sword: { label: 'Sword', damage: 480, reach: 2.7 },
   golf: { label: 'Nine iron', damage: 420, reach: 2.7 },
-  guitar: { label: 'Guitar', damage: 640, reach: 2.5 },
+  guitar: { label: 'Ukulele', damage: 640, reach: 2.5 },
 }
 
 export const BLOW: Record<Heavy, Blow> = {

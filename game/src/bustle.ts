@@ -3,6 +3,7 @@ import { addConvoy, BAR, DESIGNED, PAINTS, POLICE } from './cars'
 import { CAR, WALL, type Field } from './field'
 import type { Car } from './fleet'
 import { Locals, type Local } from './locals'
+import { riding } from './garage/riders'
 import type { Person } from './person'
 import type { Walls } from './player'
 import type { Network } from './routes'
@@ -17,7 +18,8 @@ const SETTLE = 9
 const [WIDE, DEEP, THROWN] = [4, 8, 13]
 const [BAIL, TOWED] = [1.6, 45]
 const RETIRED = 12
-const CIVIL = DESIGNED.slice(0, POLICE)
+const [RIDERS, PARTNERS, TALL] = [6, 2, 0.5]
+const CIVIL = DESIGNED.map((size, design) => ({ ...size, design })).filter(({ design }) => design !== POLICE)
 const [BLINK, BRIGHT] = [5.5, 150]
 
 export interface Setting {
@@ -101,11 +103,11 @@ export class Bustle {
   onBail: (mover: Mover) => Car | null = () => null
   onTow: (car: Car) => void = () => undefined
 
-  constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls) {
+  constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], officers: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls) {
     this.traffic = new Traffic(net, CIVIL, PAINTS)
     this.locals = new Locals(people, stops, shops, ground, field, walls)
     for (const { body } of people) scene.add(body)
-    this.convoy = addConvoy(this.scene)
+    this.convoy = addConvoy(this.scene, { civil: people.slice(0, RIDERS).map((person) => riding(person)), police: officers.slice(0, PARTNERS).map((person) => riding(person, TALL)) })
     this.lights = lamps(scene, 32)
     this.beams = beams(scene, 32)
   }
@@ -221,7 +223,7 @@ export class Bustle {
           for (const end of [1, -1]) {
             const shown = end > 0 ? (this.night ? 1.4 : 0) : mover.braking ? 0.9 : this.night ? 0.35 : 0
             if (!shown) continue
-            lamp.set(side * mover.half * 0.8, end > 0 ? DESIGNED[mover.design].nose : DESIGNED[mover.design].tail, end * (mover.long / 2 + 0.08)).applyMatrix4(matrix)
+            lamp.set(side * DESIGNED[mover.design].across, end > 0 ? DESIGNED[mover.design].nose : DESIGNED[mover.design].tail, end * (mover.long / 2 + 0.08)).applyMatrix4(matrix)
             spots.setXYZ(count, lamp.x, lamp.y, lamp.z)
             if (end > 0) colors.setXYZ(count, shown, shown * 0.93, shown * 0.78)
             else colors.setXYZ(count, shown, shown * 0.08, shown * 0.05)

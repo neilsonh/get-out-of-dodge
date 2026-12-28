@@ -4,8 +4,10 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import { assemble, cast, gather, MARKS } from './arsenal/forging.ts'
 import { between } from './hold.ts'
+import { HEAVY, ODD } from './oddments.ts'
 
 const FORGED = new URL('./arsenal/forged/', import.meta.url)
+const ODDS = new Set<string>([...ODD, ...HEAVY])
 
 interface Node {
   name: string
@@ -46,6 +48,10 @@ test('every model file is small and has the parts and spots a gun needs', () => 
     const names = nodes.map(({ name }) => name)
     assert.ok(size < 2.1e6, file)
     assert.equal(materials.length, 1, file)
+    if (ODDS.has(file.replace('.glb', ''))) {
+      assert.ok(names.includes('body'), file)
+      continue
+    }
     assert.ok(nodes.find(({ name }) => name === 'gun')?.extras?.style, file)
     const fed = nodes.find(({ name }) => name === 'gun')!.extras!.style === 'break' ? [] : ['mag', 'rounds', 'magazine']
     for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from fittings import nave
+from fittings import nave, perch
 
 GRAIN = 0.0001
 
@@ -75,7 +75,7 @@ def ship(out, spec, levels, picture, chart, coat=None):
             nodes.append({'name': f'{kind}{level}', 'mesh': len(meshes) - 1, 'scale': [GRAIN] * 3})
     pictures = [webp(picture)] + ([webp(coat)] if coat is not None else [])
     images = [{'bufferView': crate.view(data), 'mimeType': 'image/webp'} for data in pictures]
-    nodes.append({'name': 'car', 'children': list(range(len(nodes))), 'extras': {'hub': [round(float(value), 4) for value in nave(spec)], 'axles': list(spec['axles'])}})
+    nodes.append({'name': 'car', 'children': list(range(len(nodes))), 'extras': {'hub': [round(float(value), 4) for value in nave(spec)], 'axles': list(spec['axles']), **perch(spec)}})
     held = {
         'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [len(nodes) - 1]}], 'nodes': nodes, 'meshes': meshes, 'accessors': crate.accessors, 'images': images,
         'textures': [{'extensions': {'EXT_texture_webp': {'source': i}}} for i in range(len(images))],
