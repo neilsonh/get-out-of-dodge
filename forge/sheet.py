@@ -174,6 +174,8 @@ def ship(out, parts, pictures, extras):
         if 'joints' in part:
             attributes['JOINTS_0'] = attribute(part['joints'].astype(np.uint8), 'VEC4', 5121)
             attributes['WEIGHTS_0'] = attribute(part['weights'].astype(np.uint8), 'VEC4', 5121, True)
+        if 'trait' in part:
+            attributes['COLOR_0'] = attribute(np.round(part['trait'] * 255).astype(np.uint8), 'VEC4', 5121, True)
         if 'tangent' in part:
             attributes['TANGENT'] = attribute(np.round(part['tangent'] * 127).astype(np.int8), 'VEC4', 5120, True)
         views[accessors[attributes['NORMAL']]['bufferView']]['byteStride'] = 4

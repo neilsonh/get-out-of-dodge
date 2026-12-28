@@ -14,6 +14,7 @@ import { eased } from './hold'
 import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { tressed } from './hair'
 import { cap, shorn } from './shear'
+import { hung, tied } from './tail'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
 import { refine } from './hands'
@@ -341,7 +342,7 @@ export class Person {
       enliven(head, { detail: this.details.head, close: false, face: true })
       const dress = (material: THREE.Material) => (material === this.cloth ? cloth : material === this.head ? head : material === this.hair ? unseen : material)
       const body = clone(this.body)
-      for (const name of ['jacket', 'hands', 'sleeves']) body.getObjectByName(name)?.removeFromParent()
+      for (const name of ['jacket', 'hands', 'sleeves', 'hair', 'tail0']) body.getObjectByName(name)?.removeFromParent()
       body.traverse((node) => {
         if (node instanceof THREE.SkinnedMesh) node.geometry = this.bare!
         if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(dress) : dress(node.material)
@@ -388,6 +389,7 @@ export class Person {
   }
 
   private tresses: THREE.Mesh | null = null
+  private swish: ((delta: number) => void) | null = null
   private plain: THREE.Texture | null = null
   private jacket: THREE.MeshStandardMaterial | null = null
   private sleeves: THREE.MeshStandardMaterial | null = null
@@ -420,7 +422,7 @@ export class Person {
     mesh.geometry = without(mesh.geometry, covered)
     if (pair) mesh.geometry = snug(mesh.geometry, mesh.bindMatrix)
     if (!(await this.handed(mesh))) mesh.geometry = refine(mesh)
-    await this.haired(mesh)
+    await this.haired(mesh, jacket)
     await breathe()
     for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
@@ -453,16 +455,20 @@ export class Person {
     }
   }
 
-  private async haired(mesh: THREE.SkinnedMesh) {
+  private async haired(mesh: THREE.SkinnedMesh, coat: THREE.SkinnedMesh) {
     const pair = (await wardrobe()).get('hair')
     if (!pair) return
     const materials = mesh.material as THREE.Material[]
     mesh.geometry = without(mesh.geometry, shorn(mesh, materials.indexOf(this.hair!), materials.indexOf(this.head!)))
-    this.tresses = tressed(pair)
-    grown.value = 1
     const bone = this.bone('Head') as THREE.Bone
-    mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)].decompose(this.tresses.position, this.tresses.quaternion, this.tresses.scale)
-    bone.add(this.tresses)
+    const { skeleton, swing } = tied(hung(pair.geometry), bone, mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)], coat)
+    this.tresses = tressed(pair, skeleton)
+    this.tresses.position.copy(mesh.position)
+    this.tresses.quaternion.copy(mesh.quaternion)
+    this.tresses.scale.copy(mesh.scale)
+    mesh.parent!.add(this.tresses)
+    this.swish = swing
+    grown.value = 1
   }
 
   private async handed(mesh: THREE.SkinnedMesh) {
@@ -1167,6 +1173,7 @@ export class Person {
   }
 
   update(delta: number, move: Move, speed?: number) {
+    this.swish?.(delta)
     if (this.gait) {
       this.restore()
       this.body.rotation.y = 0
