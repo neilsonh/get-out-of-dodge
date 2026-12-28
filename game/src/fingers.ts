@@ -91,11 +91,13 @@ export function cradle(body: THREE.Object3D, z: number): Hold {
     return { low, high: Math.min(high, low + 0.062), wide: span(spots.filter(([, y]) => y < low + 0.045)).wide }
   }
   const { low, high, wide: here } = slice(0) ?? { low: 0, high: 0.05, wide: 0.02 }
-  const wide = Math.min(here + 0.006, Math.max(...[-0.03, 0, 0.025, 0.045].map((off) => slice(off)?.wide ?? 0)))
+  const around = [-0.03, 0, 0.025, 0.045].map((off) => slice(off)).filter((it) => it !== null)
+  const wide = Math.min(here + 0.006, Math.max(0, ...around.map((it) => it.wide)))
+  const under = Math.max(low - 0.008, Math.min(low, ...around.map((it) => it.low)))
   const section = { y: (low + high) / 2, wide, tall: (high - low) / 2 }
   return {
     frame: new THREE.Matrix4(), section, slides: true, solid: solidOf(body, new THREE.Vector3(0, (low + high) / 2, z + 0.02)),
-    palm: new THREE.Vector3(0.007 - 0.7 * wide, low - THICK + 0.002, z),
+    palm: new THREE.Vector3(0.007 - 0.7 * wide, under - THICK + 0.002, z),
     along: aim(-0.79, 0.14, 0.6), across: aim(0.6, -0.1, 0.79),
     thumb: new THREE.Vector3(wide + PAD + 0.002, section.y + 0.008, 0.05),
   }
