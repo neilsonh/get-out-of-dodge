@@ -69,9 +69,9 @@ test('each odd weapon has a reload that ends with both hands home and one load i
 
 test('the crossbow string is caught before the bolt is laid', () => {
   const heard: string[] = []
-  const reload = new Reload({ feed: 'span', time: 2.5, count: 1, empty: true, racks: null })
+  const reload = new Reload({ feed: 'span', time: 3.1, count: 1, empty: true, racks: null })
   while (!reload.done) heard.push(...reload.update(1 / 60))
-  assert.deepEqual(heard, ['open', 'catch', 'round', 'in'])
+  assert.deepEqual(heard, ['open', 'lift', 'catch', 'fresh', 'in'])
 })
 
 test('stores carry only the odd weapons they would have', () => {

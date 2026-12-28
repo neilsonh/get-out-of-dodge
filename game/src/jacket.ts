@@ -473,9 +473,11 @@ function sleeve(points: { vertex: Vertex; along: number }[], into: (at: THREE.Ve
 export function without(geometry: THREE.BufferGeometry, gone: Set<number>) {
   const slim = new THREE.BufferGeometry()
   const kept: number[] = []
+  const { index } = geometry
+  const own = (i: number) => (index ? index.getX(i) : i)
   for (const { start, count, materialIndex } of geometry.groups) {
     const from = kept.length
-    for (let i = start; i < start + count; i += 3) if (!gone.has(i)) kept.push(i, i + 1, i + 2)
+    for (let i = start; i < start + count; i += 3) if (!gone.has(i)) kept.push(own(i), own(i + 1), own(i + 2))
     if (kept.length > from) slim.addGroup(from, kept.length - from, materialIndex)
   }
   for (const [item, attribute] of Object.entries(geometry.attributes)) slim.setAttribute(item, attribute)

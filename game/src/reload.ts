@@ -129,12 +129,13 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
 
-export function between<T>(track: Track<T>, at: number): { from: T; to: T; share: number } {
+export function between<T>(track: Track<T>, at: number): { from: T; to: T; share: number; raw: number } {
   const next = track.findIndex(([time]) => time > at)
-  if (next === 0) return { from: track[0][1], to: track[0][1], share: 0 }
-  if (next < 0) return { from: track[track.length - 1][1], to: track[track.length - 1][1], share: 1 }
+  if (next === 0) return { from: track[0][1], to: track[0][1], share: 0, raw: 0 }
+  if (next < 0) return { from: track[track.length - 1][1], to: track[track.length - 1][1], share: 1, raw: 1 }
   const [[start, from], [end, to]] = [track[next - 1], track[next]]
-  return { from, to, share: smooth((at - start) / (end - start)) }
+  const raw = (at - start) / (end - start)
+  return { from, to, share: smooth(raw), raw }
 }
 
 export function level(track: Track<number>, at: number) {
