@@ -76,9 +76,9 @@ test('every gun puts its whole load in exactly once', () => {
   }
 })
 
-test('a gun is only held further out when its magazine sits low or behind the hand', () => {
-  assert.deepEqual(raised({ y: -0.09, z: 0.1 }), { out: 0, up: 0 })
-  const [behind, below] = [raised({ y: -0.09, z: -0.12 })!, raised({ y: -0.22, z: 0 })!]
-  for (const { out, up } of [behind, below]) assert.ok(out > 0 && up > 0 && out < 0.2 && up < 0.1)
-  assert.equal(raised(undefined), null)
+test('a gun is held further out when its magazine sits low or behind the hand, or the hand sits far back', () => {
+  const grip = { y: 0, z: -0.02 }
+  assert.deepEqual(raised(grip, { y: -0.09, z: 0.1 }), { out: 0, up: 0 })
+  assert.deepEqual(raised(grip), { out: 0, up: 0 })
+  for (const { out, up } of [raised(grip, { y: -0.09, z: -0.12 }), raised(grip, { y: -0.22, z: 0 }), raised({ y: 0, z: -0.06 })]) assert.ok(out > 0 && up > 0 && out < 0.2 && up < 0.1)
 })
