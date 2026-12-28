@@ -12,6 +12,7 @@ export interface Pair {
   material: THREE.MeshStandardMaterial
   bend: number
   rest?: number[]
+  girt?: number
 }
 
 const NAMES = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
@@ -44,7 +45,7 @@ export function paired(scene: THREE.Object3D): Pair {
   if (lone) return { bend: 0, geometry: lone.geometry, bones: [], material: lone.material as THREE.MeshStandardMaterial }
   const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
   const body = scene.getObjectByName('body') as THREE.Mesh | undefined
-  if (bones.length && body?.geometry) return { ...whole(body, bones), rest: scene.getObjectByName('root')?.userData.rest }
+  if (bones.length && body?.geometry) return { ...whole(body, bones), rest: scene.getObjectByName('root')?.userData.rest, girt: scene.getObjectByName('root')?.userData.girt }
   const halves = ['L', 'R'].map((side) => scene.getObjectByName(side) as THREE.Mesh | undefined)
   if (!bones.length || halves.some((half) => !half?.geometry)) throw new Error('No hands')
   const join = (name: string, [a, b]: THREE.BufferAttribute[]) => {

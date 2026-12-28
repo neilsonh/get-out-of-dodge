@@ -13,7 +13,7 @@ from field import bump, noise, smoothstep
 HERE = Path(__file__).parent
 PEOPLE = HERE.parent / 'towns/shared/people'
 OUT = HERE.parent / 'game/src/worn/belt.glb'
-BONES = ('Pelvis', 'LThigh', 'RThigh')
+BONES = ('Pelvis', 'LThigh', 'RThigh', 'Spine')
 WIDE, TALL = 512, 256
 RING, STRAP, POUCH, INNER, METAL = (0.01, 0.2), (0.22, 0.33), (0.35, 0.86), (0.88, 0.93), (0.95, 0.99)
 HIGH, LOW, HUNG = 83.6, 67.0, 81.5
@@ -88,9 +88,9 @@ def main():
 
     def held(spots):
         split = body.split(spots / 100, body.nearest(spots / 100)[0])
-        out = np.zeros((len(spots), 3))
+        out = np.zeros((len(spots), 4))
         for i, name in enumerate(body.names):
-            goal = 1 if name in ('LThigh', 'LKnee', 'LCalf') else 2 if name in ('RThigh', 'RKnee', 'RCalf') else 0
+            goal = 1 if name in ('LThigh', 'LKnee', 'LCalf') else 2 if name in ('RThigh', 'RKnee', 'RCalf') else 3 if name.startswith('Spine') else 0
             out[:, goal] += split[:, i]
         return out
 
@@ -99,18 +99,18 @@ def main():
     up = np.array([0, 0, 1])
     rows = [line + ways * out + up * high for out, high in ((-0.5, -1.95), (0.3, -1.95), (0.42, -1.75), (0.42, 1.75), (0.3, 1.95), (-0.5, 1.95))]
     points, index, flat, shape = woven(rows, RING)
-    weights = np.tile(held(line), (6, 1)).reshape(6, 72, 3)
-    for _ in range(5):
-        weights = (np.roll(weights, 1, 1) + 2 * weights + np.roll(weights, -1, 1)) / 4
-    weights = np.concatenate([weights, weights[:, :1]], 1).reshape(-1, 3)
+    weights = np.array([held(np.array([solid.tree.find_nearest(tuple(spot))[0] for spot in row])) for row in rows])
+    weights = (np.roll(weights, 1, 1) + 2 * weights + np.roll(weights, -1, 1)) / 4
+    weights = np.concatenate([weights, weights[:, :1]], 1).reshape(-1, 4)
     parts.append((points, index, flat, weights, facings(points, index, shape), ways))
 
     front = line[0]
-    pelvis = lambda count: np.tile([1.0, 0, 0], (count, 1))
+    pelvis = lambda count: np.tile([1.0, 0, 0, 0], (count, 1))
     for shift, high, size in ((-2.6, 0, (0.28, 0.24, 2.5)), (2.6, 0, (0.28, 0.24, 2.5)), (0, 2.3, (2.8, 0.24, 0.28)), (0, -2.3, (2.8, 0.24, 0.28)), (0.9, 0, (1.8, 0.16, 0.16))):
         points, facing, index = block(front + [shift, -0.75, high], np.eye(3), np.array(size))
         parts.append((points, index, np.tile([0.5, np.mean(METAL)], (24, 1)), pelvis(24), facing, None))
 
+    girt = sum(len(part[1]) for part in parts)
     side = solid.tree.ray_cast((-40, 0.5, HUNG - 9), (1, 0, 0), 40)[0]
     down = unit(np.array([-0.03, -0.05, -1.0]))
     ahead = unit(np.array([0, -1.0, 0.05]) - down * (np.array([0, -1.0, 0.05]) @ down))
@@ -126,7 +126,7 @@ def main():
         rows.append(origin + loop @ frame)
     rows = np.array(rows)
     points, index, flat, shape = woven(rows, POUCH)
-    thigh = lambda count: np.tile([0, 0, 1.0], (count, 1))
+    thigh = lambda count: np.tile([0, 0, 1.0, 0], (count, 1))
     centre = rows.mean(1, keepdims=True)
     outward = lambda grid, middle: unit(grid - middle)
     parts.append((points, index, flat, thigh(len(points)), facings(points, index, shape), outward(rows, centre)))
@@ -145,7 +145,7 @@ def main():
         rows = np.array([path + ahead * a + out * o for a, o in ((-1.1, 0), (-1.0, 0.18), (1.0, 0.18), (1.1, 0))])
         points, index, flat, _ = woven(rows, STRAP, False)
         share = np.clip((points[:, 2] - foot[2]) / (HIGH - 2 - foot[2]), 0, 1)
-        weights = np.stack([share * 0.8, 0 * share, 1 - share * 0.8], 1)
+        weights = np.stack([share * 0.8, 0 * share, 1 - share * 0.8, 0 * share], 1)
         parts.append((points, index, flat, weights, facings(points, index), np.tile(out, (len(points), 1)).reshape(*rows.shape)))
 
     leg = legs[solid.spots[legs].mean(1)[:, 0] < -0.5]
@@ -194,13 +194,13 @@ def main():
     metal = v > METAL[0] - 0.01
     color[metal] = (BRASS * (0.85 + 0.3 * grain[:, :, None]))[metal]
     color = np.clip(color, 0, 1) ** (1 / 2.2)
-    share = np.round(np.concatenate([weights, 0 * weights[:, :1]], 1) * 255).astype(int)
+    share = np.round(weights * 255).astype(int)
     share[:, 0] += 255 - share.sum(1)
     turned = lambda way: np.stack([way[..., 0], way[..., 2], -way[..., 1]], -1)
     rest = np.eye(4)
     rest[:3, :3], rest[:3, 3] = turned(frame).T, turned(origin)
-    part = {'position': turned(points), 'normal': turned(facing), 'uv': np.stack([page[:, 0], 1 - page[:, 1]], 1), 'joints': np.where(share > 0, [0, 1, 2, 0], 0), 'weights': share, 'index': index.ravel()}
-    sheet.ship(OUT, {'body': part}, {'color': sheet.webp('belt', color, 90)}, {'bones': list(BONES), 'rest': rest.T.ravel().round(5).tolist()})
+    part = {'position': turned(points), 'normal': turned(facing), 'uv': np.stack([page[:, 0], 1 - page[:, 1]], 1), 'joints': np.where(share > 0, [0, 1, 2, 3], 0), 'weights': share, 'index': index.ravel()}
+    sheet.ship(OUT, {'body': part}, {'color': sheet.webp('belt', color, 90)}, {'bones': list(BONES), 'girt': girt, 'rest': rest.T.ravel().round(5).tolist()})
     print(len(index), 'triangles', OUT.stat().st_size, 'bytes', origin, side)
 
 

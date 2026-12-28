@@ -407,7 +407,7 @@ export class Person {
   private hat: Pair | undefined
   private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
-  private belt: { mesh: THREE.SkinnedMesh; thigh: THREE.Bone; rest: THREE.Matrix4 } | null = null
+  private belt: { mesh: THREE.SkinnedMesh; girt: number; thigh: THREE.Bone; rest: THREE.Matrix4 } | null = null
   private swish: ((delta: number) => void) | null = null
   private plain: THREE.Texture | null = null
   private jacket: THREE.MeshStandardMaterial | null = null
@@ -493,12 +493,15 @@ export class Person {
     belt.bind(rigged(pair.bones, mesh.skeleton), new THREE.Matrix4())
     mesh.parent!.add(belt)
     const thigh = this.bone('RThigh') as THREE.Bone
-    this.belt = { mesh: belt, thigh, rest: mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(thigh)].clone().multiply(new THREE.Matrix4().fromArray(pair.rest)) }
+    this.belt = { mesh: belt, girt: pair.girt ? pair.girt * 3 : Infinity, thigh, rest: mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(thigh)].clone().multiply(new THREE.Matrix4().fromArray(pair.rest)) }
   }
 
-  gird(on: boolean) {
-    if (this.belt) this.belt.mesh.visible = on
-    return Boolean(this.belt)
+  gird(on: boolean, armed: boolean) {
+    if (!this.belt) return false
+    const { mesh, girt } = this.belt
+    mesh.visible = on && (armed || girt < Infinity)
+    mesh.geometry.setDrawRange(0, armed ? Infinity : girt)
+    return on && armed
   }
 
   holster(item: THREE.Object3D) {
