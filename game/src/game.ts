@@ -211,6 +211,7 @@ const DAZZLE = 13
 const LIDDED = new Set<Spot>(['lid', 'raised'])
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
+const CHAMBER = new THREE.Vector3(0, -0.003, 0.044)
 const SETTLE = 15
 const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
@@ -2242,8 +2243,9 @@ export class Game {
   }
 
   private carry(person: Person, gun: Gun) {
-    const { body, mag, rounds, round, strip, poses, action, style, clasp } = this.guns[gun]
+    const { body, mag, rounds, round, strip, poses, action, style, clasp, port } = this.guns[gun]
     const carrying = this.loading?.carrying ?? null
+    const past = (name: string) => this.loading !== null && this.loading.clock > (this.loading.plan.beats.find(([, beat]) => beat === name)?.[0] ?? Infinity)
     const { feed } = this.loading?.job ?? SHOTS[gun]
     const side = this.loading?.side ?? 'L'
     if (mag) {
@@ -2252,12 +2254,19 @@ export class Game {
       mag.position.set(0, 0, 0)
       if (carrying === 'mag' && poses.mag) mag.position.copy(body.worldToLocal(person.palm(side))).sub(poses.mag.at)
     }
-    if (rounds) rounds.visible = this.pockets.loaded[gun] > 0 || (this.loading !== null && this.loading.clock > (this.loading.plan.beats.find(([, beat]) => beat === 'fresh')?.[0] ?? Infinity))
+    if (rounds) rounds.visible = this.pockets.loaded[gun] > 0 || past('fresh')
     for (const item of [round, strip]) {
       if (!item) continue
       const lean = feed === 'break' && action ? action.rotation.x : 0
-      item.visible = carrying === 'round' && item === (feed === 'strip' ? strip : round)
+      const seated = gun === 'coach' && action !== null && past('in') && !past('close')
+      item.visible = seated || (carrying === 'round' && item === (feed === 'strip' ? strip : round))
       if (!item.visible) continue
+      if (seated) {
+        const hinge = action.userData.rest as THREE.Vector3
+        item.position.copy(port).add(CHAMBER).sub(hinge).applyAxisAngle(X, lean).add(hinge)
+        item.rotation.x = lean
+        continue
+      }
       const off = { top: [0.03, -0.008, 0.045], strip: [0.026, -0.02, 0.03], break: [-0.02, 0, 0.055], cylinder: [-0.03, 0.006, 0.02] }[feed as string] ?? [-0.012, 0.034, 0.03]
       item.position.copy(body.worldToLocal(person.palm(side))).add(clasp ? clasp.off.clone().applyAxisAngle(X, lean) : new THREE.Vector3(...off))
       item.rotation.x = lean
