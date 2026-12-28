@@ -16,10 +16,10 @@ DRUM = (118, -54)
 pack.clear()
 left = etched('left', [('AA-12', -40, 58, 9), ('12 GA  2 3/4 IN', -40, 45.6, 5.6)], (-120, 30), (60, 80), 1)
 modes = etched('modes', [('SAFE', -30, 23.6, 4), ('FIRE', 10, 23.6, 4)], (-60, 14), (40, 30), 1)
-shell = polymer('shell', (0.056, 0.057, 0.054), rough=0.5, wear=1.1, marks=((*left, (0.3, 0.3, 0.29)), (*modes, (0.5, 0.5, 0.48))))
-smooth = polymer('smooth', (0.036, 0.036, 0.035), rough=0.42, grain=0.45, wear=1.2)
+shell = polymer('shell', (0.056, 0.057, 0.054), rough=0.52, wear=1.7, dust=1.0, marks=((*left, (0.3, 0.3, 0.29)), (*modes, (0.5, 0.5, 0.48))))
+smooth = polymer('smooth', (0.036, 0.036, 0.035), rough=0.44, grain=0.7, wear=1.7, dust=1.0)
 rubber = polymer('rubber', (0.013, 0.0125, 0.0125), rough=0.74, grain=0.6, wear=0.4)
-dark = enamel('dark', (0.05, 0.05, 0.05), rough=0.4, wear=1.2)
+dark = enamel('dark', (0.056, 0.056, 0.055), rough=0.4, wear=1.7, dust=0.6)
 barrel_ = steel('barrel', (0.105, 0.104, 0.103), rough=0.34, wear=0.9, soft=0.4)
 bright = steel('bright', (0.36, 0.355, 0.345), bare=(0.55, 0.54, 0.52), rough=0.28, wear=0.6, warm=(0.25, 0.23, 0.2))
 brass = plain('brass', (0.62, 0.40, 0.13), 0.26, 1.0)
@@ -38,8 +38,12 @@ def housing():
         cut(body, slab('panel', [(-250, 42, 5), (-128, 42, 5), (-128, 70, 5), (-250, 70, 5)], low, high, SHELL, 0))
         cut(body, slab('line', [(-256, 35.4), (66, 35.4), (66, 36.6), (-256, 36.6)], *sorted((way * 19, way * 30)), DARK, 0))
         cut(body, *[slab('groove', [(168 + i * 8, 44, 1.6), (171.4 + i * 8, 44, 1.6), (171.4 + i * 8, 68, 1.6), (168 + i * 8, 68, 1.6)], *sorted((way * 18.8, way * 30)), SHELL, 0) for i in range(4)])
+        cut(body, slab('field', [(-116, 40, 5), (62, 40, 5), (62, 70, 5), (-116, 70, 5)], *sorted((way * 18.9, way * 30)), SHELL, 0))
+        cut(body, *[run('vent', [(way * 14.4, 76.4), (way * 24, 76.4), (way * 24, 90), (way * 14.4, 90)], x, x + 5, DARK, 0) for x in range(-72, 60, 12)])
     made = [body]
     for way in (-1, 1):
+        made += [slab('bar', [(-108, z, 1.4), (-50 if way < 0 else -78, z, 1.4), (-50 if way < 0 else -78, z + 3.4, 1.4), (-108, z + 3.4, 1.4)], *sorted((way * 18.2, way * 20.2)), SHELL, 0.8, 2) for z in (49, 55, 61)]
+        made += [slab('bar', [(18, z, 1.4), (56, z, 1.4), (56, z + 3.4, 1.4), (18, z + 3.4, 1.4)], *sorted((way * 18.2, way * 20.2)), SHELL, 0.8, 2) for z in (43, 49, 55, 61)]
         made += [slab('rib', [(x, 46, 1.6), (x + 5, 46, 1.6), (x + 5, 66, 1.6), (x, 66, 1.6)], *sorted((way * 17.6, way * 19.8)), SHELL, 0.8, 2) for x in range(-240, -134, 13)]
         for x, z in ((-104, 70), (-104, 42), (56, 72), (160, 76), (202, 40)):
             head = lathe('screw', sorted([(way * 18.6, 3.8), (way * 20.4, 3.8), (way * 20.9, 3.2)]), BRIGHT, z=z, axis='Y', at=x, sides=20)
@@ -57,8 +61,9 @@ def stock():
     pad = loft('pad', [(-316.6, 38, 20.2, 44.4, 5), (-318, 38, 21, 45.4, 5), (-323, 38, 20.4, 44.8, 5), (-326, 38, 17.4, 41.6, 5)], RUBBER, 44, 1)
     cut(pad, *[block('line', (-332, -323.4), (-30, 30), (z, z + 2.4), RUBBER, 0) for z in range(2, 78, 8)])
     brace = slab('brace', [(-262, 34), (-292, 12, 6), (-300, -2, 7), (-290, -8, 6), (-226, 16, 14), (-130, 25, 14), (-104, 33)], -11, 11, SHELL, 3.4, 3)
-    comb = slab('comb', [(-300, 80), (-296, 88, 4), (-128, 88, 5), (-122, 80)], -11, 11, SMOOTH, 3, 3)
-    cut(comb, *[block('line', (x, x + 2.6), (-20, 20), (86.8, 92), SMOOTH, 0) for x in range(-284, -138, 12)])
+    comb = loft('comb', [(-304, 76, 9, 5, 2.6), (-300, 77, 12, 7.4, 2.6), (-286, 77.4, 13, 8.8, 2.5), (-200, 77.4, 12, 9, 2.5), (-140, 77.4, 10.6, 8.6, 2.6), (-126, 77, 9.6, 6, 2.8)], SMOOTH, 44, 4)
+    cut(comb, *[block('line', (x, x + 1.8), (-7, 7), (85.2, 92), SMOOTH, 0) for x in range(-276, -150, 6)])
+    cut(comb, *[slab('edge', [(-288, 82), (-140, 82), (-140, 83.2), (-288, 83.2)], *sorted((way * 7, way * 20)), DARK, 0) for way in (-1, 1)])
     ring = strap('ring', [(-278, -2), (-276, -20, 6), (-250, -12, 6), (-250, 6)], 5, 3.4, DARK, bevel=1)
     return [body, pad, brace, comb, ring]
 

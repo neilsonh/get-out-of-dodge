@@ -18,9 +18,9 @@ ROUND = 110
 pack.clear()
 left = etched('left', [('MACHINE GUN, 7.62-MM, M60', -28, 47, 5.4), ('NO. 184706', -28, 39.6, 5)], (-104, 24), (100, 72), 1)
 label = etched('label', [('100 CARTRIDGES', 108, -22, 9.5), ('7.62 MM NATO', 108, -37, 9.5), ('BALL M80', 108, -52, 9.5)], (50, -80), (166, 10), 1)
-shell = enamel('shell', (0.074, 0.079, 0.069), rough=0.47, wear=1.1, marks=(left,))
-dark = enamel('dark', (0.045, 0.047, 0.043), rough=0.4, wear=1.1)
-plastic = polymer('plastic', (0.032, 0.032, 0.031), rough=0.48)
+shell = enamel('shell', (0.074, 0.079, 0.069), rough=0.47, wear=1.8, dust=0.8, marks=(left,))
+dark = enamel('dark', (0.045, 0.047, 0.043), rough=0.4, wear=1.7, dust=0.4)
+plastic = polymer('plastic', (0.034, 0.034, 0.033), rough=0.48, wear=1.8, dust=1.0)
 rubber = polymer('rubber', (0.014, 0.0135, 0.0135), rough=0.72, grain=0.6, wear=0.5)
 barrel_ = steel('barrel', (0.112, 0.113, 0.108), rough=0.34, wear=0.9, soft=0.4)
 bright = steel('bright', (0.33, 0.325, 0.315), bare=(0.52, 0.51, 0.49), rough=0.28, wear=0.7, warm=(0.22, 0.2, 0.18))
@@ -69,11 +69,16 @@ def stock():
     body = loft('stock', [(x, z, wide, tall, power) for x, z, wide, tall, power in ((-110, 48, 20, 22, 4), (-114, 48, 21, 23.4, 3.8), (-134, 46, 21, 23.4, 3.6), (-176, 39, 20.6, 25.4, 3.4), (-226, 29, 20.8, 34, 3.4), (-276, 18.4, 21.4, 43.4, 3.5), (-312, 12.6, 22, 49, 3.6), (-318, 12.2, 21.4, 48.6, 3.6))], PLASTIC, 40, 5)
     for way in (-1, 1):
         cut(body, *[slab('groove', [(-152, 47 - i * 8, 2), (-300, 41 - i * 15, 2), (-300, 37.4 - i * 15, 2), (-152, 44 - i * 8, 2)], *sorted((way * 19.4, way * 30)), PLASTIC, 0) for i in range(3)])
+    shoe = loft('shoe', [(-111, 48, 20.6, 22.6, 4), (-112, 48, 21.8, 24.2, 3.8), (-127, 46.6, 21.8, 24.2, 3.7), (-128, 46.5, 20.4, 22.8, 3.7)], SHELL, 40, 1)
+    screws = [lathe('screw', [(-23, 3), (-22.4, 4), (22.4, 4), (23, 3)], BRIGHT, z=z, axis='Y', at=-119.6, sides=20) for z in (38, 56)]
+    screws += [lathe('screw', [(66, 3.6), (71.4, 3.6), (72, 2.8)], BRIGHT, axis='Z', at=-119.6, y=y, sides=20) for y in (-9, 9)]
+    cut(body, *[block('line', (x, x + 2), (-11, 11), (z, z + 14), DARK, 0) for x, z in ((-142 - i * 7, max(66.6 - i * 0.84, 62.9 - i * 0.18)) for i in range(15))])
+    seam = slab('seam', [(-130, 66), (-250, 58), (-250, 63.4, 1), (-190, 65.4, 6), (-130, 71, 1)], -1.6, 1.6, PLASTIC, 0.5, 2)
     pad = loft('pad', [(-317.6, 12.2, 21.4, 48.6, 3.6), (-320, 12, 22, 49.6, 3.6), (-328, 11.6, 21.6, 49.2, 3.5), (-331, 11.4, 19, 46.6, 3.4)], RUBBER, 40, 1)
     cut(pad, *[block('line', (-336, -329.4), (-30, 30), (z, z + 2), RUBBER, 0) for z in range(-30, 58, 8)])
     rest = strap('rest', [(-322, 60), (-300, 66.4, 6), (-262, 62.6)], 25, 2.6, SHELL, bevel=0.8)
     swivel = strap('swivel', [(-252, -8), (-254, -24, 6), (-226, -18, 6), (-226, -2)], 5, 3.4, DARK, bevel=1)
-    return [collar, body, pad, rest, swivel]
+    return [collar, body, shoe, *screws, seam, pad, rest, swivel]
 
 
 def front():
@@ -138,6 +143,12 @@ def lid():
     pin = lathe('pin', [(-13, 1.8), (13, 1.8)], BRIGHT, z=75.6, axis='Y', at=-36, sides=14)
     ribs = [slab('rib', [(56, z, 1), (146, z, 1), (146, z + 4, 1), (56, z + 4, 1)], y - 2, y + 2, SHELL, 1.3, 2) for y, z in ((-7.6, 92.6), (0, 92.6), (7.6, 92.6))]
     panel = slab('panel', [(-50, 77.4, 2), (24, 83.6, 2), (24, 90, 2), (-50, 85.6, 2)], -9, 9, SHELL, 1.4, 2)
+    def crown(x):
+        return 85 + (x + 66) * 0.1087 if x < -20 else 90 + (x + 20) / 12
+    ribs += [slab('bar', [(x, crown(x) - 3), (x + 5, crown(x + 5) - 3), (x + 5, crown(x + 5) + 1.6, 1), (x, crown(x) + 1.6, 1)], -7.4, 7.4, SHELL, 0.8, 2) for x in range(-50, 22, 12)]
+    ribs += [slab('edge', [(-56, crown(-56) - 3), (-20, 87), (26, crown(26) - 3), (26, crown(26) + 1.5, 1), (-20, 91.5), (-56, crown(-56) + 1.5, 1)], *sorted((way * 7.6, way * 9.6)), SHELL, 0.7, 2) for way in (-1, 1)]
+    ribs += [slab('hem', [(32, 88), (48, 88), (48, 96.6, 2), (32, 95.4, 2)], -11, 11, SHELL, 1.2, 2)]
+    ribs += [lathe('bolt', [(90, 3.4), (97.4, 3.4), (98.2, 2.6)], BRIGHT, axis='Z', at=40, y=y, sides=18) for y in (-6.6, 6.6)]
     cap = slab('cap', [(66, 72), (154, 72), (154, 82, 3), (66, 82, 3)], 19, 31, SHELL, 1.4, 2)
     latch = slab('latch', [(-64, 75, 3), (-42, 75, 3), (-42, 83, 3), (-64, 83, 3)], -25, -16, DARK, 1.6, 2)
     hinge = lathe('hinge', [(-23, 3), (-22.4, 4.4), (22.4, 4.4), (23, 3)], DARK, z=74, axis='Y', at=166, sides=20)

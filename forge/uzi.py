@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import pack
 from paint import enamel, etched, plain, polymer, steel
 from rounds import pistol
-from shapes import MM, block, bridge, cut, lathe, loft, place, rivet, slab, strap
+from shapes import MM, block, bridge, cut, lathe, loft, place, rivet, run, slab, strap
 from smithy import work
 
 BORE = 52
@@ -17,9 +17,9 @@ REAR, FRONT, MUZZLE = -122, 184, 243
 pack.clear()
 left = etched('left', [('UZI  SMG  CAL 9mm PARA', 34, 53, 5.4), ('ISRAEL', 34, 44.6, 4.8), ('084312', 126, 36, 4.6)], (-40, 28), (184, 74), 1)
 modes = etched('modes', [('A', 10, 24.6, 4.4), ('R', -4, 24.6, 4.4), ('S', -18, 24.6, 4.4)], (-40, 8), (40, 30), 1)
-shell = enamel('shell', (0.082, 0.084, 0.08), rough=0.46, wear=1.15, marks=(left,))
-dark = enamel('dark', (0.05, 0.05, 0.05), rough=0.42, wear=1.1, marks=((*modes, (0.7, 0.7, 0.66)),))
-plastic = polymer('plastic', (0.034, 0.033, 0.033), rough=0.46)
+shell = enamel('shell', (0.082, 0.084, 0.08), rough=0.46, wear=1.8, dust=0.8, marks=(left,))
+dark = enamel('dark', (0.05, 0.05, 0.05), rough=0.42, wear=1.6, dust=0.4, marks=((*modes, (0.7, 0.7, 0.66)),))
+plastic = polymer('plastic', (0.034, 0.033, 0.033), rough=0.46, wear=1.6, dust=0.8)
 barrel_ = steel('barrel', (0.1, 0.1, 0.1), rough=0.3, wear=0.8, soft=0.3)
 bright = steel('bright', (0.33, 0.325, 0.315), bare=(0.52, 0.51, 0.49), rough=0.26, wear=0.7, warm=(0.22, 0.2, 0.18))
 tin = steel('tin', (0.12, 0.118, 0.115), rough=0.36, wear=1.1, warm=(0.14, 0.125, 0.11), grime=0.9)
@@ -51,6 +51,11 @@ def receiver():
         press(108, 172, 60, 5.4)
         press(108 if way < 0 else 148, 172, 48.5, 5.4)
         made += [rivet('weld', x, z, way, 20.4, 1.8, SHELL, 0.35) for x, z in ((-22, 34), (4, 34), (30, 34), (72, 34), (100, 34), (178, 40), (178, 66))]
+    back = run('back', [(-17.6, 32, 3), (17.6, 32, 3), (17.6, 71.6, 3), (-17.6, 71.6, 3)], REAR - 2, REAR + 1, SHELL, 0.9, 2)
+    cut(back, run('dish', [(-14.4, 62, 2), (14.4, 62, 2), (14.4, 69, 2), (-14.4, 69, 2)], REAR - 6, REAR - 0.8, SHELL, 0))
+    made += [back, run('press', [(-10.6, 64, 1.4), (10.6, 64, 1.4), (10.6, 67, 1.4), (-10.6, 67, 1.4)], REAR - 2.2, REAR, SHELL, 0.7, 2)]
+    for y in (-15.4, 15.4):
+        made += [lathe('stud', [(REAR - 3.2, 1.6), (REAR - 2.8, 2.2), (REAR - 1, 2.4)], BRIGHT, y=y, z=z, sides=16) for z in (38, 57)]
     lip = strap('lip', [(33, 46), (93, 46)], 2, 1.6, SHELL, y=-20.8, bevel=0.5)
     return [*made, lip]
 
@@ -59,9 +64,13 @@ def cover():
     half = [(3.6, 83.2), (6.4, 83.2), (8.6, 81.6), (14, 80), (17.6, 77.6), (19.6, 74.6), (19.6, 72.6)]
     lid = extruded('cover', [(REAR + 6, -0.6), (REAR + 7, 0), (FRONT - 9, 0), (FRONT - 8, -0.6)], half, SHELL)
     cut(lid, slab('slot', [(12, 90), (12, 70), (104, 70), (104, 90)], -3.8, 3.8, DARK, 0))
+    ribs = [slab('ridge', [(-88, 80.6), (0, 80.6), (0, 84.4, 2), (-88, 84.4, 2)], *sorted((way * 6.6, way * 9.4)), SHELL, 0.9, 2) for way in (-1, 1)]
+    ribs += [slab('ridge', [(112, 80.6), (150, 80.6), (150, 84.4, 2), (112, 84.4, 2)], *sorted((way * 6.6, way * 9.4)), SHELL, 0.9, 2) for way in (-1, 1)]
+    ribs += [block('cross', (x, x + 3), (-5.4, 5.4), (82, 84.6), SHELL, 0.6) for x in range(-84, -4, 8)]
     under = block('under', (4, 112), (-5, 5), (73, 77.6), DARK, 0)
     catch = slab('catch', [(REAR + 1, 74), (REAR + 14, 74), (REAR + 13, 82, 2), (REAR + 3, 81, 2)], -8, 8, DARK, 1.2, 2)
-    return [lid, under, catch]
+    cut(catch, *[block('line', (REAR, REAR + 9), (y, y + 1.2), (80.2, 84), DARK, 0) for y in (-6, -3.6, -1.2, 1.2, 3.6)])
+    return [lid, *ribs, under, catch]
 
 
 def sights():

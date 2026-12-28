@@ -150,6 +150,22 @@ def scuffed(paint, patchy, ridge, wear):
     return paint.math('MULTIPLY', paint.math('MAXIMUM', paint.between(rim, 0.012, 0.085, 0.0, 1.0), paint.between(crest, 0.014, 0.1, 0.0, 0.62)), wear, True)
 
 
+def handled(paint, color, gloss, crevice, tone, dust):
+    if not dust:
+        return color, gloss
+    cloud = paint.between(paint.noise(paint.scaled(1, 1, 1), 48, 5, 0.6), 0.42, 0.7)
+    x, y, up = paint.split(paint.facing)
+    lying = paint.between(up, 0.2, 0.95, 0.25, 1.0)
+    hem = paint.times(paint.between(crevice, 0.05, 0.6), paint.between(crevice, 0.7, 1.0, 1.0, 0.2))
+    film = paint.math('ADD', paint.times(paint.times(cloud, lying), 0.15 * dust), paint.times(hem, 0.26 * dust), True)
+    long = paint.between(paint.noise(paint.scaled(22, 620, 620, (0.0, 0.24, 0.12)), 1, 2, 0.4), 0.68, 0.73)
+    cross = paint.between(paint.noise(paint.scaled(420, 60, 420, (0.3, 0.0, 0.5)), 1, 2, 0.4), 0.7, 0.75)
+    scars = paint.times(paint.math('MAXIMUM', long, cross), paint.between(paint.noise(paint.scaled(1, 1, 1), 34, 3), 0.44, 0.6))
+    color = paint.mix(film, color, (0.1, 0.086, 0.066))
+    color = paint.mix(paint.times(scars, 0.5 * dust), color, tuple(value * 3.2 + 0.03 for value in tone))
+    return color, paint.add(gloss, paint.add(paint.times(film, 0.3), paint.times(scars, 0.12)))
+
+
 def steel(name, tone, bare=(0.46, 0.45, 0.43), rough=0.4, wear=1.0, warm=(0.115, 0.093, 0.073), marks=(), brush=0.4, soft=0.5, ridge=3.4, grime=0.75):
     paint = Paint(name)
     broad = paint.noise(paint.scaled(1, 1, 1), 28, 5)
@@ -207,7 +223,7 @@ def laminate(name, light=(0.235, 0.078, 0.025), dark=(0.088, 0.024, 0.0095), ply
     return paint.finish(color, gloss, 0.0, height, 0.05, 0.9)
 
 
-def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0.35, 0.34), marks=(), ridge=2.2, soft=0.5):
+def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0.35, 0.34), marks=(), ridge=2.2, soft=0.5, dust=0):
     paint = Paint(name)
     patchy = paint.noise(paint.scaled(1, 1, 1), 170, 5, 0.65)
     broad = paint.noise(paint.scaled(1, 1, 1), 26, 4)
@@ -222,6 +238,7 @@ def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0
     color = paint.mix(worn, color, under)
     color = paint.mix(paint.times(crevice, 0.7), color, (0.012, 0.01, 0.008))
     gloss = paint.add(paint.between(broad, 0.3, 0.7, rough - 0.05, rough + 0.07), paint.add(paint.times(grit, 0.07), paint.add(paint.times(crevice, 0.25), paint.times(worn, -0.08))))
+    color, gloss = handled(paint, color, gloss, crevice, tone, dust)
     height = paint.add(paint.times(grit, 0.55), paint.add(paint.times(scratch, -0.4), paint.times(worn, -0.5)))
     for image, low, high, side, *ink in marks:
         etched_ = paint.picture(image, low, high, side)
@@ -231,7 +248,7 @@ def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0
     return paint.finish(color, gloss, paint.between(worn, 0.0, 1.0, 0.16, 1.0), height, 0.05, soft)
 
 
-def polymer(name, tone=(0.02, 0.02, 0.0215), rough=0.52, grain=1.0, wear=1.0, marks=(), soft=0.8):
+def polymer(name, tone=(0.02, 0.02, 0.0215), rough=0.52, grain=1.0, wear=1.0, marks=(), soft=0.8, dust=0):
     paint = Paint(name)
     broad = paint.noise(paint.scaled(1, 1, 1), 30, 4)
     patchy = paint.noise(paint.scaled(1, 1, 1), 190, 5, 0.65)
@@ -244,6 +261,7 @@ def polymer(name, tone=(0.02, 0.02, 0.0215), rough=0.52, grain=1.0, wear=1.0, ma
     color = paint.mix(paint.times(nicks, 0.5), color, tuple(value * 4 for value in tone))
     color = paint.mix(paint.times(crevice, 0.55), color, (0.02, 0.016, 0.012))
     gloss = paint.add(paint.between(broad, 0.3, 0.7, rough - 0.05, rough + 0.06), paint.add(paint.times(rubbed, -0.14), paint.times(crevice, 0.2)))
+    color, gloss = handled(paint, color, gloss, crevice, tone, dust)
     height = paint.add(paint.times(pebble, 1.1 * grain), paint.times(nicks, -2.0))
     for image, low, high, side, *ink in marks:
         etched_ = paint.picture(image, low, high, side)
