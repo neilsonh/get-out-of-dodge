@@ -11,7 +11,7 @@ import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { eased } from './hold'
-import { wrap as around, type Gait } from './gait'
+import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
 import { refine } from './hands'
@@ -307,6 +307,7 @@ export class Person {
   private bent = new Map<THREE.Object3D, THREE.Quaternion>()
 
   gait: Gait | null = null
+  private flat: Record<'L' | 'R', { turn: THREE.Quaternion; toe: THREE.Vector3 }> | null = null
   private blend = { age: BLEND, over: false, off: new Map<THREE.Object3D, THREE.Quaternion>(), shown: new Map<THREE.Object3D, THREE.Quaternion>(), roots: new Map<THREE.Object3D, { base: THREE.Vector3; at: THREE.Vector3; off: THREE.Vector3 }>() }
 
   constructor(body: THREE.Object3D, clips: THREE.AnimationClip[]) {
@@ -570,31 +571,37 @@ export class Person {
     const facing = new THREE.Vector3(Math.sin(legs), 0, Math.cos(legs))
     const beside = new THREE.Vector3(facing.z, 0, -facing.x)
     const ready = Math.max(armed, guard)
-    const drop = (0.035 * armed + 0.07 * guard) * wide + 0.4 * squat + (gait ? gait.sink * gait.own + Math.max(-0.05, dip) * (1 - gait.own) : Math.max(-0.05, dip))
+    if (gait && this.move === 'idle' && this.blend.age >= BLEND) this.flat ??= this.flatten(legs)
+    const drop = -(gait?.rise ?? 0) + 0.05 * (gait?.aside ?? 0) + (0.035 * armed + 0.07 * guard) * wide + 0.4 * squat + (gait ? gait.sink * gait.own + Math.max(-0.05, dip) * (1 - gait.own) : Math.max(-0.05, dip))
     const turned = gait ? gait.counter(this.across('UpperArm') - legs, around(this.across('Thigh') - legs), armed) : 0
     const spread = Math.max(ready * wide, squat)
     feet[0].at.addScaledVector(facing, 0.15 * spread).addScaledVector(beside, 0.05 * spread)
     feet[1].at.addScaledVector(facing, -0.17 * spread).addScaledVector(beside, -0.07 * spread)
     feet[1].turn.premultiply(settle.setFromAxisAngle(SKY, -0.45 * spread))
     if (squat > 0.02) feet[1].at.y += 0.05 * squat
+    const blade = -1.12 * armed - 0.3 * guard + slash * 0.6
+    if (gait) {
+      const base = this.body.parent!.position
+      settle.setFromAxisAngle(SKY, ((-1.12 * armed - 0.3 * guard) / 3) * spread)
+      for (const { at, turn } of feet) {
+        at.sub(base).applyQuaternion(settle).add(base)
+        turn.premultiply(settle)
+      }
+    }
     const poles = gait ? this.tread(gait, feet, facing, beside, spread) : null
     this.body.position.set(0, -drop, 0)
     if (gait) this.weigh(gait, facing, beside)
     this.body.updateWorldMatrix(false, true)
     if (poles || drop > 0.001 || spread > 0.01) {
-      for (const { side, at, turn } of feet) {
+      this.planted = feet.map(({ side, at, turn }) => {
         const knee = facing.clone().addScaledVector(beside, side === 'L' ? 0.12 : -0.3)
         if (poles) knee.multiplyScalar(0.02 + 0.3 * spread).add(poles[side])
-        this.reach([`${side}Thigh`, `${side}Calf`, `${side}Foot`], at, knee)
-        const foot = this.bone(`${side}Foot`)
-        this.keep(foot)
-        foot.parent!.getWorldQuaternion(parent)
-        foot.quaternion.copy(parent.invert().multiply(turn))
-      }
+        return { side, at, turn, knee }
+      })
+      if (!gait) this.plant()
     }
     const ahead = new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
-    const blade = -1.12 * armed - 0.3 * guard + slash * 0.6
     const twist = Math.min(1.5, Math.max(-1.5, around(aim - legs) + blade)) + turned
     const tip = (0.1 * armed + 0.2 * guard + 0.3 * squat + pitch * 0.45 * armed - shove + breath * 0.006) / 3
     for (const name of ['Spine', 'Spine1', 'Spine2']) {
@@ -602,6 +609,10 @@ export class Person {
       this.swing(name, left, tip)
       this.swing(name, ahead, lean / 3)
       if (gait) this.tilt(name, gait, 0.22)
+    }
+    if (gait) {
+      this.body.updateWorldMatrix(false, true)
+      this.plant()
     }
     const look = pitch * (1 - 0.45 * armed) - 0.1 * armed - 0.2 * guard - 0.3 * squat + shove * 0.7
     for (const name of ['Neck', 'Head']) {
@@ -616,6 +627,18 @@ export class Person {
     }
     if (gait && Math.abs(gait.hit) > 0.002) this.flinch(new THREE.Vector3(gait.toward.x, 0, gait.toward.z), gait.hit, 1.3, 0.6)
     this.body.updateWorldMatrix(false, true)
+  }
+
+  private planted: { side: 'L' | 'R'; at: THREE.Vector3; turn: THREE.Quaternion; knee: THREE.Vector3 }[] = []
+
+  private plant() {
+    for (const { side, at, turn, knee } of this.planted) {
+      this.reach([`${side}Thigh`, `${side}Calf`, `${side}Foot`], at, knee)
+      const foot = this.bone(`${side}Foot`)
+      this.keep(foot)
+      foot.parent!.getWorldQuaternion(parent)
+      foot.quaternion.copy(parent.invert().multiply(turn))
+    }
   }
 
   private across(name: string) {
@@ -639,21 +662,60 @@ export class Person {
     this.swing('Spine', facing, -shift.side * 0.026)
   }
 
+  private flatten(legs: number) {
+    const back = new THREE.Quaternion().setFromAxisAngle(SKY, -legs)
+    const [L, R] = ['L', 'R'].map((side) => {
+      const [foot, toe] = ['Foot', 'Toe0'].map((name) => this.bone(side + name))
+      const at = foot.getWorldPosition(new THREE.Vector3())
+      return { turn: back.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion())), toe: toe.getWorldPosition(new THREE.Vector3()).sub(at).applyQuaternion(back) }
+    })
+    return { L, R }
+  }
+
+  private sidle(gait: Gait, side: 'L' | 'R', facing: THREE.Vector3, beside: THREE.Vector3, legs: number) {
+    const out = side === 'L' ? 1 : -1
+    const { travel } = gait
+    const way = new THREE.Vector3(travel.x, 0, travel.z)
+    const [back, across] = [Math.max(0, -way.dot(facing)), way.dot(beside)]
+    const { along, high, early } = stride(gait.phase + (side === 'L' ? 0 : 0.5), gait.speed)
+    const toe = way.multiplyScalar(along)
+      .addScaledVector(beside, out * (0.1 + 0.03 * back))
+      .addScaledVector(facing, 0.12 - 0.06 * back - out * across * 0.07)
+    const { x, y, z } = this.body.parent!.position
+    toe.add(new THREE.Vector3(x, y + TOE + high * (0.1 + 0.06 * back), z))
+    const planted = high ? 0 : 1
+    const bent = back * (planted ? 0.55 * Math.max(0, early * 2 - 1) - 0.12 * Math.max(0, 1 - early * 2) : -0.12 + 0.67 * early + 0.25 * high) + (1 - back) * 0.3 * high
+    const turn = new THREE.Quaternion().setFromAxisAngle(beside, bent).multiply(new THREE.Quaternion().setFromAxisAngle(SKY, legs))
+    const step = this.flat![side].toe.clone().applyQuaternion(turn)
+    return { at: toe.sub(step), step, turn: turn.multiply(this.flat![side].turn), pole: facing.clone().multiplyScalar(0.3).addScaledVector(beside, out * 0.05) }
+  }
+
   private tread(gait: Gait, feet: { side: 'L' | 'R'; at: THREE.Vector3; turn: THREE.Quaternion }[], facing: THREE.Vector3, beside: THREE.Vector3, spread: number) {
     const { x, y, z } = this.body.parent!.position
     const poles = {} as Record<'L' | 'R', THREE.Vector3>
     const legs = Math.atan2(facing.x, facing.z)
-    const goals = feet.map(({ side, at }, i) => {
+    const goals = feet.map(({ side, at, turn }, i) => {
       const [hip, knee, foot, toe] = ['Thigh', 'Calf', 'Foot', 'Toe0'].map((name) => this.bone(side + name).getWorldPosition(new THREE.Vector3()))
       const line = foot.clone().sub(hip).normalize()
       poles[side] = knee.sub(hip).addScaledVector(line, -knee.dot(line))
+      const step = toe.sub(foot)
+      if (gait.aside > 0.001 && this.flat) {
+        const plan = this.sidle(gait, side, facing, beside, legs)
+        at.lerp(plan.at, gait.aside)
+        turn.slerp(plan.turn, gait.aside)
+        step.lerp(plan.step, gait.aside)
+        poles[side].lerp(plan.pole, gait.aside)
+      }
+      const under = gait.ground(i, at.x + step.x, at.z + step.z, y)
+      at.y += under
       const tuck = gait.tuck * (i ? 0.2 : 0.3) + gait.bent
       at.y += tuck
       at.addScaledVector(facing, gait.tuck * (i ? -0.16 : 0.14))
       poles[side].addScaledVector(facing, gait.air * gait.still * 0.3).addScaledVector(SKY, gait.air * gait.still * 0.1)
-      toe.add(at).sub(foot)
-      return { x: toe.x - x, y: toe.y - y, z: toe.z - z, turn: legs, high: toe.y - y - TOE }
+      toe.copy(step).add(at)
+      return { x: toe.x - x, y: toe.y - y, z: toe.z - z, turn: legs, high: toe.y - y - TOE - under }
     }).map((goal) => ({ ...goal, x: goal.x + x, z: goal.z + z }))
+    gait.settle()
     gait.footing.step(goals, gait.delta, gait).forEach((off, i) => {
       const { at, turn } = feet[i]
       at.x -= goals[i].x
@@ -685,12 +747,20 @@ export class Person {
       for (const [bone, turn] of this.stood.arms) bone.quaternion.copy(turn)
       this.unslide()
       this.body.updateWorldMatrix(false, true)
+      this.replant()
     } else this.stood = { at: this.body.position.clone(), arms: ARMS.map((name) => this.bone(name)).map((bone) => [bone, bone.quaternion.clone()]) }
   }
 
   nudge(by: THREE.Vector3) {
     this.body.parent!.getWorldQuaternion(turned)
     this.body.position.add(by.applyQuaternion(turned.invert()))
+    this.body.updateWorldMatrix(false, true)
+    this.replant()
+  }
+
+  private replant() {
+    if (!this.gait || this.gait.own < 0.01) return
+    this.plant()
     this.body.updateWorldMatrix(false, true)
   }
 
@@ -1074,6 +1144,7 @@ export class Person {
     if (this.blend.over) for (const [bone, { base }] of this.blend.roots) bone.position.copy(base)
     this.blend.over = false
     this.unslide()
+    this.planted = []
     this.stood = null
   }
 
@@ -1092,9 +1163,12 @@ export class Person {
     }
     this.beat++
     const pace = paces.get(this.actions[move].getClip())
-    this.actions[move].timeScale = speed === undefined || !pace ? 1 : speed / pace
+    const action = this.actions[move]
+    action.timeScale = speed === undefined || !pace ? 1 : speed / pace
+    if (this.gait && move !== 'idle' && speed) action.timeScale += (action.getClip().duration / cycle(speed) - action.timeScale) * this.gait.aside
     this.restore()
     this.mixer.update(delta)
+    if (this.gait && move !== 'idle') this.gait.phase = action.time / action.getClip().duration
     if (!delta) this.blend.age = BLEND
     if (this.gait && this.blend.age < BLEND) this.meld(delta)
   }

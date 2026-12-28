@@ -11,10 +11,10 @@ registerHooks({
   },
 })
 
-const { Footing, Gait, Settle } = await import('./gait.ts')
+const { cycle, Footing, Gait, hips, pace, Settle } = await import('./gait.ts')
 
 const STEP = 1 / 60
-const still = { x: 0, z: 0, facing: 0, grounded: true, fall: 0, squat: 0, aim: 0, pitch: 0, locked: true, calm: 1, eyes: 0 }
+const still = { x: 0, z: 0, facing: 0, grounded: true, fall: 0, squat: 0, aim: 0, pitch: 0, locked: true, calm: 1, eyes: 0, y: 0, going: true }
 const stood = (turn: number) => [1, -1].map((side) => ({ x: Math.cos(turn) * 0.12 * side, y: 0, z: -Math.sin(turn) * 0.12 * side, turn, high: 0 }))
 
 test('feet stay put through a small turn and step round one at a time through a big one', () => {
@@ -96,4 +96,45 @@ test('aim follows at once, and only changing what it follows is smoothed', () =>
   let last = 0
   for (let i = 0; i < 60; i++) last = settle.step(2, false, STEP)
   assert.ok(Math.abs(last - 2) < 0.01)
+})
+
+test('a stepping foot stands still on the ground and lands without a jump at any speed', () => {
+  for (const speed of [1, 2.4, 5]) {
+    const rate = 1 / (60 * cycle(speed))
+    let last = pace(0, speed)
+    let planted = 0
+    for (let i = 1; i < 240; i++) {
+      const now = pace(i * rate, speed)
+      if (!now.high && !last.high) {
+        planted++
+        assert.ok(Math.abs(now.along - last.along + speed / 60) < 1e-6)
+      }
+      assert.ok(Math.abs(now.along - last.along) < speed / 20 + 0.02)
+      last = now
+    }
+    assert.ok(planted > 30)
+  }
+})
+
+test('hips turn part way into a side step and stay square going back', () => {
+  assert.equal(hips(0), 0)
+  assert.ok(Math.abs(hips(Math.PI)) < 1e-6)
+  assert.ok(hips(Math.PI / 2) > 0.5 && hips(Math.PI / 2) < 0.7)
+  for (let off = -3.1; off < 3.1; off += 0.01) {
+    assert.ok(Math.abs(hips(off + 0.01) - hips(off)) < 0.02)
+    assert.ok(Math.abs(hips(off) + hips(-off)) < 1e-9)
+  }
+})
+
+test('each foot finds its own ground, and a drop it cannot reach is left alone', () => {
+  const gait = new Gait()
+  gait.floor = (x) => (x > 0 ? 0.14 : x < -1 ? -3 : 0)
+  for (let i = 0; i < 60; i++) {
+    gait.update(STEP, { ...still, going: false })
+    gait.ground(0, 0.2, 0, 0)
+    gait.ground(1, -0.2, 0, 0)
+  }
+  assert.ok(Math.abs(gait.ground(0, 0.2, 0, 0) - 0.14) < 0.001)
+  assert.ok(Math.abs(gait.ground(1, -0.2, 0, 0)) < 0.001)
+  assert.ok(Math.abs(gait.ground(1, -2, 0, 0)) < 0.001)
 })

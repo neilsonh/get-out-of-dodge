@@ -174,6 +174,7 @@ export class Player {
     this.person = person
     this.body.add(person.body)
     person.gait = this.gait
+    this.gait.floor = (x, z) => ground.floor(x, z)
     this.ground = ground
     this.walls = walls
     this.limit = size / 2 - 5
@@ -295,7 +296,6 @@ export class Player {
     const locked = !pushing && (this.armed || this.aiming > 0)
     const aim = this.yaw + Math.PI
     let heading = this.body.rotation.y
-    let backward = false
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
     const speed = (this.low || this.sighting ? CREEP : pushing ? (this.chased ? CHASED : SPRINT) : WALK) * Math.min(1, amount || 1)
     this.breathe(pushing && this.chased, delta)
@@ -308,8 +308,7 @@ export class Player {
       heading = Math.atan2(dx, dz)
       if (locked) {
         const off = wrap(heading - aim)
-        backward = Math.abs(off) > 1.75
-        heading = aim + wrap(backward ? off + Math.PI : off) * 0.85
+        heading = aim + wrap(Math.abs(off) > 1.75 ? off + Math.PI : off) * 0.85
       }
       this.turning = false
     } else if (locked) {
@@ -338,7 +337,7 @@ export class Player {
     const pace = amount ? speed : stepping ? 1 : 0
     this.stride(pace, delta, grounded)
     this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift })
-    this.person.update(delta, !amount ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', amount ? Math.max(rush, speed * 0.25) * (grounded ? 1 : 0.35) * (backward ? -1 : 1) : undefined)
+    this.person.update(delta, !amount ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', amount ? Math.max(rush, speed * 0.25) * (grounded ? 1 : 0.35) : undefined)
     this.hold += (Number(locked && this.armed) - this.hold) * Math.min(1, delta * 14)
     this.held += (this.hold - this.held) * Math.min(1, delta * 15)
     this.sighted += (Number(this.aiming > 0) - this.sighted) * Math.min(1, delta * 14)
@@ -359,6 +358,8 @@ export class Player {
       pitch: locked ? Math.min(0.9, Math.max(-0.7, this.pitch)) : 0.05,
       calm: (1 - this.zoom) * (1 - 0.5 * this.held),
       eyes: this.eyes,
+      y: this.position.y,
+      going: amount > 0,
     })
     this.person.stand({
       aim: this.gait.aim,

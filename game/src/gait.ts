@@ -15,6 +15,30 @@ const smooth = (from: number, to: number, value: number) => {
 }
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
+const HIPS: [number, number][] = [[0, 0], [0.8, 0.7], [1.57, 0.6], [1.95, 0], [2.36, -0.5], [Math.PI, 0]]
+
+export function hips(off: number) {
+  const far = Math.abs(off)
+  const next = Math.max(1, HIPS.findIndex(([at]) => at >= far - 1e-6))
+  const [[a, from], [b, to]] = [HIPS[next - 1], HIPS[next]]
+  return Math.sign(off) * (from + ((to - from) * (far - a)) / (b - a))
+}
+
+const UNDER = 0.47
+const SPAN = 0.62
+
+export const cycle = (speed: number) => 0.62 - 0.036 * Math.min(6, speed)
+
+export function pace(phase: number, speed: number) {
+  const span = Math.min(SPAN, speed * cycle(speed) * 0.6)
+  const down = span / Math.max(0.01, speed * cycle(speed))
+  const at = phase - UNDER - Math.floor(phase - UNDER + 0.5)
+  if (Math.abs(at) <= down / 2) return { along: (-at / down) * span, high: 0, early: 0.5 - at / down }
+  const swing = ((at > 0 ? at : at + 1) - down / 2) / (1 - down)
+  const ease = smooth(0, 1, swing) - swing * (1 - swing) * (1 - 2 * swing)
+  return { along: (ease - 0.5) * span, high: Math.sin(Math.PI * swing), early: swing }
+}
+
 export class Settle {
   private spring: Spring
   private last = 0
@@ -145,12 +169,18 @@ export interface Going {
   locked: boolean
   calm: number
   eyes: number
+  y: number
+  going: boolean
 }
 
 export class Gait {
   readonly footing = new Footing()
   private slow = { x: 0, z: 0 }
-  private springs = { x: new Spring(10, 0.8), z: new Spring(10, 0.8), sink: new Spring(14, 0.62), squat: new Spring(26, 1), hips: new Spring(28, 1), chest: new Spring(24, 1), hit: new Spring(13, 0.5), air: new Spring(16, 1), loose: new Spring(15, 0.9) }
+  private springs = { x: new Spring(10, 0.8), z: new Spring(10, 0.8), sink: new Spring(14, 0.62), squat: new Spring(26, 1), hips: new Spring(28, 1), chest: new Spring(24, 1), hit: new Spring(13, 0.5), air: new Spring(16, 1), loose: new Spring(15, 0.9), aside: new Spring(20, 1), tx: new Spring(18, 1), tz: new Spring(18, 1), rise: new Spring(13, 1), low: new Spring(16, 1) }
+  private stood: number | null = null
+  private under = [0, 0]
+  floor: ((x: number, z: number) => number) | null = null
+  phase = 0
   private wasGrounded = true
   private fell = 0
   private clock = 0
@@ -183,6 +213,20 @@ export class Gait {
   get loose() { return Math.max(0, this.springs.loose.value) * this.own }
   get bent() { return this.air * BENT }
   get hit() { return Math.min(1, Math.max(-0.4, this.springs.hit.value)) * this.own }
+  get aside() { return Math.min(1, Math.max(0, this.springs.aside.value)) * (1 - this.air) }
+  get travel() { return { x: this.springs.tx.value, z: this.springs.tz.value } }
+  get rise() { return (this.springs.rise.value - this.springs.low.value) * this.own }
+
+  ground(side: number, x: number, z: number, y: number) {
+    const off = this.grounded && this.floor ? this.floor(x, z) - y : 0
+    this.under[side] += ((Math.abs(off) < 0.3 ? off : 0) - this.under[side]) * (1 - Math.exp(-this.delta * 22))
+    return this.under[side]
+  }
+
+  settle() {
+    this.springs.low.step(this.delta, Math.max(0, -Math.min(...this.under)) * 0.85)
+  }
+
   get still() { return 1 - smooth(1, 5, this.brisk) }
   get tuck() { return this.air * (0.25 + 0.75 * this.still) * (1 - Math.min(1, Math.abs(this.fall) / 9)) }
   get shift() {
@@ -208,10 +252,26 @@ export class Gait {
     this.calm = now.calm
     this.own = 1 - now.eyes
     this.low = now.squat
+    const climbed = this.stood === null ? 0 : now.y - this.stood
+    this.stood = now.grounded ? now.y : null
+    if (Math.abs(climbed) > 0.025 && Math.abs(climbed) < 0.4) springs.rise.value -= climbed
+    springs.rise.step(delta)
+    const way = Math.atan2(now.x, now.z)
+    const off = this.speed > 0.3 ? wrap(way - now.aim) : 0
+    const across = now.locked && now.going ? smooth(0.95, 1.4, Math.abs(off)) : 0
+    const heading = { x: this.speed > 0.3 ? now.x / this.speed : 0, z: this.speed > 0.3 ? now.z / this.speed : 0 }
+    if (this.brisk < 0.4) {
+      springs.tx.value = heading.x
+      springs.tz.value = heading.z
+    }
+    springs.aside.step(delta, across)
+    springs.tx.step(delta, heading.x)
+    springs.tz.step(delta, heading.z)
+    const legs = now.facing + wrap(now.aim + hips(off) - now.facing) * across
     const share = 1 - Math.exp(-delta * 4.5)
     slow.x += (now.x - slow.x) * share
     slow.z += (now.z - slow.z) * share
-    const steady = 0.004 * smooth(4, 9, this.speed)
+    const steady = 0.004 * smooth(4, 9, this.speed) * (1 - this.aside)
     springs.x.step(delta, (now.x - slow.x) * LEAN + now.x * steady)
     springs.z.step(delta, (now.z - slow.z) * LEAN + now.z * steady)
     if (now.grounded && !this.wasGrounded) {
@@ -226,9 +286,10 @@ export class Gait {
     springs.air.step(delta, Number(!now.grounded))
     springs.hit.step(delta)
     springs.loose.step(delta, this.air * 0.4 + Math.max(0, this.sink))
-    for (const spring of [springs.hips, springs.chest]) spring.value = this.fresh ? now.facing : now.facing + wrap(spring.value - now.facing)
+    springs.hips.value = this.fresh ? legs : legs + wrap(springs.hips.value - legs)
+    springs.chest.value = this.fresh ? now.facing : now.facing + wrap(springs.chest.value - now.facing)
     this.fresh = false
-    this.lag = springs.hips.step(delta, now.facing) - now.facing
+    this.lag = springs.hips.step(delta, legs) - now.facing
     const chest = springs.chest.step(delta, now.facing)
     this.aim = this.chest.step(now.locked ? now.aim : chest, now.locked, delta)
     this.pitch = this.gaze.step(now.pitch, now.locked, delta)

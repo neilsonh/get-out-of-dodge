@@ -295,6 +295,8 @@ export class Game {
   private queue = 0
   private spent = true
   private rush = 0
+  private hurry = 0
+  private dash = 0
   private weight = new Weight()
   private risen = 0
   private lowered = 1
@@ -1516,6 +1518,8 @@ export class Game {
     this.eager += (Number(lifted) - this.eager) * pace
     this.ready += (this.eager - this.ready) * pace
     this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
+    this.hurry += (Number(runner.moving && !this.loading) - this.hurry) * Math.min(1, delta * 12)
+    this.dash += (this.hurry - this.dash) * Math.min(1, delta * 14)
     const [next, raise] = drawing({ raise: this.raise, change: this.drawn !== null && held !== null && this.drawn !== held, busy: this.meal !== null, delta })
     if (next || this.drawn === null || held === null) this.drawn = held
     this.raise = this.swing > 0 ? DRAWN : raise
@@ -2364,6 +2368,7 @@ export class Game {
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
     const base = person.shoulder('R', new THREE.Vector3())
     const eyes = player.eyes
+    const rush = this.dash + (this.rush - this.dash) * eyes
     person.eye = eyes > 0 ? { at: camera.position.clone(), share: eyes } : null
     if (seen && eyes < 0.4) this.sling(person)
     for (const [name, { body }] of Object.entries(this.heavies)) body.visible = swinging && seen && name === melee
@@ -2442,7 +2447,7 @@ export class Game {
     const racked = this.loading?.job.racks === 'R' ? between(this.loading.plan.right, this.loading.clock) : null
     weight.step(this.lapse, racked && racked.from !== 'home' ? racked : handled, player.zoom)
     const { drift } = weight
-    const sprint = this.rush * gait
+    const sprint = rush * gait
     const pocket = base.clone().addScaledVector(ahead, 0.1).addScaledVector(left, 0.02)
     const right = new THREE.Vector3().crossVectors(this.ray, up).normalize()
     const over = new THREE.Vector3().crossVectors(right, this.ray)
@@ -2451,7 +2456,7 @@ export class Game {
     const port = ahead.clone().multiplyScalar(0.5).addScaledVector(left, 0.75).addScaledVector(up, long ? 0.42 : 0.1).normalize()
     if (busy && tilt) calm.lerp(ahead.clone().multiplyScalar(tilt > 0 ? 0.42 : 0.36).addScaledVector(left, tilt > 0 ? 0.12 : -0.92).addScaledVector(up, tilt > 0 ? 0.9 : 0.1).normalize(), busy).normalize()
     else if (busy) calm.lerp(ahead.clone().addScaledVector(left, flat ? 0.05 : 0.3).addScaledVector(up, flat ? -0.1 : 0.2).normalize(), busy).normalize()
-    const toward = calm.lerp(this.ray, this.ready).lerp(port, this.rush).normalize()
+    const toward = calm.lerp(this.ray, this.ready).lerp(port, rush).normalize()
     toward.addScaledVector(up, -draw * 0.9).normalize()
     const chin = person.bone('Head').getWorldPosition(new THREE.Vector3())
     const shouldered = pocket.clone().addScaledVector(toward, butt).addScaledVector(up, long ? 0.045 * this.ready : 0)
@@ -2460,22 +2465,22 @@ export class Game {
     const at = long ? shouldered : tucked.lerp(pushed, this.ready)
     const across = base.clone().addScaledVector(ahead, 0.24).addScaledVector(left, 0.06).addScaledVector(up, -0.27)
     if (tilt) at.lerp(base.clone().addScaledVector(ahead, tilt > 0 ? 0.36 : 0.44).addScaledVector(left, tilt > 0 ? 0.12 : 0.02).addScaledVector(up, tilt > 0 ? -0.36 : -0.32), busy)
-    at.lerp(across, this.rush)
+    at.lerp(across, rush)
     at.addScaledVector(right, stepSide * 0.014 * gait * hush + airSide * 0.002).addScaledVector(over, stepLift * 0.016 * gait * hush + airLift * 0.0025 - draw * 0.14)
     if (eyes > 0.01) {
       const zoom = player.zoom * (1 - busy)
       const mix = (hip: number, sights: number) => hip + (sights - hip) * zoom
       const near = camera.position.clone()
-        .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - this.rush * 0.06 + busy * (long ? 0.05 : 0.04))
-        .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - this.rush * 0.03)
-        .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - this.rush * 0.05 + feel.dip * 0.25)
+        .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04))
+        .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03)
+        .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 + feel.dip * 0.25)
       if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? -0.06 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? -0.02 : 0.32)).addScaledVector(over, busy * (tilt > 0 ? -0.24 : -0.1))
       at.lerp(near, eyes)
-      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : 0)).addScaledVector(over, busy * (tilt > 0 ? 0.55 : tilt < 0 ? -0.2 : 0)).addScaledVector(right, busy * (tilt < 0 ? 1.3 : 0)).addScaledVector(right, -busy * 0.3 - this.rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - this.rush * 0.12).normalize()
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : 0)).addScaledVector(over, busy * (tilt > 0 ? 0.55 : tilt < 0 ? -0.2 : 0)).addScaledVector(right, busy * (tilt < 0 ? 1.3 : 0)).addScaledVector(right, -busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
       toward.lerp(facing, eyes).normalize()
     }
     const loose = 1 - player.zoom * 0.7
-    const calmed = (1 - player.zoom * 0.9) * (1 - this.rush)
+    const calmed = (1 - player.zoom * 0.9) * (1 - rush)
     toward.addScaledVector(right, drift.side * 0.0055 * calmed + stepSide * (0.01 * gait * hush + 0.034 * sprint)).addScaledVector(over, drift.lift * 0.0045 * calmed + stepLift * 0.012 * gait * hush + weight.tip * loose)
     at.addScaledVector(right, drift.side * 0.0016 * calmed + stepSide * 0.016 * sprint).addScaledVector(over, drift.lift * 0.0014 * calmed + stepLift * 0.014 * sprint + weight.lift).addScaledVector(this.ray, -weight.shove)
     toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
@@ -2485,7 +2490,7 @@ export class Game {
     person.squeeze += (pulled - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, sighted: eyes * Math.max(player.zoom * (1 - busy), busy) })
+    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, sighted: eyes * Math.max(player.zoom * (1 - busy), busy) })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     this.pass(person, false, ahead, left)
