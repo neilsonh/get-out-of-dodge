@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dipped, drawing, STOWED, stowing } from './draw.ts'
+import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw.ts'
 
 const STEP = 1 / 60
 
@@ -31,8 +31,14 @@ test('the gun drops before a swing and the blade is up well before it lands', ()
   const frames = [0, 1, 2, 3, 4].map((frame) => stowing(frame * STEP))
   frames.slice(1).forEach((shown, i) => assert.ok(shown < frames[i]))
   assert.deepEqual([frames[0], Math.abs(Number(frames[4].toFixed(6)))], [1, 0])
-  assert.equal(dipped(STOWED, 1), 1)
+  assert.ok(dipped(STOWED, 1) > 0.6)
   assert.equal(dipped(0.14, 1), 0)
   assert.equal(dipped(0.5, 0), 1)
-  assert.equal(dipped(0.4, 0.1), 0)
+  assert.equal(dipped(0.4, 0.15), 0)
+})
+
+test('the gun starts back up as the blade leaves and is up as soon as before', () => {
+  assert.ok(dipped(0.5, BACK) > 0.35)
+  assert.deepEqual([returned(BACK, DRAWN), returned(0, 1)], [0, 1])
+  assert.ok(returned(0, DRAWN) > 0.1)
 })
