@@ -100,7 +100,7 @@ function post(top: THREE.Vector3, bottom: THREE.Vector3) {
   return new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), front, down).setPosition(top.clone().lerp(bottom, 0.5))
 }
 
-export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: number, trigger?: THREE.Vector3): Hold {
+export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: number, trigger?: THREE.Vector3, drop = 0): Hold {
   const out = side === 'L' ? 1 : -1
   const solid = solidOf(body, new THREE.Vector3(0, y + 0.01, z + 0.025))
   const [upper, lower] = [y + 0.014, y - 0.016].map((height) => cut(body, 'y', height, z - 0.036, z + 0.036))
@@ -108,8 +108,8 @@ export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: numb
     const [a, b] = [span(upper), span(lower)]
     const frame = post(new THREE.Vector3(0, y + 0.014, (a.low + a.high) / 2), new THREE.Vector3(0, y - 0.016, (b.low + b.high) / 2))
     const section = { y: 0, wide: (a.wide + b.wide) / 2, tall: (a.high - a.low + b.high - b.low) / 4 }
-    const palm = new THREE.Vector3().setFromMatrixPosition(frame).add(new THREE.Vector3(out * (section.wide + THICK - 0.003), 0.009, -0.018))
-    return { frame, section, solid, palm, along: aim(out * 0.2, -0.16, 0.97), across: aim(0, 1, 0.16), thumb: new THREE.Vector3(-out * (section.wide + PAD + 0.002), 0.012, -0.012), trigger }
+    const palm = new THREE.Vector3().setFromMatrixPosition(frame).add(new THREE.Vector3(out * (section.wide + THICK - 0.003), 0.009 - drop, -0.018))
+    return { frame, section, solid, palm, along: aim(out * 0.2, -0.16, 0.97), across: aim(0, 1, 0.16), thumb: new THREE.Vector3(-out * (section.wide + PAD + 0.002), 0.012 - drop, -0.012), trigger }
   }
   const ahead = Math.max(0, Math.min(0.03, ((trigger?.z ?? 0.026) - 0.026) * 0.4))
   const [near, far] = [-0.045, -0.1].map((at) => {
@@ -397,6 +397,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     if (solid) lay(chain, i + 1)
     else close(chain)
   })
+  const side = Math.sign(fingers[3][0].bone.position.z - fingers[0][0].bone.position.z)
   const [base, middle, last] = thumb
   const pose = ([bend, spread, fold]: Thumb) => {
     place(base, bend, spread, start, frames[1])
@@ -432,7 +433,6 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
       place(second, fold, 0, frames[1], frames[2])
       place(third, fold * 0.7, 0, frames[2], frames[3])
     }
-    const side = Math.sign(-rest.x)
     const chain = fingers[0]
     const clash = () => (solid ? [1, 2, 3].reduce((sum, i) => sum + Math.max(0, -gap(frames[i], i < 3 ? chain[i].bone.position.x : end(1) * 0.8, FLESH[1][i - 1] * 0.85)), 0) : 0)
     const miss = (at: Thumb) => {
@@ -469,9 +469,8 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
         list.push([spot.x, spot.y, spot.z, FLESH[digit][joint]])
       }
     }))
-    const flip = Math.sign(fingers[3][0].bone.position.z - fingers[0][0].bone.position.z)
     for (const [x, y, z] of ROOTS) for (const share of [0.1, 0.4, 0.7, 1]) {
-      spot.set(x * share, y * share + 0.4, z * flip * (0.5 + share * 0.5)).applyMatrix4(hand.matrixWorld).applyMatrix4(back)
+      spot.set(x * share, y * share + 0.4, z * side * (0.5 + share * 0.5)).applyMatrix4(hand.matrixWorld).applyMatrix4(back)
       list.push([spot.x, spot.y, spot.z, KNUCKLE])
     }
     beads.set(held, list)
