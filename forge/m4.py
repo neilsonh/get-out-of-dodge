@@ -15,8 +15,8 @@ DOT = 106
 
 pack.clear()
 left = etched('left', [('M4A1 CARBINE', 104, 22, 4.4), ('CAL. 5.56 MM', 104, 15.6, 3.6), ('W 218407', 104, 9.4, 3.8), ('SAFE', 26, 31.6, 2.8), ('SEMI', 3, 34.4, 2.8), ('AUTO', -20, 31.6, 2.8)], (-30, 0), (140, 40), 1)
-shell = enamel('shell', (0.05, 0.051, 0.053), rough=0.5, wear=1.2, marks=(left,))
-dark = steel('dark', (0.075, 0.078, 0.086), rough=0.38, wear=1.0)
+shell = enamel('shell', (0.068, 0.069, 0.071), rough=0.5, wear=1.2, marks=(left,))
+dark = steel('dark', (0.08, 0.08, 0.081), rough=0.38, wear=1.0)
 tube = steel('tube', (0.095, 0.098, 0.106), rough=0.42, wear=0.8, soft=0.4)
 bright = steel('bright', (0.36, 0.355, 0.345), bare=(0.55, 0.54, 0.52), rough=0.27, wear=0.6, warm=(0.25, 0.23, 0.2))
 tin = steel('tin', (0.19, 0.195, 0.2), rough=0.46, wear=1.0, warm=(0.16, 0.155, 0.145))

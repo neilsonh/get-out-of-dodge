@@ -18,11 +18,11 @@ ROUND = 110
 pack.clear()
 left = etched('left', [('MACHINE GUN, 7.62-MM, M60', -28, 47, 5.4), ('NO. 184706', -28, 39.6, 5)], (-104, 24), (100, 72), 1)
 label = etched('label', [('100 CARTRIDGES', 108, -22, 9.5), ('7.62 MM NATO', 108, -37, 9.5), ('BALL M80', 108, -52, 9.5)], (50, -80), (166, 10), 1)
-shell = enamel('shell', (0.034, 0.036, 0.038), rough=0.47, wear=1.1, marks=(left,))
-dark = enamel('dark', (0.022, 0.023, 0.025), rough=0.4, wear=1.1)
-plastic = polymer('plastic', (0.02, 0.0198, 0.02), rough=0.48)
+shell = enamel('shell', (0.074, 0.079, 0.069), rough=0.47, wear=1.1, marks=(left,))
+dark = enamel('dark', (0.045, 0.047, 0.043), rough=0.4, wear=1.1)
+plastic = polymer('plastic', (0.032, 0.032, 0.031), rough=0.48)
 rubber = polymer('rubber', (0.014, 0.0135, 0.0135), rough=0.72, grain=0.6, wear=0.5)
-barrel_ = steel('barrel', (0.105, 0.107, 0.115), rough=0.34, wear=0.9, soft=0.4)
+barrel_ = steel('barrel', (0.112, 0.113, 0.108), rough=0.34, wear=0.9, soft=0.4)
 bright = steel('bright', (0.33, 0.325, 0.315), bare=(0.52, 0.51, 0.49), rough=0.28, wear=0.7, warm=(0.22, 0.2, 0.18))
 olive = enamel('olive', (0.058, 0.064, 0.03), rough=0.52, wear=1.2, under=(0.3, 0.29, 0.27), marks=((*label, (0.62, 0.46, 0.08)),))
 brass = plain('brass', (0.62, 0.40, 0.13), 0.26, 1.0)
@@ -132,12 +132,16 @@ def lid():
         return [(x, y, z) for y, z in [(-y, z) for y, z in half[::-1]] + half]
     bridge(mesh, [shape(-68, 17, 74, 10), shape(-66, 18, 75, 11), shape(-20, 19, 80, 12), shape(40, 21.4, 85, 13), shape(150, 21.4, 85, 13), shape(166, 20, 80, 12), shape(170, 18, 76, 11)])
     cover = place('cover', mesh, SHELL)
+    cut(cover, slab('tray', [(-52, 67), (152, 67), (152, 78, 2), (-52, 78, 2)], -14, 14, DARK, 0))
+    arm = run('arm', [(-3.4, 74, 1), (3.4, 74, 1), (3.4, 77.6, 1), (-3.4, 77.6, 1)], -48, 118, BRIGHT, 0.8, 2)
+    pawls = [slab('pawl', [(120, 74.4, 1), (146, 74.4, 1), (146, 77.6, 1), (120, 77.6, 1)], y - 3.4, y + 3.4, BRIGHT, 1, 2) for y in (-8, 0, 8)]
+    pin = lathe('pin', [(-13, 1.8), (13, 1.8)], BRIGHT, z=75.6, axis='Y', at=-36, sides=14)
     ribs = [slab('rib', [(56, z, 1), (146, z, 1), (146, z + 4, 1), (56, z + 4, 1)], y - 2, y + 2, SHELL, 1.3, 2) for y, z in ((-7.6, 92.6), (0, 92.6), (7.6, 92.6))]
     panel = slab('panel', [(-50, 77.4, 2), (24, 83.6, 2), (24, 90, 2), (-50, 85.6, 2)], -9, 9, SHELL, 1.4, 2)
     cap = slab('cap', [(66, 72), (154, 72), (154, 82, 3), (66, 82, 3)], 19, 31, SHELL, 1.4, 2)
     latch = slab('latch', [(-64, 75, 3), (-42, 75, 3), (-42, 83, 3), (-64, 83, 3)], -25, -16, DARK, 1.6, 2)
     hinge = lathe('hinge', [(-23, 3), (-22.4, 4.4), (22.4, 4.4), (23, 3)], DARK, z=74, axis='Y', at=166, sides=20)
-    return [cover, *ribs, panel, cap, latch, hinge, *[rivet('rivet', x, 80, -1, 20.6, 2, SHELL, 0.8) for x in (62, 104, 136)]]
+    return [cover, arm, *pawls, pin, *ribs, panel, cap, latch, hinge, *[rivet('rivet', x, 80, -1, 20.6, 2, SHELL, 0.8) for x in (62, 104, 136)]]
 
 
 def handle():
