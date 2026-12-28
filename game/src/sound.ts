@@ -206,7 +206,7 @@ const VOICE: Record<Voice, { crack: number; body: number; tone: number; deep: nu
   rocket: { crack: 0.7, body: 1.2, tone: 1500, deep: 1, long: 0.7, echo: 1.6, low: 120 },
 }
 const RECORDED: Partial<Record<Gun, [clip: string, rate: number]>> = {
-  m1911: ['m1911', 1], glock: ['ppq', 1], beretta: ['bersa', 0.97], python: ['revolver', 0.9], eagle: ['revolver', 0.76],
+  m1911: ['m1911', 1], p38: ['ppq', 0.93], glock: ['ppq', 1], beretta: ['bersa', 0.97], python: ['revolver', 0.9], eagle: ['revolver', 0.76],
   uzi: ['smg', 0.94], mp40: ['smg', 1], thompson: ['m1911', 0.93], mp5: ['smg', 1.12], ppsh: ['ppsh', 1],
   coach: ['nova', 0.9], trench: ['model12', 1], aa12: ['mossberg', 1],
   kar98: ['mosin', 1], winchester: ['lever', 1], garand: ['springfield', 1], stg44: ['sks', 1.06], ak47: ['ak47', 1], m4: ['ar15', 1], aug: ['savage', 1],

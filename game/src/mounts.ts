@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { casting } from './arsenal/forge'
 import { missile, ODDITIES } from './arsenal/oddities'
 import { dress } from './arsenal/smith'
 import type { Hold } from './fingers'
@@ -22,7 +23,7 @@ export function prop(kind: Odd | Heavy): Prop {
   const known = props.get(kind)
   if (known) return known
   dress()
-  const body = new THREE.Group().add(ODDITIES[kind]())
+  const body = new THREE.Group().add(casting(kind) ?? ODDITIES[kind]())
   body.updateMatrixWorld(true)
   const made: Prop = {
     body,
