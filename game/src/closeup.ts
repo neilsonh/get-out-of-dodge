@@ -8,6 +8,7 @@ const SIDE = 2048
 export const closeup = {
   closeDepth: { value: null as THREE.Texture | null },
   closeMatrix: { value: new THREE.Matrix4() },
+  dusk: { value: 0 },
 }
 
 const SHADE = `varying vec4 vClose;

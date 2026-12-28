@@ -18,10 +18,10 @@ DRUM = (76, 4)
 
 pack.clear()
 left = etched('left', [('MG 42', -46, 45, 8), ('4 7 1 9  c', 10, 45, 6.4), ('1944', 58, 45, 6.4)], (-96, 24), (110, 76), 1)
-shell = enamel('shell', (0.036, 0.037, 0.038), rough=0.45, wear=1.25, marks=(left,))
-dark = enamel('dark', (0.021, 0.022, 0.024), rough=0.4, wear=1.1)
+shell = enamel('shell', (0.084, 0.083, 0.079), rough=0.45, wear=1.25, marks=(left,))
+dark = enamel('dark', (0.048, 0.048, 0.047), rough=0.4, wear=1.1)
 bakelite = polymer('bakelite', (0.05, 0.02, 0.011), rough=0.34, grain=0.25, wear=0.8)
-barrel_ = steel('barrel', (0.13, 0.133, 0.142), rough=0.32, wear=0.9, soft=0.4)
+barrel_ = steel('barrel', (0.135, 0.133, 0.128), rough=0.32, wear=0.9, soft=0.4)
 bright = steel('bright', (0.33, 0.325, 0.315), bare=(0.52, 0.51, 0.49), rough=0.28, wear=0.7, warm=(0.22, 0.2, 0.18))
 field = enamel('field', (0.05, 0.056, 0.05), rough=0.5, wear=1.4, under=(0.32, 0.31, 0.29))
 wood = laminate('wood')
@@ -132,13 +132,17 @@ def lid():
         return [(x, y, z) for y, z in [(-y, z) for y, z in half[::-1]] + half]
     bridge(mesh, [shape(-84, 15, 78, 9), shape(-82, 16, 79, 10), shape(-40, 17.4, 80.6, 12), shape(34, 19, 82, 13.4), shape(142, 19, 82, 13.4), shape(156, 18, 80, 12), shape(160, 16, 78.4, 10)])
     cover = place('cover', mesh, SHELL)
+    cut(cover, slab('tray', [(-68, 71), (142, 71), (142, 82, 2), (-68, 82, 2)], -13, 13, DARK, 0))
+    arm = run('arm', [(-3.4, 78, 1), (3.4, 78, 1), (3.4, 81.6, 1), (-3.4, 81.6, 1)], -64, 108, BRIGHT, 0.8, 2)
+    pawls = [slab('pawl', [(110, 78.4, 1), (136, 78.4, 1), (136, 81.6, 1), (110, 81.6, 1)], y - 3.4, y + 3.4, BRIGHT, 1, 2) for y in (-8, 0, 8)]
+    pin = lathe('pin', [(-12, 1.8), (12, 1.8)], BRIGHT, z=79.6, axis='Y', at=-52, sides=14)
     ribs = [slab('rib', [(-60, 90.4, 1), (140, 91.4, 1), (140, 95.4, 1), (-60, 93.4, 1)], y - 2, y + 2, SHELL, 1.4, 3) for y in (-7, 7)]
     bump = slab('bump', [(48, 90), (132, 90), (126, 98, 4), (56, 98, 4)], -3.4, 3.4, SHELL, 1.6, 3)
     wing = slab('wing', [(62, 76), (152, 76), (152, 84, 3), (62, 84, 3)], 17, 30, SHELL, 1.4, 2)
     latch = slab('latch', [(-82, 88, 3), (-58, 90, 3), (-58, 97, 3), (-80, 97, 3)], -8, 8, DARK, 1.6, 2)
     cut(latch, *[block('line', (x, x + 1.6), (-12, 12), (95.6, 100), DARK, 0) for x in range(-78, -60, 4)])
     hinge = lathe('hinge', [(-20, 3), (-19.4, 4.4), (19.4, 4.4), (20, 3)], DARK, z=76, axis='Y', at=156, sides=20)
-    return [cover, *ribs, bump, wing, latch, hinge, *[rivet('rivet', x, 80, way, 18.4, 2.1, SHELL, 0.8) for x in (44, 92, 138) for way in (-1, 1)]]
+    return [cover, arm, *pawls, pin, *ribs, bump, wing, latch, hinge, *[rivet('rivet', x, 80, way, 18.4, 2.1, SHELL, 0.8) for x in (44, 92, 138) for way in (-1, 1)]]
 
 
 def handle():
@@ -210,4 +214,4 @@ marks = {
 }
 notes = {'style': 'gas', 'long': True, 'stroke': 74 * MM, 'pull': 'R'}
 facts = {'held': [20, -52, 134, 60, 109]}
-work('mg42', made, paints, marks, notes, {'trigger': (38 * MM, 0, 15 * MM), 'lid': (156 * MM, 0, 76 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.85}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'lid': ('body',), 'mag': ('rounds',)}, facts)
+work('mg42', made, paints, marks, notes, {'trigger': (38 * MM, 0, 15 * MM), 'lid': (156 * MM, 0, 76 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.85}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'mag': ('rounds',)}, facts)

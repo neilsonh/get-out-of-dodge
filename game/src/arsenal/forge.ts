@@ -13,6 +13,10 @@ const PORTRAITS = import.meta.glob('./forged/*.webp', { query: '?url', import: '
 const WAIT = 20000
 const MAPS = [['map', 'color'], ['normalMap', 'normal'], ['roughnessMap', 'surface']] as const satisfies [keyof THREE.MeshStandardMaterial, Kind][]
 
+const MOONLIT = `#include <map_fragment>
+  float dim = dusk * (1.0 - smoothstep(0.04, 0.3, dot(diffuseColor.rgb, vec3(0.3333))));
+  diffuseColor.rgb *= 1.0 + dim * vec3(1.25, 1.07, 0.77);`
+
 type Coat = THREE.MeshStandardMaterial
 
 const loader = new GLTFLoader()
@@ -27,7 +31,9 @@ export const heavy = () => [...coats.values()].flatMap((coat) => MAPS.map(([slot
 function coated() {
   const [map, normalMap, surface] = MAPS.map(([, kind]) => sheet(kind))
   const coat = crisp(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: surface, metalnessMap: surface, aoMap: surface, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide }))
-  return settle(coat, 'forged')
+  return settle(coat, 'forged', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float dusk;\nvoid main() {').replace('#include <map_fragment>', MOONLIT)
+  })
 }
 
 async function dress(coat: Coat, from: Coat) {

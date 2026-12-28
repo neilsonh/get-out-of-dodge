@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Closeup } from './closeup'
+import { Closeup, closeup } from './closeup'
 import { Finish } from './finish'
 import { paintSky, type Weather } from './sky'
 import type { Horizon } from './horizon'
@@ -55,6 +55,7 @@ export class Look {
     const sky = (this.skies[night ? 1 : 0] ??= paintSky(this.renderer, night ? NIGHT : DAY, this.offset))
     this.scene.background = this.scene.environment = sky
     this.finish.glow = night ? 0.6 : 0.42
+    closeup.dusk.value = Number(night)
     this.scene.environmentIntensity = night ? 1.5 : 0.75
     this.scene.fog = new THREE.Fog(night ? '#222b40' : '#c6bca6', night ? 60 : 90, night ? 500 : this.horizon ? 4200 : 950)
     this.horizon?.set(night ? '#1c2336' : '#aeb2b0', night ? 0.8 : 0.16, night ? '#39435c' : '#ffe9cc')
