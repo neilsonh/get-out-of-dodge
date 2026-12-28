@@ -507,8 +507,8 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     } else point(pulled)
   }
   hand.updateWorldMatrix(false, true)
-  if (solid && trigger && whole && !beads.has(held)) {
-    const back = body.matrixWorld.clone().invert()
+  if (solid && trigger && whole && fit && !strain && !beads.has(held)) {
+    const back = fit.hand.clone().scale(hand.getWorldScale(new THREE.Vector3())).multiply(hand.matrixWorld.clone().invert())
     const list: Bead[] = []
     ;[thumb, ...fingers.slice(1)].forEach((chain, i) => chain.forEach(({ bone }, joint) => {
       const digit = i ? i + 1 : 0
