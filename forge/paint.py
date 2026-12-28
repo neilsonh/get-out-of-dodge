@@ -215,7 +215,7 @@ def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.42, 0
         height = paint.add(height, paint.times(etched_, -4.0))
         color = paint.mix(paint.times(etched_, 0.85), color, ink[0] if ink else (0.006, 0.006, 0.006))
         gloss = paint.add(gloss, paint.times(etched_, 0.2))
-    return paint.finish(color, gloss, paint.math('MULTIPLY', worn, 1.0, True), height, 0.05, soft)
+    return paint.finish(color, gloss, paint.between(worn, 0.0, 1.0, 0.16, 1.0), height, 0.05, soft)
 
 
 def polymer(name, tone=(0.02, 0.02, 0.0215), rough=0.52, grain=1.0, wear=1.0, marks=(), soft=0.8):

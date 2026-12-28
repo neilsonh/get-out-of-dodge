@@ -221,9 +221,10 @@ const [GILT, INK]: [THREE.Material[], THREE.Material[]] = [[BLUED, PARK, STAINLE
 const plated = new Map<THREE.Material, THREE.Material>()
 
 const GILDING = `#include <metalnessmap_fragment>
-  float bare = smoothstep(0.35, 0.75, metalnessFactor);
+  float bare = smoothstep(0.05, 0.14, metalnessFactor);
   float worn = clamp(dot(diffuseColor.rgb, vec3(0.3333)) * 3.2, 0.0, 1.0);
   diffuseColor.rgb = mix(vec3(0.012, 0.011, 0.014) * (0.5 + worn), vec3(0.72, 0.36, 0.055) * (0.72 + worn * 0.6), bare);
+  metalnessFactor = mix(metalnessFactor, 1.0, bare);
   roughnessFactor = mix(0.34, clamp(roughnessFactor * 0.55, 0.16, 0.42), bare);`
 
 function gilt(plain: THREE.Material) {

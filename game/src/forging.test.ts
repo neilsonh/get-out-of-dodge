@@ -47,7 +47,8 @@ test('every model file is small and has the parts and spots a gun needs', () => 
     assert.ok(size < 2.1e6, file)
     assert.equal(materials.length, 1, file)
     assert.ok(nodes.find(({ name }) => name === 'gun')?.extras?.style, file)
-    for (const name of ['body', 'action', 'mag', 'rounds', 'trigger', 'rightGrip', 'magazine', 'finger', ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
+    const fed = nodes.find(({ name }) => name === 'gun')!.extras!.style === 'break' ? [] : ['mag', 'rounds', 'magazine']
+    for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
     const [x, y, z] = nodes.find(({ name }) => name === 'muzzle')!.translation!
     assert.ok(Math.abs(x) < 0.001 && y > 0.03 && z > 0.1, file)
   }

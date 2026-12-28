@@ -25,7 +25,7 @@ def shown(paints):
         links.new(parting.outputs[2], paint.shader.inputs['Metallic'])
 
 
-def work(name, made, paints, marks, notes, pivots, shares=None, seen=None, facts=None, side=2048, samples=36, angle=38):
+def work(name, made, paints, marks, notes, pivots, shares=None, seen=None, facts=None, side=2048, samples=24, angle=38):
     out, draft = called()
     parts = {key: polish(join(key, items), angle) for key, items in made.items()}
     for key, item in parts.items():
