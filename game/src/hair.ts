@@ -53,7 +53,7 @@ export function tressed({ geometry, material }: { geometry: THREE.BufferGeometry
       .replace(/vec3 combed = [^;]*;/, 'vec3 combed = strand.xyz;')
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${FLOW}\nvoid main() {\nif (vRest.y > lid.x + lid.y * vRest.z && (lid.y == 0.0 || vRest.z > 0.0 || length(vRest.xy - vec2(0.0, lid.z)) > lid.w)) discard;`)
-      .replace('#include <map_fragment>', `float deep = mix(0.5, 1.0, vTrait.w);
+      .replace('#include <map_fragment>', `float deep = mix(0.5, 1.0, clamp(vTrait.w, 0.0, 1.0));
         if (vTrait.x > 0.5) {
           float root;
           flow(root);
@@ -70,12 +70,12 @@ export function tressed({ geometry, material }: { geometry: THREE.BufferGeometry
       .replace('float fleshy = 0.0', 'float tress = 0.5, slant = 0.0;\nfloat fleshy = 0.0')
       .replace('vec3 first = normalize(strand + geometryNormal * 0.08), second = normalize(strand - geometryNormal * 0.14);', 'float stray = (tress - 0.5) * 0.35;\n    vec3 first = normalize(strand + geometryNormal * (0.08 + stray)), second = normalize(strand - geometryNormal * (0.14 - stray));')
       .replace('vec3 glint = vec3(0.011) * shine(first, half_, 90.0) + (material.diffuseContribution * 0.7 + 0.002) * shine(second, half_, 26.0);', 'vec3 glint = vec3(0.024) * (0.3 + tress) * shine(first, half_, 130.0) + (vec3(dot(material.diffuseContribution, vec3(0.37))) + 0.003) * vec3(1.0, 1.05, 1.2) * (0.4 + tress) * shine(second, half_, 24.0);')
-      .replace('closeShade = shadeClose();', `closeShade = shadeClose() * mix(0.5, 1.0, vTrait.w);
+      .replace('closeShade = shadeClose();', `closeShade = clamp(shadeClose() * mix(0.5, 1.0, vTrait.w), 0.0001, 1.0);
         normal = normalize(normal + normalize(cross(strand, normal)) * slant * 0.9);`)
       .replace('reflectedLight.indirectSpecular *= 1.0 - hairy * 0.72 - fleshy * 0.35 - woven * 0.4;', `reflectedLight.indirectSpecular *= 0.28;
         float along = dot(strand, normalize(vViewPosition));
         vec3 sky = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.0005));
-        reflectedLight.indirectSpecular += sky * 0.11 * pow(1.0 - along * along, 3.0) * (0.35 + tress) * smoothstep(-0.5, 1.0, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));`)
+        reflectedLight.indirectSpecular += sky * 0.11 * pow(max(0.0, 1.0 - along * along), 3.0) * (0.35 + tress) * smoothstep(-0.5, 1.0, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));`)
   }
   hair.customProgramCacheKey = () => 'tressed'
   const mesh = new THREE.SkinnedMesh(geometry, hair)
