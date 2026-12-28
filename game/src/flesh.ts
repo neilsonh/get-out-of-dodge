@@ -223,7 +223,7 @@ export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { det
     }
     if (parted) {
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float arm;\nvarying float vArm;\nvoid main() {\nvArm = arm;')
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.55) discard;')
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.15) discard;')
     }
   }
   material.customProgramCacheKey = () => `alive-${close}-${face}-${hands}`
@@ -243,7 +243,7 @@ export function supple(material: THREE.MeshStandardMaterial) {
     shader.uniforms.poreMap = pores
     shader.vertexShader = shader.vertexShader.replace('attribute float arm;\nvarying float vArm;\nvoid main() {\nvArm = arm;', 'void main() {')
     shader.fragmentShader = shader.fragmentShader
-      .replace('varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.55) discard;', `uniform sampler2D poreMap;\n${RELIEF}\nvoid main() {`)
+      .replace('varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.15) discard;', `uniform sampler2D poreMap;\n${RELIEF}\nvoid main() {`)
       .replace('fleshy = kind.g;\n        hairy = kind.b;', 'thin = kind.b;\n        kind = vec3(kind.g, 1.0, 0.0);\n        fleshy = 1.0;\n        hairy = 0.0;')
       .replace('diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.71, 0.65), fleshy);', 'vec4 fine = texture2D(poreMap, vMapUv * 13.0);\n        diffuseColor.rgb *= vec3(0.82, 0.8, 0.79) * (1.0 - (1.0 - fine.r) * 0.07);\n        roughnessFactor = clamp(roughnessFactor + (0.5 - fine.r) * 0.1, 0.2, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

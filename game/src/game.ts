@@ -1314,6 +1314,11 @@ export class Game {
     if (!this.siren(2.2)) sounds.siren()
   }
 
+  private lift() {
+    this.eager = 1
+    this.ready += (1 - this.ready) * (this.world.player.eyes > 0.5 ? 1 : 0.12)
+  }
+
   private study() {
     for (const gun of this.pockets.guns) for (const side of ['R', 'L'] as const) {
       const { solid } = this.guns[gun].holds[side]
@@ -1492,8 +1497,9 @@ export class Game {
     const { player: runner } = this.world
     runner.lens = (held && SHOTS[held].scope) || (held ? 42 : 60)
     const up = runner.aiming > 0 && !this.loading && !runner.moving
-    this.eager += (Number(up) - this.eager) * Math.min(1, delta * (up ? 19 : 13))
-    this.ready += (this.eager - this.ready) * Math.min(1, delta * (up ? 19 : 13))
+    const lifted = up || (this.since < 0.25 && !this.loading)
+    this.eager += (Number(lifted) - this.eager) * Math.min(1, delta * (lifted ? 19 : 13))
+    this.ready += (this.eager - this.ready) * Math.min(1, delta * (lifted ? 19 : 13))
     this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
     const [next, raise] = drawing({ raise: this.raise, change: this.drawn !== null && held !== null && this.drawn !== held, busy: this.meal !== null, delta })
     if (next || this.drawn === null || held === null) this.drawn = held
@@ -1689,7 +1695,7 @@ export class Game {
     this.panic()
     this.known = [player.position.x, player.position.z]
     camera.updateMatrixWorld()
-    this.ready = this.eager = 1
+    this.lift()
     this.drawn = gun
     this.since = 0
     this.spent = false
@@ -1858,7 +1864,7 @@ export class Game {
     const { spread, kick, wait } = SHOTS[gun]
     const push = gun === 'bow' ? power(draw) : { speed: 1, force: 1 }
     camera.updateMatrixWorld()
-    this.ready = this.eager = 1
+    this.lift()
     this.pose(person)
     const { body, muzzle, long } = this.guns[gun]
     body.updateMatrixWorld(true)

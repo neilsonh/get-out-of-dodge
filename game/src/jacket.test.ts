@@ -33,3 +33,15 @@ test('the closest points match a full sort, nearest first', () => {
   const sorted = spots.map((spot) => ({ spot, gap: spot.at.distanceToSquared(at) })).sort((a, b) => a.gap - b.gap).slice(0, 8)
   assert.deepEqual(closest(spots, at, 8).map(({ i }) => i), sorted.map(({ spot }) => spot.i))
 })
+
+test('taking faces out twice keeps the rest where they were', () => {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3))
+  geometry.addGroup(0, 6, 0)
+  geometry.addGroup(6, 6, 1)
+  const once = without(geometry, new Set([0]))
+  const twice = without(once, new Set([3]))
+  assert.deepEqual([...once.index!.array], [3, 4, 5, 6, 7, 8, 9, 10, 11])
+  assert.deepEqual([...twice.index!.array], [3, 4, 5, 9, 10, 11])
+  assert.deepEqual(twice.groups.map(({ start, count, materialIndex }) => [start, count, materialIndex]), [[0, 3, 0], [3, 3, 1]])
+})

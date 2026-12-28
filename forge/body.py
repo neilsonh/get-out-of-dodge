@@ -1,4 +1,3 @@
-import math
 
 import bpy
 import numpy as np
@@ -6,7 +5,6 @@ from mathutils.bvhtree import BVHTree
 
 SIDES = ('L', 'R')
 HELPERS = (('Elbow', 'UpperArm', 'Forearm'), ('Knee', 'Thigh', 'Calf'), ('Shoulder', 'Clavicle', 'UpperArm'), ('Twist1', 'Forearm', 'Forearm'), ('Twist2', 'Forearm', 'Forearm'))
-POINT = {'Elbow': 0.011, 'Knee': 0.008}
 
 
 def tidy(name):
@@ -16,12 +14,6 @@ def tidy(name):
 def smoothstep(low, high, value):
     part = np.clip((value - low) / (high - low), 0, 1)
     return part * part * (3 - 2 * part)
-
-
-def spin(axis, angle):
-    x, y, z = np.asarray(axis, float) / np.linalg.norm(axis)
-    c, s = math.cos(angle), math.sin(angle)
-    return np.array([[c + x * x * (1 - c), x * y * (1 - c) - z * s, x * z * (1 - c) + y * s], [y * x * (1 - c) + z * s, c + y * y * (1 - c), y * z * (1 - c) - x * s], [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
 
 
 class Body:
@@ -90,29 +82,6 @@ class Body:
             upper = self.depth(spots, f'{side}UpperArm', f'{side}Forearm')
             move(f'{side}UpperArm', f'{side}Shoulder', out[:, self.index(f'{side}UpperArm')] * np.clip(1 - upper * 1.5, 0, 1))
         return out
-
-    def turns(self, elbow=0.0, knee=0.0):
-        moved = {name: np.eye(4) for name in self.names}
-
-        def about(spot, turn, shift=0):
-            held = np.eye(4)
-            held[:3, :3] = turn
-            held[:3, 3] = spot - turn @ spot + shift
-            return held
-
-        for side in SIDES:
-            for low, joint, angle, parts in (('Forearm', 'Elbow', elbow, ('Hand', 'Finger', 'Twist')), ('Calf', 'Knee', knee, ('Foot', 'Toe'))):
-                if not angle:
-                    continue
-                own = self.bones[side + low]
-                axis, spot = own[:3, 2], own[:3, 3]
-                whole = about(spot, spin(axis, -angle))
-                for name in self.names:
-                    if name == side + low or name.startswith(tuple(side + part for part in parts)):
-                        moved[name] = whole
-                over = self.bones[side + ('UpperArm' if low == 'Forearm' else 'Thigh')][:3, 1]
-                moved[side + joint] = about(spot, spin(axis, -angle / 2), over * math.sin(angle / 2) * POINT[joint])
-        return np.array([moved[name] for name in self.names])
 
     def nearest(self, spots, keep=None):
         faces = self.faces if keep is None else self.faces[keep]
