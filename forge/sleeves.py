@@ -226,6 +226,28 @@ def pressed(held, t):
     return fine + (fine - broad) * (0.55 * smoothstep(SEWN, 0.6, t) * (1 - smoothstep(CUFF - 0.08, CUFF - 0.02, t)))[:, None, None]
 
 
+def creased(arm, bent, held, deep):
+    near = (arm.t > 0.85) & (arm.t < 1.15)
+    chord = np.linalg.norm(bent[near][-1] - bent[near][0], axis=1)
+    inner = np.angle((np.exp(1j * arm.turn) * (chord.max() - chord) ** 2).sum())
+    away = (arm.turn[None] - inner + np.pi) % (2 * np.pi) - np.pi
+    run = np.broadcast_to((arm.t[:, None] - 1) * 27, held.shape[:2])
+    place = np.stack([run, np.cos(arm.turn)[None] * 4 * np.ones_like(run), np.sin(arm.turn)[None] * 4 * np.ones_like(run)], -1).reshape(-1, 3)
+    drift = lambda cell, seed: (noise(place, 1 / cell, seed).reshape(run.shape) - 0.5) * 2
+    ridge = lambda phase: np.abs(np.sin(phase * np.pi)) ** 0.75 - 0.62
+    round_ = np.abs(away) * 4
+    warp = drift(4.5, 51) * 1.1 + drift(2.2, 52) * 0.45
+    side = smoothstep(-0.5, 0.5, away + drift(3, 53) * 0.4)
+    fold = lambda lean, wide, shift: ridge((run + lean * round_ + warp + shift) / wide)
+    elbow = fold(0.36, 2.7, 0) * side + fold(0.46, 2.4, 1.1) * (1 - side)
+    cross = fold(-0.62, 4.1, 0.6) * side + fold(-0.5, 3.7, 2) * (1 - side)
+    spiral = ridge((run + away * 1.5 + warp * 1.6) / 4.6)
+    hold = bump(run + 0.5, 6.2) * (0.42 + 0.58 * np.cos(away / 2) ** 2)
+    ends = smoothstep(SEWN + 0.02, 0.62, arm.t) * (1 - smoothstep(CUFF - 0.12, CUFF - 0.02, arm.t))
+    high = (elbow * (0.75 + 0.25 * drift(2.5, 54)) + cross * 0.4) * hold + spiral * 0.26 * (0.6 + 0.4 * drift(5, 55)) * (1 - hold * 0.7)
+    return held + facings(held) * (high * ends[:, None] * deep)[:, :, None]
+
+
 def facings(held):
     round_ = np.roll(held, -1, 1) - np.roll(held, 1, 1)
     long = np.gradient(held, axis=0)
@@ -282,6 +304,7 @@ def main():
     if kept:
         np.save(kept, [straight, bent])
     straight, bent = pressed(straight, arm.t), pressed(bent, arm.t)
+    straight, bent = creased(arm, bent, straight, 0.0062), creased(arm, bent, bent, 0.0072)
     say('cloth')
     faces = quads(LONG, ROUND)
     tri = np.concatenate([faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]])
@@ -340,7 +363,7 @@ def main():
         proud = smoothstep(0.8, 1.0, lit)
         dirt = bump(whole_t - CUFF, 0.16) * 0.16 + bump(whole_t - 1.03, 0.16) * 0.12
         paint = tone * (0.9 + 0.1 * proud + 0.08 * (worn - 0.5) + 0.07 * (fine_worn - 0.5) - dirt * smoothstep(0.35, 0.75, worn) + 0.04 * proud * smoothstep(0.5, 0.9, worn))
-        paint *= 0.4 + 0.6 * np.clip(lit, 0, 1)
+        paint *= 0.24 + 0.76 * np.clip(lit, 0, 1) ** 1.25
         value = np.where(inside, 0.3, paint[page.where])
         pictures[name] = sheet.webp(name, page.spread(np.stack([turned[:, 0], turned[:, 1], np.clip(value / 1.4, 0, 1)], 1), np.array([0.5, 0.5, 0.6])), 90)
     say('sheets')
