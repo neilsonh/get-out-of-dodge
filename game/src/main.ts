@@ -34,9 +34,10 @@ import { keep, settings } from './settings'
 import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
 import { addRim } from './rim'
-import { GUNS, shelve } from './goods'
-import { forge } from './arsenal/forge'
+import { GUNS, shelve, type Gun } from './goods'
+import { forge, heavy, swatches } from './arsenal/forge'
 import { modelGun } from './guns'
+import { isOdd } from './oddments'
 import { Pumps } from './pumps'
 import { Pace, sharpness } from './pace'
 import { pictures, warm } from './warm'
@@ -79,7 +80,6 @@ const counting = (from: number, to: number) => {
   }
 }
 
-const forging = forge()
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
 const place = known.find(({ id }) => id === name) ?? null
 const label = place?.label ?? name
@@ -200,7 +200,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-await forging
+await forge(renderer, (name) => GUNS.includes(name as Gun) && !isOdd(name))
 for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
   fill(0.62 + (0.1 * (i + 1)) / GUNS.length)
@@ -472,6 +472,11 @@ updateCars(player.position.x, player.position.z)
 detail(player.position.x, player.position.z)
 updateProps(player.position.x, player.position.z)
 photoWalls.update(player.position.x, player.position.z)
+for (const _ of game.pockets.guns) {
+  game.arm()
+  await game.armory.settled()
+  game.arm()
+}
 await loaded(0.73)
 await photoWalls.fill((share) => fill(0.73 + share * 0.04))
 const sheets = pictures(scene)
@@ -481,7 +486,10 @@ for (const [i, sheet] of sheets.entries()) {
   await breathe()
 }
 await loaded(0.9)
-await warm(look, renderer, scene, DESIGNED.map((_, design) => carBody(design, PAINTS[0])), () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
+const samples = new THREE.Group().add(...swatches())
+samples.position.copy(player.position)
+lamplight.reach(samples)
+await warm(look, renderer, scene, [...DESIGNED.map((_, design) => carBody(design, PAINTS[0])), samples], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
 warmed = true
 await loaded(1)
 element('loading').hidden = true
@@ -498,7 +506,7 @@ if (!eye && !drawn && (!query.has('bench') || query.has('paint'))) {
   })
 }
 if (query.has('bench')) {
-  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, field, shops, mark } })
+  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, heavy, field, shops, mark } })
   const context = renderer.getContext()
   const pixels = new Uint8Array(4)
   const draw = () => {

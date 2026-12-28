@@ -46,11 +46,17 @@ function cut(body: THREE.Object3D, axis: 'y' | 'z', at: number, from = -Infinity
     const position = node.geometry.getAttribute('position')
     const { index } = node.geometry
     const into = back.clone().multiply(node.matrixWorld)
+    const [p, q, r, s] = [0, 4, 8, 12].map((column) => into.elements[column + (axis === 'y' ? 1 : 2)])
+    const under = new Uint8Array(position.count)
+    for (let i = 0; i < position.count; i++) under[i] = Number(p * position.getX(i) + q * position.getY(i) + r * position.getZ(i) + s < at)
+    const corners = [0, 0, 0]
     for (let i = 0; i < (index ?? position).count; i += 3) {
+      for (let k = 0; k < 3; k++) corners[k] = index ? index.getX(i + k) : i + k
+      if (under[corners[0]] === under[corners[1]] && under[corners[1]] === under[corners[2]]) continue
       for (let k = 0; k < 3; k++) {
-        a.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(into)
-        b.fromBufferAttribute(position, index ? index.getX(i + ((k + 1) % 3)) : i + ((k + 1) % 3)).applyMatrix4(into)
-        if (a[axis] < at === b[axis] < at) continue
+        if (under[corners[k]] === under[corners[(k + 1) % 3]]) continue
+        a.fromBufferAttribute(position, corners[k]).applyMatrix4(into)
+        b.fromBufferAttribute(position, corners[(k + 1) % 3]).applyMatrix4(into)
         a.lerp(b, (at - a[axis]) / (b[axis] - a[axis]))
         if (a[other] >= from && a[other] <= to) spots.push([a.x, a[other]])
       }

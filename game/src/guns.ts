@@ -149,7 +149,30 @@ export function modelGun(gun: Gun): Model {
   if (known) return known
   if (isOdd(gun)) return modelOdd(gun)
   dress()
-  const build = forged(gun) ?? BUILD[gun]()
+  const model = modelled(gun, forged(gun) ?? BUILD[gun]())
+  models.set(gun, model)
+  return model
+}
+
+const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
+
+export function refit(gun: Gun) {
+  const model = modelGun(gun)
+  const plain = plains.get(gun) ?? { model: { ...model }, pieces: [...model.body.children] }
+  plains.set(gun, plain)
+  const build = forged(gun)
+  const next = build ? modelled(gun, build) : plain.model
+  const pieces = build ? [...next.body.children] : plain.pieces
+  const old = [...model.body.children]
+  model.body.clear()
+  model.body.add(...pieces)
+  Object.assign(model, next, { body: model.body })
+  return () => {
+    for (const piece of old) piece.traverse((node) => node instanceof THREE.Mesh && node.geometry.userData.forged && node.geometry.dispose())
+  }
+}
+
+function modelled(gun: Gun, build: Build): Model {
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
   const body = weld(parts)
@@ -219,7 +242,6 @@ export function modelGun(gun: Gun): Model {
     for (const spot of [poses.port, poses.pressed]) spot?.at.add(slid)
     model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }
   }
-  models.set(gun, model)
   return model
 }
 

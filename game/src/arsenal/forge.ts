@@ -1,25 +1,89 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { pause } from '../breath'
 import { settle } from '../closeup'
 import type { Build } from './build'
 import { assemble, cast, crisp, gather } from './forging'
+import { fill, pressed, ready, sheet, show, weight } from './sheets'
+import { gilded } from './smith'
+import type { Kind } from './squeeze'
 
 const FILES = import.meta.glob('./forged/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>
+const PORTRAITS = import.meta.glob('./forged/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 const WAIT = 20000
+const MAPS = [['map', 'color'], ['normalMap', 'normal'], ['roughnessMap', 'surface']] as const satisfies [keyof THREE.MeshStandardMaterial, Kind][]
 
-let made = new Map<string, THREE.Object3D>()
+type Coat = THREE.MeshStandardMaterial
 
-export async function forge() {
-  const loader = new GLTFLoader()
-  const known = new Map<THREE.Material, THREE.Material>()
-  const dressed = (material: THREE.MeshStandardMaterial) => {
-    if (!known.has(material)) known.set(material, settle(crisp(material), 'forged'))
-    return known.get(material)!
-  }
-  made = await gather(FILES, async (url) => cast((await loader.loadAsync(url)).scene, dressed), WAIT)
+const loader = new GLTFLoader()
+const made = new Map<string, THREE.Object3D>()
+const coats = new Map<string, Coat>()
+
+export const shaped = (name: string) => `./forged/${name}.glb` in FILES
+export const portrait = (name: string) => PORTRAITS[`./forged/${name}.webp`]
+export const casting = (name: string) => made.get(name)
+export const heavy = () => [...coats.values()].flatMap((coat) => MAPS.map(([slot]) => coat[slot]!)).reduce((sum, texture) => sum + weight(texture), 0)
+
+function coated() {
+  const [map, normalMap, surface] = MAPS.map(([, kind]) => sheet(kind))
+  const coat = crisp(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: surface, metalnessMap: surface, aoMap: surface, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide }))
+  return settle(coat, 'forged')
 }
 
-export const casting = (name: string) => made.get(name)
+async function dress(coat: Coat, from: Coat) {
+  const sheets = await Promise.all(MAPS.map(([slot, kind]) => pressed((from[slot] as THREE.Texture).image as ImageBitmap, kind)))
+  for (const [i, [slot]] of MAPS.entries()) {
+    fill(coat[slot]!, sheets[i])
+    show(coat[slot]!)
+    await pause()
+  }
+}
+
+async function read(url: string, coat: (from: Coat) => Coat) {
+  const { scene } = await loader.loadAsync(url)
+  const worn = new Map<Coat, Coat>()
+  const root = cast(scene, (from) => {
+    if (!worn.has(from)) worn.set(from, from.map && from.normalMap && from.roughnessMap ? coat(from) : settle(crisp(from), 'forged plain'))
+    return worn.get(from)!
+  })
+  for (const [from, to] of worn) if (from !== to) await dress(to, from)
+  return root
+}
+
+export async function bring(name: string) {
+  const path = `./forged/${name}.glb`
+  const found = await gather({ [path]: FILES[path] }, (url) => read(url, () => coats.get(name)!), WAIT)
+  if (!found.has(name)) return false
+  made.set(name, found.get(name)!)
+  return true
+}
+
+export function shed(name: string) {
+  casting(name)?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose())
+  made.delete(name)
+  const coat = coats.get(name)
+  if (coat) for (const [slot] of MAPS) fill(coat[slot]!)
+}
+
+export async function forge(renderer: THREE.WebGLRenderer, later: (name: string) => boolean = () => false) {
+  ready(renderer)
+  const now: Record<string, string> = {}
+  for (const [path, url] of Object.entries(FILES)) {
+    const name = path.replace(/^.*\/|\.glb$/g, '')
+    if (later(name)) coats.set(name, coated())
+    else now[path] = url
+  }
+  for (const [name, root] of await gather(now, (url) => read(url, coated), WAIT)) made.set(name, root)
+}
+
+export function swatches() {
+  const shape = new THREE.PlaneGeometry(0.01, 0.01)
+  return [...coats.values()].flatMap((coat) => [coat, gilded(coat)]).map((coat) => {
+    const mesh = new THREE.Mesh(shape, coat)
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  })
+}
 
 export function forged(name: string): Build | undefined {
   const root = casting(name)

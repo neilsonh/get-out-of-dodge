@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { portrait } from './arsenal/forge'
 import type { Good, Gun } from './goods'
 import { modelGun } from './guns'
 import { icon, type Icon } from './icons'
@@ -57,7 +58,7 @@ function trace(gun: Gun) {
 }
 
 export function profile(gun: Gun) {
-  if (!profiles.has(gun)) profiles.set(gun, trace(gun))
+  if (!profiles.has(gun)) profiles.set(gun, portrait(gun) ?? trace(gun))
   const image = new Image(WIDE, TALL)
   image.src = profiles.get(gun)!
   image.alt = ''
