@@ -2293,7 +2293,7 @@ export class Game {
     if (seen && eyes < 0.4) this.sling(person)
     for (const [name, { body }] of Object.entries(this.heavies)) body.visible = swinging && seen && name === melee
     if (swinging && isHeavy(melee)) return this.swung(person, melee, ahead, left)
-    this.wielded = null
+    if (swinging || this.wielded !== held) this.wielded = null
     if (swinging) {
       const share = this.swing > 0 ? 1 - this.swing / SWING : 0
       const slash = path(share)
