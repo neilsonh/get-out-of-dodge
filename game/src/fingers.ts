@@ -128,8 +128,8 @@ export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: numb
   const wide = Math.min(near.wide, 0.018)
   return {
     frame, section: { y: 0, wide, tall: 0.022 }, solid,
-    palm: new THREE.Vector3(out * (wide + THICK - 0.001), middle(near) - 0.01, ahead - 0.058),
-    along: aim(out * 0.1, -0.5, 0.86), across: aim(0, 0.86, 0.5),
+    palm: new THREE.Vector3(out * (wide + THICK - 0.001), middle(near) - 0.025, ahead - 0.058),
+    along: aim(out * 0.25, -0.25, 0.97), across: aim(0, 0.97, 0.25),
     thumb: new THREE.Vector3(out * (wide + PAD), -0.01, -0.055), trigger,
   }
 }
@@ -255,6 +255,8 @@ function basis(x: THREE.Vector3, y: THREE.Vector3) {
 
 type Fit = Pick<Hold, 'palm' | 'along' | 'across'> & { hand: THREE.Matrix4 }
 
+const INDEX = [0.034, -0.02, -0.055]
+const [NEAR, PULL] = [0.004, 5]
 const fits = new WeakMap<Hold, Fit>()
 
 export function seated(held: Hold, side: 'L' | 'R') {
@@ -269,6 +271,7 @@ export function seated(held: Hold, side: 'L' | 'R') {
   const spots = SPOTS.map(([x, y, z, weight]) => ({ at: new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01), weight }))
   const core = CORE.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01))
   const cross = held.trigger && held.thumb.x * flip < 0 ? CROSS.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01)) : []
+  const reach = held.trigger && held.thumb.x * flip > 0 ? held.trigger.clone().add(new THREE.Vector3(INDEX[0] * flip, INDEX[1], INDEX[2])) : null
   const start = basis(held.along.clone(), held.across.clone().addScaledVector(held.along, -held.across.dot(held.along)).normalize())
   const [spin, tilt] = [new THREE.Matrix4(), new THREE.Euler()]
   const at = new THREE.Vector3()
@@ -295,6 +298,7 @@ export function seated(held: Hold, side: 'L' | 'R') {
       at.copy(spot).applyMatrix4(hand).add(wrist)
       sum += Math.max(0, PAD - depth(solid, at.x, at.y, at.z)) * 7
     }
+    if (reach) sum += Math.max(0, at.copy(first).multiplyScalar(0.01).applyMatrix4(hand).add(wrist).distanceTo(reach) - NEAR) * PULL
     const up = x * held.across.x + y * held.across.y + z * held.across.z
     return sum + Math.hypot(x, y, z) * 0.25 + Math.abs(up) * 1.6 + (a * a + b * b + c * c) * 0.06
   }
