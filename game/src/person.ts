@@ -5,6 +5,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
+import { swivel, type Eye } from './elbow'
 import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, folded, sewn, sleeved, tailor, without } from './jacket'
@@ -19,6 +20,7 @@ import type { Swing } from './swing'
 
 export const FOLDER = '/shared/people'
 const SHARP = 2048
+const SWIVEL = 6
 const MOVES = ['idle', 'walk', 'run', 'sprint'] as const
 type Point3 = [number, number, number]
 export type Move = (typeof MOVES)[number]
@@ -724,7 +726,14 @@ export class Person {
 
   grasp(side: 'L' | 'R', target: THREE.Vector3, elbow: THREE.Vector3) {
     this.shrug(side, target)
-    this.hinge([`${side}UpperArm`, `${side}Forearm`, `${side}Hand`], target, elbow)
+    const from = this.shoulder(side, new THREE.Vector3())
+    const turn = this.body.getWorldQuaternion(new THREE.Quaternion())
+    const back = turn.clone().invert()
+    const [before, now] = this.swung.get(side) ?? [null, null]
+    const last = this.lapse ? (now && now.beat !== this.beat ? now : before) : null
+    const out = swivel({ from, to: target, ...this.arm(side) }, elbow, this.eye, last && this.beat - last.beat < 3 ? last.way.clone().applyQuaternion(turn) : null, SWIVEL * this.lapse)
+    this.swung.set(side, [last, { beat: this.beat, way: out.clone().applyQuaternion(back) }])
+    this.hinge([`${side}UpperArm`, `${side}Forearm`, `${side}Hand`], target, out)
   }
 
   arm(side: 'L' | 'R') {
@@ -732,6 +741,9 @@ export class Person {
     return { upper: a.distanceTo(b), fore: b.distanceTo(c) }
   }
 
+  eye: Eye | null = null
+  private beat = 0
+  private swung = new Map<string, [{ beat: number; way: THREE.Vector3 } | null, { beat: number; way: THREE.Vector3 }]>()
   private swayed = new Map<string, THREE.Vector3>()
 
   sway(name: string, way: THREE.Vector3, rate: number) {
@@ -925,6 +937,7 @@ export class Person {
       if (move !== 'idle') to.time = share * to.getClip().duration
       this.move = move
     }
+    this.beat++
     const pace = paces.get(this.actions[move].getClip())
     this.actions[move].timeScale = speed === undefined || !pace ? 1 : speed / pace
     for (const [bone, turn] of this.bent) bone.quaternion.copy(turn)

@@ -209,6 +209,7 @@ const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, l
 ]
 const DAZZLE = 13
 
+const LIDDED = new Set<Spot>(['lid', 'raised'])
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
 const SETTLE = 15
@@ -2214,7 +2215,7 @@ export class Game {
     const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) ? 0 : bowed(share, a.at.distanceTo(b.at))
-    const over = Number(from === 'raised' || (from === 'home' && to === 'raised')) * (1 - share) + Number(to === 'raised' || (to === 'home' && from === 'raised')) * share
+    const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
     return { clasp, over, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
   }
 
@@ -2355,6 +2356,7 @@ export class Game {
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
     const base = person.shoulder('R', new THREE.Vector3())
     const eyes = player.eyes
+    person.eye = eyes > 0 ? { at: camera.position.clone(), share: eyes } : null
     if (seen && eyes < 0.4) this.sling(person)
     for (const [name, { body }] of Object.entries(this.heavies)) body.visible = swinging && seen && name === melee
     if (swinging && isHeavy(melee)) return this.swung(person, melee, ahead, left)
@@ -2513,7 +2515,7 @@ export class Game {
       const cocked = style === 'slide' ? since / 0.05 : style === 'tube' ? Number(this.pockets.loaded[gun] > 0) : style === 'revolver' ? (since - 0.1) / 0.16 : travel > 0.5 ? 9 : (since - 0.3) / 0.1
       hammer.rotation.x = 0.75 * (1 - Math.max(0, Math.min(1, cocked)))
     }
-    if (lid) lid.rotation.x = loading ? -level(loading.plan.lid, loading.clock) * LIFT : 0
+    if (lid) lid.rotation.x = loading ? level(loading.plan.lid, loading.clock) * (lid.position.z > 0 ? LIFT : -LIFT) : 0
   }
 
   private sling(person: Person) {

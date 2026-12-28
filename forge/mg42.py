@@ -137,7 +137,7 @@ def lid():
     wing = slab('wing', [(62, 76), (152, 76), (152, 84, 3), (62, 84, 3)], 17, 30, SHELL, 1.4, 2)
     latch = slab('latch', [(-82, 88, 3), (-58, 90, 3), (-58, 97, 3), (-80, 97, 3)], -8, 8, DARK, 1.6, 2)
     cut(latch, *[block('line', (x, x + 1.6), (-12, 12), (95.6, 100), DARK, 0) for x in range(-78, -60, 4)])
-    hinge = lathe('hinge', [(-20, 3), (-19.4, 4.4), (19.4, 4.4), (20, 3)], DARK, z=76, axis='Y', at=-74, sides=20)
+    hinge = lathe('hinge', [(-20, 3), (-19.4, 4.4), (19.4, 4.4), (20, 3)], DARK, z=76, axis='Y', at=156, sides=20)
     return [cover, *ribs, bump, wing, latch, hinge, *[rivet('rivet', x, 80, way, 18.4, 2.1, SHELL, 0.8) for x in (44, 92, 138) for way in (-1, 1)]]
 
 
@@ -210,4 +210,4 @@ marks = {
 }
 notes = {'style': 'gas', 'long': True, 'stroke': 74 * MM, 'pull': 'R'}
 facts = {'held': [20, -52, 134, 60, 109]}
-work('mg42', made, paints, marks, notes, {'trigger': (38 * MM, 0, 15 * MM), 'lid': (-74 * MM, 0, 76 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.85}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'lid': ('body',), 'mag': ('rounds',)}, facts)
+work('mg42', made, paints, marks, notes, {'trigger': (38 * MM, 0, 15 * MM), 'lid': (156 * MM, 0, 76 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.85}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'lid': ('body',), 'mag': ('rounds',)}, facts)

@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
+import { apart } from './elbow.ts'
 import { slack } from './hold.ts'
 
 registerHooks({
@@ -55,4 +56,17 @@ test('slack reaches exactly as far as the arm', () => {
   const gap = new THREE.Vector3(0.1, 0.2, -0.1)
   const way = new THREE.Vector3(0, -1, 0.1).normalize()
   assert.ok(Math.abs(gap.clone().addScaledVector(way, slack(gap, way, 0.5)).length() - 0.5) < 1e-9)
+})
+
+test('an arm keeps clear of the eyes in first person whichever way its elbow is asked to go', () => {
+  const least = (eye: boolean) => Math.min(...Array.from({ length: 24 }, (_, i) => {
+    const person = stander()
+    const at = person.shoulder('L', new THREE.Vector3()).add(new THREE.Vector3(-0.17, 0.2, -0.02))
+    person.eye = eye ? { at, share: 1 } : null
+    person.grasp('L', at.clone().add(new THREE.Vector3(-0.05, -0.1, 0.32)), new THREE.Vector3(Math.sin(i * 0.26), Math.cos(i * 0.26), 0))
+    const [elbow, wrist] = ['LForearm', 'LHand'].map((name) => person.bone(name).getWorldPosition(new THREE.Vector3()))
+    return Math.min(apart(at, person.shoulder('L', new THREE.Vector3()), elbow), apart(at, elbow, wrist))
+  }))
+  assert.ok(least(false) < 0.1, `${least(false)}`)
+  assert.ok(least(true) > 0.165, `${least(true)}`)
 })

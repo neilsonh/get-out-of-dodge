@@ -82,7 +82,11 @@ function posed({ low, pull, stroke = 0, poses = {}, lid }: Build, mag: THREE.Obj
     placed.pull = { at: [x, y, z], ...facing }
     placed.back = { at: [x, y, z - stroke], ...facing }
   }
-  if (lid) placed.lid = placed.raised = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
+  if (lid) {
+    const hinge = Math.max(-20, lid.pivot[1])
+    placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
+    placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
+  }
   return Object.fromEntries(Object.entries({ ...placed, ...poses }).map(([spot, value]) => [spot, pose(value)]))
 }
 
