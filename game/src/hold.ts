@@ -19,6 +19,8 @@ const QUICK = 3
 const SLID = 0.24
 const ALIGNED = 0.65
 const HUNG = 0.16
+const SWAY = 22
+const FIRM = 200
 
 export const between = (share: number) => 4 * share * (1 - share)
 
@@ -111,10 +113,12 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       bent.y = Math.min(bent.y, wrist.y - HUNG)
       elbow.lerp(bent.sub(person.shoulder(side, new THREE.Vector3())).normalize(), ALIGNED * gone * (1 - (away[side]?.over ?? 0))).normalize()
     }
+    person.sway(`${side}elbow`, elbow, gone ? SWAY * 0.6 : SWAY)
     for (let i = 0; i < 4; i++) {
       person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
       hand.copy(eased(person.forearm(side), along, most))
     }
+    person.sway(`${side}hand`, hand, gone ? SWAY : FIRM)
     person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
     person.orient(side, hand, across.clone().addScaledVector(hand, -across.dot(hand)).normalize())
   }

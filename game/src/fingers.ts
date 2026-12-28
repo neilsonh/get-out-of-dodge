@@ -23,6 +23,7 @@ export interface Hold {
 const SQUARE = 4
 const THICK = 0.017
 const PAD = 0.009
+const SLIM = 0.009
 const STEPS = 22
 const MOST = [1.35, 1.75, 1.15]
 const TIP = [0.022, 0.026]
@@ -103,22 +104,27 @@ export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: numb
   const out = side === 'L' ? 1 : -1
   const solid = solidOf(body, new THREE.Vector3(0, y + 0.01, z + 0.025))
   const [upper, lower] = [y + 0.014, y - 0.016].map((height) => cut(body, 'y', height, z - 0.036, z + 0.036))
-  if (upper.length && lower.length) {
+  if (upper.length && lower.length && Math.min(span(upper).wide, span(lower).wide) > SLIM) {
     const [a, b] = [span(upper), span(lower)]
     const frame = post(new THREE.Vector3(0, y + 0.014, (a.low + a.high) / 2), new THREE.Vector3(0, y - 0.016, (b.low + b.high) / 2))
     const section = { y: 0, wide: (a.wide + b.wide) / 2, tall: (a.high - a.low + b.high - b.low) / 4 }
     const palm = new THREE.Vector3().setFromMatrixPosition(frame).add(new THREE.Vector3(out * (section.wide + THICK - 0.003), 0.009, -0.018))
     return { frame, section, solid, palm, along: aim(out * 0.2, -0.16, 0.97), across: aim(0, 1, 0.16), thumb: new THREE.Vector3(-out * (section.wide + PAD + 0.002), 0.012, -0.012), trigger }
   }
-  const [near, far] = [-0.045, -0.1].map((at) => span(cut(body, 'z', at)))
+  const ahead = Math.max(0, Math.min(0.03, ((trigger?.z ?? 0.026) - 0.026) * 0.4))
+  const [near, far] = [-0.045, -0.1].map((at) => {
+    const whole = span(cut(body, 'z', at + ahead))
+    const stock = span(cut(body, 'z', at + ahead).filter(([x]) => Math.abs(x) > whole.wide * 0.6))
+    return whole.low < stock.low - 0.012 ? { ...whole, low: stock.low - 0.005 } : whole
+  })
   const middle = (at: typeof near) => at.low + Math.min(0.022, (at.high - at.low) / 2)
-  const frame = post(new THREE.Vector3(0, middle(near), -0.045), new THREE.Vector3(0, middle(far), -0.1))
+  const frame = post(new THREE.Vector3(0, middle(near), ahead - 0.045), new THREE.Vector3(0, middle(far), ahead - 0.1))
   const wide = Math.min(near.wide, 0.018)
   return {
     frame, section: { y: 0, wide, tall: 0.022 }, solid,
-    palm: new THREE.Vector3(out * (wide + THICK - 0.001), middle(near) - 0.01, -0.058),
+    palm: new THREE.Vector3(out * (wide + THICK - 0.001), middle(near) - 0.01, ahead - 0.058),
     along: aim(out * 0.1, -0.5, 0.86), across: aim(0, 0.86, 0.5),
-    thumb: new THREE.Vector3(-out * (wide + PAD + 0.002), -0.008, -0.012), trigger,
+    thumb: new THREE.Vector3(out * (wide + PAD), -0.01, -0.055), trigger,
   }
 }
 
@@ -229,7 +235,8 @@ function between(at: THREE.Vector3, list: Bead[] | undefined) {
 }
 
 const SPOTS = [[1.5, 2.0, 0.2, 0.4], [3.4, 2.78, -2.6, 0.7], [3.4, 2.6, 2.8, 0.7], [3.6, 1.78, 0.2, 0.15], [5.4, 1.8, -2.4, 0.5], [5.6, 1.78, 0.4, 0.4], [5.6, 2.46, 3, 0.8], [7.4, 1.4, -2.4, 0.8], [7.4, 1.8, 0, 0.8], [7.4, 2.08, 2.4, 0.8], [7, 2.16, 4, 0.6], [9.6, 1.22, -2.2, 0.7], [9.8, 1.42, 0.1, 0.7], [9.4, 1.88, 2.3, 0.7], [6.4, 0.9, -3.4, 0.9]] as const
-const CORE = [[2, 0.4, 0], [4.5, 0.3, -1.6], [4.5, 0.4, 1.6], [7, 0.3, -1.6], [7, 0.4, 1], [6.6, 1, 3]] as const
+const CORE = [[2, 0.4, 0], [4.5, 0.3, -1.6], [4.5, 0.4, 1.6], [7, 0.3, -1.6], [7, 0.4, 1], [6.6, 1, 3], [2.7, 0.6, -3]] as const
+const CROSS = [[3.2, 1.7, -3.4], [4, 2.5, -3.6]] as const
 const THROUGH = 0.012
 const ROOTS = [[9.44, -0.2, -2.24], [9.56, -0.19, 0.15], [8.02, 1.2, 3.97]] as const
 const HEEL = 0.08
@@ -255,6 +262,7 @@ export function seated(held: Hold, side: 'L' | 'R') {
   const back = basis(middle.clone().normalize(), first.clone().sub(last).normalize()).invert()
   const spots = SPOTS.map(([x, y, z, weight]) => ({ at: new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01), weight }))
   const core = CORE.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01))
+  const cross = held.trigger && held.thumb.x * flip < 0 ? CROSS.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01)) : []
   const start = basis(held.along.clone(), held.across.clone().addScaledVector(held.along, -held.across.dot(held.along)).normalize())
   const [spin, tilt] = [new THREE.Matrix4(), new THREE.Euler()]
   const at = new THREE.Vector3()
@@ -277,17 +285,26 @@ export function seated(held: Hold, side: 'L' | 'R') {
       at.copy(spot).applyMatrix4(hand).add(wrist)
       sum += Math.max(0, THROUGH - Math.min(depth(solid, at.x, at.y, at.z), between(at, under))) * 7
     }
+    for (const spot of cross) {
+      at.copy(spot).applyMatrix4(hand).add(wrist)
+      sum += Math.max(0, PAD - depth(solid, at.x, at.y, at.z)) * 7
+    }
     const up = x * held.across.x + y * held.across.y + z * held.across.z
     return sum + Math.hypot(x, y, z) * 0.25 + Math.abs(up) * 1.6 + (a * a + b * b + c * c) * 0.06
   }
   let best = [0, 0, 0, 0, 0, 0]
   let least = cost(best)
-  for (let size = 1; size > 0.05; size *= 0.6) for (let round = 0; round < 3; round++) for (let axis = 0; axis < 6; axis++) for (const way of [-1, 1]) {
-    const next = [...best]
-    next[axis] += way * size * (axis < 3 ? 0.012 : 0.16)
-    if (axis > 2 && Math.abs(next[axis]) > 0.4) continue
-    const value = cost(next)
-    if (value < least) [least, best] = [value, next]
+  for (const drop of cross.length ? [0, -0.014, -0.028] : [0]) {
+    let here = [held.across.x * drop, held.across.y * drop, held.across.z * drop, 0, 0, 0]
+    let low = cost(here)
+    for (let size = 1; size > 0.05; size *= 0.6) for (let round = 0; round < 3; round++) for (let axis = 0; axis < 6; axis++) for (const way of [-1, 1]) {
+      const next = [...here]
+      next[axis] += way * size * (axis < 3 ? 0.012 : 0.16)
+      if (axis > 2 && Math.abs(next[axis]) > 0.4) continue
+      const value = cost(next)
+      if (value < low) [low, here] = [value, next]
+    }
+    if (low < least) [least, best] = [low, here]
   }
   const { palm, along, across, hand } = posed(best)
   const fit = { palm, along, across, hand: hand.setPosition(palm.clone().addScaledVector(along, -HEEL)) }
@@ -393,7 +410,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     })
     tip.set(end(0), 0, 0).applyMatrix4(frames[3]).applyMatrix4(turned)
     const loose = Math.min(depth(solid!, tip.x, tip.y, tip.z), between(tip, under)) - FLESH[0][2]
-    return Math.max(0, near - far + 0.012) * 0.2 + Math.max(0, loose) * 1.6 + Math.max(0, section.wide + 0.004 - tip.x) * 4
+    return Math.max(0, near - far + 0.012) * 0.2 + Math.max(0, loose) * 1.6 + Math.max(0, section.wide + 0.004 - Math.sign(rest.x) * tip.x) * 4
   }
   const cost = (at: Thumb) => {
     pose(at)
@@ -404,7 +421,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     tip.set(TIP[1] * unit, 0, 0).applyMatrix4(frames[3])
     const off = Math.hypot(tip.x - rest.x, tip.y - rest.y, (tip.z - spot.z - rest.z) * 0.7)
     const strain = solid ? (Math.max(0, Math.abs(at[0]) - 0.5) + Math.max(0, Math.abs(at[1]) - 0.45)) * 0.05 + Math.max(0, at[2] - 0.35) * 0.03 + lifted() : 0
-    return inside * 6 + off * (solid ? 0.55 : 1) + loose + strain + at[2] * 0.006
+    return inside * 9 + off * (solid ? 0.55 : 1) + loose + strain + at[2] * 0.006
   }
   pose(solve(key, cost, settled))
   if (trigger) {

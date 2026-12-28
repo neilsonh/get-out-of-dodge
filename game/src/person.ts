@@ -671,6 +671,17 @@ export class Person {
     return { upper: a.distanceTo(b), fore: b.distanceTo(c) }
   }
 
+  private swayed = new Map<string, THREE.Vector3>()
+
+  sway(name: string, way: THREE.Vector3, rate: number) {
+    const turn = this.body.getWorldQuaternion(new THREE.Quaternion())
+    const now = way.clone().applyQuaternion(turn.clone().invert())
+    const last = this.swayed.get(name)
+    if (last && this.lapse) now.copy(last.lerp(now, 1 - Math.exp(-this.lapse * rate)).normalize())
+    this.swayed.set(name, now)
+    return way.copy(now).applyQuaternion(turn)
+  }
+
   private slid = new Map<THREE.Object3D, THREE.Vector3>()
 
   slide(side: 'L' | 'R', by: THREE.Vector3) {

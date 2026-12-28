@@ -192,7 +192,7 @@ def main():
     points, quads = hand.surface(0.09)
     solid = sheet.Solid(points, triangles(quads))
     say(f'high {len(points)}')
-    held = slim(hand, 3300)
+    held = slim(hand, 5600)
     mesh = held.data
     spots = np.array([vert.co for vert in mesh.vertices])
     rim = np.zeros(len(spots), bool)
