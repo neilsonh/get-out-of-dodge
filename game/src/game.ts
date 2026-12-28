@@ -2478,7 +2478,7 @@ export class Game {
     person.squeeze += (pulled - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, sighted: eyes * player.zoom * (1 - busy) })
+    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, sighted: eyes * Math.max(player.zoom * (1 - busy), busy) })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     this.pass(person, false, ahead, left)

@@ -82,3 +82,16 @@ test('a hand stays on the gun when the forearm rolls under it', () => {
   pose(0)
   assert.ok(pose(0.5) < 1e-6, `${pose(0.5)}`)
 })
+
+test('an elbow never whips round when it lines up with the arm', () => {
+  const person = stander()
+  person.lapse = 1 / 60
+  const wrist = person.shoulder('L', new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.5))
+  const turn = (x: number) => person.swivel('L', new THREE.Vector3(x, 0.02, 1).normalize(), wrist, 6).clone()
+  let last = turn(0.2)
+  for (let i = 1; i <= 20; i++) {
+    const now = turn(0.2 - i * 0.04)
+    assert.ok(now.angleTo(last) < 0.101, `${now.angleTo(last)}`)
+    last = now
+  }
+})

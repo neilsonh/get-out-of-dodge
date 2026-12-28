@@ -9,6 +9,7 @@ import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, folded, reached, sewn, sleeved, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
+import { eased } from './hold'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
 import { refine } from './hands'
@@ -754,6 +755,17 @@ export class Person {
     if (last && this.lapse) now.copy(last.lerp(now, 1 - Math.exp(-this.lapse * rate)).normalize())
     this.swayed.set(name, now)
     return way.copy(now).applyQuaternion(turn)
+  }
+
+  swivel(side: 'L' | 'R', elbow: THREE.Vector3, wrist: THREE.Vector3, rate: number) {
+    const line = wrist.clone().sub(this.shoulder(side, new THREE.Vector3())).normalize()
+    const turn = this.body.getWorldQuaternion(new THREE.Quaternion())
+    const level = (way: THREE.Vector3) => way.addScaledVector(line, -way.dot(line)).normalize()
+    const last = this.swayed.get(`${side}swivel`)?.clone().applyQuaternion(turn)
+    level(elbow)
+    if (last && this.lapse) elbow.copy(eased(level(last), elbow, this.lapse * rate))
+    this.swayed.set(`${side}swivel`, elbow.clone().applyQuaternion(turn.invert()))
+    return elbow
   }
 
   private slid = new Map<THREE.Object3D, THREE.Vector3>()
