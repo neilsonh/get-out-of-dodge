@@ -143,7 +143,8 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   } else person.curl('R', 0.8, 0.75)
   const { left: side, ahead: front } = person.chest()
   const gone = away.L?.share ?? 0
-  settle('L', ...mixed('L', second(), cup, lift), elbows.L.lerp(side.clone().multiplyScalar(0.3 + 0.3 * gone).addScaledVector(UP, -1).addScaledVector(front, -0.45 * gone).normalize(), holds.L.solid ? 0.15 + 0.85 * gone : 1).normalize(), CUPPED + (WRIST - CUPPED) * gone)
+  const low = gone * (1 - (away.L?.over ?? 0))
+  settle('L', ...mixed('L', second(), cup, lift), elbows.L.lerp(side.clone().multiplyScalar(0.3 + 0.3 * low).addScaledVector(UP, -1).addScaledVector(front, -0.45 * low).normalize(), holds.L.solid ? 0.15 + 0.85 * gone : 1).normalize(), CUPPED + (WRIST - CUPPED) * gone)
   const tight = clasp ? away[clasp.side]?.clasp ?? 0 : 0
   if (clasp && tight > 0) {
     const turned = new THREE.Matrix4().makeRotationX(style === 'break' && action ? action.rotation.x : 0)

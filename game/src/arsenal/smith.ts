@@ -576,11 +576,14 @@ function turret([x, y, z]: Spot3, turn: number) {
   return shaped(toCreasedNormals(geometry.rotateZ(turn).translate(x, y, z).scale(MM, MM, MM), 0.5), DARK)
 }
 
+export const lenses = (y: number, back: number, front: number, wide: number) => [
+  shaped(new THREE.CircleGeometry(wide * MM, 24).translate(0, y * MM, front * MM), LENS), shaped(new THREE.CircleGeometry(wide * MM, 24).rotateY(Math.PI).translate(0, y * MM, back * MM), LENS),
+  shaped(new THREE.CircleGeometry(0.0009, 12).rotateY(Math.PI).translate(0, y * MM, (front - 4) * MM), GLOW),
+]
 export const redDot = (z: number, y: number, base: number) => [
   box(25, y - base - 14, 52, [0, (y + base) / 2 - 7, z], DARK, 2),
   hoop(z - 30, z + 32, 21.5, 18.5, DARK, y), hoop(z - 31, z - 26, 22.5, 18.4, DARK, y), hoop(z + 28, z + 33, 22.5, 18.4, DARK, y),
-  shaped(new THREE.CircleGeometry(0.0185, 24).translate(0, y * MM, (z + 26) * MM), LENS), shaped(new THREE.CircleGeometry(0.0185, 24).rotateY(Math.PI).translate(0, y * MM, (z - 26) * MM), LENS),
-  shaped(new THREE.CircleGeometry(0.0009, 12).rotateY(Math.PI).translate(0, y * MM, (z + 22) * MM), GLOW),
+  ...lenses(y, z - 26, z + 26, 18.5),
   pin(y, z, 8, 11, DARK, -24), turret([0, y + 21, z - 4], 0),
 ]
 

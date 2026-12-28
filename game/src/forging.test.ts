@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { assemble, cast, gather, MARKS } from './arsenal/forging.ts'
+import { SHOTS, type Gun } from './goods.ts'
 import { between } from './hold.ts'
 import { HEAVY, ODD } from './oddments.ts'
 
@@ -53,7 +54,8 @@ test('every model file is small and has the parts and spots a gun needs', () => 
       continue
     }
     assert.ok(nodes.find(({ name }) => name === 'gun')?.extras?.style, file)
-    const fed = nodes.find(({ name }) => name === 'gun')!.extras!.style === 'break' ? [] : ['mag', 'rounds', 'magazine']
+    const { feed } = SHOTS[file.replace('.glb', '') as Gun]
+    const fed = feed === 'mag' || feed === 'belt' ? ['mag', 'rounds', 'magazine'] : feed === 'clip' ? ['mag', 'magazine'] : []
     for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
     const [x, y, z] = nodes.find(({ name }) => name === 'muzzle')!.translation!
     assert.ok(Math.abs(x) < 0.001 && y > 0.03 && z > 0.1, file)

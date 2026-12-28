@@ -135,8 +135,8 @@ def lid():
     ribs = [slab('rib', [(56, z, 1), (146, z, 1), (146, z + 4, 1), (56, z + 4, 1)], y - 2, y + 2, SHELL, 1.3, 2) for y, z in ((-7.6, 92.6), (0, 92.6), (7.6, 92.6))]
     panel = slab('panel', [(-50, 77.4, 2), (24, 83.6, 2), (24, 90, 2), (-50, 85.6, 2)], -9, 9, SHELL, 1.4, 2)
     cap = slab('cap', [(66, 72), (154, 72), (154, 82, 3), (66, 82, 3)], 19, 31, SHELL, 1.4, 2)
-    latch = slab('latch', [(140, 78, 3), (162, 78, 3), (162, 86, 3), (140, 86, 3)], -28, -19, DARK, 1.6, 2)
-    hinge = lathe('hinge', [(-23, 3), (-22.4, 4.4), (22.4, 4.4), (23, 3)], DARK, z=74, axis='Y', at=-70, sides=20)
+    latch = slab('latch', [(-64, 75, 3), (-42, 75, 3), (-42, 83, 3), (-64, 83, 3)], -25, -16, DARK, 1.6, 2)
+    hinge = lathe('hinge', [(-23, 3), (-22.4, 4.4), (22.4, 4.4), (23, 3)], DARK, z=74, axis='Y', at=166, sides=20)
     return [cover, *ribs, panel, cap, latch, hinge, *[rivet('rivet', x, 80, -1, 20.6, 2, SHELL, 0.8) for x in (62, 104, 136)]]
 
 
@@ -205,4 +205,4 @@ marks = {
 }
 notes = {'style': 'gas', 'long': True, 'stroke': 74 * MM, 'pull': 'R'}
 facts = {'held': [25, -86, 95, 20, 108]}
-work('m60', made, paints, marks, notes, {'trigger': (38 * MM, 0, 16 * MM), 'lid': (-70 * MM, 0, 74 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.8}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'lid': ('body',), 'mag': ('rounds',)}, facts)
+work('m60', made, paints, marks, notes, {'trigger': (38 * MM, 0, 16 * MM), 'lid': (166 * MM, 0, 74 * MM)}, {'action': 0.8, 'rounds': 0.55, 'bolt': 0.7, 'mag': 0.8}, {'trigger': ('body',), 'bolt': ('body',), 'body': ('trigger', 'lid'), 'lid': ('body',), 'mag': ('rounds',)}, facts)

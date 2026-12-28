@@ -5,7 +5,7 @@ import { forged } from './arsenal/forge'
 import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
-import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
+import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, lenses, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { gripped, prop } from './mounts'
@@ -82,7 +82,11 @@ function posed({ low, pull, stroke = 0, poses = {}, lid }: Build, mag: THREE.Obj
     placed.pull = { at: [x, y, z], ...facing }
     placed.back = { at: [x, y, z - stroke], ...facing }
   }
-  if (lid) placed.lid = placed.raised = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
+  if (lid) {
+    const hinge = Math.max(-20, lid.pivot[1])
+    placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
+    placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
+  }
   return Object.fromEntries(Object.entries({ ...placed, ...poses }).map(([spot, value]) => [spot, pose(value)]))
 }
 
@@ -150,7 +154,7 @@ export function refit(gun: Gun) {
 function modelled(gun: Gun, build: Build): Model {
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
-  const body = weld(parts)
+  const body = weld(build.dot ? [...parts, ...lenses(...build.dot)] : parts)
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
   const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
