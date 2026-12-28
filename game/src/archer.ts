@@ -58,6 +58,6 @@ export function draw(person: Person, model: Model, { at, toward, cant, steady }:
 export function pluck(person: Person, model: Model, at: THREE.Vector3, share: number) {
   const [left, up, ahead] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(model.body.matrixWorld, axis))
   const along = ahead.clone().addScaledVector(up, share * 0.8).normalize()
-  settle(person, 'R', at, along, up, left.multiplyScalar(-0.9).addScaledVector(up, 0.12).addScaledVector(DOWN, share), 0.7, HOOK)
+  settle(person, 'R', at, along, up, left.multiplyScalar(-0.9).addScaledVector(up, -0.12).addScaledVector(DOWN, share), 0.7, HOOK)
   person.curl('R', 1.05 - share * 0.35, 1.0 - share * 0.3)
 }
