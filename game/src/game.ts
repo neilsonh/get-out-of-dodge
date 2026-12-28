@@ -27,6 +27,7 @@ import { Glide } from './glide'
 import { prop, shotOf } from './mounts'
 import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
+import { casting } from './arsenal/forge'
 import { handle, thingOf } from './tools'
 import { Throws } from './thrown'
 import type { Person } from './person'
@@ -116,14 +117,17 @@ export interface World {
   police: Police
 }
 
+const cased = (name: string) => casting('melee')?.getObjectByName(name)?.clone()
+
 function blades(): Record<Exclude<Melee, Heavy>, THREE.Object3D> {
   const wood = new THREE.MeshStandardMaterial({ color: '#a5773f', roughness: 0.6 })
   const red = new THREE.MeshStandardMaterial({ color: '#8c2119', roughness: 0.5, metalness: 0.3 })
   const long = (radius: number, thin: number, length: number, material: THREE.Material) => new THREE.Mesh(new THREE.CylinderGeometry(radius, thin, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2 - 0.08), material)
+  const forged = (name: string, plain: () => THREE.Object3D) => (cased(name) ? new THREE.Group().add(cased(name)!) : plain())
   return {
-    knife: modelKnife(),
-    bat: new THREE.Group().add(long(0.033, 0.014, 0.84, wood)),
-    crowbar: new THREE.Group().add(long(0.013, 0.013, 0.7, red), new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 0.025).translate(0, 0.035, 0.62), red)),
+    knife: forged('knife', modelKnife),
+    bat: forged('bat', () => new THREE.Group().add(long(0.033, 0.014, 0.84, wood))),
+    crowbar: forged('crowbar', () => new THREE.Group().add(long(0.013, 0.013, 0.7, red), new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 0.025).translate(0, 0.035, 0.62), red))),
   }
 }
 

@@ -14,11 +14,17 @@ PLACES = {
     'guitar': Matrix(((0, 1, 0, 0.015), (1, 0, 0, 0), (0, 0, -1, 0.365), (0, 0, 0, 1))),
 }
 
+THICK = {'sword': (0.072, 0.086, 1.55)}
+
 pack.clear()
 bpy.ops.import_scene.gltf(filepath=source)
 item = next(held for held in bpy.data.objects if held.type == 'MESH')
 item.data.transform(PLACES[name] @ item.matrix_world)
 item.matrix_world = Matrix.Identity(4)
+if name in THICK:
+    low, high, most = THICK[name]
+    for vert in item.data.vertices:
+        vert.co.y *= 1 + (most - 1) * max(0, min(1, (vert.co.z - low) / (high - low)))
 images = {}
 for part, key in (('color', '_diff_'), ('normal', '_nor_gl_'), ('surface', '_arm_')):
     image = next(image for image in bpy.data.images if key in image.filepath or key in image.name)

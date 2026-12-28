@@ -49,6 +49,10 @@ test('every model file is small and has the parts and spots a gun needs', () => 
     const names = nodes.map(({ name }) => name)
     assert.ok(size < 2.1e6, file)
     assert.equal(materials.length, 1, file)
+    if (file === 'melee.glb') {
+      for (const name of ['knife', 'bat', 'crowbar', 'sheath', 'scabbard', 'loop']) assert.ok(names.includes(name), name)
+      continue
+    }
     if (ODDS.has(file.replace('.glb', ''))) {
       assert.ok(names.includes('body'), file)
       continue
