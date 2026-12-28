@@ -8,7 +8,9 @@ import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, t
 import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
-import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
+import { Armory } from './armory'
+import { bring, shaped, shed } from './arsenal/forge'
+import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, refit, type Model } from './guns'
 import { drawing, DRAWN } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
@@ -266,6 +268,7 @@ export class Game {
   private turned = 0
   private firing = false
   private blades = blades()
+  readonly armory = new Armory({ has: (gun) => shaped(gun) && !isOdd(gun), bring, fit: (gun) => this.refit(gun), shed: (gun) => { shed(gun); this.refit(gun) } })
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
   private readonly darts: Darts<Cop | Local>
@@ -1335,6 +1338,7 @@ export class Game {
 
   update(delta: number) {
     this.lapse = delta
+    this.arm(delta)
     this.study()
     this.clock += delta
     this.mouths.update(delta)
@@ -2119,6 +2123,24 @@ export class Game {
     const hum = Math.exp(-since * 13) * Math.cos(since * 120) * 0.05
     const strung = held === 'bow' ? this.pulled || (pockets.loaded.bow ? 0 : hum) : loading?.job.feed === 'span' ? travel : pockets.loaded[held] ? 1 : since < 0.03 ? 1 - since / 0.03 : hum * 0.5
     this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, squeeze: Math.max(0, 1 - since / 0.25) })
+  }
+
+  arm(seconds = 0) {
+    const { box, pockets } = this
+    const wanted = new Set(pockets.guns)
+    if (box.state !== 'shut') wanted.add(box.prize)
+    if (this.browsing && this.good?.gun) wanted.add(this.good.gun)
+    this.armory.update(wanted, this.loading ? this.drawn : null, seconds)
+  }
+
+  private refit(gun: Gun) {
+    const clean = refit(gun)
+    const gold = this.pockets.tuned.has(gun)
+    gild(gun, gold)
+    if (gold) this.gilt.add(gun)
+    else this.gilt.delete(gun)
+    this.box.renew(gun)
+    clean()
   }
 
   private finish() {
