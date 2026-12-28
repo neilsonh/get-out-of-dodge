@@ -214,6 +214,7 @@ const X = new THREE.Vector3(1, 0, 0)
 const CHAMBER = new THREE.Vector3(0, -0.003, 0.044)
 const SETTLE = 15
 const READY = 0.8
+const BARE = 'bare'
 const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
@@ -2022,6 +2023,7 @@ export class Game {
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 4 * this.lapse)
+    this.pass(person, melee, ahead, left, this.heavies[melee].body)
     this.clutch(person)
   }
 
@@ -2067,6 +2069,7 @@ export class Game {
     handle(person, model, { at, blade, edge, chest: person.chest(), steady: eyes > 0.5, hands, pouch: { L: pouch('L'), R: pouch('R') } })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 1.6 * this.lapse)
+    this.pass(person, held, ahead, left, model.body)
     this.clutch(person)
   }
 
@@ -2430,7 +2433,7 @@ export class Game {
         hand.updateWorldMatrix(false, true)
         person.curl('L', 0.55 * guard + (0.9 - 0.55 * guard) * share)
       }
-      this.pass(person, true, ahead, left)
+      this.pass(person, BARE, ahead, left)
       this.clutch(person)
       return
     }
@@ -2505,17 +2508,25 @@ export class Game {
     hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
-    this.pass(person, false, ahead, left)
+    this.pass(person, held, ahead, left, model.body)
     this.clutch(person)
   }
 
-  private pass(person: Person, bare: boolean, ahead: THREE.Vector3, left: THREE.Vector3) {
-    const armed = bare && this.swing > 0 && this.pockets.held !== null
-    for (const [side, out] of [['L', 0.7], ['R', -0.7]] as const) {
+  private pass(person: Person, mode: string, ahead: THREE.Vector3, left: THREE.Vector3, item: THREE.Object3D | null = null) {
+    const { eyes } = this.world.player
+    const armed = mode === BARE && this.swing > 0 && this.pockets.held !== null
+    for (const [side, out] of [['R', -0.7], ['L', 0.7]] as const) {
+      const passing = this.passing[side]
       const root = person.shoulder(side, new THREE.Vector3())
-      const off = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3()).sub(root)
-      const at = this.passing[side].mix(bare, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse, armed ? 0.3 : 0)
-      if (at && (side === 'L' || (bare && !armed))) person.grasp(side, root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y), left.clone().multiplyScalar(out).setY(-1))
+      const now = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3())
+      const off = now.clone().sub(root)
+      const at = passing.mix(mode, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse, armed ? 0.3 * eyes : 0)
+      const free = side === 'L' ? mode === BARE || passing.past === BARE : mode === BARE && !armed
+      const share = free ? 1 : 1 - eyes
+      if (!at || share <= 0) continue
+      const goal = root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y).lerp(now, 1 - share)
+      if (side === 'R') item?.position.add(goal).sub(now)
+      person.grasp(side, goal, left.clone().multiplyScalar(out).setY(-1))
     }
   }
 
