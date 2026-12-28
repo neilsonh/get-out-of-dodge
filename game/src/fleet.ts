@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import { carBody, DESIGNED, PAINTS, POLICE, type Parked, type Steered } from './cars'
 import { WALL, type Field } from './field'
 import { edge } from './flank'
+import { stage } from './garage/dents'
+import { markOf } from './garage/plates'
+import type { Rider } from './garage/riders'
 import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
@@ -37,6 +40,7 @@ export class Fleet {
   driving: Car | null = null
   mine: Car | null = null
   gone = false
+  driver: () => Rider | null = () => null
   short = false
   readonly at = new THREE.Vector3()
   turn = 0
@@ -109,8 +113,13 @@ export class Fleet {
 
   private wear(car: Car) {
     if (car.body) return
-    car.body = carBody(car.design, car.color)
+    car.body = carBody(car.design, car.color, car.mark)
+    this.show(car)
     this.scene.add(car.body)
+  }
+
+  private show({ body, health, design }: Car) {
+    body!.hurt(stage(health / toughness(design)))
   }
 
   private park(car: Car) {
@@ -132,6 +141,7 @@ export class Fleet {
     car.known = true
     this.wear(car)
     this.driving = this.mine = car
+    car.body!.seat(this.driver())
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
     this.speed = this.roll = 0
@@ -144,8 +154,8 @@ export class Fleet {
     return this.gap(car, x, z)
   }
 
-  adopt({ design, color, x, z, angle, long, half }: Omit<Parked, 'points' | 'hide'>) {
-    const car: Car = { design, color, x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: toughness(design), locked: false, known: true, body: null, free: [] }
+  adopt({ design, color, x, z, angle, long, half, id }: Omit<Parked, 'points' | 'hide' | 'mark'> & { id?: number }) {
+    const car: Car = { design, color, mark: id === undefined ? Math.random() : markOf(id), x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: toughness(design), locked: false, known: true, body: null, free: [] }
     this.park(car)
     this.wear(car)
     car.body!.position.set(x, this.tilt(x, z, angle, half, car.body!, 0), z)
@@ -173,6 +183,8 @@ export class Fleet {
     this.speed = this.roll = 0
     this.settle(1)
     this.driving = null
+    car.body!.seat(null)
+    this.show(car)
     this.gates.visible = false
     this.park(car)
     return spot
@@ -190,7 +202,7 @@ export class Fleet {
     return null
   }
 
-  arrive({ design, color, gas, health }: { design: number; color: string; gas: number; health?: number }, [x, z]: Point) {
+  arrive({ design, color, gas, health, mark }: { design: number; color: string; gas: number; health?: number; mark?: number }, [x, z]: Point) {
     const spots: { at: Point; angle: number; away: number }[] = []
     for (const { points, width } of this.streets) {
       points.slice(1).forEach((b, i) => {
@@ -212,7 +224,7 @@ export class Fleet {
     })
     const found = spots.sort((a, b) => a.away - b.away).find(open)
     if (!found) return null
-    const car: Car = { x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], long, half, points: [], gas, health: health ?? toughness(design), locked: false, known: true, body: null, free: [] }
+    const car: Car = { x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], mark: mark ?? Math.random(), long, half, points: [], gas, health: health ?? toughness(design), locked: false, known: true, body: null, free: [] }
     this.wear(car)
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
@@ -260,6 +272,7 @@ export class Fleet {
     this.far += this.speed * delta
     this.aimed += (steer * AIM * (1 - (0.6 * fast) / FAST) - this.aimed) * Math.min(1, delta * 9)
     car.body!.roll(this.far, this.aimed)
+    this.show(car)
     const reach = car.long / 2 - car.half
     const wide = car.half + 0.04
     const steps = Math.max(1, Math.ceil((Math.abs(this.speed) * delta) / 0.2))

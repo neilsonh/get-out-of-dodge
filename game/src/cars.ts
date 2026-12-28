@@ -1,9 +1,11 @@
 import * as THREE from 'three'
-import { Herd } from './herd'
+import { Herd, marked, shaded } from './herd'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { fittings, lacquer, pane as window, shade, shadow } from './garage/coats'
+import { distant, fittings, lacquer, pane as window, shade, shadow } from './garage/coats'
+import { markOf } from './garage/plates'
+import type { Rider } from './garage/riders'
 import { casting } from './garage/forge'
-import type { Level } from './garage/forging'
+import { whole, type Cast, type Level } from './garage/forging'
 import type { Ground, Point } from './town'
 
 type Key = [z: number, half: number, bottom: number, belt: number, roof: number]
@@ -13,6 +15,7 @@ export interface Parked {
   angle: number
   design: number
   color: string
+  mark: number
   long: number
   half: number
   points: Point[]
@@ -32,9 +35,10 @@ const STEP = 0.06
 const ROUGH = 0.24
 const BLOCKY = 0.5
 const NEAR = 40
-const CLOSE = 12
-const STAGES = [14, 38]
+const [FINE, CLEARLY, SOLID] = [10, 32, 80]
+const STAGES = [11, 32]
 const ROLLING = 32
+const ABOARD = 8
 const CAST = 95
 const CLEAR = 220
 const SECTOR = 400
@@ -50,12 +54,13 @@ const RIM = '#9a9da1'
 const LAMP = '#b4bfc7'
 const TAIL = '#8f1212'
 const PLATE = '#d8d8d0'
-const NAMES = ['sedan', 'suv', 'pickup', 'hatch', 'van', 'boxy', 'police']
+const NAMES = ['sedan', 'suv', 'pickup', 'hatch', 'van', 'boxy', 'police', 'saloon']
 export const BAR = [0.33, -0.2] as const
 const UNDER = 0.06
 
 interface Design {
   share: number
+  lamps: [across: number, nose: number, tail: number]
   half: number
   keys: Key[]
   pillars: number[]
@@ -67,7 +72,8 @@ interface Design {
 
 const DESIGNS: Design[] = [
   {
-    share: 0.27,
+    share: 0.18,
+    lamps: [0.66, 0.7, 0.82],
     half: 0.91,
     keys: [[-2.38, 0.62, 0.5, 0.82, 0.82], [-2.3, 0.84, 0.34, 0.95, 0.95], [-1.7, 0.9, 0.22, 1.0, 1.0], [-1.45, 0.9, 0.2, 1.0, 1.02], [-0.75, 0.91, 0.2, 0.98, 1.42], [-0.1, 0.91, 0.2, 0.96, 1.46], [0.45, 0.91, 0.2, 0.95, 1.42], [1.15, 0.9, 0.2, 0.93, 0.95], [1.9, 0.88, 0.22, 0.86, 0.86], [2.3, 0.82, 0.32, 0.78, 0.78], [2.4, 0.6, 0.46, 0.66, 0.66]],
     pillars: [-1.02, -0.12, 0.62],
@@ -76,7 +82,8 @@ const DESIGNS: Design[] = [
     doors: [-0.98, -0.1, 0.78],
   },
   {
-    share: 0.25,
+    share: 0.23,
+    lamps: [0.67, 0.9, 0.91],
     half: 0.94,
     keys: [[-2.32, 0.7, 0.56, 1.0, 1.0], [-2.26, 0.88, 0.4, 1.1, 1.1], [-2.18, 0.92, 0.3, 1.1, 1.34], [-1.9, 0.94, 0.28, 1.08, 1.66], [-0.4, 0.94, 0.28, 1.06, 1.7], [0.4, 0.94, 0.28, 1.05, 1.66], [1.1, 0.93, 0.28, 1.04, 1.07], [1.8, 0.91, 0.3, 1.0, 1.0], [2.24, 0.85, 0.38, 0.94, 0.94], [2.34, 0.64, 0.52, 0.8, 0.8]],
     pillars: [-1.66, -0.9, -0.05, 0.6],
@@ -86,6 +93,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.16,
+    lamps: [0.78, 0.89, 0.94],
     half: 0.98,
     keys: [[-2.82, 0.88, 0.6, 1.12, 1.12], [-2.74, 0.97, 0.46, 1.16, 1.16], [-0.72, 0.97, 0.4, 1.16, 1.16], [-0.66, 0.97, 0.4, 1.14, 1.74], [-0.1, 0.97, 0.4, 1.13, 1.82], [0.6, 0.97, 0.4, 1.12, 1.78], [1.25, 0.96, 0.4, 1.12, 1.16], [2.1, 0.95, 0.42, 1.1, 1.1], [2.68, 0.9, 0.48, 1.04, 1.04], [2.8, 0.72, 0.6, 0.9, 0.9]],
     pillars: [-0.6, 0.0, 0.72],
@@ -96,6 +104,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.14,
+    lamps: [0.66, 0.75, 0.85],
     half: 0.87,
     keys: [[-2.02, 0.64, 0.5, 0.9, 0.9], [-1.96, 0.82, 0.34, 1.0, 1.0], [-1.9, 0.86, 0.24, 1.0, 1.2], [-1.55, 0.87, 0.22, 0.99, 1.46], [-0.3, 0.87, 0.2, 0.97, 1.5], [0.4, 0.87, 0.2, 0.96, 1.46], [1.05, 0.86, 0.2, 0.94, 0.97], [1.62, 0.84, 0.22, 0.88, 0.88], [1.98, 0.78, 0.32, 0.8, 0.8], [2.06, 0.58, 0.46, 0.68, 0.68]],
     pillars: [-1.4, -0.2, 0.55],
@@ -105,6 +114,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.09,
+    lamps: [0.68, 0.75, 0.86],
     half: 0.98,
     keys: [[-2.52, 0.74, 0.5, 1.02, 1.02], [-2.46, 0.92, 0.36, 1.08, 1.12], [-2.38, 0.96, 0.26, 1.08, 1.5], [-2.2, 0.98, 0.24, 1.07, 1.74], [-0.6, 0.98, 0.24, 1.04, 1.79], [0.5, 0.98, 0.24, 1.03, 1.72], [1.55, 0.96, 0.24, 1.02, 1.05], [2.05, 0.93, 0.26, 0.94, 0.94], [2.42, 0.86, 0.34, 0.84, 0.84], [2.52, 0.64, 0.48, 0.72, 0.72]],
     pillars: [-2.02, -1.1, 0.02, 0.92],
@@ -114,6 +124,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.09,
+    lamps: [0.69, 0.888, 0.92],
     half: 0.93,
     keys: [[-2.16, 0.86, 0.6, 1.14, 1.14], [-2.12, 0.91, 0.46, 1.16, 1.3], [-2.08, 0.93, 0.4, 1.16, 1.78], [-1.9, 0.93, 0.38, 1.15, 1.84], [-0.2, 0.93, 0.38, 1.14, 1.86], [0.5, 0.93, 0.38, 1.14, 1.84], [0.86, 0.93, 0.38, 1.13, 1.17], [1.5, 0.92, 0.4, 1.12, 1.12], [2.06, 0.9, 0.46, 1.08, 1.08], [2.14, 0.8, 0.58, 1.0, 1.0]],
     pillars: [-1.88, -1.0, -0.08, 0.62],
@@ -123,10 +134,20 @@ const DESIGNS: Design[] = [
   },
 ]
 
-export const POLICE = DESIGNS.push({ ...DESIGNS[1], share: 0 }) - 1
+export const POLICE = DESIGNS.push({ ...DESIGNS[1], share: 0, lamps: [0.71, 0.905, 0.91] }) - 1
+DESIGNS.push({
+  share: 0.11,
+  lamps: [0.62, 0.68, 0.74],
+  half: 0.9,
+  keys: [[-2.46, 0.78, 0.4, 0.94, 0.94], [-2.4, 0.87, 0.3, 0.98, 0.98], [-1.75, 0.89, 0.24, 1.0, 1.0], [-1.6, 0.9, 0.22, 0.99, 1.02], [-1.15, 0.9, 0.22, 0.98, 1.37], [-0.4, 0.9, 0.22, 0.97, 1.41], [0.4, 0.9, 0.22, 0.965, 1.39], [1.16, 0.9, 0.22, 0.96, 0.97], [1.9, 0.89, 0.24, 0.94, 0.94], [2.38, 0.86, 0.3, 0.9, 0.9], [2.46, 0.78, 0.4, 0.84, 0.84]],
+  pillars: [-1.08, -0.08, 0.66],
+  axles: [-1.42, 1.45],
+  wheel: 0.33,
+  doors: [-0.96, 0, 1],
+})
 const LETTERS = ['1110111010001110111011100', '1010101010000100100010000', '1110101010000100100011000', '1000101010000100100010000', '1000111011101110111011100']
 
-export const DESIGNED = DESIGNS.map(({ keys, half }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, tail: keys[1][3] - 0.19, nose: keys[keys.length - 2][3] - 0.17, bar: Math.max(...keys.map((key) => key[4])) + 0.13 }))
+export const DESIGNED = DESIGNS.map(({ keys, half, lamps }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, across: lamps[0], tail: lamps[2], nose: lamps[1], bar: Math.max(...keys.map((key) => key[4])) + 0.13 }))
 
 function stations(design: Design, step: number) {
   const keys = design.keys.map((key) => [...key] as Key)
@@ -489,11 +510,13 @@ interface Model {
   glass: THREE.Material
   trim: THREE.Material
   under: THREE.BufferGeometry | null
+  far: { shape: THREE.BufferGeometry; cast: THREE.BufferGeometry; material: THREE.Material } | null
+  helm: THREE.Vector3
 }
 
 const PARTS = ['paint', 'glass', 'trim'] as const
 const models = new Map<Design, Model>()
-let [clear, dark]: [THREE.Material | null, THREE.Material | null] = [null, null]
+let dark: THREE.Material | null = null
 
 function filled(geometry: THREE.BufferGeometry, name: string, values: number[]) {
   if (!geometry.getAttribute(name)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * values.length).map((_, i) => values[i % values.length]), values.length))
@@ -504,9 +527,27 @@ function modelled(design: Design): Model {
   const known = models.get(design)
   if (known) return known
   const made = casting(NAMES[DESIGNS.indexOf(design)])
-  const model = made ? { levels: made.levels, stages: STAGES, paint: lacquer(made.carved, made.coat), glass: (clear ??= window()), trim: fittings(made.hub), under: shade(design.keys[design.keys.length - 1][0] - design.keys[0][0], design.half) } : plain(design)
+  const model = made ? forged(design, made) : plain(design)
   models.set(design, model)
   return model
+}
+
+function forged(design: Design, { levels, whole: shape, hull, carved, coat, hub, helm }: Cast): Model {
+  const { keys, half } = design
+  const long = keys[keys.length - 1][0] - keys[0][0]
+  const tall = Math.max(...keys.map((key) => key[4] - key[3]))
+  const { 3: belt } = keys.find((key) => key[4] - key[3] === tall)!
+  const size = [long, half, belt + tall * 0.55]
+  return {
+    levels: levels.slice(0, 2),
+    stages: STAGES,
+    paint: lacquer(carved, coat, size),
+    glass: window(size),
+    trim: fittings(hub, size, design !== DESIGNS[POLICE]),
+    under: shade(long, half),
+    far: { shape, cast: hull, material: distant(coat) },
+    helm: new THREE.Vector3(...helm),
+  }
 }
 
 function plain(design: Design): Model {
@@ -515,27 +556,52 @@ function plain(design: Design): Model {
     const parts = build(design, close)
     return { ...parts, trim: rolling(parts.trim, design, parts.rolls) }
   })
-  return { levels, stages: [ROLLING], paint, glass, trim: spinning(trim, design.wheel), under: null }
+  return { levels, stages: [ROLLING], paint, glass, trim: spinning(trim, design.wheel), under: null, far: null, helm: seat(design) }
 }
 
-export type Steered = THREE.Group & { roll: (far: number, turn: number) => void }
+export type Steered = THREE.Group & { roll: (far: number, turn: number) => void; hurt: (stage: number) => void; seat: (rider: Rider | null) => void }
 
-export function carBody(design: number, color: string) {
+export function carBody(design: number, color: string, mark = 0) {
   const shape = DESIGNS[design] ?? DESIGNS[0]
   const model = modelled(shape)
   const body = new THREE.Group() as Steered
   const spun = new THREE.InstancedBufferAttribute(new Float32Array(2), 2)
+  const marks = new THREE.InstancedBufferAttribute(new Float32Array([mark, 0]), 2)
   for (const part of PARTS) {
-    const mesh = new THREE.InstancedMesh(part === 'trim' ? turning(model.levels[0].trim, spun) : model.levels[0][part], model[part], 1)
+    const geometry = marked(model.levels[0][part], 1)
+    geometry.setAttribute('mark', marks)
+    if (part === 'trim') geometry.setAttribute('spun', spun)
+    const mesh = new THREE.InstancedMesh(geometry, model[part], 1)
     mesh.setMatrixAt(0, new THREE.Matrix4())
     if (part === 'paint') mesh.setColorAt(0, new THREE.Color(color))
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.castShadow = !model.far
+    mesh.receiveShadow = true
     body.add(mesh)
   }
   if (model.under) body.add(new THREE.Mesh(model.under, (dark ??= shadow())))
+  if (model.far) {
+    const { mesh, hold } = shaded(model.far.cast, 1)
+    mesh.setMatrixAt(0, new THREE.Matrix4())
+    hold(1)
+    body.add(mesh)
+  }
   body.roll = (far, turn) => {
     spun.setXY(0, (far / shape.wheel) % (Math.PI * 2), turn)
     spun.needsUpdate = true
+  }
+  body.hurt = (stage) => {
+    if (marks.getY(0) === stage) return
+    marks.setY(0, stage)
+    marks.needsUpdate = true
+  }
+  let driver: THREE.Mesh | null = null
+  body.seat = (rider) => {
+    if (driver) body.remove(driver)
+    driver = rider && new THREE.Mesh(rider.geometry, rider.materials)
+    if (!driver) return
+    driver.position.copy(model.helm)
+    driver.receiveShadow = true
+    body.add(driver)
   }
   return body
 }
@@ -547,14 +613,6 @@ export interface Rolling {
   away: number
   far: number
   who: number
-}
-
-function turning(trim: THREE.BufferGeometry, spun: THREE.InstancedBufferAttribute) {
-  const geometry = new THREE.BufferGeometry()
-  for (const [name, attribute] of Object.entries(trim.attributes)) geometry.setAttribute(name, attribute)
-  geometry.setIndex(trim.index)
-  geometry.setAttribute('spun', spun)
-  return geometry
 }
 
 function rolling(geometry: THREE.BufferGeometry, design: Design, rolls: number) {
@@ -578,92 +636,87 @@ function spinning(trim: THREE.MeshStandardMaterial, high: number) {
   return material
 }
 
-const SKINS = ['#d9a683', '#c58d68', '#8a5b3f', '#e3b797', '#6b4631', '#b98260']
-const SHIRTS = ['#39485c', '#7a2f2a', '#c9c4b6', '#4f5f49', '#23262b', '#8d7748', '#5b7f92', '#a4a6a6']
-
-function driver() {
-  const smooth = (geometry: THREE.BufferGeometry, color: string) => tinted(geometry, color)
-  const arm = (side: number) => smooth(new THREE.CapsuleGeometry(0.048, 0.4, 3, 8).rotateX(1.28).translate(side * 0.19, -0.02, 0.24), '#ffffff')
-  return {
-    skin: mergeGeometries([
-      smooth(new THREE.SphereGeometry(0.1, 16, 12).scale(0.86, 1.18, 1).translate(0, 0.36, 0.02), '#ffffff'),
-      smooth(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 10).translate(0, 0.22, 0), '#ffffff'),
-      smooth(new THREE.SphereGeometry(0.108, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.9, 1.1, 1.04).rotateX(-0.42).translate(0, 0.375, 0.005), '#2a1d14'),
-      ...[-1, 1].map((side) => smooth(new THREE.SphereGeometry(0.05, 8, 6).translate(side * 0.17, 0.05, 0.46), '#ffffff')),
-    ]),
-    shirt: mergeGeometries([smooth(new THREE.CapsuleGeometry(0.15, 0.32, 4, 14).scale(1.28, 1, 0.82).translate(0, -0.06, 0), '#ffffff'), arm(1), arm(-1)]),
-  }
-}
-
 function seat(design: Design) {
   const open = design.keys.filter((key) => key[4] - key[3] > 0.14)
   const middle = open[Math.floor(open.length / 2)]
-  return new THREE.Vector3(design.half * 0.4, Math.min(middle[3] + 0.02, middle[4] - 0.53), design.pillars[design.pillars.length - 1] - 0.6)
+  return new THREE.Vector3(design.half * 0.4, Math.min(middle[3] + 0.02, middle[4] - 0.42), design.pillars[design.pillars.length - 1] - 0.12)
 }
 
-export function addConvoy(scene: THREE.Scene, room = 32) {
-  const color = new THREE.Color()
-  const seats = DESIGNS.map(seat)
-  const { skin, shirt } = driver()
-  const drivers = [skin, shirt].map((geometry) => {
-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), room)
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
-    mesh.frustumCulled = false
+function crew(scene: THREE.Scene, riders: Rider[]) {
+  const all = riders.map(({ geometry, materials }) => {
+    const mesh = new THREE.InstancedMesh(geometry, materials, ABOARD)
+    mesh.receiveShadow = true
+    mesh.frustumCulled = mesh.visible = false
     scene.add(mesh)
     return mesh
   })
+  return (seated: { who: number; at: THREE.Matrix4 }[]) =>
+    all.forEach((mesh, i) => {
+      const mine = seated.filter(({ who }) => who % all.length === i).slice(0, ABOARD)
+      mine.forEach(({ at }, k) => mesh.setMatrixAt(k, at))
+      mesh.count = mine.length
+      mesh.visible = mine.length > 0
+      mesh.instanceMatrix.needsUpdate = mine.length > 0
+    })
+}
+
+export function addConvoy(scene: THREE.Scene, riders: { civil: Rider[]; police: Rider[] }, room = 32) {
+  const color = new THREE.Color()
+  const [civil, police] = [crew(scene, riders.civil), crew(scene, riders.police)]
   const ranks = DESIGNS.map((design) => {
-    const { levels, stages, under, ...skin } = modelled(design)
-    return levels.map((level, i) => {
-      const meshes = [...PARTS.map((part) => {
-        const geometry = part === 'trim' ? turning(level.trim, new THREE.InstancedBufferAttribute(new Float32Array(room * 2), 2)) : level[part]
-        const mesh = new THREE.InstancedMesh(geometry, skin[part], room)
-        if (part === 'paint') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
-        mesh.castShadow = mesh.receiveShadow = true
-        return mesh
-      }), ...(under ? [new THREE.InstancedMesh(under, (dark ??= shadow()), room)] : [])]
-      for (const mesh of meshes) {
-        mesh.frustumCulled = false
-        mesh.visible = false
-        scene.add(mesh)
-      }
+    const { levels, stages, under, far, paint, glass, trim } = modelled(design)
+    const skin = { paint, glass, trim }
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, tinted = false, cast = !far) => {
+      const mesh = new THREE.InstancedMesh(marked(geometry, room), material, room)
+      if (tinted) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
+      mesh.castShadow = cast
+      mesh.receiveShadow = true
+      mesh.frustumCulled = mesh.visible = false
+      scene.add(mesh)
+      return mesh
+    }
+    const ranked = levels.map((level, i) => {
+      const meshes = PARTS.map((part) => add(level[part], skin[part], part === 'paint'))
+      meshes[2].geometry = marked(meshes[2].geometry, room, 'spun')
+      if (under) meshes.push(add(under, (dark ??= shadow()), false, false))
       return { meshes, from: stages[i - 1] ?? 0, to: stages[i] ?? Infinity }
     })
+    if (far) ranked.push({ meshes: [add(far.shape, far.material, true)], from: stages[levels.length - 1], to: Infinity })
+    const cast = far && shaded(far.cast, room)
+    if (cast) scene.add(cast.mesh)
+    return { ranked, cast }
   })
+  const helms = DESIGNS.map((design) => new THREE.Matrix4().setPosition(modelled(design).helm))
   return (rolling: Rolling[]) => {
-    const seated = new THREE.Matrix4()
-    rolling.forEach(({ design, matrix, who }, i) => {
-      seated.copy(matrix).multiply(new THREE.Matrix4().setPosition(seats[design]))
-      drivers.forEach((mesh, part) => {
-        const tones = part ? SHIRTS : SKINS
-        mesh.setMatrixAt(i, seated)
-        mesh.setColorAt(i, color.set(part && design === POLICE ? '#1b2334' : tones[who % tones.length]))
-      })
-    })
-    for (const mesh of drivers) {
-      mesh.count = rolling.length
-      mesh.visible = rolling.length > 0
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
-    }
-    ranks.forEach((ranked, design) =>
-      ranked.forEach(({ meshes, from, to }) => {
-        const mine = rolling.filter((car) => car.design === design && car.away >= from && car.away < to)
+    const seated = rolling.filter(({ away }) => away < STAGES[1]).map(({ design, matrix, who }) => ({ who, police: design === POLICE, at: matrix.clone().multiply(helms[design]) }))
+    civil(seated.filter((one) => !one.police))
+    police(seated.filter((one) => one.police))
+    ranks.forEach(({ ranked, cast }, design) => {
+      const all = rolling.filter((car) => car.design === design)
+      if (cast) {
+        const near = all.filter(({ away }) => away < CAST)
+        near.forEach(({ matrix }, i) => cast.mesh.setMatrixAt(i, matrix))
+        cast.hold(near.length)
+      }
+      for (const { meshes, from, to } of ranked) {
+        const mine = all.filter(({ away }) => away >= from && away < to)
         for (const mesh of meshes) {
           mesh.count = mine.length
           mesh.visible = mine.length > 0
           if (!mine.length) continue
-          const spun = mesh.geometry.getAttribute('spun') as THREE.InstancedBufferAttribute | undefined
+          const [spun, marks] = ['spun', 'mark'].map((name) => mesh.geometry.getAttribute(name) as THREE.InstancedBufferAttribute | undefined)
           mine.forEach((car, i) => {
             mesh.setMatrixAt(i, car.matrix)
             spun?.setXY(i, (car.far / DESIGNS[design].wheel) % (Math.PI * 2), 0)
+            marks!.setXY(i, markOf(car.who), 0)
             if (mesh.instanceColor) mesh.setColorAt(i, color.set(car.color))
           })
-          mesh.instanceMatrix.needsUpdate = true
+          mesh.instanceMatrix.needsUpdate = marks!.needsUpdate = true
           if (spun) spun.needsUpdate = true
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
         }
-      }),
-    )
+      }
+    })
   }
 }
 
@@ -681,17 +734,16 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
     })
     from += design.share
     if (!mine.length) continue
-    const { levels, paint, glass, trim, under } = modelled(design)
+    const { levels, paint, glass, trim, under, far: solid } = modelled(design)
     const plain = speck(design)
     const least = dot(design)
     for (const far of [plain, least]) filled(filled(far.trim, 'uv', [0.6, 0.1]), 'hub', [0])
     filled(plain.glass, 'color', [0.008, 0.011, 0.01, 0.75])
-    const [near, far] = levels.slice(-2)
-    const first = levels.length > 2 ? levels[0] : undefined
     const [long, reach] = [design.keys[design.keys.length - 1][0] - design.keys[0][0], design.axles[1]]
     const places = new Float32Array(mine.length * 2)
     const matrices = new Float32Array(mine.length * 16)
     const colors = new Float32Array(mine.length * 3)
+    const marks = new Float32Array(mine.length * 2)
     mine.forEach(({ x, z, angle, pick }, i) => {
       const ahead = ground.at(x + Math.sin(angle) * reach, z + Math.cos(angle) * reach)
       const behind = ground.at(x - Math.sin(angle) * reach, z - Math.cos(angle) * reach)
@@ -703,27 +755,43 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
       const coat = PAINTS[Math.floor(pick * 997) % PAINTS.length]
       color.set(coat).toArray(colors, i * 3)
       places.set([x, z], i * 2)
+      const mark = (pick * 6131.7) % 1
+      marks[i * 2] = mark
       const corner = (s: number, t: number): Point => [
         x + (Math.sin(angle) * s * long) / 2 + Math.cos(angle) * t * design.half,
         z + (Math.cos(angle) * s * long) / 2 - Math.sin(angle) * t * design.half,
       ]
-      cars.push({ x, z, angle, design: DESIGNS.indexOf(design), color: coat, long, half: design.half, points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)], hide: () => herd.hide(i) })
+      cars.push({ x, z, angle, design: DESIGNS.indexOf(design), color: coat, mark, long, half: design.half, points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)], hide: () => herd.hide(i) })
     })
-    const herd = new Herd(
-        scene,
-        places,
-        [
-          { prime: first?.paint, near: near.paint, far: far.paint, distant: plain.paint, dot: least.paint, material: paint, matrices, colors },
-          { prime: first?.glass, near: near.glass, far: far.glass, distant: plain.glass, material: glass, matrices },
-          { prime: first?.trim, near: near.trim, far: far.trim, distant: plain.trim, dot: least.trim, material: trim, matrices },
-          ...(under ? [{ prime: under, near: under, far: under, material: (dark ??= shadow()), matrices, flat: true }] : []),
-        ],
-        NEAR,
-        SECTOR,
-        CAST,
-        CLEAR,
-        first ? CLOSE : 0,
-      )
+    const herd = solid
+      ? new Herd(
+          scene,
+          places,
+          [
+            ...([['paint', paint], ['glass', glass], ['trim', trim]] as const).map(([part, material]) => ({ prime: levels[0][part], near: levels[1][part], material, matrices, marks, colors: part === 'paint' ? colors : undefined })),
+            { prime: under!, near: under!, material: (dark ??= shadow()), matrices, flat: true },
+            { far: solid.shape, distant: whole(plain), dot: whole({ ...least, glass: null }), material: solid.material, matrices, colors, marks },
+          ],
+          CLEARLY,
+          SECTOR,
+          SOLID,
+          CLEAR,
+          FINE,
+          solid.cast,
+        )
+      : new Herd(
+          scene,
+          places,
+          [
+            { near: levels[0].paint, far: levels[1].paint, distant: plain.paint, dot: least.paint, material: paint, matrices, colors },
+            { near: levels[0].glass, far: levels[1].glass, distant: plain.glass, material: glass, matrices },
+            { near: levels[0].trim, far: levels[1].trim, distant: plain.trim, dot: least.trim, material: trim, matrices },
+          ],
+          NEAR,
+          SECTOR,
+          CAST,
+          CLEAR,
+        )
     herds.push(herd)
   }
   const update = (x: number, z: number) => {

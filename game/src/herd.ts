@@ -10,6 +10,7 @@ export interface Part {
   depth?: THREE.Material
   matrices: Float32Array
   colors?: Float32Array
+  marks?: Float32Array
   matte?: boolean
   flat?: boolean
 }
@@ -17,6 +18,39 @@ export interface Part {
 const STEP = 4
 const STRIDE = 16
 const CAST = 150
+
+export function marked(from: THREE.BufferGeometry, room: number, name = 'mark') {
+  const geometry = new THREE.BufferGeometry()
+  for (const [key, attribute] of Object.entries(from.attributes)) geometry.setAttribute(key, attribute)
+  geometry.setIndex(from.index)
+  geometry.boundingBox = from.boundingBox
+  geometry.boundingSphere = from.boundingSphere
+  const own = new THREE.InstancedBufferAttribute(new Float32Array(room * 2), 2)
+  geometry.setAttribute(name, own)
+  return geometry
+}
+
+export function shaded(geometry: THREE.BufferGeometry, room: number) {
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), room)
+  mesh.castShadow = true
+  mesh.frustumCulled = false
+  mesh.count = 0
+  let held = 0
+  mesh.onBeforeShadow = () => {
+    mesh.count = held
+  }
+  mesh.onAfterShadow = () => {
+    mesh.count = 0
+  }
+  return {
+    mesh,
+    hold(count: number) {
+      held = count
+      mesh.visible = count > 0
+      mesh.instanceMatrix.needsUpdate = true
+    },
+  }
+}
 
 export function within(places: ArrayLike<number>, x: number, z: number, reach: number) {
   const found: number[] = []
@@ -51,7 +85,7 @@ class Rank {
 
   constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, part: Part, room: number, cast: boolean, receive: boolean) {
     this.part = part
-    this.mesh = new THREE.InstancedMesh(geometry, part.material, room)
+    this.mesh = new THREE.InstancedMesh(part.marks ? marked(geometry, room) : geometry, part.material, room)
     if (part.colors) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
     if (part.depth) this.mesh.customDepthMaterial = part.depth
     this.mesh.castShadow = cast
@@ -66,6 +100,10 @@ class Rank {
     mesh.dispose()
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(larger * 16), 16)
     if (mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(larger * 3), 3)
+    if (!this.part.marks) return
+    const old = mesh.geometry
+    mesh.geometry = marked(old, larger)
+    old.dispose()
   }
 
   fill(chosen: number[]) {
@@ -76,6 +114,11 @@ class Rank {
       for (let k = 0; k < 16; k++) instanceMatrix.array[to * 16 + k] = part.matrices[from * 16 + k]
       if (instanceColor && part.colors) for (let k = 0; k < 3; k++) instanceColor.array[to * 3 + k] = part.colors[from * 3 + k]
     })
+    if (part.marks) {
+      const marks = mesh.geometry.getAttribute('mark') as THREE.InstancedBufferAttribute
+      chosen.forEach((from, to) => marks.setXY(to, part.marks![from * 2], part.marks![from * 2 + 1]))
+      marks.needsUpdate = true
+    }
     mesh.count = chosen.length
     mesh.visible = chosen.length > 0
     instanceMatrix.needsUpdate = true
@@ -83,7 +126,40 @@ class Rank {
   }
 }
 
+class Shade {
+  private held: ReturnType<typeof shaded>
+
+  private scene: THREE.Object3D
+  private geometry: THREE.BufferGeometry
+  private matrices: Float32Array
+
+  constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, matrices: Float32Array) {
+    this.scene = scene
+    this.geometry = geometry
+    this.matrices = matrices
+    this.held = shaded(geometry, 32)
+    scene.add(this.held.mesh)
+  }
+
+  fill(chosen: number[]) {
+    if (this.held.mesh.instanceMatrix.count < chosen.length) {
+      this.scene.remove(this.held.mesh)
+      const depth = this.held.mesh.customDepthMaterial
+      this.held.mesh.dispose()
+      this.held = shaded(this.geometry, Math.ceil(chosen.length * 1.5))
+      this.held.mesh.customDepthMaterial = depth
+      this.scene.add(this.held.mesh)
+    }
+    const { array } = this.held.mesh.instanceMatrix
+    chosen.forEach((from, to) => {
+      for (let k = 0; k < 16; k++) array[to * 16 + k] = this.matrices[from * 16 + k]
+    })
+    this.held.hold(chosen.length)
+  }
+}
+
 export class Herd {
+  private shade: Shade | null
   private prime: Rank[]
   private near: Rank[]
   private middle: Rank[]
@@ -98,16 +174,17 @@ export class Herd {
   private clear: number
   private first: number
 
-  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast, first = 0) {
+  constructor(scene: THREE.Object3D, places: Float32Array, parts: Part[], close: number, size: number, cast = CAST, clear = cast, first = 0, shape: THREE.BufferGeometry | null = null) {
+    this.shade = shape && new Shade(scene, shape, parts[0].matrices)
     this.places = places
     this.cast = cast
     this.clear = clear
     this.first = first
     this.close = close
     const distant = parts.filter((part) => part.far)
-    this.prime = first ? parts.filter((part) => part.prime).map((part) => new Rank(scene, part.prime!, part, 16, !part.flat, true)) : []
-    this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, !part.flat, true))
-    this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, !part.flat, !part.matte))
+    this.prime = first ? parts.filter((part) => part.prime).map((part) => new Rank(scene, part.prime!, part, 16, !part.flat && !shape, true)) : []
+    this.near = parts.filter((part) => part.near).map((part) => new Rank(scene, part.near!, part, 16, !part.flat && !shape, true))
+    this.middle = distant.map((part) => new Rank(scene, part.far!, part, 16, !part.flat && !shape, !part.matte))
     this.outer = distant.filter((part) => part.distant).map((part) => new Rank(scene, part.distant!, part, 16, false, false))
     for (const { mesh } of [...this.prime, ...this.near, ...this.middle, ...this.outer]) mesh.frustumCulled = false
     const last = distant.filter(({ flat }) => !flat).map((part) => ({ part, shape: part.distant ? part.dot : part.far })).filter(({ shape }) => shape)
@@ -145,6 +222,7 @@ export class Herd {
     for (const rank of this.near) rank.fill(close)
     for (const rank of this.middle) rank.fill(middle)
     for (const rank of this.outer) rank.fill(outer)
+    this.shade?.fill([...near, ...middle])
   }
 
   private gather(x: number, z: number) {
