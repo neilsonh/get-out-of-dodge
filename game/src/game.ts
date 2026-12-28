@@ -2487,7 +2487,7 @@ export class Game {
         .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04))
         .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03)
         .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 + feel.dip * 0.25)
-      const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null)
+      const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null, style === 'bolt' ? model.stroke : 0)
       near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
       if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? -0.06 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? -0.02 : 0.32)).addScaledVector(over, busy * (tilt > 0 ? -0.24 : -0.1))
       at.lerp(near, eyes)

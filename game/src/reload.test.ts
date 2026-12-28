@@ -82,3 +82,9 @@ test('a gun is held further out when its magazine sits low or behind the hand, o
   assert.deepEqual(raised(grip), { out: 0, up: 0 })
   for (const { out, up } of [raised(grip, { y: -0.09, z: -0.12 }), raised(grip, { y: -0.22, z: 0 }), raised({ y: 0, z: -0.06 })]) assert.ok(out > 0 && up > 0 && out < 0.2 && up < 0.1)
 })
+
+test('a gun whose bolt slides back toward the face is held further out and lower', () => {
+  const grip = { y: 0, z: -0.074 }
+  const [plain, open] = [raised(grip), raised(grip, null, 0.092)]
+  assert.ok(open.out > plain.out + 0.09 && open.up < plain.up)
+})
