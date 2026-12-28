@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 
-const LID = 172.5
+const FLAT = [172.5, 0, 0, 1]
+const WORN = [171.7, 0.25, 169.2, 3.7]
 
-export const lid = { value: 999 }
+export const lid = { value: new THREE.Vector4(999, 0, 0, 1) }
 
-export const cap = (on: boolean) => (lid.value = on ? LID : 999)
+export const cap = (on: boolean, shaped = false) => lid.value.fromArray(!on ? [999, 0, 0, 1] : shaped ? WORN : FLAT)
 
 export function shorn({ geometry, bindMatrix }: THREE.SkinnedMesh, loose: number, head: number) {
   const [position, uv] = ['position', 'uv'].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute)

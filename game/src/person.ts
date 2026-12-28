@@ -15,8 +15,9 @@ import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { tressed } from './hair'
 import { cap, shorn } from './shear'
 import { hung, tied } from './tail'
+import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
-import { bending, hidden, rigged } from './worn'
+import { bending, hidden, rigged, type Pair } from './worn'
 import { refine } from './hands'
 import { articulate, flex } from './joints'
 import { staggered } from './weight'
@@ -378,16 +379,29 @@ export class Person {
     this.cloth!.map = fashioned(this.plain!, outfit)
     for (const extra of this.extras) extra.removeFromParent()
     this.extras = []
-    cap(Boolean(outfit.cap))
-    if (outfit.cap) this.extras.push(ballcap(outfit.cap))
-    if (outfit.cap) this.wear(this.extras[0], 'Head', new THREE.Vector3(0, 0.138, 0.008))
+    cap(Boolean(outfit.cap), Boolean(this.hat))
+    if (outfit.cap) {
+      const hat = this.hat ? sewnCap(this.hat, outfit.cap) : ballcap(outfit.cap)
+      if (this.hat) this.crown(hat)
+      else this.wear(hat, 'Head', new THREE.Vector3(0, 0.138, 0.008))
+      this.extras.push(hat)
+    }
     if (outfit.shades) {
-      const pair = shades()
-      this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
+      const pair = this.pair ? glasses(this.pair) : shades()
+      if (this.pair) this.crown(pair)
+      else this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
       this.extras.push(pair)
     }
   }
 
+  private crown(item: THREE.Object3D) {
+    this.wear(item, 'Head', new THREE.Vector3())
+    const { skeleton } = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
+    skeleton.boneInverses[skeleton.bones.indexOf(this.bone('Head') as THREE.Bone)].decompose(item.position, item.quaternion, item.scale)
+  }
+
+  private hat: Pair | undefined
+  private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
   private swish: ((delta: number) => void) | null = null
   private plain: THREE.Texture | null = null
@@ -426,6 +440,9 @@ export class Person {
     await breathe()
     for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
+    const kept = await wardrobe()
+    this.hat = kept.get('cap')
+    this.pair = kept.get('shades')
     this.plain = this.cloth!.map
     this.cloth!.map = fashioned(this.plain!, USUAL)
   }
