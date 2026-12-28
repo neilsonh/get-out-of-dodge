@@ -150,20 +150,21 @@ function flare() {
 }
 
 const CUT = [
-  { at: 0, out: 0, across: 0, high: 0 },
-  { at: 0.2, out: -0.25, across: -0.55, high: 0.75 },
-  { at: 0.42, out: 1, across: 0.3, high: 0.35 },
-  { at: 0.6, out: 0.65, across: 1, high: -0.45 },
-  { at: 1, out: 0, across: 0, high: 0 },
+  { at: 0, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
+  { at: 0.2, out: -0.25, across: -0.55, high: 0.75, lean: -1.8, elbow: 0.8 },
+  { at: 0.42, out: 1, across: 0.3, high: 0.1, lean: 0.1, elbow: 1.3 },
+  { at: 0.6, out: 0.65, across: 1, high: -0.45, lean: 4.5, elbow: 1.1 },
+  { at: 1, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
 ]
+const [STRIKE, FOLLOW] = [2, 3]
 
 function path(share: number) {
   const next = Math.max(1, CUT.findIndex(({ at }) => at >= share))
   const [from, to] = [CUT[next - 1], CUT[next]]
   const part = (share - from.at) / (to.at - from.at)
-  const ease = part * part * (3 - 2 * part)
-  const mix = (key: 'out' | 'across' | 'high') => from[key] + (to[key] - from[key]) * ease
-  return { out: mix('out'), across: mix('across'), high: mix('high') }
+  const ease = next === STRIKE ? part * part : next === FOLLOW ? part * (2 - part) : part * part * (3 - 2 * part)
+  const mix = (key: 'out' | 'across' | 'high' | 'lean' | 'elbow') => from[key] + (to[key] - from[key]) * ease
+  return { out: mix('out'), across: mix('across'), high: mix('high'), lean: mix('lean'), elbow: mix('elbow') }
 }
 
 const BOLTED = {
@@ -2405,11 +2406,12 @@ export class Game {
       if (this.pockets.held && this.swing > 0) at.addScaledVector(up, -0.42 * dipped(SWING - this.swing, this.swing))
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
-      person.grasp('R', at, left.clone().multiplyScalar(-0.7).addScaledVector(up, -1).addScaledVector(ahead, -0.3))
+      const { elbow, lean } = slash
+      person.grasp('R', at, left.clone().multiplyScalar(-0.7 - elbow * 0.5).addScaledVector(up, elbow * 1.15 - 1).addScaledVector(ahead, elbow * 0.2 - 0.3))
       const tip = 0.62 - slash.high * 0.8 + slash.out * 0.6
-      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5).normalize()
+      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5 + elbow * 0.5).normalize()
       const along = eased(person.forearm('R'), wanted, 0.62)
-      const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, slash.across * 0.45)
+      const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, lean)
       person.orient('R', along, blade.addScaledVector(along, -blade.dot(along)).normalize())
       person.curl('R', 1.25)
       if (guard > 0.05) {
