@@ -5,6 +5,8 @@ export interface Frame {
   part: string
   ms: number
   spent: Record<Cause, number>
+  sent: number
+  programs: number
 }
 
 export interface Row {
@@ -54,7 +56,7 @@ export function slow(frames: Frame[], shown = SHOWN) {
     .map((frame, at) => {
       const extra = (cause: Cause) => frame.spent[cause] - usual.get(frame.part)![cause]
       const cause = CAUSES.reduce((best, one) => (extra(one) > extra(best) ? one : best))
-      return { at, part: frame.part, ms: frame.ms, cause, extra: extra(cause) }
+      return { at, part: frame.part, ms: frame.ms, cause, extra: extra(cause), sent: frame.sent, programs: frame.programs }
     })
     .filter(({ ms }) => ms > LATE)
     .sort((a, b) => b.ms - a.ms)

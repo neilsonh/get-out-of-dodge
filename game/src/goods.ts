@@ -992,12 +992,16 @@ export class Pockets {
     return true
   }
 
-  mystery(luck = Math.random()): Gun | null {
-    if (this.money < BOX) return null
-    this.money -= BOX
+  prize(luck: number): Gun {
     const fresh = GUNS.filter((gun) => !this.guns.includes(gun))
     let left = luck * fresh.reduce((sum, gun) => sum + odds(gun), 0)
     return fresh.find((gun) => (left -= odds(gun)) < 0) ?? 'thompson'
+  }
+
+  mystery(luck = Math.random()): Gun | null {
+    if (this.money < BOX) return null
+    this.money -= BOX
+    return this.prize(luck)
   }
 
   reload(gun: Gun, most = Infinity) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { none, rows, seeded, slow, stages, type Frame } from './tally.ts'
 
-const frame = (part: string, ms: number, spent: Partial<Frame['spent']>): Frame => ({ part, ms, spent: { ...none(), ...spent } })
+const frame = (part: string, ms: number, spent: Partial<Frame['spent']>): Frame => ({ part, ms, spent: { ...none(), ...spent }, sent: 0, programs: 0 })
 const steady = Array.from({ length: 50 }, () => frame('walk', 8, { drawing: 5, gpu: 3 }))
 
 test('a part reports its median, its worst frame and how many were late', () => {

@@ -43,7 +43,9 @@ import { GUNS, shelve, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
 import { isPiece } from './gunsmith'
 import { Showcase } from './showcase'
+import { shipping } from './ship'
 import { Supply } from './supply'
+import { next, start as begin } from './turns'
 import { advance, made } from './guns'
 import { isHeavy } from './oddments'
 import { Pumps } from './pumps'
@@ -194,6 +196,7 @@ const north = start.dz > 0 ? -1 : 1
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (!shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
+if (speed) Math.random = seeded(1)
 const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
@@ -237,6 +240,7 @@ game.racked = (body) => {
   look.closeup.casters.push(body)
   lamplight.reach(body)
 }
+game.box.added = (copy) => lamplight.reach(copy)
 game.unracked = (body) => (look.closeup.casters = look.closeup.casters.filter((one) => one !== body))
 await photoWalls.spread()
 game.onOutfit = () => {
@@ -465,7 +469,10 @@ const tick = (now: number) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
   last = now
-  if (warmed) supply.spend(passed * 1000, menu.open || pause.open || away)
+  if (warmed) {
+    next()
+    supply.spend(passed * 1000, menu.open || pause.open || away)
+  }
   if (!warmed || ((menu.open || pause.open || away) && now - rendered < PAUSED)) return
   rendered = now
   if (!eye) {
@@ -535,6 +542,9 @@ await grained()
 await warm(look, renderer, scene, [...rides, samples, worn], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
 look.closeup.casters = look.closeup.casters.filter((one) => one !== worn)
 lighten()
+shipping(renderer)
+supply.want(game.needs(), 0)
+begin()
 warmed = true
 await loaded(1)
 performance.mark('shaders')
@@ -569,5 +579,5 @@ if (query.has('bench')) {
 if (speed) {
   const { measure } = await import('./speed')
   renderer.setAnimationLoop(null)
-  await measure({ town: name, renderer, game, player, look, supply, shops, walks, ways: net.ways, tick })
+  await measure({ town: name, renderer, game, player, look, supply, menu, shops, walks, ways: net.ways, tick, only: (query.get('speed') ?? '').split(',').filter(Boolean) })
 }

@@ -6,13 +6,16 @@ const KEPT = 45
 const LATE = 21
 const SELDOM = 4
 const [RESTING, PLAYING] = [30, 1]
+export const MOST = 24
 
 export function around(shops: { door: Point; goods: Pick<Good, 'gun'>[] }[], [x, z]: Point) {
-  return shops
+  const near: Gun[] = []
+  const far: Gun[] = []
+  shops
     .map(({ door, goods }) => ({ away: Math.hypot(door[0] - x, door[1] - z), goods }))
-    .filter(({ away }) => away < REACH)
     .sort((a, b) => a.away - b.away)
-    .flatMap(({ goods }) => goods.flatMap(({ gun }) => gun ?? []))
+    .forEach(({ away, goods }) => (away < REACH ? near : far).push(...goods.flatMap(({ gun }) => gun ?? [])))
+  return { near, far }
 }
 
 export interface Makes {
@@ -22,8 +25,8 @@ export interface Makes {
 }
 
 export class Supply {
-  private wanted = new Set<Gun>()
   private left: Gun[] = []
+  private later: Gun[] = []
   private idle = new Map<Gun, number>()
   private turn = 0
   private makes: Makes
@@ -32,23 +35,26 @@ export class Supply {
     this.makes = makes
   }
 
-  want(guns: Gun[], seconds: number) {
-    this.wanted = new Set(guns)
+  want({ near, far }: { near: Gun[]; far: Gun[] }, seconds: number) {
     const made = this.makes.made()
-    this.left = [...this.wanted].filter((gun) => !made.includes(gun))
-    for (const gun of made) {
-      const idle = this.wanted.has(gun) ? 0 : (this.idle.get(gun) ?? 0) + seconds
-      this.idle.set(gun, idle)
-      if (idle < KEPT) continue
+    const missing = (guns: Gun[]) => [...new Set(guns)].filter((gun) => !made.includes(gun))
+    this.left = missing(near)
+    this.later = missing(far).filter((gun) => !this.left.includes(gun)).slice(0, Math.max(0, MOST - made.length - this.left.length))
+    for (const gun of made) this.idle.set(gun, near.includes(gun) ? 0 : (this.idle.get(gun) ?? 0) + seconds)
+    const spare = made.filter((gun) => this.idle.get(gun)! >= KEPT).sort((a, b) => this.idle.get(b)! - this.idle.get(a)!)
+    for (const gun of spare.slice(0, Math.max(0, made.length - MOST))) {
       this.idle.delete(gun)
       this.makes.free(gun)
     }
   }
 
   spend(gap: number, resting: boolean, now = () => performance.now()) {
-    if (!this.left.length || (!resting && gap > LATE && this.turn++ % SELDOM)) return
+    if (!resting && (!this.left.length || (gap > LATE && this.turn++ % SELDOM))) return
     const from = now()
-    do if (this.makes.advance(this.left[0])) this.left.shift()
-    while (this.left.length && now() - from < (resting ? RESTING : PLAYING))
+    do {
+      const list = this.left.length || !resting ? this.left : this.later
+      if (!list.length) return
+      if (this.makes.advance(list[0])) list.shift()
+    } while (now() - from < (resting ? RESTING : PLAYING))
   }
 }

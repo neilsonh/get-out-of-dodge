@@ -11,6 +11,8 @@ import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { fused } from './batches'
 import { finish } from './lazily'
+import { shapes, ship } from './ship'
+import { turn } from './turns'
 import { furnished, gripped, prop } from './mounts'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
@@ -144,6 +146,10 @@ function* started(gun: Gun): Generator<void, Model> {
   dress()
   const model = isOdd(gun) ? modelOdd(gun) : yield* modelled(gun, BUILD[gun]())
   if (!isOdd(gun)) loosen(gun, [model.holds.R, model.holds.L])
+  for (const shape of shapes(model.body)) {
+    yield
+    ship(shape)
+  }
   models.set(gun, model)
   return model
 }
@@ -209,6 +215,10 @@ export async function prepare(gun: Gun) {
   if (!model) return
   await pause()
   await shaped([model.holds.R, model.holds.L, model.clasp?.hold], pause)
+  for (const shape of shapes(model.body)) {
+    await turn()
+    ship(shape)
+  }
   waiting.set(gun, model)
 }
 

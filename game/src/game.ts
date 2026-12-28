@@ -1060,7 +1060,7 @@ export class Game {
       this.queue = 0
         sounds.buy()
       } else if (this.box.state === 'shut') {
-        const prize = this.pockets.mystery()
+        const prize = this.pockets.mystery(this.box.luck)
         if (!prize) return sounds.empty()
         this.box.spin(prize)
         sounds.rise()
@@ -2307,11 +2307,17 @@ export class Game {
     this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, squeeze: Math.max(0, 1 - since / 0.25) })
   }
 
-  needs(): Gun[] {
+  private get prize() {
+    const { box, pockets } = this
+    return box.state === 'shut' ? pockets.prize(box.luck) : box.prize
+  }
+
+  needs() {
     const { box, pockets, world: { player, shops } } = this
     const { x, z } = player.position
-    const [prize, hand] = [box.state === 'shut' ? [] : [box.prize], box.close(x, z) ? box.hand : []]
-    return [...pockets.guns, ...prize, ...around(shops, [x, z]), ...hand]
+    const { near, far } = around(shops, [x, z])
+    const close = box.close(x, z) ? [this.prize, ...box.hand] : []
+    return { near: [...pockets.guns, ...near, ...close], far: [this.prize, ...box.hand, ...far] }
   }
 
   retire(gun: Gun) {
@@ -2332,7 +2338,8 @@ export class Game {
     const { box, pockets } = this
     const wanted = new Set<Arm>([...pockets.guns, ...this.darts.out])
     if (isHeavy(pockets.melee)) wanted.add(pockets.melee)
-    if (box.state !== 'shut') wanted.add(box.prize)
+    const { x, z } = this.world.player.position
+    if (box.close(x, z)) wanted.add(this.prize)
     for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
     this.smith.dress(pockets.guns, pockets.parts).forEach((gun) => this.smith.gild(gun, pockets.tuned.has(gun)))
     this.armory.update(wanted, this.loading ? this.drawn : this.swing > 0 && isHeavy(pockets.melee) ? pockets.melee : null, seconds)

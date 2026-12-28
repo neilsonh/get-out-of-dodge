@@ -163,7 +163,9 @@ test('the mystery box costs money and never gives a gun already carried or the s
     const pockets = new Pockets()
     pockets.take('kar98')
     pockets.money = 950
+    const expected = pockets.prize(luck)
     const prize = pockets.mystery(luck)
+    assert.equal(prize, expected)
     assert.ok(prize && prize !== 'kar98' && prize !== 'm1911')
     assert.equal(pockets.money, 0)
     assert.equal(pockets.mystery(luck), null)

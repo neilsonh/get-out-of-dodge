@@ -96,8 +96,10 @@ export class MysteryBox {
   at: Point = [0, 0]
   state: 'shut' | 'spin' | 'offer' = 'shut'
   prize: Gun = 'thompson'
+  luck = Math.random()
   clue: Point | null = null
   found = false
+  added: (copy: THREE.Object3D) => void = () => undefined
   readonly body: THREE.Group
   private aura = halo()
   private time = 0
@@ -106,12 +108,13 @@ export class MysteryBox {
   private open = 0
   private tick = 0
   private shown: Gun = 'thompson'
-  hand = dealt()
+  readonly hand = dealt()
   private uses = 0
   private copies = lazily(GUNS, (gun) => {
     const copy = modelGun(gun).body.clone()
     copy.scale.setScalar(1.25)
     this.body.add(copy)
+    this.added(copy)
     return copy
   })
   private light = new THREE.PointLight('#ffd58a', 0, 7)
@@ -221,6 +224,7 @@ export class MysteryBox {
 
   spin(prize: Gun) {
     this.prize = prize
+    this.luck = Math.random()
     this.state = 'spin'
     this.left = SPIN
     this.tick = 0
@@ -229,7 +233,6 @@ export class MysteryBox {
 
   private shut() {
     this.state = 'shut'
-    this.hand = dealt()
   }
 
   take() {
@@ -257,9 +260,8 @@ export class MysteryBox {
         event = 'offer'
       } else if (this.tick <= 0) {
         this.tick = 0.07 + (1 - this.left / SPIN) ** 3 * 0.45
-        const others = this.hand.filter((gun) => gun !== this.shown)
-        const ready = others.filter(this.ready)
-        const from = ready.length ? ready : others
+        const ready = GUNS.filter((gun) => gun !== this.shown && this.ready(gun))
+        const from = ready.length ? ready : this.hand.filter((gun) => gun !== this.shown)
         this.shown = from[Math.floor(Math.random() * from.length)]
         event = 'tick'
       }
