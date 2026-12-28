@@ -1,20 +1,23 @@
 import type { Gun } from './goods'
+import type { Heavy } from './oddments'
 
 const KEPT = 20
 
+export type Arm = Gun | Heavy
+
 export interface Store {
-  has: (gun: Gun) => boolean
-  bring: (gun: Gun) => Promise<boolean>
-  fit: (gun: Gun) => void
-  shed: (gun: Gun) => void
+  has: (arm: Arm) => boolean
+  bring: (arm: Arm) => Promise<boolean>
+  fit: (arm: Arm) => void
+  shed: (arm: Arm) => void
 }
 
 type State = 'coming' | 'ready' | 'fitted' | 'failed'
 
 export class Armory {
-  private states = new Map<Gun, State>()
-  private idle = new Map<Gun, number>()
-  private coming = new Map<Gun, Promise<void>>()
+  private states = new Map<Arm, State>()
+  private idle = new Map<Arm, number>()
+  private coming = new Map<Arm, Promise<void>>()
   private store: Store
 
   constructor(store: Store) {
@@ -25,7 +28,7 @@ export class Armory {
     return [...this.states].filter(([, state]) => state === 'fitted').map(([gun]) => gun)
   }
 
-  update(wanted: Set<Gun>, busy: Gun | null, seconds: number) {
+  update(wanted: Set<Arm>, busy: Arm | null, seconds: number) {
     for (const gun of wanted) {
       this.idle.set(gun, 0)
       if (!this.states.has(gun) && this.store.has(gun)) this.fetch(gun)
@@ -49,7 +52,7 @@ export class Armory {
     await Promise.all(this.coming.values())
   }
 
-  private fetch(gun: Gun) {
+  private fetch(gun: Arm) {
     this.states.set(gun, 'coming')
     const task = this.store.bring(gun).then((here) => {
       this.states.set(gun, here ? 'ready' : 'failed')
