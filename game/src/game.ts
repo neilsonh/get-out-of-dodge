@@ -2381,8 +2381,9 @@ export class Game {
     const up = new THREE.Vector3(0, 1, 0)
     const ahead = player.armed && !player.moving ? this.ray.clone().setY(0).normalize() : new THREE.Vector3(Math.sin(player.gait.aim), 0, Math.cos(player.gait.aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
-    const base = person.shoulder('R', new THREE.Vector3())
     const eyes = player.eyes
+    if (eyes * player.squat > 0.01) person.nudge(new THREE.Vector3(0, -0.13 * eyes * player.squat, 0))
+    const base = person.shoulder('R', new THREE.Vector3())
     const rush = this.dash + (this.rush - this.dash) * eyes
     person.eye = eyes > 0 ? { at: camera.position.clone(), share: eyes } : null
     if (seen && eyes < 0.4) this.sling(person)
