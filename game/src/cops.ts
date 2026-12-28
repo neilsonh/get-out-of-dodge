@@ -4,6 +4,7 @@ import { around, longest, opening, parted, Side } from './flank'
 import type { Harm } from './harm'
 import type { Person } from './person'
 import type { Walls } from './player'
+import { guarded, noticed } from './spotted'
 import { lasting, swinging } from './swing'
 import { Tumble, type Fate, type Scene } from './tumble'
 import type { Ground, Point } from './town'
@@ -32,7 +33,6 @@ const HURRY = { pace: 6.5, from: 16, spread: 20 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
 const PLATE = 650
-const WATCH = 26
 const POST = 5
 const LUNGE = 8
 const FLINCH = { lasts: 0.45, pace: 0.2, again: 0.3 }
@@ -43,6 +43,7 @@ export type Kind = 'patrol' | 'shield' | 'swat'
 export interface Target {
   position: THREE.Vector3
   sight: number
+  cover: number
   low: boolean
   noise: number
 }
@@ -548,11 +549,11 @@ export class Cop {
   private watch(target: Target, field: Field) {
     const [dx, dz] = [target.position.x - this.position.x, target.position.z - this.position.z]
     const away = Math.hypot(dx, dz)
-    const range = Math.min(target.sight, WATCH * (target.low ? 0.55 : 1))
+    const range = guarded(target.sight, target.low, target.cover)
     const facing = this.person.body.rotation.y
     const ahead = (Math.sin(facing) * dx + Math.cos(facing) * dz) / (away || 1) > 0.35
     const view = away < range && ahead && field.clear(this.position.x, this.position.z, target.position.x, target.position.z, target.low ? WALL | CAR : WALL)
-    this.notice = Math.min(1, Math.max(0, this.notice + (view ? (0.12 + 0.75 * (1 - away / range) ** 1.5) * (target.low ? 0.5 : 1) : -0.05)))
+    this.notice = Math.min(1, Math.max(0, this.notice + (view ? noticed(away, range, target.low, target.cover) : -0.05)))
     if (!view && away < target.noise) {
       this.heard = target.position.clone()
       this.pause = 2.5

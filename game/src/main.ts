@@ -23,6 +23,7 @@ import { loadMaterials, setPaint } from './materials'
 import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
 import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { roadside } from './roadside'
 import { roam } from './roam'
 import { findShops, stationSpots } from './doors'
 import { openness } from './echo'
@@ -167,7 +168,10 @@ shops.push(...posts.shops)
 if (!query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
-shelve(shops, [start.x, start.z], reached)
+const packed = sessionStorage.getItem('pack')
+const pack = packed ? (JSON.parse(packed) as Pack) : null
+if (!shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
+const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
@@ -201,8 +205,6 @@ for (const [i, gun] of GUNS.entries()) {
 }
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
 bustle.fill(player.position.x, player.position.z)
-const packed = sessionStorage.getItem('pack')
-const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (pack) game.unpack(pack)
 look.closeup.casters = [player.body, ...Object.values(game.guns).map(({ body }) => body)]
 const hud = new Hud(game)
@@ -361,7 +363,7 @@ game.onAway = (carried) => {
 }
 
 const map = element<HTMLCanvasElement>('map')
-const mark = drawMap(map, data, shops, storefronts.found, pumps.spots)
+const mark = drawMap(map, data, shops, storefronts.found, pumps.spots, keeper)
 const toggleMap = () => {
   map.hidden = !map.hidden
   if (game.driving) game.pedals.release()

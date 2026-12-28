@@ -45,7 +45,8 @@ test('restaurants cook what they are, by category and then by name', () => {
   assert.equal(cooks('restaurant', 'El Taco Loco'), 'mexican')
   assert.equal(cooks('italian_restaurant', 'Pizza Palace'), 'italian')
   assert.equal(cooks('restaurant', 'The Diggins'), 'house')
-  assert.equal(menuOf('food', 'convenience_store'), menuOf('gas', 'gas_station'))
+  assert.equal(menuOf('food', 'convenience_store'), 'corner')
+  assert.equal(menuOf('gas', 'gas_station'), null)
   assert.equal(menuOf('food', 'grocery_store'), 'grocery')
   assert.equal(menuOf('bar', 'liquor_store'), 'liquor')
   assert.equal(menuOf('clothes', 'clothing_store'), null)
@@ -60,12 +61,10 @@ test('each kind of restaurant has its own name and its own giant meal', () => {
   assert.equal(shop.goods.filter(({ perk }) => perk === 'tough').length, 1)
 })
 
-test('bandages are always at the places that would have them', () => {
+test('first aid is only at the pharmacy', () => {
   const shops = (Object.keys(TRADES) as Trade[]).map((trade, i) => ({ trade, door: [i, 0] as [number, number], goods: [] as Good[] }))
   shelve(shops, [0, 0], undefined, seeded(4))
-  const aid = shops.filter(({ goods }) => goods.includes(food('Bandages'))).map(({ trade }) => trade)
-  for (const trade of ['medicine', 'gas', 'food', 'mart', 'army', 'surplus', 'outdoors'] as Trade[]) assert.ok(aid.includes(trade), trade)
-  assert.ok(!aid.includes('meals'))
+  assert.deepEqual(shops.filter(({ goods }) => goods.some(({ stops, revive }) => stops || revive)).map(({ trade }) => trade), ['medicine'])
 })
 
 test('hot food is eaten there and heals its amount, up to full health', () => {

@@ -1,4 +1,4 @@
-import type { Gun, Melee, Perk, Thrown } from './goods'
+import type { Gun, Headline, Melee, Perk, Thrown } from './goods'
 import type { Point } from './town'
 
 export const STAY = 3
@@ -42,6 +42,9 @@ export interface Pack {
   night: boolean
   from?: Spot | null
   leaving?: boolean
+  seed?: number
+  promise?: Headline | null
+  ahead?: Headline[]
 }
 
 export interface Spot {

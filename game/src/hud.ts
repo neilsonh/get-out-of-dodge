@@ -124,20 +124,21 @@ export class Hud {
     rows.forEach(({ label, detail, price, blocked }, i) => {
       if (i < first || i >= first + SHOWN) return
       const { gun } = shelf[i]
-      const kind = rows.length > SHOWN ? (gun ? SHOTS[gun].rack : 'Gear') : ''
+      const kind = rows.length > SHOWN ? (gun ? SHOTS[gun].rack : shelf[i].sold ? 'Sell' : 'Gear') : ''
       if (kind !== rack) list.append(Object.assign(document.createElement('li'), { textContent: (rack = kind), className: 'rack' }))
       const row = document.createElement('li')
       row.dataset.picked = String(i === pick)
       row.dataset.blocked = String(blocked !== null)
+      row.dataset.sold = String(Boolean(shelf[i].sold))
       const span = (className: string, text = '') => Object.assign(document.createElement('span'), { className, textContent: text })
       const shape = span('shape')
       shape.append(picture(shelf[i]))
-      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
+      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', shelf[i].sold ? `+${money(price)}` : blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
       list.append(row)
     })
     const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : kitchen(near).label ?? TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
     const keys = document.createElement('footer')
-    for (const [press, shape, does] of [['Choose', 'choose', 'Choose'], ...(rows.length > SHOWN ? [['Kind', 'next', 'Next kind']] : []), ['Buy', 'buy', 'Buy'], ['Close', 'close', 'Close']]) {
+    for (const [press, shape, does] of [['Choose', 'choose', 'Choose'], ...(rows.length > SHOWN ? [['Kind', 'next', 'Next kind']] : []), shelf[pick]?.sold ? ['Buy', 'cash', 'Sell'] : ['Buy', 'buy', 'Buy'], ['Close', 'close', 'Close']]) {
       const hint = document.createElement('span')
       hint.className = 'mark'
       hint.title = does
