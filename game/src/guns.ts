@@ -117,6 +117,8 @@ function modelOdd(gun: Odd): Model {
   return model
 }
 
+const LOW = 0.014
+
 export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
@@ -151,7 +153,8 @@ function modelled(gun: Gun, build: Build): Model {
   const body = weld(parts)
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
-  const main = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, 0.026))
+  const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
+  const main = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
   const holds = { R: main, L: !long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000) }
   const drum = hinged(body, build.drum)
   if (drum && moving) {

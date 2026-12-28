@@ -76,7 +76,7 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
       plan.long = at + 0.6
     } else if (empty) {
       left.push([at + 0.26, 'home'])
-      if (racks === 'R') right.push([at + 0.24, 'home'], [at + 0.28, 'pull'], [at + 0.56, 'pull'], [at + 0.6, 'home'])
+      if (racks === 'R') right.push([at + 0.1, 'home'], [at + 0.28, 'pull'], [at + 0.54, 'pull'], [at + 0.62, 'home'])
       travel.push([at + 0.28, 0], [at + 0.41, 1], [at + 0.45, 1], [at + 0.57, 0])
       beats.push([at + 0.39, 'open'], [at + 0.55, 'close'])
       plan.long = at + 0.62
