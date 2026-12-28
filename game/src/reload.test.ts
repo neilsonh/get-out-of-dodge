@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SHOTS, GUNS, Pockets } from './goods.ts'
-import { delved, level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
+import { level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
 
 const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
 const run = (reload: Reload, until = Infinity) => {
@@ -100,12 +100,15 @@ test('a rocket is held up beside the tube well before it goes in, and the left h
   }
 })
 
-test('the hand is out of sight at the moment a rocket appears in it, and only then', () => {
-  for (const feed of ['front', 'rear'] as const) {
-    const plan = planned(job({ feed, count: 1, empty: true }))
-    const fresh = plan.beats.find(([, beat]) => beat === 'fresh')![0]
-    assert.ok(delved(fresh / plan.long) > 0.99)
-    assert.equal(delved(0.18), 0)
-    assert.equal(delved(0.4), 0)
+test('the hand is out of sight at the moment a rocket or belt box appears in it, and only then', () => {
+  for (const feed of ['front', 'rear', 'belt'] as const) {
+    const reload = new Reload(job({ feed, count: 1, empty: true }))
+    const { time } = reload.job
+    const fresh = reload.plan.beats.find(([, beat]) => beat === 'fresh')![0]
+    const dive = (clock: number) => Object.assign(reload, { clock }).dive
+    assert.equal(dive(fresh), 1)
+    assert.equal(dive(fresh - time * 0.1), 0)
+    assert.equal(dive(fresh + time * 0.1), 0)
   }
+  assert.equal(new Reload(job()).dive, null)
 })

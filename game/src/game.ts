@@ -16,7 +16,7 @@ import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
-import { between, delved, level, raised, Reload, type Beat, type Spot } from './reload'
+import { between, level, raised, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
@@ -2360,7 +2360,8 @@ export class Game {
       const out = side === 'L' ? 1 : -1
       world.at.copy(person.shoulder(side, new THREE.Vector3())).addScaledVector(ahead, 0.16).addScaledVector(left, out * 0.05).setY(world.at.y - 0.02)
       world.at.y = person.shoulder(side, new THREE.Vector3()).y - 0.44
-      const [deep, wide, down] = ['front', 'rear'].includes(this.loading?.job.feed ?? '') ? [0.44, 0.27, -0.31 - 0.2 * delved(this.loading!.clock / this.loading!.plan.long)] : [0.3, 0.2, -0.5]
+      const dive = this.loading?.dive ?? null
+      const [deep, wide, down] = dive === null ? [0.3, 0.2, -0.5] : this.loading?.job.feed === 'belt' ? [0.46, 0.25, -0.21 - 0.33 * dive] : [0.44, 0.27, -0.31 - 0.2 * dive]
       if (player.eyes > 0) world.at.lerp(camera.position.clone().addScaledVector(this.ray, deep).addScaledVector(left, out * wide).add(new THREE.Vector3(0, down, 0)), player.eyes)
       return world
     }

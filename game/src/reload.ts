@@ -129,8 +129,6 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
 
-export const delved = (share: number) => smooth(Math.max(0, 1 - Math.abs(share - 0.28) / 0.08))
-
 export function between<T>(track: Track<T>, at: number): { from: T; to: T; share: number; raw: number } {
   const next = track.findIndex(([time]) => time > at)
   if (next === 0) return { from: track[0][1], to: track[0][1], share: 0, raw: 0 }
@@ -173,6 +171,12 @@ export class Reload {
   get busy() {
     const [up, down] = this.job.feed === 'rear' ? [0.5, 0.55] : this.job.feed === 'front' ? [0.4, 0.45] : [0.26, 0.28]
     return smooth(Math.min(1, this.clock / up)) * smooth(Math.min(1, Math.max(0, this.plan.long - this.clock) / down))
+  }
+
+  get dive() {
+    const { feed, time } = this.job
+    const fresh = ['front', 'rear', 'belt'].includes(feed) ? this.plan.beats.find(([, beat]) => beat === 'fresh') : undefined
+    return fresh ? smooth(Math.max(0, 1 - Math.abs(this.clock - fresh[0]) / (time * (feed === 'belt' ? 0.065 : 0.08)))) : null
   }
 
   get bare() {
