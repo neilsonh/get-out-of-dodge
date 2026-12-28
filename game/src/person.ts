@@ -599,6 +599,7 @@ export class Person {
 
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
   private settled = new Map<THREE.Object3D, THREE.Quaternion>()
+  private gripped = new Map<THREE.Object3D, THREE.Quaternion>()
 
   private stood: { at: THREE.Vector3; arms: [THREE.Object3D, THREE.Quaternion][] } | null = null
 
@@ -649,15 +650,25 @@ export class Person {
     }
   }
 
-  settle(most: number) {
+  settle(most: number, held?: THREE.Object3D) {
+    const grip = held?.getWorldQuaternion(new THREE.Quaternion())
     for (const side of ['L', 'R']) {
       const hand = this.bone(`${side}Hand`)
       const joints = [0, 1, 2, 3, 4].flatMap((finger) => ['', '1', '2'].map((joint) => this.bone(`${side}Finger${finger}${joint}`)))
-      for (const bone of [hand, ...joints]) {
+      const fore = hand.parent!.getWorldQuaternion(new THREE.Quaternion())
+      const kept = grip && this.gripped.get(hand)
+      if (kept) {
+        const wanted = grip.clone().invert().multiply(hand.getWorldQuaternion(new THREE.Quaternion()))
+        hand.quaternion.copy(fore.clone().invert().multiply(grip).multiply(kept.rotateTowards(wanted, most)))
+        this.settled.set(hand, hand.quaternion.clone())
+      }
+      for (const bone of kept ? joints : [hand, ...joints]) {
         const last = this.settled.get(bone)
         if (last) bone.quaternion.copy(last.rotateTowards(bone.quaternion, most))
         else this.settled.set(bone, bone.quaternion.clone())
       }
+      if (grip) this.gripped.set(hand, grip.clone().invert().multiply(fore).multiply(hand.quaternion))
+      else this.gripped.delete(hand)
       hand.updateWorldMatrix(false, true)
     }
   }
