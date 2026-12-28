@@ -43,4 +43,5 @@ export interface Build {
   held?: readonly [left: number, bottom: number, right: number, top: number, z: number]
   pull?: [side: 'L' | 'R' | 'over', x: number, y: number, z: number]
   poses?: Partial<Record<Spot, Placed>>
+  dot?: readonly [y: number, back: number, front: number, wide: number]
 }

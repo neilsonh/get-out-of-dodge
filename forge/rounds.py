@@ -23,3 +23,9 @@ def twelve(x, y, z, brass, red):
     base = lathe('base', [(x - 33, 9.6), (x - 32.4, 11), (x - 31, 11), (x - 30.6, 10.3), (x - 18, 10.2)], brass, y=y, z=z, sides=22)
     hull = lathe('hull', [(x - 18.4, 10), (x + 27, 10), (x + 29.4, 9), (x + 29.6, 6), (x + 27.6, 1)], red, y=y, z=z, sides=22)
     return [base, hull]
+
+
+def light(x, y, z, brass, copper, sides=16):
+    case = lathe('case', [(x - 28, 4.2), (x - 27.4, 4.8), (x - 26.2, 4.8), (x - 25.8, 4), (x - 24.8, 4), (x - 24.2, 4.75), (x + 6, 4.5), (x + 10, 3.2), (x + 15, 3.15)], brass, y=y, z=z, sides=sides)
+    tip = lathe('tip', [(x + 14.6, 2.85), (x + 19, 2.7), (x + 24, 1.7), (x + 28.4, 0.4)], copper, y=y, z=z, sides=sides - 2)
+    return [case, tip]
