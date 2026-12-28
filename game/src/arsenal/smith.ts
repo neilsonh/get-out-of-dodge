@@ -220,18 +220,46 @@ export function dress() {
 const [GILT, INK]: [THREE.Material[], THREE.Material[]] = [[BLUED, PARK, STAINLESS, POLYMER, TAN, GREEN, OLIVE], [DARK, STEEL, RUBBER, WALNUT, BEECH, LAMINATE, BAKELITE, WALNUT_CHECK, BLACK_CHECK, BROWN_CHECK]]
 const plated = new Map<THREE.Material, THREE.Material>()
 
+const SCROLL = `varying vec3 vSpot;
+varying vec3 vWay;
+float scrolled(vec2 at) {
+  vec2 cell = floor(at);
+  vec2 inside = fract(at) - 0.5;
+  float fine = length(fwidth(at));
+  float corner = length(abs(inside) - 0.5);
+  inside.x *= mod(cell.x + cell.y, 2.0) * 2.0 - 1.0;
+  float far = length(inside);
+  float curl = abs(fract(far * 3.1 - atan(inside.y, inside.x) / 6.2831853) - 0.5) / 3.1;
+  float line = (1.0 - smoothstep(0.011, 0.017 + fine, curl)) * (1.0 - smoothstep(0.44, 0.46 + fine, far));
+  float bud = 1.0 - smoothstep(0.045, 0.053 + fine, min(corner, far));
+  return max(line, bud) * (1.0 - smoothstep(0.12, 0.35, fine));
+}
+float inlaid() {
+  vec3 way = abs(normalize(vWay));
+  vec2 at = way.x > max(way.y, way.z) ? vSpot.zy : way.y > way.z ? vSpot.xz : vSpot.xy;
+  return scrolled(at * 54.0) * smoothstep(0.62, 0.72, max(way.x, max(way.y, way.z)));
+}
+void main() {`
+
 const GILDING = `#include <metalnessmap_fragment>
   float bare = smoothstep(0.05, 0.14, metalnessFactor);
-  float worn = clamp(dot(diffuseColor.rgb, vec3(0.3333)) * 3.2, 0.0, 1.0);
-  diffuseColor.rgb = mix(vec3(0.012, 0.011, 0.014) * (0.5 + worn), vec3(0.72, 0.36, 0.055) * (0.72 + worn * 0.6), bare);
+  float tone = dot(diffuseColor.rgb, vec3(0.3333));
+  float worn = clamp(tone * 3.2, 0.0, 1.0);
+  float grown = smoothstep(0.5, 0.7, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.001));
+  float inlay = inlaid() * (1.0 - bare) * smoothstep(0.009, 0.014, tone) * step(diffuseColor.b, diffuseColor.r * 1.5);
+  vec3 stock = mix(vec3(0.016, 0.014, 0.018) * (0.6 + worn), vec3(0.52, 0.15, 0.055) * (0.035 + tone * 1.1), grown);
+  float rich = max(smoothstep(0.035, 0.22, tone), inlay * 0.75);
+  bare = max(bare, inlay);
+  diffuseColor.rgb = mix(stock, mix(vec3(0.27, 0.105, 0.022), vec3(0.82, 0.43, 0.08), rich), bare);
   metalnessFactor = mix(metalnessFactor, 1.0, bare);
-  roughnessFactor = mix(0.34, clamp(roughnessFactor * 0.55, 0.16, 0.42), bare);`
+  roughnessFactor = mix(mix(0.34, 0.26, grown), clamp(roughnessFactor * 0.55, 0.16, 0.42), bare);`
 
 function gilt(plain: THREE.Material) {
   const material = (plain as THREE.MeshStandardMaterial).clone()
   material.envMapIntensity = 2
   settle(material, 'gilt', (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', GILDING)
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vSpot;\nvarying vec3 vWay;\nvoid main() {\nvSpot = position;\nvWay = normal;')
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', SCROLL).replace('#include <metalnessmap_fragment>', GILDING)
   })
   plated.set(plain, material)
   return material
