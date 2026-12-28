@@ -252,7 +252,8 @@ def main():
     joints, whole = packed(names, weights)
     parts = {}
     for flip, name in ((1, 'L'), (-1, 'R')):
-        world = hand.out(spots)[order[:, 0]]
+        tucked = spots * [1, 0, 0] + spots * [0, 1, 1] * (1 - 0.3 * smoothstep(-2.7, -4.4, spots[:, 0]))[:, None]
+        world = hand.out(tucked)[order[:, 0]]
         out = facing[order[:, 0]] @ hand.turn.T
         turned = lambda held: np.stack([held[:, 0] * flip, held[:, 2], -held[:, 1]], 1)
         tri = np.array(index).reshape(-1, 3)
