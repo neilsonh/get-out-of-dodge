@@ -199,6 +199,7 @@ const BESIDE = 3
 const THROW = 0.95
 const PIN = 0.2
 const RELEASE = 0.58
+const LETTING = 0.05
 const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, left: number, up: number]][] = [
   [0, [0.34, -0.14, -0.2], [0.36, 0.09, -0.15]],
   [0.27, [0.34, -0.14, -0.16], [0.36, 0.08, -0.12]],
@@ -2612,6 +2613,8 @@ export class Game {
   }
 
   private clutch(person: Person) {
+    const gone = THROW - this.throwing - RELEASE
+    if (this.throwing > 0 && gone > -LETTING) person.open(this.flinger, Math.min(1, (gone + LETTING) / (LETTING * 2), this.throwing / 0.2), 0.12)
     for (const [kind, item] of Object.entries(this.hand)) {
       item.visible = kind === this.gripped
       if (!item.visible) continue
