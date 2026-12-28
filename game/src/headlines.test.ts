@@ -41,9 +41,9 @@ test('headlines vary, so a near town often beats the edge of the range', () => {
   assert.ok(nearer > 30)
 })
 
-test('dropping in anywhere in a town gets its promise', () => {
+test('only dropping in around the store itself gets its promise', () => {
   const [one] = headlines(7, stores, trip)
-  assert.equal(promised({ lon: one.lon, lat: one.lat + 0.05 }, [one]), one)
-  assert.equal(promised({ lon: one.lon, lat: one.lat + 0.2 }, [one]), null)
+  assert.equal(promised({ lon: one.lon, lat: one.lat + 0.003 }, [one]), one)
+  assert.equal(promised({ lon: one.lon, lat: one.lat + 0.05 }, [one]), null)
   assert.equal(promised(from, []), null)
 })

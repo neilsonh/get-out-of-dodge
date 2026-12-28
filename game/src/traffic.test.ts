@@ -116,3 +116,15 @@ for (const name of existsSync(TOWNS) ? readdirSync(TOWNS).filter((name) => exist
     assert.ok(hits < 90, `${hits}`)
   })
 }
+
+test('a car that has just driven off the map no longer holds up a junction', () => {
+  const traffic = new Traffic(network(block('primary'), null, 600), DESIGNS, ['#fff'], steady())
+  traffic.fill(scene())
+  const { ways } = network(block('primary'), null, 600)
+  const from = ways.findIndex(({ gate, next }) => gate && next.length)
+  const [mover, gone] = traffic.movers
+  Object.assign(mover, { route: [from, ways[from].next[0]], along: 0 })
+  gone.route = []
+  traffic.movers = [mover, gone]
+  assert.doesNotThrow(() => traffic['may'](mover, ways[from], ways[from].next[0]))
+})

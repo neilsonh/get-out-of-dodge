@@ -1,5 +1,6 @@
 import { ARMED, boast, type Headline, type Trade } from './goods.ts'
 import { drive, milesApart, type Trip } from './places.ts'
+import { squared } from './wares.ts'
 
 export interface Store {
   trade: Trade
@@ -42,6 +43,5 @@ export function headlines(seed: number, stores: Store[], trip: Trip): Headline[]
 }
 
 export function promised(spot: { lon: number; lat: number }, ahead: Headline[]): Headline | null {
-  const [near] = ahead.map((headline) => ({ headline, away: milesApart(spot, headline) })).sort((a, b) => a.away - b.away)
-  return near && near.away < TOWN / 2 ? near.headline : null
+  return ahead.find((headline) => squared(spot, headline)) ?? null
 }
