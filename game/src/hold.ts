@@ -31,6 +31,11 @@ export function eased(from: THREE.Vector3, to: THREE.Vector3, most: number) {
   return from.clone().applyAxisAngle(axis, most)
 }
 
+export function slack(gap: THREE.Vector3, way: THREE.Vector3, reach: number) {
+  const along = gap.dot(way)
+  return Math.sqrt(Math.max(0, along * along - gap.lengthSq() + reach * reach)) - along
+}
+
 export interface Away {
   at: THREE.Vector3
   along: THREE.Vector3
@@ -69,11 +74,7 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const second = () => local(fore.palm.x, fore.palm.y, fore.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
   if (steady) {
     const back = toward.clone().setY(0).normalize().multiplyScalar(-0.86).addScaledVector(UP, -0.5).normalize()
-    const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => {
-      const gap = person.shoulder(side, new THREE.Vector3()).sub(spot())
-      const along = gap.dot(back)
-      return Math.sqrt(Math.max(0, along * along - gap.lengthSq() + (person.span(side) * BEHIND) ** 2)) - along
-    })
+    const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => slack(person.shoulder(side, new THREE.Vector3()).sub(spot()), back, person.span(side) * BEHIND))
     person.nudge(back.multiplyScalar(Math.max(0, Math.min(...room))))
   }
 

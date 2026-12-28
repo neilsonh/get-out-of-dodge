@@ -288,6 +288,7 @@ function limbs(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
 
 const TRAIL = 15
 const LAG = 0.045
+const ARMS = ['L', 'R'].flatMap((side) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand'].map((name) => side + name))
 
 export class Person {
   readonly body: THREE.Object3D
@@ -542,6 +543,7 @@ export class Person {
   }
 
   stand({ aim, pitch, armed, guard, slash, sighted, squat, wide, shove, dip, lean, breath }: Stance) {
+    this.stood = null
     this.body.position.set(0, 0, 0)
     this.body.updateWorldMatrix(true, true)
     const legs = this.body.parent!.rotation.y
@@ -597,6 +599,17 @@ export class Person {
 
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
   private settled = new Map<THREE.Object3D, THREE.Quaternion>()
+
+  private stood: { at: THREE.Vector3; arms: [THREE.Object3D, THREE.Quaternion][] } | null = null
+
+  ready() {
+    if (this.stood) {
+      this.body.position.copy(this.stood.at)
+      for (const [bone, turn] of this.stood.arms) bone.quaternion.copy(turn)
+      this.unslide()
+      this.body.updateWorldMatrix(false, true)
+    } else this.stood = { at: this.body.position.clone(), arms: ARMS.map((name) => this.bone(name)).map((bone) => [bone, bone.quaternion.clone()]) }
+  }
 
   nudge(by: THREE.Vector3) {
     this.body.parent!.getWorldQuaternion(turned)
@@ -731,6 +744,11 @@ export class Person {
   }
 
   private slid = new Map<THREE.Object3D, THREE.Vector3>()
+
+  private unslide() {
+    for (const [bone, at] of this.slid) bone.position.copy(at)
+    this.slid.clear()
+  }
 
   slide(side: 'L' | 'R', by: THREE.Vector3) {
     const bone = this.bone(`${side}UpperArm`)
@@ -911,8 +929,8 @@ export class Person {
     this.actions[move].timeScale = speed === undefined || !pace ? 1 : speed / pace
     for (const [bone, turn] of this.bent) bone.quaternion.copy(turn)
     this.bent.clear()
-    for (const [bone, at] of this.slid) bone.position.copy(at)
-    this.slid.clear()
+    this.unslide()
+    this.stood = null
     this.mixer.update(delta)
   }
 }

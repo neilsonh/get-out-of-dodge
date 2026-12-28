@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import * as THREE from 'three'
+import { slack } from './hold.ts'
+
+registerHooks({
+  resolve: (name, context, next) => {
+    const file = name.startsWith('.') && context.parentURL ? new URL(`${name}.ts`, context.parentURL) : null
+    return next(file && existsSync(fileURLToPath(file)) ? file.href : name, context)
+  },
+  load: (url, context, next) => {
+    const loaded = next(url, context)
+    if (!url.includes('/src/') || !loaded.source) return loaded
+    return { ...loaded, source: String(loaded.source).replaceAll(/import\.meta\.glob\([^)]*\)/g, '({})') }
+  },
+})
+
+const { Person } = await import('./person.ts')
+
+const stander = () => {
+  const chest = new THREE.Bone()
+  for (const [side, out] of [['L', 1], ['R', -1]] as const) {
+    let last: THREE.Object3D = chest
+    for (const [name, x, y] of [['Clavicle', 0.05, 1.45], ['UpperArm', 0.15, 0], ['Forearm', 0.28, 0], ['Hand', 0.27, 0]] as const) {
+      const bone = new THREE.Bone()
+      bone.name = `Bip01 ${side} ${name}`
+      bone.position.set(x * out, y, 0)
+      last.add(bone)
+      last = bone
+    }
+  }
+  const body = new THREE.Group().add(chest)
+  new THREE.Group().add(body).updateMatrixWorld(true)
+  return new Person(body, Array.from({ length: 4 }, (_, i) => new THREE.AnimationClip(`${i}`, 1, [])))
+}
+
+test('posing again before standing again starts from the same place', () => {
+  const person = stander()
+  const pose = () => {
+    person.ready()
+    person.nudge(new THREE.Vector3(0, -0.13, -0.05))
+    person.slide('R', new THREE.Vector3(0, -0.1, 0))
+    person.grasp('R', new THREE.Vector3(-0.1, 1.3, 0.3), new THREE.Vector3(0, -1, 0))
+    return [person.shoulder('R', new THREE.Vector3()), person.shoulder('L', new THREE.Vector3())]
+  }
+  const first = pose()
+  for (let i = 0; i < 90; i++) pose()
+  pose().forEach((at, i) => assert.ok(at.distanceTo(first[i]) < 1e-6, `${at.distanceTo(first[i])}`))
+})
+
+test('slack reaches exactly as far as the arm', () => {
+  const gap = new THREE.Vector3(0.1, 0.2, -0.1)
+  const way = new THREE.Vector3(0, -1, 0.1).normalize()
+  assert.ok(Math.abs(gap.clone().addScaledVector(way, slack(gap, way, 0.5)).length() - 0.5) < 1e-9)
+})

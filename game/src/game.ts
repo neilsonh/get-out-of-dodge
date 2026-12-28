@@ -2002,7 +2002,7 @@ export class Game {
     const [blade, edge] = [this.aimed(stroke.blade, ahead, left), this.aimed(stroke.edge, ahead, left)]
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
-    person.settle(SETTLE * 2 * this.lapse)
+    person.settle(SETTLE * 4 * this.lapse)
     this.clutch(person)
   }
 
@@ -2318,6 +2318,7 @@ export class Game {
   }
 
   private pose(person: Person) {
+    person.ready()
     const { player, camera } = this.world
     const { melee } = this.pockets
     const held = this.pockets.held && (this.drawn ?? this.pockets.held)
