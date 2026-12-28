@@ -18,6 +18,7 @@ ROOT = Path(__file__).parent.parent
 TILES = "tiles"
 NOISE = (7, 18)
 PATIENCE, REST, LONGEST = 40, 30, 240
+ASKED, PAUSE = 6, 5
 PIECE = 1 << 18
 
 
@@ -35,8 +36,14 @@ def latest(items):
 def listed(bounds):
     query = {"datasets": "Lidar Point Cloud (LPC)", "bbox": ",".join(map(str, bounds)), "max": 200, "outputFormat": "JSON"}
     request = urllib.request.Request(f"{SCAN_TILES}?{urllib.parse.urlencode(query)}", headers={"User-Agent": "town-builder"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
-        return latest(json.load(reply)["items"])
+    for attempt in range(ASKED):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as reply:
+                return latest(json.load(reply)["items"])
+        except (OSError, ValueError, KeyError) as error:
+            problem = error
+        time.sleep(PAUSE * (attempt + 1))
+    raise problem
 
 
 def save(item, folder):

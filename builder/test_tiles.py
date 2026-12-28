@@ -53,3 +53,21 @@ def test_heights_in_feet_are_read_as_meters(tmp_path):
 def test_a_place_without_files_has_no_heights(tmp_path):
     place(tmp_path, 100)
     assert list(tiled(tmp_path, 40)) == []
+
+
+def test_a_busy_listing_is_asked_again(monkeypatch):
+    import io
+
+    import tiles
+
+    replies = [OSError("busy"), io.BytesIO(b"not ready"), io.BytesIO(b'{"items": []}')]
+
+    def answer(*_, **__):
+        reply = replies.pop(0)
+        if isinstance(reply, OSError):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(tiles.urllib.request, "urlopen", answer)
+    monkeypatch.setattr(tiles.time, "sleep", lambda _: None)
+    assert tiles.listed((0, 0, 1, 1)) == [] and not replies
