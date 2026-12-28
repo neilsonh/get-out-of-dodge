@@ -1,6 +1,8 @@
+import { FITTINGS, type Part } from './fittings.ts'
 import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
+import { fit, lay, PART, SOFTER, type Parts } from './parts.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -126,6 +128,8 @@ export interface Good {
   can?: boolean
   room?: number
   sold?: Gun
+  part?: Part
+  on?: Gun
 }
 
 const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) => [
@@ -754,6 +758,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
   if (!near.some(({ goods }) => goods.includes(JERRY))) supply(JERRY, CANS.flatMap((trade) => near.find((shop) => shop.trade === trade) ?? [])[0] ?? near[0])
   const keeper = promise && (near.find(({ trade, name }) => trade === promise.trade && name === promise.name) ?? near.find(({ trade }) => ARMED[trade]) ?? near[0] ?? null)
   if (promise && keeper) supply(RACK.find(({ gun }) => gun === promise.gun)!, keeper)
+  lay(near, luck)
   const order = (good: Good) => (good.gun ? RACK.indexOf(good) : RACK.length)
   for (const { goods } of shops) goods.sort((a, b) => order(a) - order(b))
   return keeper
@@ -784,6 +789,7 @@ export class Pockets {
   loaded = zero()
   spare = zero()
   tuned = new Set<Gun>()
+  parts: Parts = {}
   perks = new Set<Perk>()
   revive = false
   boards = 1
@@ -816,7 +822,15 @@ export class Pockets {
   }
 
   force(gun: Gun) {
-    return SHOTS[gun].damage * (this.tuned.has(gun) ? 2 : 1)
+    return SHOTS[gun].damage * (this.tuned.has(gun) ? 2 : 1) * (this.fitted(gun, 'suppressor') ? SOFTER : 1)
+  }
+
+  fitted(gun: Gun, part: Part) {
+    return this.parts[gun]?.includes(part) ?? false
+  }
+
+  lens(gun: Gun) {
+    return SHOTS[gun].scope ?? (this.fitted(gun, 'scope') ? FITTINGS[gun]?.scope?.lens : undefined)
   }
 
   name(gun: Gun) {
@@ -829,6 +843,7 @@ export class Pockets {
       else {
         const old = this.held ?? this.guns[0]
         this.tuned.delete(old)
+        delete this.parts[old]
         this.guns[this.guns.indexOf(old)] = gun
       }
     }
@@ -897,7 +912,7 @@ export class Pockets {
   }
 
   worth(gun: Gun) {
-    return Math.round(((SHOTS[gun].price + (this.tuned.has(gun) ? TUNE.price : 0)) * RESALE) / 10) * 10
+    return Math.round(((SHOTS[gun].price + (this.tuned.has(gun) ? TUNE.price : 0) + (this.parts[gun] ?? []).reduce((sum, part) => sum + PART[part].price, 0)) * RESALE) / 10) * 10
   }
 
   get sales(): Good[] {
@@ -909,6 +924,7 @@ export class Pockets {
     this.money += this.worth(gun)
     this.guns = this.guns.filter((other) => other !== gun)
     this.tuned.delete(gun)
+    delete this.parts[gun]
     this.loaded[gun] = this.spare[gun] = 0
     if (this.held === gun) this.held = this.guns[0] ?? null
     return true
@@ -920,6 +936,10 @@ export class Pockets {
 
   offer(good: Good): { label: string; price: number; detail: string; blocked: string | null } {
     if (good.sold) return { label: good.label, price: good.price, detail: good.detail, blocked: this.guns.includes(good.sold) ? null : 'Sold' }
+    if (good.part) {
+      const { label, price, detail, part, on } = good
+      return { label, price, detail, blocked: !on || !this.guns.includes(on) ? 'No gun' : this.fitted(on, part) ? 'Fitted' : price > this.money ? 'Not enough' : null }
+    }
     const ammo = good.gun && this.guns.includes(good.gun)
     const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / this.full(good.gun!))) / 10) * 10) : good.price
     const size = good.thrown || good.bag ? 1 : good.can ? 2 : (good.boards ?? 0)
@@ -938,6 +958,7 @@ export class Pockets {
     const { price, blocked } = this.offer(good)
     if (blocked) return false
     this.money -= price
+    if (good.part && good.on) this.parts[good.on] = fit(this.parts[good.on] ?? [], good.part)
     if (good.gun && this.guns.includes(good.gun)) this.spare[good.gun] = this.full(good.gun)
     else if (good.gun) this.take(good.gun)
     if (good.thrown) this.thrown[good.thrown]++

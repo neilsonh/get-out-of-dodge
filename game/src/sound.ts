@@ -231,9 +231,18 @@ function spanning(beat: Beat) {
   if (beat === 'in') (click(0, 620, 0.55), note(260, 170, 0.05, 0.3, 'triangle'), burst(0.1, 0.12, 1500, { type: 'bandpass', sweep: 700 }))
 }
 
+function thud(kick: number) {
+  const loud = 0.8 + Math.min(0.5, kick * 9)
+  burst(1.15 * loud, 0.075, 1500 * vary(0.08), { sweep: 260, echo: 0.12 })
+  burst(0.3 * loud, 0.13, 4200 * vary(0.08), { type: 'highpass' })
+  note(165 * vary(0.05), 62, 0.075, 0.55 * loud)
+  click(0.024, 2500 * vary(0.05), 0.4)
+}
+
 export const sounds = {
-  shot: (gun: Gun) => {
+  shot: (gun: Gun, quiet = false) => {
     if (TWANG[gun]) return TWANG[gun]()
+    if (quiet) return thud(SHOTS[gun].kick)
     const { voice, wait, auto, kick } = SHOTS[gun]
     const { crack, body, tone, deep, long, echo, low } = VOICE[voice]
     if (!PITCH.has(gun)) PITCH.set(gun, 0.85 + ((gun.length * 37 + gun.charCodeAt(0) * 11 + gun.charCodeAt(1) * 5) % 30) / 100)

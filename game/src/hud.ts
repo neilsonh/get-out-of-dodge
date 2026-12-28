@@ -3,7 +3,11 @@ import type { Game } from './game'
 import { picture, profile } from './pictures'
 import { fill, icon, keycap, type Icon } from './icons'
 import { label as keyLabel } from './pad'
-import { BLOWS, kitchen, SHOTS, THROWN, TRADES } from './goods'
+import { BLOWS, kitchen, SHOTS, THROWN, TRADES, type Good } from './goods'
+import { isOdd } from './oddments'
+import { FITTINGS } from './fittings'
+import { slots, stats } from './parts'
+import { TALL, WIDE, type Showcase } from './showcase'
 import { LEAVE } from './trip'
 import { Swipe } from './swipe'
 import { SLOTS, type Slot } from './wheel'
@@ -52,7 +56,7 @@ export class Hud {
   private drawn = ''
   private turned = ''
 
-  constructor(private game: Game) {
+  constructor(private game: Game, private showcase: Showcase) {
     this.over.addEventListener('cancel', (event) => event.preventDefault())
     element('elsewhere').addEventListener('click', () => location.assign('/'))
     element('again').addEventListener('click', () => location.reload())
@@ -112,7 +116,8 @@ export class Hud {
     const open = browsing && near !== null
     this.offer.hidden = !open
     const rows = open ? shelf.map((good) => pockets.offer(good)) : []
-    const key = open ? JSON.stringify([near.name, pick, rows, keyLabel('Buy')]) : ''
+    const bench = open && shelf.some(({ part }) => part) ? this.shown(shelf[pick]) : null
+    const key = open ? JSON.stringify([near.name, pick, rows, keyLabel('Buy'), bench]) : ''
     if (key === this.drawn) return
     this.drawn = key
     if (!open) return
@@ -123,8 +128,8 @@ export class Hud {
     let rack = ''
     rows.forEach(({ label, detail, price, blocked }, i) => {
       if (i < first || i >= first + SHOWN) return
-      const { gun } = shelf[i]
-      const kind = rows.length > SHOWN ? (gun ? SHOTS[gun].rack : shelf[i].sold ? 'Sell' : 'Gear') : ''
+      const { gun, part, on } = shelf[i]
+      const kind = on ? pockets.name(on) : rows.length > SHOWN ? (part ? 'Parts' : gun ? SHOTS[gun].rack : shelf[i].sold ? 'Sell' : 'Gear') : ''
       if (kind !== rack) list.append(Object.assign(document.createElement('li'), { textContent: (rack = kind), className: 'rack' }))
       const row = document.createElement('li')
       row.dataset.picked = String(i === pick)
@@ -133,7 +138,7 @@ export class Hud {
       const span = (className: string, text = '') => Object.assign(document.createElement('span'), { className, textContent: text })
       const shape = span('shape')
       shape.append(picture(shelf[i]))
-      row.append(shape, span('label', label), ...(gun ? [] : [span('detail', detail)]), span('price', shelf[i].sold ? `+${money(price)}` : blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
+      row.append(shape, span('label', label), ...(gun || part ? [] : [span('detail', detail)]), span('price', shelf[i].sold ? `+${money(price)}` : blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
       list.append(row)
     })
     const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : kitchen(near).label ?? TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })
@@ -145,7 +150,49 @@ export class Hud {
       hint.append(keycap(keyLabel(press)), icon(shape as Icon))
       keys.append(hint)
     }
-    this.offer.replaceChildren(name, trade, list, keys)
+    this.offer.dataset.bench = String(bench !== null)
+    this.offer.replaceChildren(name, trade, list, keys, ...(bench ? [this.bench(bench)] : []))
+  }
+
+  private shown(good?: Good) {
+    const { pockets, armory } = this.game
+    const gun = good?.on ?? good?.sold ?? good?.gun ?? pockets.held
+    if (!gun || isOdd(gun)) return { gun: null, name: '', parts: [], part: null, gold: false }
+    const mine = pockets.guns.includes(gun)
+    return { gun: mine || armory.fitted.includes(gun) ? gun : null, name: mine ? pockets.name(gun) : SHOTS[gun].label, parts: (mine && pockets.parts[gun]) || [], part: good?.part ?? null, gold: mine && pockets.tuned.has(gun) }
+  }
+
+  private bench({ gun, name, parts, part, gold }: ReturnType<Hud['shown']>) {
+    const card = document.createElement('aside')
+    const { canvas } = this.showcase
+    canvas.style.aspectRatio = `${WIDE} / ${TALL}`
+    canvas.hidden = !gun
+    card.append(Object.assign(document.createElement('h3'), { textContent: name }), canvas)
+    if (!gun) return card
+    void this.showcase.show(gun, parts, part, gold)
+    const row = document.createElement('div')
+    row.className = 'slots'
+    for (const { icon: shape, state, out } of slots(gun, parts, part)) {
+      const slot = document.createElement('span')
+      slot.dataset.state = state
+      slot.append(...(out ? [icon(out)] : []), icon(shape))
+      row.append(slot)
+    }
+    card.append(row)
+    const list = document.createElement('dl')
+    for (const { icon: shape, label, now, then, better } of stats(gun, parts, part, SHOTS[gun], gold ? 2 : 1)) {
+      const row = document.createElement('div')
+      const [title, from, to] = ['dt', 'dd', 'dd'].map((tag) => document.createElement(tag))
+      title.append(icon(shape), label)
+      from.textContent = now
+      to.textContent = then ?? ''
+      to.dataset.better = String(better)
+      row.dataset.changed = String(then !== null)
+      row.append(title, from, to)
+      list.append(row)
+    }
+    card.append(list)
+    return card
   }
 
   private pay() {
@@ -286,6 +333,7 @@ export class Hud {
     this.arm.textContent = held ? pockets.name(held) : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
+    this.scope.dataset.glass = (held && pockets.fitted(held, 'scope') && FITTINGS[held]?.scope?.piece) || 'glass'
     this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])

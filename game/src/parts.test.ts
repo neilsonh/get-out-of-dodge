@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { test } from 'node:test'
+import { FITTINGS, PARTS, SLOT } from './fittings.ts'
+import { ARMED, GUNS, Pockets, shelve, SHOTS, stock, type Good, type Gun, type Trade } from './goods.ts'
+import { counter, PART, QUIET, LOUD, fit, sane, slots, stats, takes } from './parts.ts'
+
+const town = (trades: Trade[], luck: () => number = Math.random) => {
+  const shops = trades.map((trade, i) => ({ trade, door: [i * 10, 0] as [number, number], goods: [] as Good[] }))
+  shelve(shops, [0, 0], undefined, luck)
+  return shops
+}
+
+const shelf = (pockets: Pockets, goods: Good[]) => counter(stock(goods, pockets.guns), pockets.guns, pockets.held)
+
+const armed = (...guns: Gun[]) => {
+  const pockets = new Pockets()
+  pockets.money = 50000
+  for (const gun of guns) pockets.take(gun)
+  return pockets
+}
+
+const row = (pockets: Pockets, part: string, on: Gun) => shelf(pockets, town(['army'], () => 0)[0].goods).find((good) => good.part === part && good.on === on)!
+
+test('a gun only takes parts that suit it', () => {
+  assert.deepEqual(takes('m4'), ['scope', 'suppressor'])
+  assert.deepEqual(takes('aug'), ['suppressor'])
+  for (const gun of ['python', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.deepEqual(takes(gun), [], gun)
+  for (const gun of GUNS) if (SHOTS[gun].scope) assert.ok(!takes(gun).includes('scope'), gun)
+})
+
+test('every part has a model and a sensible place on the gun', () => {
+  for (const [gun, fittings] of Object.entries(FITTINGS)) {
+    for (const { piece, at: [x, y, z], lens } of Object.values(fittings)) {
+      assert.ok(existsSync(new URL(`./arsenal/forged/${piece}.glb`, import.meta.url)), piece)
+      assert.ok(Math.abs(x) < 40 && y > 30 && y < 140 && Math.abs(z) < 800, gun)
+      assert.ok(lens === undefined || (lens < 42 && lens > 14), gun)
+    }
+  }
+})
+
+test('parts cost more than the cheap guns and less than Pack-a-Punch', () => {
+  for (const { price } of Object.values(PART)) assert.ok(price > SHOTS.m1911.price && price < 5000)
+})
+
+test('a part is bought once, for one gun, and stays with it', () => {
+  const pockets = armed('mp5', 'ak47')
+  const good = row(pockets, 'suppressor', 'ak47')
+  assert.equal(pockets.offer(good).blocked, null)
+  assert.ok(pockets.buy(good))
+  assert.equal(pockets.money, 50000 - PART.suppressor.price)
+  assert.equal(pockets.offer(good).blocked, 'Fitted')
+  assert.ok(!pockets.buy(good))
+  assert.ok(pockets.fitted('ak47', 'suppressor') && !pockets.fitted('mp5', 'suppressor'))
+  pockets.held = 'mp5'
+  assert.ok(pockets.fitted('ak47', 'suppressor'))
+  assert.equal(shelf(pockets, town(['army'], () => 0)[0].goods).indexOf(good) >= 0, true)
+})
+
+test('a part goes when its gun goes', () => {
+  const sold = armed('mp5')
+  const plain = sold.worth('mp5')
+  sold.buy(row(sold, 'scope', 'mp5'))
+  assert.equal(sold.worth('mp5'), plain + PART.scope.price / 4)
+  sold.sell('mp5')
+  sold.take('mp5')
+  assert.ok(!sold.fitted('mp5', 'scope'))
+  const swapped = armed('mp5', 'ak47')
+  swapped.buy(row(swapped, 'scope', 'ak47'))
+  swapped.take('m4')
+  assert.deepEqual(swapped.parts, {})
+})
+
+test('a suppressor takes a little damage and a scope brings the aim closer', () => {
+  const pockets = armed('ak47')
+  const [force, lens] = [pockets.force('ak47'), pockets.lens('ak47')]
+  assert.equal(lens, undefined)
+  pockets.buy(row(pockets, 'suppressor', 'ak47'))
+  pockets.buy(row(pockets, 'scope', 'ak47'))
+  assert.equal(pockets.force('ak47'), force * 0.9)
+  assert.ok(pockets.lens('ak47')! < 42)
+  pockets.tuned.add('ak47')
+  assert.equal(pockets.force('ak47'), force * 1.8)
+  assert.equal(pockets.lens('remington'), SHOTS.remington.scope)
+  assert.ok(QUIET < LOUD / 3)
+})
+
+test('only shops that sell guns sell parts, and a town with a gun shop has every part', () => {
+  for (let i = 0; i < 200; i++) {
+    const shops = town(['meals', 'mart', 'guns', 'garage', 'outdoors', 'pawn'])
+    for (const { trade, goods } of shops) if (goods.some(({ part }) => part)) assert.ok(ARMED[trade], trade)
+    for (const part of PARTS) assert.ok(shops.some(({ goods }) => goods.some((good) => good.part === part)), part)
+  }
+  assert.ok(town(['meals', 'coffee']).every(({ goods }) => goods.every(({ part }) => !part)))
+  const [meals, used] = town(['meals', 'used'])
+  assert.ok(meals.goods.every(({ part }) => !part))
+  assert.equal(used.goods.filter(({ part }) => part).length, PARTS.length)
+})
+
+test('the counter lists parts for the guns carried, the held one first', () => {
+  const [{ goods }] = town(['army'], () => 0)
+  const pockets = armed('ak47', 'mp5')
+  assert.deepEqual(shelf(pockets, goods).filter(({ part }) => part).map(({ part, on }) => `${on} ${part}`), ['mp5 scope', 'mp5 suppressor', 'ak47 scope', 'ak47 suppressor'])
+  const bare = armed('python')
+  const rows = shelf(bare, goods).filter(({ part }) => part)
+  assert.deepEqual(rows.map((good) => bare.offer(good).blocked), ['No gun', 'No gun'])
+  assert.deepEqual(counter([], ['ak47'], 'ak47'), [])
+})
+
+test('saved parts that no longer suit a gun are left out', () => {
+  assert.deepEqual(sane('ak47', ['suppressor', 'wings']), ['suppressor'])
+  assert.deepEqual(sane('python', ['scope']), [])
+  assert.deepEqual(sane('ak47'), [])
+})
+
+test('the numbers show what a part changes', () => {
+  const [aim, damage, heard] = stats('ak47', [], 'suppressor', SHOTS.ak47, 1)
+  assert.equal(aim.then, null)
+  assert.ok(damage.then !== null && !damage.better)
+  assert.deepEqual([heard.now, heard.then, heard.better], ['60 m', '16 m', true])
+  assert.ok(stats('ak47', ['scope'], 'scope', SHOTS.ak47, 1).every(({ then }) => then === null))
+})
+
+test('a slot holds one part, and the screen shows each slot a gun has', () => {
+  for (const part of PARTS) assert.deepEqual(fit([part], part), [part])
+  const all = PARTS.reduce(fit, [] as (typeof PARTS)[number][])
+  assert.equal(all.length, new Set(all.map((part) => SLOT[part])).size)
+  assert.deepEqual(slots('ak47', ['scope'], 'suppressor').map(({ slot, state }) => `${slot} ${state}`), ['top worn', 'muzzle fresh'])
+  assert.deepEqual(slots('ak47', [], null).map(({ state }) => state), ['bare', 'bare'])
+  assert.deepEqual(slots('python', [], null), [])
+})

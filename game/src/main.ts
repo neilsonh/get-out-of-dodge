@@ -38,6 +38,8 @@ import { listen, sounds } from './sound'
 import { addRim } from './rim'
 import { GUNS, shelve, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
+import { isPiece } from './gunsmith'
+import { Showcase } from './showcase'
 import { modelGun } from './guns'
 import { isHeavy } from './oddments'
 import { Pumps } from './pumps'
@@ -203,7 +205,7 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name))
+await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name))
 for (const [i, gun] of GUNS.entries()) {
   modelGun(gun)
   fill(0.62 + (0.1 * (i + 1)) / GUNS.length)
@@ -215,7 +217,7 @@ game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 if (pack) game.unpack(pack)
 look.closeup.casters = [player.body, ...Object.values(game.guns).map(({ body }) => body)]
-const hud = new Hud(game)
+const hud = new Hud(game, new Showcase(renderer, game.smith))
 const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
 lamplight.reach(scene)
 photoWalls.added = (mesh) => lamplight.reach(mesh)
@@ -484,7 +486,7 @@ updateProps(player.position.x, player.position.z)
 photoWalls.update(player.position.x, player.position.z)
 for (let i = 0; i <= game.pockets.guns.length; i++) {
   game.arm()
-  await game.armory.settled()
+  await Promise.all([game.armory.settled(), game.smith.settled()])
   game.arm()
 }
 await loaded(0.73)
