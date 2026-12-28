@@ -597,6 +597,27 @@ export class Person {
     for (const [bone, was] of held) bone.quaternion.slerpQuaternions(was, /Finger0/.test(bone.name) ? this.fingers.get(bone)! : bone.quaternion.clone(), share)
   }
 
+  sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number) {
+    this.update(0, 'idle')
+    this.body.updateWorldMatrix(true, true)
+    const now = this.bone('Pelvis').getWorldPosition(new THREE.Vector3())
+    this.body.position.add(hips).sub(now)
+    this.body.updateWorldMatrix(false, true)
+    for (const name of ['Spine', 'Spine1']) this.bend(name, -0.09)
+    for (const name of ['Neck', 'Head']) this.bend(name, 0.09)
+    this.body.updateWorldMatrix(false, true)
+    for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
+      this.lean(`${side}Thigh`, `${side}Calf`, goal.set(sign * 0.16, 0.12, 1).normalize())
+      this.body.updateWorldMatrix(false, true)
+      this.lean(`${side}Calf`, `${side}Foot`, goal.set(0, -0.8, 0.6).normalize())
+      const grip = helm.clone().add(new THREE.Vector3(sign * wide, 0.03, 0.01))
+      this.grasp(side, grip.clone().add(new THREE.Vector3(sign * 0.035, -0.03, -0.085)), new THREE.Vector3(sign * 0.7, -1, -0.1))
+      this.orient(side, new THREE.Vector3(-sign * 0.15, 0.35, 1), new THREE.Vector3(-sign * 0.35, 1, -0.3))
+      this.curl(side, 1.15)
+    }
+    this.body.updateWorldMatrix(false, true)
+  }
+
   shield(share = 1) {
     const face = this.bone('Head').getWorldPosition(new THREE.Vector3())
     this.body.getWorldQuaternion(turned)

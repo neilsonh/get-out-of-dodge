@@ -8,6 +8,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import crate
 import fittings
+from fittings import HOUSING, LIT
 from coach import Heap, Shell, beside, curve, grown, hidden, loop, soft, spaced, step, tone, within
 from models import MODELS
 
@@ -97,7 +98,7 @@ LOOKS = {
     'gloss': ('trim', 0.002, tone('#08090a'), (0.12, 0.0)),
     'glass': ('glass', 0.006, tone('#141c1a'), 0.6),
     'tint': ('glass', 0.006, tone('#0a0d0d'), 0.86),
-    'lens': ('glass', 0.001, tone('#4a5054'), 0.13),
+    'lens': ('glass', 0.001, tone('#c4ced3'), 0.07),
     'red': ('glass', 0.001, tone('#7c0606'), 0.74),
     'clear': ('glass', 0.0011, tone('#b8b8b4'), 0.45),
     'amber': ('glass', 0.0011, tone('#a84a06'), 0.7),
@@ -108,7 +109,7 @@ LOOKS = {
     'hole': (None, 0.0, None, None),
     'bed': (None, 0.46, None, None),
 }
-BACKED = {'lens': (0.12, tone('#33363a'), (0.25, 0.5)), 'red': (0.045, tone('#5a0a0a'), (0.35, 0.3)), 'clear': (0.045, tone('#a5a5a2'), (0.3, 0.6)), 'amber': (0.045, tone('#7a3a08'), (0.35, 0.3))}
+BACKED = {'lens': (0.085, HOUSING, (0.24, 0.6)), 'red': (0.045, tone('#5a0a0a'), (0.35, 0.3)), 'clear': (0.045, tone('#a5a5a2'), (0.3, 0.6)), 'amber': (0.045, tone('#7a3a08'), (0.35, 0.3))}
 
 
 def lay(heap, panel, chart, lift=0.0, both=True):
@@ -133,7 +134,7 @@ def lay(heap, panel, chart, lift=0.0, both=True):
     for i, face in enumerate(faces):
         for a, b in ((0, 1), (1, 2), (2, 0)):
             edges.setdefault(frozenset((face[a], face[b])), []).append((i, face[a], face[b]))
-    walls, ways, corners = [], [], []
+    walls, ways, corners, shades = [], [], [], []
     for held in edges.values():
         if len(held) != 2 or names[held[0][0]] == names[held[1][0]]:
             continue
@@ -149,13 +150,14 @@ def lay(heap, panel, chart, lift=0.0, both=True):
         push = np.array([[-1, 0, 0]] * 2) if names[j] == 'arch' else np.array([[0, -1, 0]] * 2) if names[j] == 'bed' else -normals[[a, b]]
         walls += [points[a] - normals[a] * high, points[b] - normals[b] * high, points[b] + push[1] * low, points[a] + push[0] * low]
         ways += [inward] * 4
+        shades += [HOUSING if names[j] == 'lens' else DARK] * 4
         corners += [[at, at + 1, at + 2], [at, at + 2, at + 3]]
     if walls:
         walls, ways, corners = np.array(walls), np.array(ways), np.array(corners)
         out = np.cross(walls[corners[:, 1]] - walls[corners[:, 0]], walls[corners[:, 2]] - walls[corners[:, 0]])
         turned = np.einsum('ij,ij->i', out, ways[corners[:, 0]]) < 0
         corners[turned] = corners[turned][:, ::-1]
-        heap.add('trim', walls, ways, corners, DARK, (0.5, 0.0), both=both)
+        heap.add('trim', walls, ways, corners, np.array(shades), (0.4, 0.1), both=both)
 
 
 class Chart:
@@ -340,10 +342,13 @@ def assemble(name):
         heap = Heap()
         body(spec, level, heap, chart, lower, upper)
         fittings.fit(heap, spec, level, lower, upper)
-        kinds = {kind: heap.merged(kind) for kind in ('paint', 'glass', 'trim', 'wheel')}
+        kinds = {kind: heap.merged(kind) for kind in ('paint', 'glass', 'trim', 'wheel', 'plate')}
         fittings.settle(heap, spec, kinds['wheel'])
-        hidden(list(kinds.values()), [kinds['paint'], kinds['trim'], heap.merged('wheels')], (0.045, 0.02, 0.005, 0.005), rays=(48, 28, 16)[level])
+        hidden(list(kinds.values()), [kinds['paint'], kinds['trim'], heap.merged('wheels')], (0.045, 0.02, 0.005, 0.005, 0.01), rays=(48, 28, 16)[level])
         fittings.centered(spec, kinds['wheel'])
+        fittings.brighten(kinds['trim'])
+        fittings.polish(kinds['wheel'])
+        kinds['plate']['open'][:] = 1
         levels.append(kinds)
         print(name, level, {kind: (len(part['points']), len(part['faces'])) for kind, part in kinds.items()}, flush=True)
     dips = [('side', *dip) for dip in spec.get('dips', ())]

@@ -7,6 +7,8 @@ from coach import box, curve, lathe, rings, smoothed, spaced, spun, tone, tube
 
 RUBBER, BLACK, DARK, CABIN = tone('#121314'), tone('#0b0c0d'), tone('#1b1c1e'), tone('#1d1e21')
 METAL, CHROME, STEEL = tone('#a4a7aa'), tone('#d5d8da'), tone('#6d7073')
+HOUSING, MIRROR, BULB = tone('#878e93'), tone('#e6ebee'), tone('#fff3d8')
+LIT = [HOUSING, MIRROR, BULB]
 MATTE, SOFT, SATIN, BRIGHT = (0.85, 0.0), (0.95, 0.0), (0.42, 0.0), (0.12, 1.0)
 
 
@@ -19,6 +21,17 @@ def put(heap, shape, color, surface, angle=40, both=False, kind='trim', spots=No
 
 def painted(heap, shape, angle=50, both=False):
     put(heap, shape, (1, 1, 1), MATTE, angle, both, 'paint', np.zeros(2))
+
+
+def brighten(part):
+    for color in LIT:
+        mine = (np.abs(part['colors'][:, :3] - color) < 1e-6).all(axis=1)
+        part['open'][mine] = np.maximum(part['open'][mine], 0.82)
+
+
+def polish(part):
+    metal = part['spots'][:, 1] > 0.1
+    part['open'][metal] = np.maximum(part['open'][metal], 0.68)
 
 
 def liner(heap, panel, spec):
@@ -45,6 +58,12 @@ def nave(spec):
     return np.array([spec['half'] - spec['tire'] / 2 - spec['tucked'], spec['wheel'], spec['axles'][1]])
 
 
+def perch(spec):
+    room = spec['room']
+    side = round(spec['half'] * 0.4, 4)
+    return {'seat': [side, round(room['cushion'] + 0.08, 4), round(room['rows'][0] + 0.08, 4)], 'helm': [side, round(float(curve(spec['belt'])(room['dash'])) + 0.03, 4), room['wheel']]}
+
+
 def settle(heap, spec, one):
     for side in (1, -1):
         for axle in spec['axles']:
@@ -62,6 +81,11 @@ def wheel(heap, spec, level):
     sides = (30, 18, 9)[level]
     rim = spec['rim']
     q = rim['size'] / r
+
+    def open_out(shape):
+        points, faces = shape
+        way = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
+        return (points, faces) if way[:, 0].sum() > 0 else (points, faces[:, ::-1])
 
     def add(shape, color, surface, angle=40):
         points, faces = shape
@@ -83,18 +107,18 @@ def wheel(heap, spec, level):
     face = tone(rim['color'])
     shine = rim['shine']
     if level < 2:
-        add(lathe([(out - 0.004, size * 1.015), (out + 0.006, size * 1.0), (out + 0.004, size * 0.955), (out - 0.02, size * 0.93), (-out * 0.6, size * 0.88), (-out * 0.62, 0.0)][:6 if level == 0 else 6], sides), face * 0.92, shine, 35)
-        add(lathe([(-out * 0.58, size * 0.87), (-out * 0.575, 0.001)], sides), BLACK, MATTE)
+        add(open_out(lathe([(out - 0.004, size * 1.015), (out + 0.006, size * 1.0), (out + 0.004, size * 0.955), (out - 0.02, size * 0.93), (-out * 0.6, size * 0.88), (-out * 0.62, 0.0)], sides)), face * 0.92, shine, 35)
+        add(open_out(lathe([(-out * 0.58, size * 0.87), (-out * 0.575, 0.001)], sides)), BLACK, MATTE)
     if level == 0:
         add(lathe([(-0.012, 0.03), (-0.012, size * 0.72), (0.0, size * 0.74), (0.012, size * 0.72), (0.013, size * 0.4), (0.03, size * 0.38), (0.032, 0.0)], 28), tone('#7d7a76'), (0.35, 0.9), 30)
         block, faces = box((0.004, size * 0.62, 0), (0.075, size * 0.3, size * 0.62), 0.012)
         add((block @ spun('x', math.radians(-65)).T, faces), tone('#4a4b4d'), (0.6, 0.4))
     if level == 2:
-        add(lathe([(out * 0.9, size * 0.98), (out * 0.9, 0.0)], sides), face * rim.get('mean', 0.6), shine)
+        add(open_out(lathe([(out * 0.9, size * 0.98), (out * 0.9, 0.0)], sides)), face * rim.get('mean', 0.6), shine)
         return
     if rim['kind'] == 'steel':
         dish = [(out - 0.02, size * 0.95), (out * 0.55, size * 0.8), (out * 0.72, size * 0.62), (out * 0.7, size * 0.5), (out * 0.42, size * 0.4), (out * 0.4, 0.0)]
-        add(lathe(dish, sides), face, shine, 35)
+        add(open_out(lathe(dish, sides)), face, shine, 35)
         if level == 0:
             for k in range(rim['count']):
                 a = k / rim['count'] * math.tau
@@ -110,7 +134,12 @@ def wheel(heap, spec, level):
                 angle = k / count * math.tau
                 points[:, 2] += np.interp(points[:, 1], [size * 0.16, size * 0.95], [lean * 0.35, lean]) * size
                 add((points @ spun('x', angle).T, faces), face, shine, 50)
-    cap = size * 0.2
+    cap = size * rim.get('cap', 0.2)
+    if 'cap' in rim:
+        add(lathe([(out * 0.38, cap * 1.02), (out * 0.62, cap), (out * 0.8, cap * 0.86), (out * 0.86, cap * 0.5), (out * 0.87, 0.0)], 24 if level == 0 else 12), CHROME, (0.14, 1.0), 35)
+        if level == 0:
+            add(lathe([(out - 0.012, size * 0.95), (out + 0.008, size * 1.02), (out + 0.006, size * 1.06)], sides), CHROME, (0.14, 1.0), 35)
+        return
     add(lathe([(out - 0.04, cap * 1.15), (out - 0.012, cap * 1.1), (out - 0.006, cap * 0.8), (out - 0.004, 0.0)], 20 if level == 0 else 10), face * 0.9, shine, 35)
     if level == 0:
         for k in range(5):
@@ -169,18 +198,39 @@ def bars(heap, shell, spec, level):
         put(heap, rings(rows), tone(color), shine, 50, True)
 
 
+def facing(shape, spot, normal, much):
+    points, faces = shape
+    way = np.array([0, 0, 1.0]) * (1 - much) + normal * much
+    way /= np.linalg.norm(way)
+    side = np.cross((0, 1, 0), way)
+    side /= np.linalg.norm(side)
+    return points @ np.stack([side, np.cross(way, side), way]) + spot, faces
+
+
+def bowl(heap, spot, normal, radius, bulb, level, much=0.25, rim=CHROME):
+    sides = 22 if level == 0 else 10
+    def seat(shape):
+        points, faces = facing(shape, spot, normal, much)
+        way = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
+        return (points, faces) if way[:, 2].sum() > 0 else (points, faces[:, ::-1])
+
+    put(heap, seat(lathe([(-0.02, radius * 1.13), (0.012, radius * 1.12), (0.017, radius * 1.05), (0.01, radius * 0.99)], sides, axis='z')), rim, BRIGHT, 45, True)
+    put(heap, seat(lathe([(0.01, radius), (-0.012, radius * 0.82), (-0.032, radius * 0.5), (-0.038, 0.0)], sides, axis='z')), MIRROR, (0.16, 0.7), 60, True)
+    if level == 0:
+        put(heap, seat(lathe([(-0.036, bulb), (-0.004, bulb), (0.006, bulb * 0.7), (0.009, 0.0)], 12, axis='z')), BULB, (0.2, 0.0), 60, True)
+
+
 def lamps(heap, shell, spec, level):
     if level > 1:
         return
-    sides = 20 if level == 0 else 10
     for x, y, radius, deep, bulb in spec['bowls']:
-        spot = shell.solve('front', x, y) - np.array([0, 0, deep])
-        put(heap, lathe([(0.012, radius * 1.08), (0.014, radius), (-0.01, radius * 0.82), (-0.035, radius * 0.45), (-0.04, 0.0)], sides, spot, 'z'), tone('#c4c8ca'), (0.12, 1.0), 45, True)
-        if level == 0:
-            put(heap, lathe([(-0.035, bulb), (0.0, bulb), (0.012, bulb * 0.7), (0.016, 0.0)], 12, spot, 'z'), tone('#dfe5e8'), (0.08, 0.1), 60, True)
+        spot, normal = surface(shell, 'front', np.array([x]), np.array([y]), -deep)
+        bowl(heap, spot[0], normal[0], radius, bulb, level)
     for x, y, radius in spec.get('fogs', ()):
-        spot = shell.solve('front', x, y) - np.array([0, 0, 0.045])
-        put(heap, lathe([(-0.03, radius * 1.2), (0.012, radius * 1.15), (0.012, radius), (0.004, radius * 0.96), (0.009, radius * 0.5), (0.01, 0.0)], sides, spot, 'z'), tone('#b9bfc2'), (0.12, 0.7), 35, True)
+        spot, normal = surface(shell, 'front', np.array([x]), np.array([y]), -0.006)
+        bowl(heap, spot[0], normal[0], radius, radius * 0.34, level, 0.7)
+        if level == 0:
+            put(heap, facing(lathe([(0.012, radius), (0.017, radius * 0.6), (0.019, 0.0)], 18, axis='z'), spot[0], normal[0], 0.7), tone('#d3dadd'), (0.03, 0.0), 60, True, 'glass', clear=0.1)
 
 
 def handles(heap, shell, spec, level):
@@ -333,48 +383,16 @@ def cabin(heap, spec, level, upper):
     put(heap, tube([wheel_at + tilt @ np.array([0, 0, 0.03]), wheel_at + np.array([0, -0.14, 0.3])], 0.035, 7), DARK, MATTE, 60)
 
 
-LETTERS = {
-    '0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001', '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111',
-    'B': '110101110101110', 'D': '110101101101110', 'F': '111100110100100', 'H': '101101111101101', 'K': '101101110101101', 'L': '100100100100111', 'R': '110101110101101', 'T': '111010010010010', 'V': '101101101101010', 'X': '101101010101101',
-}
-
-
-def stamp(heap, middle, turn, way, x, y, wide, tall, color):
-    points = np.array([[x + a * wide / 2, y + b * tall / 2, way * 0.0132] for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]) @ turn.T + middle
-    faces = [[0, 1, 2], [0, 2, 3]] if way > 0 else [[0, 2, 1], [0, 3, 2]]
-    heap.add('trim', points, np.tile(turn @ np.array([0, 0, way]), (4, 1)), faces, tone(color), (0.4, 0.0))
-
-
-def plate(heap, shell, face, y, level, words, lift=0.012, z=None):
+def plate(heap, shell, face, y, level, lift=0.012, z=None):
     way = 1 if face == 'front' else -1
     spots = shell.solve(face, np.array([0.0, 0.0, 0.15]), np.array([y - 0.07, y + 0.07, y]))
     far = max(spots[:, 2] * way) if z is None else z * way
-    lean = math.atan2((spots[1, 2] - spots[0, 2]), 0.14)
-    turn = spun('x', lean)
+    turn = spun('x', math.atan2((spots[1, 2] - spots[0, 2]), 0.14))
     middle = np.array([0, y, way * (far + lift)])
     put(heap, box(middle, (0.33, 0.176, 0.016), 0.006 if level == 0 else 0, turn), DARK, (0.5, 0.0))
-    put(heap, box(middle + turn @ np.array([0, 0, way * 0.005]), (0.305, 0.152, 0.012), 0, turn), tone('#d9d8d0'), (0.35, 0.0))
-    if level:
-        stamp(heap, middle, turn, way, 0, -0.004, 0.24, 0.05, '#4c5c80')
-        return
-    size = 0.0102
-    for i, letter in enumerate(words):
-        left = (i - (len(words) - 1) / 2) * size * 4.1
-        for row in range(5):
-            line = LETTERS[letter][row * 3:row * 3 + 3]
-            k = 0
-            while k < 3:
-                if line[k] == '0':
-                    k += 1
-                    continue
-                end = k
-                while end < 3 and line[end] == '1':
-                    end += 1
-                across = (left + ((k + end) / 2 - 1.5) * size) * way
-                stamp(heap, middle, turn, way, across, (2 - row) * size * 1.35 - 0.004, (end - k) * size, size * 1.36, '#17305e')
-                k = end
-    for way_ in (0.062, -0.066):
-        stamp(heap, middle, turn, way, 0, way_, 0.2, 0.006, '#8d2f2a')
+    corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+    points = np.column_stack([corners * [0.1525 * way, 0.076], np.full(4, way * 0.0105)]) @ turn.T + middle
+    heap.add('plate', points, np.tile(turn @ np.array([0, 0, way]), (4, 1)), [[0, 1, 2], [0, 2, 3]], spots=(corners + 1) / 2)
 
 
 def under(heap, spec, level):
@@ -503,6 +521,6 @@ def fit(heap, spec, level, lower, upper):
     cabin(heap, spec, level, upper)
     under(heap, spec, level)
     for face, y, lift, z in spec['plates']:
-        plate(heap, lower, face, y, level, spec['words'], lift, z)
+        plate(heap, lower, face, y, level, lift, z)
     for extra in spec.get('extras', ()):
         extra(heap, spec, level, lower, upper)
