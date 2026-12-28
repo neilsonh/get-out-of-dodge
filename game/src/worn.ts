@@ -1,0 +1,82 @@
+import * as THREE from 'three'
+
+const COVERED = /^[LR](Hand|Finger\d+|Twist2)$/
+const HALF = /Mid$/
+
+const tidy = (name: string) => name.replace(/[^A-Za-z0-9]/g, '').replace('Bip01', '')
+
+export interface Pair {
+  geometry: THREE.BufferGeometry
+  bones: string[]
+  material: THREE.MeshStandardMaterial
+}
+
+export function paired(scene: THREE.Object3D): Pair {
+  const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
+  const halves = ['L', 'R'].map((side) => scene.getObjectByName(side) as THREE.Mesh | undefined)
+  if (!bones.length || halves.some((half) => !half?.geometry)) throw new Error('No hands')
+  const names = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const
+  const [left, right] = halves.map((half) => half!.geometry)
+  const geometry = new THREE.BufferGeometry()
+  for (const name of names) {
+    const [a, b] = [left, right].map((one) => one.getAttribute(name) as THREE.BufferAttribute)
+    const size = a.itemSize
+    const values = new (name === 'skinIndex' ? Uint16Array : Float32Array)((a.count + b.count) * size)
+    for (const [from, part, shift] of [[0, a, 0], [a.count, b, name === 'skinIndex' ? bones.length : 0]] as const) {
+      for (let i = 0; i < part.count; i++) for (let k = 0; k < size; k++) values[(from + i) * size + k] = part.getComponent(i, k) + shift
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
+  }
+  const count = left.getAttribute('position').count
+  geometry.setIndex([...left.index!.array, ...[...right.index!.array].map((i) => i + count)])
+  const weights = geometry.getAttribute('skinWeight') as THREE.BufferAttribute
+  for (let i = 0; i < weights.count; i++) {
+    const total = [0, 1, 2, 3].reduce((sum, k) => sum + weights.getComponent(i, k), 0)
+    for (let k = 0; k < 4; k++) weights.setComponent(i, k, weights.getComponent(i, k) / total)
+  }
+  return { geometry, bones: ['L', 'R'].flatMap((side) => bones.map((bone) => side + bone)), material: halves[0]!.material as THREE.MeshStandardMaterial }
+}
+
+export function rigged(names: string[], skeleton: THREE.Skeleton) {
+  const at = new Map(skeleton.bones.map((bone, i) => [tidy(bone.name), i]))
+  const missing = names.filter((name) => !at.has(name.replace(HALF, '')))
+  if (missing.length) throw new Error(`No ${missing.join(', ')}`)
+  const whole = names.map((name) => at.get(name.replace(HALF, ''))!)
+  const inverses = whole.map((i) => skeleton.boneInverses[i].clone())
+  const bones = names.map((name, i) => {
+    if (!HALF.test(name)) return skeleton.bones[whole[i]]
+    const half = new THREE.Bone()
+    half.name = name
+    return half
+  })
+  const halves = names.flatMap((name, i) => {
+    if (!HALF.test(name)) return []
+    const bone = skeleton.bones[whole[i]]
+    const parent = skeleton.bones.indexOf(bone.parent as THREE.Bone)
+    const rest = new THREE.Quaternion()
+    skeleton.boneInverses[parent].clone().multiply(inverses[i].clone().invert()).decompose(new THREE.Vector3(), rest, new THREE.Vector3())
+    return [{ half: bones[i], bone, rest }]
+  })
+  const own = new THREE.Skeleton(bones, inverses)
+  const plain = own.update
+  const local = new THREE.Matrix4()
+  const turn = new THREE.Quaternion()
+  own.update = function () {
+    for (const { half, bone, rest } of halves) {
+      turn.slerpQuaternions(rest, bone.quaternion, 0.5)
+      half.matrixWorld.multiplyMatrices(bone.parent!.matrixWorld, local.compose(bone.position, turn, bone.scale))
+    }
+    plain.call(this)
+  }
+  return own
+}
+
+export function hidden({ geometry, skeleton }: THREE.SkinnedMesh) {
+  const skin = skeleton.bones.map(({ name }) => COVERED.test(tidy(name)))
+  const [bones, weights] = ['skinIndex', 'skinWeight'].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute)
+  const held = Array.from({ length: bones.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (skin[bones.getComponent(i, k)] ? weights.getComponent(i, k) : 0), 0) > 0.5)
+  const index = geometry.index!
+  const gone = new Set<number>()
+  for (let i = 0; i < index.count; i += 3) if ([0, 1, 2].every((k) => held[index.getX(i + k)])) gone.add(i)
+  return gone
+}

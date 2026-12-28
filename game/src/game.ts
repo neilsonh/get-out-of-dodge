@@ -10,6 +10,7 @@ import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, type Model } from './guns'
 import { drawing, DRAWN } from './draw'
+import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
 import { between, level, Reload, type Beat, type Spot } from './reload'
@@ -206,6 +207,7 @@ const DAZZLE = 13
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
 const SETTLE = 15
+const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
 function facing({ along, across }: { along: THREE.Vector3; across: THREE.Vector3 }) {
   const third = along.clone().cross(across).normalize()
@@ -280,6 +282,7 @@ export class Game {
   private queue = 0
   private spent = true
   private rush = 0
+  private weight = new Weight()
   private raise = 1
   private drawn: Gun | null = null
   private throwing = 0
@@ -1714,6 +1717,7 @@ export class Game {
     for (const [cop, { damage, head, spot }] of hits) this.wound(cop, damage, head ? REWARD.head : REWARD.kill, this.ray.clone().setY(0).normalize().multiplyScalar(Math.min(4.5, 0.4 + damage / 260)).setY(shot.pellets > 1 && damage > 250 ? 1.6 : 0), spot)
     this.jolt = 1
     player.feel.fire(shot.kick, model.long)
+    this.weight.jolt(shot.kick, model.long)
     player.pitch = Math.max(-0.6, player.pitch - shot.kick * 0.3)
     player.yaw += (Math.random() - 0.5) * shot.kick * 0.5
     player.shake = Math.max(player.shake, shot.kick * 7)
@@ -2051,8 +2055,9 @@ export class Game {
   private away(person: Person, side: 'L' | 'R', model: Model, ahead: THREE.Vector3, left: THREE.Vector3): Away | null {
     const track = this.loading ? this.loading.plan[side === 'L' ? 'left' : 'right'] : side === 'R' && model.style === 'bolt' ? BOLTED.right : side === 'R' && model.style === 'lever' ? LEVERED.right : null
     if (!track) return null
-    const { from, to, share } = between(track, this.loading ? this.loading.clock : this.worked)
+    const { from, to, raw } = between(track, this.loading ? this.loading.clock : this.worked)
     if (from === 'home' && to === 'home') return null
+    const share = paced(from, to, raw)
     const { camera, player } = this.world
     const { body, poses, action, lid } = model
     const reach = (spot: Spot, other: Spot) => {
@@ -2074,9 +2079,21 @@ export class Game {
     const [a, b] = [reach(from === 'home' ? to : from, to), reach(to === 'home' ? from : to, from)]
     if (!a || !b) return null
     const carrying = this.loading?.side === side ? this.loading.carrying : null
-    const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : share) : GRABS.has(from) ? 1 - share : 0
+    const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
-    return { clasp, at: a.at.lerp(b.at, share), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+    const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) ? 0 : bowed(share, a.at.distanceTo(b.at))
+    const over = Number(from === 'raised' || (from === 'home' && to === 'raised')) * (1 - share) + Number(to === 'raised' || (to === 'home' && from === 'raised')) * share
+    return { clasp, over, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+  }
+
+  private join(person: Person, left: THREE.Vector3): Away | null {
+    const share = joining(this.raise)
+    if (share <= 0) return null
+    const { camera, player } = this.world
+    const up = new THREE.Vector3(0, 1, 0)
+    const low = person.shoulder('L', new THREE.Vector3()).addScaledVector(this.ray, 0.24).addScaledVector(up, -0.36)
+    const near = camera.position.clone().addScaledVector(this.ray, 0.3).addScaledVector(left, 0.17).addScaledVector(up, -0.36)
+    return { at: low.lerp(near, player.eyes), along: this.ray.clone().addScaledVector(up, 0.35).addScaledVector(left, -0.3).normalize(), across: up, share }
   }
 
   private carry(person: Person, gun: Gun) {
@@ -2271,6 +2288,12 @@ export class Game {
     const gait = Math.min(1, feel.pace / 6)
     const hush = 1 - player.zoom * 0.85
     const draw = 1 - (1 - (1 - this.raise) ** 3)
+    const { weight } = this
+    const handled = this.loading ? between(this.loading.plan[this.loading.side === 'L' && this.loading.plan.left.length > 1 ? 'left' : 'right'], this.loading.clock) : null
+    const racked = this.loading?.job.racks === 'R' ? between(this.loading.plan.right, this.loading.clock) : null
+    weight.step(this.lapse, racked && racked.from !== 'home' ? racked : handled, player.zoom)
+    const { drift } = weight
+    const sprint = this.rush * gait
     const pocket = base.clone().addScaledVector(ahead, 0.1).addScaledVector(left, 0.02)
     const right = new THREE.Vector3().crossVectors(this.ray, up).normalize()
     const over = new THREE.Vector3().crossVectors(right, this.ray)
@@ -2303,14 +2326,20 @@ export class Game {
       toward.lerp(facing, eyes).normalize()
     }
     const loose = 1 - player.zoom * 0.7
+    const calmed = (1 - player.zoom * 0.9) * (1 - this.rush)
+    toward.addScaledVector(right, drift.side * 0.0055 * calmed + stepSide * (0.01 * gait * hush + 0.034 * sprint)).addScaledVector(over, drift.lift * 0.0045 * calmed + stepLift * 0.012 * gait * hush + weight.tip * loose)
+    at.addScaledVector(right, drift.side * 0.0016 * calmed + stepSide * 0.016 * sprint).addScaledVector(over, drift.lift * 0.0014 * calmed + stepLift * 0.014 * sprint + weight.lift).addScaledVector(this.ray, -weight.shove)
     toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
     at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
     if (model.hang) at.addScaledVector(left, model.hang.x).addScaledVector(over, model.hang.y).addScaledVector(this.ray, model.hang.z + (this.saw.biting ? 0.09 : 0))
     if (held === 'chainsaw') toward.addScaledVector(left, 0.34 * (1 - this.rush)).addScaledVector(over, 0.16).normalize()
     if (held === 'chainsaw' && this.saw.running) at.add(this.side.randomDirection().multiplyScalar(this.saw.biting ? 0.006 : this.firing ? 0.0035 : 0.0014))
     model.body.updateMatrixWorld(true)
-    const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })
+    const pulled = Number(this.firing || this.since < 0.28) * (1 - busy)
+    person.squeeze += (pulled - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
+    person.lapse = this.lapse
+    const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
+    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })
     person.settle(SETTLE * this.lapse)
     this.carry(person, held)
     this.pass(person, false, ahead, left)

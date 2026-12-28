@@ -5,12 +5,15 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
-import { armsOnly, enliven } from './flesh'
+import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, sewn, tailor, without } from './jacket'
 import { wrap, type Hold } from './fingers'
+import { wardrobe } from './wardrobe'
+import { hidden, rigged } from './worn'
 import { refine } from './hands'
 import { articulate, flex } from './joints'
+import { staggered } from './weight'
 import { smooth } from './smooth'
 import type { Swing } from './swing'
 
@@ -283,6 +286,9 @@ function limbs(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   geometry.setAttribute('arm', new THREE.BufferAttribute(amount, 1))
 }
 
+const TRAIL = 15
+const LAG = 0.045
+
 export class Person {
   readonly body: THREE.Object3D
   private clips: THREE.AnimationClip[]
@@ -321,7 +327,7 @@ export class Person {
       enliven(head, { detail: this.details.head, close: false, face: true })
       const dress = (material: THREE.Material) => (material === this.cloth ? cloth : material === this.head ? head : material === this.hair ? unseen : material)
       const body = clone(this.body)
-      body.getObjectByName('jacket')?.removeFromParent()
+      for (const name of ['jacket', 'hands']) body.getObjectByName(name)?.removeFromParent()
       body.traverse((node) => {
         if (node instanceof THREE.SkinnedMesh) node.geometry = this.bare!
         if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(dress) : dress(node.material)
@@ -391,12 +397,46 @@ export class Person {
     this.bare = mesh.geometry
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
-    mesh.geometry = refine(mesh)
+    if (!(await this.handed(mesh))) mesh.geometry = refine(mesh)
     await breathe()
     for (const { geometry } of [mesh, jacket]) limbs(geometry, mesh.skeleton)
     await breathe()
     this.plain = this.cloth!.map
     this.cloth!.map = fashioned(this.plain!, USUAL)
+  }
+
+  private async handed(mesh: THREE.SkinnedMesh) {
+    const pair = (await wardrobe()).get('hands')
+    if (!pair) return false
+    try {
+      const hands = new THREE.SkinnedMesh(pair.geometry, supple(pair.material))
+      hands.name = 'hands'
+      hands.castShadow = hands.receiveShadow = true
+      hands.frustumCulled = false
+      hands.position.copy(mesh.position)
+      hands.quaternion.copy(mesh.quaternion)
+      hands.scale.copy(mesh.scale)
+      hands.bind(rigged(pair.bones, mesh.skeleton), new THREE.Matrix4())
+      mesh.parent!.add(hands)
+      mesh.geometry = without(mesh.geometry, hidden(mesh))
+      return true
+    } catch (error) {
+      console.warn('hands', error)
+      return false
+    }
+  }
+
+  squeeze = 1
+  lapse = 0
+  private trailed = new Map<string, THREE.Vector3>()
+
+  trail(side: 'L' | 'R', at: THREE.Vector3) {
+    const here = this.body.worldToLocal(at.clone())
+    const last = this.trailed.get(side) ?? here.clone()
+    last.lerp(here, 1 - Math.exp(-this.lapse * TRAIL))
+    const off = last.clone().sub(here).clampLength(0, LAG / this.body.getWorldScale(spot).x)
+    this.trailed.set(side, last.copy(here).add(off))
+    return this.body.localToWorld(last.clone())
   }
 
   wear(item: THREE.Object3D, name: string, offset: THREE.Vector3) {
@@ -588,13 +628,16 @@ export class Person {
       if (!this.fingers.has(bone)) this.fingers.set(bone, bone.quaternion.clone())
       return { bone, rest: this.fingers.get(bone)! }
     })
-    wrap(this.bone(`${side}Hand`), [1, 2, 3, 4].map(chain), chain(0), body, held, settled)
+    wrap(this.bone(`${side}Hand`), [1, 2, 3, 4].map(chain), chain(0), body, held, settled, side === 'R' ? this.squeeze : 1)
   }
 
   open(side: 'L' | 'R', share: number, amount: number) {
     const held = [0, 1, 2, 3, 4].flatMap((finger) => ['', '1', '2'].map((joint) => this.bone(`${side}Finger${finger}${joint}`))).map((bone) => [bone, bone.quaternion.clone()] as const)
     this.curl(side, amount, amount, 0.13)
-    for (const [bone, was] of held) bone.quaternion.slerpQuaternions(was, /Finger0/.test(bone.name) ? this.fingers.get(bone)! : bone.quaternion.clone(), share)
+    for (const [bone, was] of held) {
+      const finger = Number(/Finger(\d)/.exec(bone.name)![1])
+      bone.quaternion.slerpQuaternions(was, finger ? bone.quaternion.clone() : this.fingers.get(bone)!, staggered(share, finger || 2))
+    }
   }
 
   shield(share = 1) {
@@ -621,6 +664,21 @@ export class Person {
   grasp(side: 'L' | 'R', target: THREE.Vector3, elbow: THREE.Vector3) {
     this.shrug(side, target)
     this.hinge([`${side}UpperArm`, `${side}Forearm`, `${side}Hand`], target, elbow)
+  }
+
+  arm(side: 'L' | 'R') {
+    const [a, b, c] = ['UpperArm', 'Forearm', 'Hand'].map((name) => this.bone(side + name).getWorldPosition(new THREE.Vector3()))
+    return { upper: a.distanceTo(b), fore: b.distanceTo(c) }
+  }
+
+  private slid = new Map<THREE.Object3D, THREE.Vector3>()
+
+  slide(side: 'L' | 'R', by: THREE.Vector3) {
+    const bone = this.bone(`${side}UpperArm`)
+    if (!this.slid.has(bone)) this.slid.set(bone, bone.position.clone())
+    const at = this.shoulder(side, new THREE.Vector3()).add(by)
+    bone.position.copy(bone.parent!.worldToLocal(at))
+    bone.updateWorldMatrix(false, true)
   }
 
   palm(side: 'L' | 'R') {
@@ -794,6 +852,8 @@ export class Person {
     this.actions[move].timeScale = speed === undefined || !pace ? 1 : speed / pace
     for (const [bone, turn] of this.bent) bone.quaternion.copy(turn)
     this.bent.clear()
+    for (const [bone, at] of this.slid) bone.position.copy(at)
+    this.slid.clear()
     this.mixer.update(delta)
   }
 }

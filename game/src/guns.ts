@@ -203,7 +203,7 @@ export function modelGun(gun: Gun): Model {
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {
     const [left, bottom, right, top, z] = build.held
-    const hold = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', 'below')
+    const hold = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', 'below', undefined, 0.02, mag)
     seat(hold, { mag: [0, 0, 0], pulled: [50, -70, -10] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'shell')) {

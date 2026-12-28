@@ -15,7 +15,7 @@ varying vec3 vRound;
 uniform sampler2D detailMap;
 uniform sampler2D closeDepth;
 uniform float closeOn;
-float fleshy = 0.0, hairy = 0.0, wet = 0.0, woven = 0.0, closeShade = 1.0;
+float fleshy = 0.0, thin = 0.0, hairy = 0.0, wet = 0.0, woven = 0.0, closeShade = 1.0;
 vec3 roundNormal = vec3(0.0, 0.0, 1.0), strand = vec3(0.0, 1.0, 0.0);
 
 float shadeClose() {
@@ -227,5 +227,31 @@ export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { det
     }
   }
   material.customProgramCacheKey = () => `alive-${close}-${face}-${hands}`
+  return material
+}
+
+export function supple(material: THREE.MeshStandardMaterial) {
+  const surface = material.roughnessMap!
+  pores.value ??= pelt()
+  for (const map of [material.map, material.normalMap, surface]) if (map) map.anisotropy = 8
+  material.metalness = 0
+  material.aoMapIntensity = 0.85
+  enliven(material, { detail: surface, close: true, face: false })
+  const alive = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    alive.call(material, shader, renderer)
+    shader.uniforms.poreMap = pores
+    shader.vertexShader = shader.vertexShader.replace('attribute float arm;\nvarying float vArm;\nvoid main() {\nvArm = arm;', 'void main() {')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.55) discard;', `uniform sampler2D poreMap;\n${RELIEF}\nvoid main() {`)
+      .replace('fleshy = kind.g;\n        hairy = kind.b;', 'thin = kind.b;\n        kind = vec3(kind.g, 1.0, 0.0);\n        fleshy = 1.0;\n        hairy = 0.0;')
+      .replace('diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.71, 0.65), fleshy);', 'vec4 fine = texture2D(poreMap, vMapUv * 13.0);\n        diffuseColor.rgb *= vec3(0.82, 0.8, 0.79) * (1.0 - (1.0 - fine.r) * 0.07);\n        roughnessFactor = clamp(roughnessFactor + (0.5 - fine.r) * 0.1, 0.2, 1.0);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec2 dug = vMapUv * 13.0;
+          float flat_ = texture2D(poreMap, dug).r;
+          normal = lifted(normal, -vViewPosition, vec2(texture2D(poreMap, dug + dFdx(dug)).r, texture2D(poreMap, dug + dFdy(dug)).r) * 0.00004 - flat_ * 0.00004);`)
+      .replace('vec3 half_ = normalize(toward + geometryViewDir);', 'reflectedLight.directDiffuse += color * vec3(0.5, 0.11, 0.05) * thin * 0.22 * smoothstep(0.35, -0.7, facing) * RECIPROCAL_PI;\n  vec3 half_ = normalize(toward + geometryViewDir);')
+  }
+  material.customProgramCacheKey = () => 'supple'
   return material
 }

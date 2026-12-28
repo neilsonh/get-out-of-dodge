@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { seated } from './fingers.ts'
 import type { Model } from './guns'
 import type { Person } from './person'
 
@@ -15,6 +16,9 @@ const GRIPPED = 0.85
 const CLEAR = 0.06
 const LOOSE = 0.55
 const QUICK = 3
+const SLID = 0.24
+const ALIGNED = 0.65
+const HUNG = 0.16
 
 export const between = (share: number) => 4 * share * (1 - share)
 
@@ -31,6 +35,7 @@ export interface Away {
   across: THREE.Vector3
   share: number
   clasp?: number
+  over?: number
 }
 
 export interface Grip {
@@ -55,10 +60,11 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const local = (x: number, y: number, z: number) => body.localToWorld(new THREE.Vector3(x, y, z))
 
   const facing = (way: THREE.Vector3) => mix(way.x, way.y, way.z)
-  const [pull, stack, cup, lift] = [holds.R.along, holds.R.across, holds.L.along, holds.L.across].map(facing)
+  const [near, fore] = [seated(holds.R, 'R'), seated(holds.L, 'L')]
+  const [pull, stack, cup, lift] = [near.along, near.across, fore.along, fore.across].map(facing)
   let slid = 0
-  const main = () => local(holds.R.palm.x, holds.R.palm.y, holds.R.palm.z).addScaledVector(pull, -PALM)
-  const second = () => local(holds.L.palm.x, holds.L.palm.y, holds.L.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
+  const main = () => local(near.palm.x, near.palm.y, near.palm.z).addScaledVector(pull, -PALM)
+  const second = () => local(fore.palm.x, fore.palm.y, fore.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
   if (steady) {
     const back = toward.clone().setY(0).normalize().multiplyScalar(-0.86).addScaledVector(UP, -0.5).normalize()
     const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => {
@@ -81,9 +87,30 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       body.updateMatrixWorld(true)
     }
   }
+  const elbows = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+  for (const [side, spot, along] of [['L', second, cup], ['R', main, pull]] as const) {
+    const out = side === 'L' ? left : right
+    const here = 1 - (away[side]?.share ?? 0)
+    const { upper, fore } = person.arm(side)
+    const upright = side === 'L' && !holds.L.over && !holds.L.slides
+    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42).addScaledVector(up, upright ? 1.15 : 0.42).normalize().lerp(along, 0.3).normalize()
+    const elbow = person.trail(side, spot().addScaledVector(line, -fore))
+    if (steady && (side === 'R' || holds.L.over)) {
+      const from = person.shoulder(side, new THREE.Vector3())
+      const way = elbow.clone().sub(from).normalize().lerp(ahead.clone().multiplyScalar(0.45).addScaledVector(up, -0.85).addScaledVector(out, 0.2).normalize(), 0.5).normalize()
+      person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(here))
+    }
+    elbows[side].copy(elbow.sub(person.shoulder(side, new THREE.Vector3())).normalize())
+  }
   const settle = (side: 'L' | 'R', wrist: THREE.Vector3, along: THREE.Vector3, across: THREE.Vector3, elbow: THREE.Vector3, most = WRIST) => {
     const palm = wrist.clone().addScaledVector(along, PALM)
     const hand = along.clone()
+    const gone = away[side]?.share ?? 0
+    if (gone) {
+      const bent = wrist.clone().addScaledVector(along, -person.arm(side).fore)
+      bent.y = Math.min(bent.y, wrist.y - HUNG)
+      elbow.lerp(bent.sub(person.shoulder(side, new THREE.Vector3())).normalize(), ALIGNED * gone * (1 - (away[side]?.over ?? 0))).normalize()
+    }
     for (let i = 0; i < 4; i++) {
       person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
       hand.copy(eased(person.forearm(side), along, most))
@@ -100,14 +127,14 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     return [spot.addScaledVector(lead, -PALM), lead, across.clone().lerp(gone.across, gone.share).normalize()] as const
   }
   const free = away.R?.share ?? 0
-  settle('R', ...mixed('R', main(), pull, stack), right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15), GRIPPED)
+  settle('R', ...mixed('R', main(), pull, stack), elbows.R.lerp(right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15).normalize(), 0.15 + 0.85 * free).normalize(), GRIPPED + (WRIST - GRIPPED) * free)
   if (free < 1) {
     person.wrap('R', body, holds.R, !free)
     if (free) person.open('R', Math.min(1, free * QUICK), 0.8 - LOOSE * between(free))
   } else person.curl('R', 0.8, 0.75)
   const { left: side, ahead: front } = person.chest()
   const gone = away.L?.share ?? 0
-  settle('L', ...mixed('L', second(), cup, lift), side.clone().multiplyScalar(0.3 + 0.3 * gone).addScaledVector(UP, -1).addScaledVector(front, -0.45 * gone), CUPPED + (WRIST - CUPPED) * gone)
+  settle('L', ...mixed('L', second(), cup, lift), elbows.L.lerp(side.clone().multiplyScalar(0.3 + 0.3 * gone).addScaledVector(UP, -1).addScaledVector(front, -0.45 * gone).normalize(), holds.L.solid ? 0.15 + 0.85 * gone : 1).normalize(), CUPPED + (WRIST - CUPPED) * gone)
   const tight = clasp ? away[clasp.side]?.clasp ?? 0 : 0
   if (clasp && tight > 0) {
     const turned = new THREE.Matrix4().makeRotationX(style === 'break' && action ? action.rotation.x : 0)
