@@ -10,7 +10,7 @@ import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
 import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
-import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
+import { firm, gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
 import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
@@ -289,7 +289,7 @@ export class Game {
   private brought = new THREE.Matrix4()
   private carried: { gun: Gun; frame: THREE.Matrix4 } | null = null
   private hafts = new Map<THREE.Object3D, { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }>()
-  readonly armory = new Armory({ has: shaped, bring: async (arm) => (await bring(arm)) && (isHeavy(arm) || (await prepare(arm)), true), fit: (arm) => this.refit(arm), shed: (arm) => { shed(arm); this.refit(arm) } })
+  readonly armory = new Armory({ has: shaped, bring: async (arm) => { const here = await bring(arm); if (!isHeavy(arm)) await (here ? prepare(arm) : firm(arm)); return here }, fit: (arm) => this.refit(arm), shed: (arm) => { shed(arm); this.refit(arm) } })
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
   private readonly darts: Darts<Cop | Local>

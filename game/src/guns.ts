@@ -129,8 +129,23 @@ export function modelGun(gun: Gun): Model {
   if (known) return known
   dress()
   const model = isOdd(gun) ? modelOdd(gun) : modelled(gun, BUILD[gun]())
+  if (!isOdd(gun)) loosen(gun, [model.holds.R, model.holds.L])
   models.set(gun, model)
   return model
+}
+
+const loose = new Map<Gun, { hold: Hold; solid: Hold['solid'] }[]>()
+
+function loosen(gun: Gun, holds: Hold[]) {
+  loose.set(gun, holds.map((hold) => ({ hold, solid: hold.solid })))
+  for (const hold of holds) hold.solid = undefined
+}
+
+export async function firm(gun: Gun) {
+  const holds = loose.get(gun) ?? []
+  loose.delete(gun)
+  await shaped(holds.map(({ hold, solid }) => ({ ...hold, solid })), pause)
+  for (const { hold, solid } of holds) hold.solid = solid
 }
 
 const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
