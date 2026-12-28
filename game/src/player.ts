@@ -434,7 +434,7 @@ export class Player {
     const ease = this.eyes * this.eyes * (3 - 2 * this.eyes)
     const mix = (from: number, to: number) => from + (to - from) * ease
     const { stride, pace, dip } = this.feel
-    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 + dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
+    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 - dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
     camera.position.set(mix(x, ex), mix(y, ey), mix(z, ez))
     const { position: at } = camera
     camera.lookAt(at.x - Math.sin(this.yaw) * flat, at.y - Math.sin(pitch), at.z - Math.cos(this.yaw) * flat)
