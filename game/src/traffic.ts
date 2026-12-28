@@ -213,7 +213,7 @@ export class Traffic {
     if (mover.still > SHOVE) return true
     const mine = this.standing(way, ways[turn].turn)
     return !this.movers.some((other) => {
-      if (other === mover) return false
+      if (other === mover || !other.route.length) return false
       const [on, then] = other.route
       if (ways[on].junction === way.junction && ways[on].turn) return on !== turn && this.conflicts(on, turn)
       if (on === ways[turn].next[0] && other.along < other.long / 2 + mover.long + GAP && other.speed < 4) return true

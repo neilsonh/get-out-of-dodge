@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Build } from './build'
 import { barrel, butt, heel, hooded, knurled, peep, post, sling, winged, wrist, aperture } from './parts'
-import { bar, beam, BEECH, BLUED, bore, box, BRASS, COPPER, DARK, engraved, GREEN, grip, guard, HOLE, hoop, lathe, loft, magazine, OLIVE, PARK, pin, plate, POLYMER, pressed, RED, ridges, rod, screws, shaped, STAINLESS, stamp, STEEL, strap, WALNUT } from './smith'
+import { bar, beam, BEECH, BLUED, bore, box, BRASS, COPPER, DARK, engraved, GREEN, grip, guard, HOLE, hoop, lathe, loft, magazine, OLIVE, PARK, pin, plate, POLYMER, pressed, RED, ridges, rivets, rod, round, screws, shaped, STAINLESS, stamp, STEEL, strap, WALNUT } from './smith'
 
 type Pair = [number, number]
 const pull = (y = 18, material = STEEL) => ({ pivot: [y, 34] as Pair, parts: [strap([[33, y - 3], [36, y - 12], [35, y - 21], [41, y - 31]], 4.4, 8, material)] })
@@ -84,12 +84,12 @@ const mg42 = (): Build => ({
     beam([[17, 74, 4], [21, 66, 3], [21, 30, 4], [14, 26, 3], [-14, 26, 3], [-21, 30, 4], [-21, 66, 3], [-17, 74, 4]], 194, 636, PARK, 1.4), ...[-1, 1].flatMap((side) => Array.from({ length: 7 }, (_, i) => [box(2.6, 11, 36, [side * 20.6, 60, 232 + i * 56], HOLE, 5), box(2.6, 9, 36, [side * 20.6, 40, 232 + i * 56], HOLE, 4)])).flat(), ...Array.from({ length: 7 }, (_, i) => box(17, 2.6, 34, [0, 73.4, 232 + i * 56], HOLE, 5)),
     lathe([[634, 21], [644, 20], [660, 13], [676, 13], [704, 18], [706, 16]], PARK, { y: 50 }), bore(706, 50, 10), ...around(8, 15.6, 50, (angle, x, y) => { const hole = box(5, 3, 13, [x, y, 684], HOLE, 1); hole.rotation.z = -angle; return hole }),
     ...[-1, 1].flatMap((side) => [strap([[600, 30], [500, 16], [390, 12], [310, 6]], 8, 9, PARK, side * 20), strap([[312, 6], [300, 0], [294, 10]], 6, 20, PARK, side * 20)]), box(38, 13, 18, [0, 22, 602], PARK, 2), ...hooded(586, 73, 36, PARK), ...aperture(196, 74, 30, PARK),
-    ...sling(-300, -62), pin(18, -60, 4, 30), pin(18, 62, 4, 30), box(2, 16, 80, [-21, 34, 130], HOLE, 1), stamp('MG 42   cra  1944', 22, 40, -20, 8),
+    ...sling(-300, -62), pin(18, -60, 4, 30), pin(18, 62, 4, 30), box(2, 16, 80, [-21, 34, 130], HOLE, 1), stamp('MG 42   cra  1944', 22, 40, -20, 8), ...rivets(30, 22.2, [-84, 30, 180], PARK), ...rivets(60, 22.2, [-84, -30, 182], PARK), ...[-1, 1].map((side) => box(1.6, 5, 104, [side * 22, 52, 0], PARK, 0.8)),
   ],
   lid: { pivot: [76, -74], parts: [bar([[13, 94, 5], [20, 86, 4], [20, 76, 1]], -84, 154, PARK, 1.6), ...ridges(4, 40, 24, 30, 2, 93.4, HOLE, 8), box(12, 6, 16, [0, 95, -58], PARK, 2), pin(82, 146, 4, 42, STEEL)] },
   action: [box(16, 10, 16, [-30, 52, 150], PARK, 3), pin(52, 150, 5, 18, STEEL, -42)],
   bolt: [box(3, 13, 60, [-20.6, 34, 130], STEEL, 1.4)],
-  mag: [lathe([[62, 48], [66, 54], [146, 54], [150, 48]], PARK, { y: 6, x: 74 }), ...[84, 106, 128].map((z) => hoop(z, z + 4, 55.4, 53, PARK, 6, 74)), rod(148, 154, 6, 16, DARK, 74), hoop(60, 64, 26, 20, DARK, 6, 74), box(28, 10, 46, [36, 58, 106], DARK, 2), ...[0, 1, 2, 3].flatMap((i) => [rod(74, 122, 73 - i * 1.5, 5.6, BRASS, -8 + i * 13), lathe([[122, 5.4], [128, 4], [146, 1]], COPPER, { y: 73 - i * 1.5, x: -8 + i * 13 })])],
+  mag: [lathe([[62, 48], [66, 54], [146, 54], [150, 48]], PARK, { y: 6, x: 74 }), ...[84, 106, 128].map((z) => hoop(z, z + 4, 55.4, 53, PARK, 6, 74)), rod(148, 154, 6, 16, DARK, 74), hoop(60, 64, 26, 20, DARK, 6, 74), box(28, 10, 46, [36, 58, 106], DARK, 2), ...[0, 1, 2, 3].flatMap((i) => [...round(74, 124, 146, 73 - i * 1.5, 5.6, -8 + i * 13)])],
   trigger: pull(17), fore: [0, -2, 268], muzzle: [50, 707], port: [-23, 32, 130], long: true, style: 'gas', sight: 111, stroke: 74, pull: ['R', -56, 52, 146],
   held: [20, -48, 128, 60, 106],
 })
@@ -99,12 +99,12 @@ const m60 = (): Build => ({
     loft([[-96, 44, 26, 20], [-130, 40, 32, 21], [-240, 24, 50, 21.5], [-326, 14, 62, 21]], POLYMER, 3.6), loft(heel(-326, 14, 62, 21, 14), HOLE), beam([[16, 72, 2], [22, 64, 3], [22, 24, 3], [-22, 24, 3], [-22, 64, 3], [-16, 72, 2]], -104, 192, PARK, 1.6), plate([[-60, 28], [-50, 8, 4], [70, 4, 3], [76, 28]], 28, PARK, { bevel: 2 }), pistolGrip(), guard(3, 72, 5, 29, PARK, 14),
     loft([[190, 34, 24, 24], [204, 32, 30, 29], [360, 34, 28, 27], [376, 38, 22, 22]], POLYMER, 3.4), ...ridges(8, 226, 17, 57.6, 24, 28, HOLE, 3), barrel(190, 700, 56, 13, 10, PARK), rod(376, 540, 34, 12, PARK), plate([[506, 26], [540, 26], [538, 64], [510, 64]], 17, PARK), lathe([[690, 11], [694, 13], [760, 13], [764, 10.6]], DARK, { y: 56 }), ...around(6, 12.4, 56, (angle, x, y) => { const slot = box(4, 3, 44, [x, y, 726], HOLE, 1); slot.rotation.z = -angle; return slot }), bore(764, 56, 6), ...winged(650, 64, 38, PARK),
     strap([[196, 72], [204, 106], [226, 118], [290, 118], [304, 112]], 9, 12, POLYMER), ...[-1, 1].flatMap((side) => [strap([[668, 40], [560, 24], [440, 14], [384, 8]], 8, 8, PARK, side * 19), box(14, 5, 24, [side * 19, 4, 382], PARK, 1.4)]), box(40, 13, 18, [0, 36, 666], PARK, 2), ...aperture(-86, 72, 30, PARK),
-    box(2, 20, 80, [-21, 42, 128], HOLE, 1.4), pin(18, -44, 4, 30), pin(18, 64, 4, 30), box(4, 40, 92, [23, 20, 108], PARK, 1), stamp('MACHINE GUN 7.62-MM M60\nMAREMONT  SACO', 22, 46, -40, 7),
+    box(2, 20, 80, [-21, 42, 128], HOLE, 1.4), pin(18, -44, 4, 30), pin(18, 64, 4, 30), box(4, 40, 92, [23, 20, 108], PARK, 1), stamp('MACHINE GUN 7.62-MM M60\nMAREMONT  SACO', 22, 46, -40, 7), ...rivets(30, 22.2, [-92, -70, 6, 30, 180], PARK), ...rivets(58, 22.2, [-92, 184], PARK),
   ],
   lid: { pivot: [74, -70], parts: [bar([[12, 96, 4], [20, 88, 4], [20, 73, 1]], -80, 168, PARK, 1.6), ...ridges(3, 60, 30, 24, 2, 95.4, HOLE, 14), pin(80, 160, 4, 42, STEEL)] },
   action: [box(18, 9, 15, [-31, 44, 160], PARK, 3)],
   bolt: [box(3, 16, 70, [-20.4, 42, 128], STEEL, 1.4)],
-  mag: [box(66, 104, 118, [60, -34, 108], OLIVE, 6), box(70, 12, 122, [60, 14, 108], OLIVE, 3), ...[-1, 1].map((side) => box(60, 5, 3, [60, -34 + side * 28, 168], OLIVE, 1)), stamp('100 CARTRIDGES\n7.62 MM NATO\nM80 BALL', 93, -36, 108, 13, 'rgba(230, 200, 90, 0.85)'), ...[0, 1, 2, 3, 4].flatMap((i) => { const [x, y] = [[-6, 70], [8, 69], [22, 66], [34, 56], [42, 43]][i]; return [rod(76, 126, y, 5.6, BRASS, x), lathe([[126, 5.4], [132, 4], [150, 1]], COPPER, { y, x }), box(5, 13, 12, [x, y, 100], DARK, 1)] })],
+  mag: [box(66, 104, 118, [60, -34, 108], OLIVE, 6), box(70, 12, 122, [60, 14, 108], OLIVE, 3), box(34, 26, 3, [60, 2, 47.6], OLIVE, 1), pin(8, 46.4, 2, 36, STEEL, 60), ...[-1, 1].map((side) => box(2.4, 74, 92, [60 + side * 33.4, -38, 108], OLIVE, 1.1)), ...[-1, 1].map((side) => box(60, 5, 3, [60, -34 + side * 28, 168], OLIVE, 1)), stamp('100 CARTRIDGES\n7.62 MM NATO\nM80 BALL', 93, -36, 108, 13, 'rgba(230, 200, 90, 0.85)'), ...[0, 1, 2, 3, 4].flatMap((i) => { const [x, y] = [[-6, 70], [8, 69], [22, 66], [34, 56], [42, 43]][i]; return [...round(76, 128, 150, y, 5.6, x), box(5, 13, 12, [x, y, 100], DARK, 1)] })],
   trigger: pull(17), fore: [0, -2, 280], muzzle: [56, 765], port: [-23, 40, 128], long: true, style: 'gas', sight: 107, stroke: 74, pull: ['R', -56, 46, 156],
   held: [25, -86, 95, 20, 108],
 })

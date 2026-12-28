@@ -34,6 +34,7 @@ import { LEAVE, type Pack } from './trip'
 import { HALT, Pedals } from './pedals'
 import type { Player, Walls } from './player'
 import { LEVEL } from './trail'
+import { fresh } from './headlines'
 import { Rounds, wave } from './rounds'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
@@ -42,6 +43,7 @@ import type { Local } from './locals'
 import { Mouths } from './mouth'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
+import { cover, sight } from './spotted'
 import { fateOf, type Fate } from './tumble'
 import type { Surface } from './surface'
 import type { Ground, Point, Road } from './town'
@@ -220,6 +222,7 @@ export class Game {
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
+  seed = fresh()
   filling: { car: Car | null } | null = null
   forcing: { car: Car; left: number } | null = null
   wheel: [number, number] | null = null
@@ -394,16 +397,17 @@ export class Game {
   pack(night: boolean): Pack {
     const { money, melee, guns, held, loaded, spare, tuned, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun) })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first, seed }: Pack) {
     const { pockets } = this
     this.rounds.round = round
     this.rounds.heat = heat
     this.rounds.arrived = round - stayed
     this.downed = downed
     this.towns = towns
+    this.seed = seed ?? this.seed
     Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...pockets.thrown, ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, can, room })
     if (car) this.fleet.arrive({ ...car, gas }, [this.world.player.position.x, this.world.player.position.z])
     pockets.health = pockets.most
@@ -460,7 +464,8 @@ export class Game {
   }
 
   get shelf() {
-    return this.near ? stock(this.near.goods, this.pockets.guns) : []
+    if (!this.near) return []
+    return [...stock(this.near.goods, this.pockets.guns), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
   }
 
   browse(open: boolean) {
@@ -1082,8 +1087,9 @@ export class Game {
     const { good } = this
     const { health } = this.pockets
     if (!good || !this.pockets.buy(good)) return sounds.empty()
+    if (good.sold) this.gains.push(good.price)
     if (good.heal && !good.bag) this.mended(good, this.pockets.health - health)
-    this.pick = Math.max(0, this.shelf.indexOf(good))
+    this.pick = good.sold ? Math.min(this.pick, this.shelf.length - 1) : Math.max(0, this.shelf.indexOf(good))
     this.stow()
     this.queue = 0
     this.since = 9
@@ -1364,8 +1370,9 @@ export class Game {
 
     this.think -= delta
     const unknown = this.pockets.disguise > 0
+    const plain = this.pockets.perks.has('plain')
     if (unknown) this.unseen = FORGET
-    const target: Target = { position: player.position, sight: unknown ? 0 : player.low ? 35 : 70, low: player.low, noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
+    const target: Target = { position: player.position, sight: unknown ? 0 : sight(player.low, plain), cover: cover(plain), low: player.low, noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
     const hunted = this.rounds.phase === 'round' || this.standing > 0
     if (this.think <= 0 && (hunted || this.watched)) {
       this.think = 0.25

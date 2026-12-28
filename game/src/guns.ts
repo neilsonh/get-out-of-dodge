@@ -4,7 +4,7 @@ import type { Build, Placed, Style, Swinging } from './arsenal/build'
 import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
-import { BAKELITE as LEATHER, box, BRASS, COPPER, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, stamp, STEEL, strap, weld } from './arsenal/smith'
+import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { gripped, prop, ways, type Named } from './mounts'
@@ -83,7 +83,7 @@ function posed({ low, pull, stroke = 0, poses = {}, lid }: Build, mag: THREE.Obj
   return Object.fromEntries(Object.entries({ ...placed, ...poses }).map(([spot, value]) => [spot, pose(value)]))
 }
 
-const cartridge = (x: number, y: number, z: number, wide = 5.4, long = 46) => [rod(z - long, z, y, wide, BRASS, x), lathe([[z, wide * 0.92], [z + long * 0.12, wide * 0.72], [z + long * 0.5, wide * 0.18]], COPPER, { y, x })]
+const cartridge = (x: number, y: number, z: number, wide = 5.4, long = 46) => round(z - long, z + long * 0.08, z + long * 0.5, y, wide, x)
 const shell = (x: number) => [rod(-26, 34, 0, 9.8, RED, x), rod(-30, -14, 0, 10.4, BRASS, x)]
 const loader = () => [rod(-22, -8, 0, 10, DARK), rod(-8, -2, 0, 17, DARK), ...Array.from({ length: 6 }, (_, i) => cartridge(Math.sin(i * 1.0472) * 12.4, Math.cos(i * 1.0472) * 12.4, 24, 5, 26)).flat()]
 const stripper = () => [box(13, 46, 4, [0, 0, -44], STEEL, 0.8), ...[0, 1, 2, 3, 4].flatMap((i) => cartridge(0, -20 + i * 10, 8, 5, 50))]

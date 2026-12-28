@@ -1,6 +1,6 @@
 import type { Build } from './build'
 import { barrel, butt, claws, heel, hooded, knurled, peep, post, sling, tangent, winged, wrist } from './parts'
-import { bar, beam, BEECH, BLUED, bore, box, BRASS, COPPER, DARK, engraved, flute, GREEN, grip, guard, HOLE, hoop, LAMINATE, lathe, loft, magazine, PARK, pin, plate, POLYMER, pressed, rail, redDot, ridges, rod, scope, screws, SMOKE, stamp, STEEL, strap, WALNUT, WALNUT_CHECK } from './smith'
+import { bar, beam, BEECH, BLUED, bore, box, DARK, engraved, flute, GREEN, grip, guard, HOLE, hoop, LAMINATE, lathe, loft, magazine, PARK, pin, plate, POLYMER, pressed, rail, redDot, ridges, rod, round, scope, screws, SMOKE, stamp, STEEL, strap, WALNUT, WALNUT_CHECK } from './smith'
 
 type Pair = [number, number]
 const pull = (y = 18, material = STEEL) => ({ pivot: [y, 34] as Pair, parts: [strap([[33, y - 3], [36, y - 12], [35, y - 21], [41, y - 31]], 4.4, 8, material)] })
@@ -49,7 +49,7 @@ const garand = (): Build => ({
     rod(-4, 92, 47, 9.4, STEEL), box(20, 6, 26, [0, 45, 84], STEEL, 2), box(6, 5, 20, [-10, 50, 82], STEEL, 1.6), box(3, 3, 44, [-7, 54, 60], DARK, 0.8), rod(-10, -3, 47, 5, DARK), box(7, 9, 4, [5, 50, -2], STEEL, 1), pin(52, 80, 2, 4, DARK, -9),
     plate([[60, 36, 2], [60, 45, 3], [78, 48, 3], [82, 62, 3], [88, 68, 4], [96, 66, 4], [94, 54, 5], [104, 45, 5], [112, 43, 2], [112, 36, 2]], 5, PARK, { x: -20.4, bevel: 1.1 }), strap([[84, 60], [86, 67], [95, 66]], 4, 13, PARK, -27), box(4.4, 8, 184, [-18.8, 38, 204], PARK, 1.2), box(1, 2.4, 120, [-21.2, 38, 190], HOLE, 0.4),
   ],
-  mag: [box(16, 24, 68, [0, 39, 48], DARK, 1.4), ...[0, 1, 2, 3].flatMap((i) => [rod(16, 62, 34 + i * 7, 4.6, BRASS, i % 2 ? 4 : -4), lathe([[62, 4.6], [70, 4], [78, 1.4]], COPPER, { y: 34 + i * 7, x: i % 2 ? 4 : -4 })])],
+  mag: [box(16, 24, 68, [0, 39, 48], DARK, 1.4), ...[0, 1, 2, 3].flatMap((i) => [...round(16, 64, 78, 34 + i * 7, 4.6, i % 2 ? 4 : -4)])],
   trigger: curved(), fore: [0, -9, 212], muzzle: [46, 557], port: [-14, 54, 52], long: true, style: 'gas', sight: 74, stroke: 74, pull: ['R', -46, 52, 84],
   poses: { mag: { at: [-22, 86, 44], along: [0.8, -0.3, 0.4], across: [-0.4, 0, -0.9] }, pulled: { at: [-30, 134, 36], along: [0.8, -0.3, 0.4], across: [-0.4, 0, -0.9] } },
 })
@@ -104,7 +104,7 @@ const m4 = (): Build => ({
   parts: [
     plate([[-62, 36], [-66, 22, 4], [-46, 10, 4], [-22, 2, 4], [64, 4, 2], [70, 8], [70, -4, 2], [74, -14, 2], [128, -10, 2], [130, 20], [146, 24, 3], [148, 38]], 24, DARK, { bevel: 1.8 }), bar([[8, 66, 2], [13, 58, 4], [13, 37]], -62, 152, DARK, 1.2), ...rail(-60, 150, 67),
     rod(-240, -60, 46, 14.4, DARK), loft([[-150, 44, 21, 19], [-162, 42, 24, 20.5], [-220, 30, 38, 20.5], [-300, 14, 57, 20], [-316, 12, 59, 18]], POLYMER, 3.6), loft(heel(-316, 12, 59, 17), HOLE), box(41, 5, 60, [0, 24, -240], HOLE, 2), hoop(-70, -62, 17, 14, DARK, 46),
-    pistolGrip(), ...ridges(7, 0, 0, 27.6, 1.6, 0).map((mesh, i) => (mesh.position.set(0, -0.022 - i * 0.01, -0.002 - i * 0.0036), mesh.scale.z = 12, mesh)), guard(2, 72, 5, 25, DARK, 11),
+    pistolGrip(), guard(2, 72, 5, 25, DARK, 11),
     bar([[9, 65, 3], [22, 56, 5], [24, 44, 5], [20, 24, 6], [8, 18, 3]], 152, 322, POLYMER, 1.8), ...slotsAt(6, 172, 25), ...Array.from({ length: 6 }, (_, i) => box(14, 3, 13, [0, 64.6, 172 + i * 25], HOLE, 2)), hoop(150, 156, 25, 12, DARK, 44),
     barrel(320, 476, 45, 9, 8.6, DARK), lathe([[472, 9], [474, 11], [514, 11], [516, 9.4]], DARK, { y: 45 }), box(4, 23, 24, [0, 45, 494], HOLE, 1), box(23, 4, 24, [0, 45, 494], HOLE, 1), bore(516, 45, 5), plate([[330, 36], [352, 36], [350, 60], [344, 86, 1], [340, 86, 1], [332, 62]], 13, DARK), ...winged(341, 78, 12, DARK), rod(152, 340, 62, 3, STEEL),
     box(2, 13, 48, [-13, 52, 92], HOLE, 1), plate([[70, 44, 1], [118, 44, 1], [118, 36, 1], [70, 36, 1]], 1.6, DARK, { x: -14, bevel: 0.3 }), pin(50, 40, 5.4, 8, DARK, -15), plate([[58, 48], [66, 60], [70, 48]], 5, DARK, { x: -14.6 }), pin(24, 98, 4, 27, STEEL), pin(18, -48, 3, 26), pin(18, 80, 3, 26), box(3, 5, 17, [13.4, 17, 8], DARK, 1), plate([[78, 34, 2], [88, 34, 2], [86, 14, 2], [80, 14, 2]], 3, DARK, { x: 13.6, bevel: 0.6 }),

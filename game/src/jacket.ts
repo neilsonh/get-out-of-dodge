@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { breathe } from './breath.ts'
+import { RELIEF } from './grain.ts'
 
 interface Vertex {
   at: THREE.Vector3
@@ -155,7 +156,9 @@ function bake(pieces: Triangle[][]) {
         const out = facing.get(key(at))!
         normal.set([out.x, out.y, out.z], next * 3)
         color.set([shade, shade, shade], next * 3)
-        uv.set([at[axis] / 30, at.y / 30], next * 2)
+        const turn = cut && cut[0] > 0.1 ? Math.atan2(cut[2], cut[1]) / (Math.PI * 2) : 0
+        if (cut && cut[0] > 0.1) uv.set([cut[0] * 1.35, (turn - Math.round(turn - Math.atan2(triangle[0].cut![2], triangle[0].cut![1]) / (Math.PI * 2))) * 2], next * 2)
+        else uv.set([at[axis] / 30, at.y / 30], next * 2)
         const top = [...bones].sort((x, y) => y[1] - x[1]).slice(0, 4)
         const total = top.reduce((sum, [, amount]) => sum + amount, 0)
         top.forEach(([bone, amount], k) => {
@@ -382,13 +385,21 @@ function sleeve(points: { vertex: Vertex; along: number }[], into: (at: THREE.Ve
   }
   const local = points.map(({ vertex, along }) => ({ at: into(vertex.at.clone()), along, vertex }))
   const rows = Array.from({ length: LONG + 1 }, (_, i) => ARMHOLE - 0.05 + ((CUFF - ARMHOLE + 0.05) * i) / LONG)
-  const spots = rows.map((t) => {
-    const center = axis(t)
+  const shifts = rows.map((t) => {
     const near = local.filter(({ along }) => Math.abs(along - t) < 0.07)
-    const middle = near.reduce((sum, { at }) => sum.add(at), new THREE.Vector3()).divideScalar(near.length || 1)
+    if (!near.length) return new THREE.Vector3()
     const ahead = axis(t + 0.05).sub(axis(t - 0.05)).normalize()
-    const shift = near.length ? middle.sub(center) : new THREE.Vector3()
-    center.add(shift.addScaledVector(ahead, -shift.dot(ahead)).multiplyScalar(0.8))
+    const shift = near.reduce((sum, { at }) => sum.add(at), new THREE.Vector3()).divideScalar(near.length).sub(axis(t))
+    return shift.addScaledVector(ahead, -shift.dot(ahead)).multiplyScalar(0.8)
+  })
+  for (let round = 0; round < 24; round++) {
+    const before = shifts.map((shift) => shift.clone())
+    shifts.forEach((shift, i) => shift.multiplyScalar(2).add(before[Math.max(0, i - 1)]).add(before[Math.min(LONG, i + 1)]).divideScalar(4))
+  }
+  const spots = rows.map((t, i) => {
+    const near = local.filter(({ along }) => Math.abs(along - t) < 0.07)
+    const ahead = axis(t + 0.05).sub(axis(t - 0.05)).normalize()
+    const center = axis(t).add(shifts[i])
     const y = new THREE.Vector3(0, 1, 0).addScaledVector(ahead, -ahead.y).normalize()
     const z = ahead.clone().cross(y)
     const reach = new Array<number>(ROUND).fill(0)
@@ -412,7 +423,7 @@ function sleeve(points: { vertex: Vertex; along: number }[], into: (at: THREE.Ve
   const grid = spots.map(({ t, center, y, z, reach }) => {
     const ease = 0.1 + 1.5 * smoothstep(0.42, 0.85, t) - 0.75 * smoothstep(1.72, 1.8, t)
     const cuff = t > 1.79
-    const bunch = 0.1 + 0.4 * Math.exp(-(((t - 1) / 0.2) ** 2)) + 0.42 * smoothstep(1.35, 1.68, t) * (1 - smoothstep(1.72, 1.79, t))
+    const bunch = 0.2 + 0.5 * Math.exp(-(((t - 1) / 0.2) ** 2)) + 0.62 * smoothstep(1.35, 1.68, t) * (1 - smoothstep(1.72, 1.79, t))
     return reach.map((radius, k): Vertex => {
       const angle = (k / ROUND) * Math.PI * 2
       const fold = cuff ? Math.sin(angle * 28) * 0.03 : bunch * crease(t * 62, angle * 5 + Math.sin(angle) * 3)
@@ -433,6 +444,16 @@ function sleeve(points: { vertex: Vertex; along: number }[], into: (at: THREE.Ve
       return { at: out(at), bones, shade: cuff ? 0.62 : 1, cut: [t, Math.cos(angle), Math.sin(angle)] }
     })
   })
+  for (let round = 0; round < 8; round++) {
+    const mixed = grid.map((ring, i) => ring.map(({ bones }, k) => {
+      const sum = new Map<number, number>()
+      const near: [Vertex, number][] = [[ring[(k + 1) % ROUND], 0.15], [ring[(k + ROUND - 1) % ROUND], 0.15], [grid[Math.max(0, i - 1)][k], 0.2], [grid[Math.min(LONG, i + 1)][k], 0.2]]
+      for (const [bone, weight] of bones) sum.set(bone, weight * 0.3)
+      for (const [vertex, share] of near) for (const [bone, weight] of vertex.bones) sum.set(bone, (sum.get(bone) ?? 0) + weight * share)
+      return sum
+    }))
+    grid.forEach((ring, i) => ring.forEach((vertex, k) => (vertex.bones = mixed[i][k])))
+  }
   const last = grid[LONG]
   const core = out(spots[LONG].center.clone())
   grid.push(last.map(({ at, bones }) => ({ at: at.clone().lerp(core, 0.16), bones, shade: 0.5 })))
@@ -531,38 +552,39 @@ float ribbed(float run) { return 0.5 + 0.5 * sin(run); }
 `
 
 const PANELS = `
-float raised = 0.0, dark = 0.0, metal = 0.0;
-float side = abs(vRest.x), high = vRest.y;
-bool front = vRest.z > -1.0;
-if (vCut.x < -2.5) {
-  float rib = ribbed(vCut.y * 88.0);
+void panel(vec3 cut, vec3 rest, out float raised, out float dark, out float metal) {
+raised = dark = metal = 0.0;
+float side = abs(rest.x), high = rest.y;
+bool front = rest.z > -1.0;
+if (cut.x < -2.5) {
+  float rib = ribbed(cut.y * 88.0);
   raised += rib * 0.12;
   dark += (1.0 - rib) * 0.55;
-  seam(high - 86.5, vCut.y * 17.0, raised, dark);
-} else if (vCut.x < -1.5) {
-  float rib = ribbed(vCut.y * 48.0);
+  seam(high - 86.5, cut.y * 17.0, raised, dark);
+} else if (cut.x < -1.5) {
+  float rib = ribbed(cut.y * 48.0);
   raised += rib * 0.1;
   dark += (1.0 - rib) * 0.5;
-} else if (vCut.x < -0.5) {
-  float tooth = smoothstep(0.25, 0.5, abs(fract(vCut.z * 3.4) - 0.5) * 2.0);
-  metal = smoothstep(0.5, 0.6, vCut.y);
+} else if (cut.x < -0.5) {
+  float tooth = smoothstep(0.25, 0.5, abs(fract(cut.z * 3.4) - 0.5) * 2.0);
+  metal = smoothstep(0.5, 0.6, cut.y);
   raised += metal * tooth * 0.12;
   dark += mix(0.15, (1.0 - tooth) * 0.9, metal);
-} else if (vCut.x > 0.1) {
-  float turn = atan(vCut.z, vCut.y);
-  if (vCut.x > 1.79) {
+} else if (cut.x > 0.1) {
+  float turn = atan(cut.z, cut.y);
+  if (cut.x > 1.79) {
     float rib = ribbed(turn * 30.0);
-    raised += rib * 0.11;
+    raised += rib * 0.11 + rib * abs(fract(cut.x * 130.0 + abs(fract(turn * 9.549) - 0.5) * 1.2) - 0.5) * 0.05;
     dark += (1.0 - rib) * 0.55;
   } else {
-    float run = vCut.x * 27.0;
-    seam((vCut.x - 0.47) * 27.0, turn * 8.0, raised, dark);
-    seam((1.785 - vCut.x) * 24.0, turn * 5.0, raised, dark);
+    float run = cut.x * 27.0;
+    seam((cut.x - 0.47) * 27.0, turn * 8.0, raised, dark);
+    seam((1.785 - cut.x) * 24.0, turn * 5.0, raised, dark);
     seam(sin(turn - 2.4) * 6.0 + step(cos(turn - 2.4), 0.0) * 40.0, run, raised, dark);
   }
 } else {
   if (front) {
-    seam(high - 133.0 - (side - 9.0) * 0.12, vRest.x, raised, dark);
+    seam(high - 133.0 - (side - 9.0) * 0.12, rest.x, raised, dark);
     vec2 slit = vec2(side - 12.6, high - 98.5);
     slit = mat2(0.94, -0.34, 0.34, 0.94) * slit;
     vec2 off = abs(slit) - vec2(0.75, 7.2);
@@ -577,13 +599,14 @@ if (vCut.x < -2.5) {
     dark -= line * 0.3;
     seam(side - open3(high) - 2.1, high, raised, dark);
   } else {
-    seam(high - 135.0, vRest.x, raised, dark);
+    seam(high - 135.0, rest.x, raised, dark);
   }
-  seam((vRest.z + 1.0) * 1.0 + step(side, 9.0) * 60.0, high, raised, dark);
+  seam((rest.z + 1.0) * 1.0 + step(side, 9.0) * 60.0, high, raised, dark);
 }
-vec2 cloth = vCut.x > 0.1 ? vec2(vCut.x * 27.0, atan(vCut.z, vCut.y) * 5.0) : vec2(vRest.x + vRest.z, high);
-raised += abs(drift(cloth * vec2(0.42, 0.75) + drift(cloth * 0.2) * 3.0) - 0.5) * 0.2;
-float rubbed = drift(cloth * 0.35 + 7.0);
+vec2 cloth = cut.x > 0.1 ? vec2(cut.x * 27.0, atan(cut.z, cut.y) * 5.0) : vec2(rest.x + rest.z, high);
+float gather = cut.x > 0.1 && cut.x < 1.79 ? 1.0 + smoothstep(1.3, 1.7, cut.x) : 1.0;
+raised += abs(drift(cloth * vec2(0.42, 0.75) + drift(cloth * 0.2) * 3.0) - 0.5) * 0.2 * gather + abs(drift(cloth * vec2(1.3, 0.55) + drift(cloth * 0.45) * 2.2 + 11.0) - 0.5) * 0.09 * gather;
+}
 `
 
 export function sewn(material: THREE.MeshStandardMaterial) {
@@ -592,15 +615,17 @@ export function sewn(material: THREE.MeshStandardMaterial) {
     before.call(material, shader, renderer)
     shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec3 cut;\nvarying vec3 vCut;\nvarying vec3 vRest;\nvoid main() {\nvCut = cut;\nvRest = position;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `varying vec3 vCut;\nvarying vec3 vRest;\nfloat open3(float high) { return 3.2 + 4.2 * smoothstep(100.0, 146.0, high); }\n${SEWN}\nvoid main() {`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${PANELS}\ndiffuseColor.rgb *= clamp(1.0 - dark * 0.62, 0.12, 1.35) * mix(0.88, 1.1, rubbed);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.25), metal * clamp(1.0 - dark, 0.0, 1.0));`)
+      .replace('void main() {', `varying vec3 vCut;\nvarying vec3 vRest;\nfloat open3(float high) { return 3.2 + 4.2 * smoothstep(100.0, 146.0, high); }\n${SEWN}\n${PANELS}\n${RELIEF}\nvoid main() {`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat raised, dark, metal;\npanel(vCut, vRest, raised, dark, metal);\nfloat rubbed = drift((vCut.x > 0.1 ? vec2(vCut.x * 27.0, atan(vCut.z, vCut.y) * 5.0) : vec2(vRest.x + vRest.z, vRest.y)) * 0.35 + 7.0);\nbool knit = vCut.x > 1.79 || vCut.x < -1.5;\ndiffuseColor.rgb *= clamp(1.0 - dark * 0.62, 0.12, 1.35) * mix(0.88, 1.1, rubbed);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.25), metal * clamp(1.0 - dark, 0.0, 1.0));`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.9, metal);\nroughnessFactor = mix(roughnessFactor * mix(1.05, 0.8, rubbed), 0.35, metal);\nwoven *= 1.0 - metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      vec3 wide = dFdx(-vViewPosition), tall = dFdy(-vViewPosition);
-      vec3 one = cross(tall, normal), two = cross(normal, wide);
-      float area = dot(wide, one);
-      float height3 = raised * 0.01 * smoothstep(9.0, 3.0, vViewPosition.z);
-      normal = normalize(abs(area) * normal - sign(area) * (dFdx(height3) * one + dFdy(height3) * two));`)
+      if (knit) normal = nonPerturbedNormal;
+      if (vViewPosition.z < 9.0) {
+        float rightward, upward, spare, other;
+        panel(vCut + dFdx(vCut), vRest + dFdx(vRest), rightward, spare, other);
+        panel(vCut + dFdy(vCut), vRest + dFdy(vRest), upward, spare, other);
+        normal = lifted(normal, -vViewPosition, clamp(vec2(rightward, upward) - raised, -0.3, 0.3) * 0.01 * smoothstep(9.0, 3.0, vViewPosition.z));
+      }`)
   }
   const named = material.customProgramCacheKey
   material.customProgramCacheKey = () => `${named.call(material)}-sewn`

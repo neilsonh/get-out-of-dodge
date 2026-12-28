@@ -4,7 +4,14 @@ const MOVED = 45
 const EVERY = 8
 const SIDE = 128
 
-export const surroundings = { materials: new Set<THREE.MeshStandardMaterial>() }
+export const surroundings = { materials: new Set<THREE.MeshStandardMaterial>(), view: null as THREE.Texture | null }
+
+export function reflect(material: THREE.MeshStandardMaterial) {
+  surroundings.materials.add(material)
+  if (!surroundings.view || material.envMap === surroundings.view) return
+  material.envMap = surroundings.view
+  material.needsUpdate = true
+}
 
 export class Surroundings {
   private cube = new THREE.WebGLCubeRenderTarget(SIDE, { type: THREE.HalfFloatType })
@@ -54,11 +61,8 @@ export class Surroundings {
     hidden.forEach((item, i) => (item.visible = shown[i]))
     if (this.side > 5) {
       this.soft = this.filter.fromCubemap(this.cube.texture, this.soft as THREE.WebGLCubeRenderTarget | null)
-      for (const material of surroundings.materials) {
-        if (material.envMap === this.soft.texture) continue
-        material.envMap = this.soft.texture
-        material.needsUpdate = true
-      }
+      surroundings.view = this.soft.texture
+      surroundings.materials.forEach(reflect)
     }
     renderer.toneMapping = toneMapping
     renderer.setRenderTarget(null)
