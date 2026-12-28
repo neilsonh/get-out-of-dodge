@@ -17,7 +17,7 @@ import { cap, shorn } from './shear'
 import { hung, tied } from './tail'
 import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
-import { bending, hidden, rigged, type Pair } from './worn'
+import { bending, flexing, hidden, rigged, type Pair } from './worn'
 import { refine } from './hands'
 import { articulate, flex } from './joints'
 import { staggered } from './weight'
@@ -419,7 +419,9 @@ export class Person {
     const pair = armed ? (await wardrobe()).get('jacket') : undefined
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
     enliven(this.jacket, { detail, close: true, face: false })
-    if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
+    const frame = pair && rigged(pair.bones, mesh.skeleton)
+    if (pair?.geometry.hasAttribute('trait')) folded(this.jacket, [pair.material.map!, pair.material.normalMap!], flexing(mesh.skeleton), true, true)
+    else if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
     else sewn(this.jacket)
     const { geometry, covered } = await tailor(mesh, this.cloth!, armed, Boolean(pair))
     const jacket = new THREE.SkinnedMesh(geometry ?? fitted(pair!.geometry), this.jacket)
@@ -430,7 +432,7 @@ export class Person {
     jacket.position.copy(mesh.position)
     jacket.quaternion.copy(mesh.quaternion)
     jacket.scale.copy(mesh.scale)
-    jacket.bind(pair ? rigged(pair.bones, mesh.skeleton) : mesh.skeleton, new THREE.Matrix4())
+    jacket.bind(frame ?? mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)

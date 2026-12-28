@@ -69,7 +69,7 @@ test('skin under the cuff is drawn in and the hand keeps its shape', () => {
 
 test('the jeans draw in under the hem, the fly too, and stay put below it', () => {
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([16, 84, 0, 16, 70, 0, 2, 84, 12], 3))
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([16, 88, 0, 16, 70, 0, 2, 88, 12], 3))
   const position = snug(geometry).getAttribute('position')
   assert.ok(position.getX(0) < 15)
   assert.ok(position.getZ(2) < 11.5)

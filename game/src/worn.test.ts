@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { gather } from './arsenal/forging.ts'
-import { bending, paired, rigged } from './worn.ts'
+import { bending, flexing, paired, rigged } from './worn.ts'
 
 const FINGERS = [0, 1, 2, 3, 4].flatMap((digit) => ['', '1', '2'].map((joint) => `Finger${digit}${joint}`))
 
@@ -129,4 +129,27 @@ test('the jacket file is small and light', () => {
   assert.ok(data.length < 1.3e6)
   assert.ok(nodes.some(({ name }: { name: string }) => name === 'body'))
   assert.ok(accessors[meshes[0].primitives[0].indices].count / 3 < 35000)
+})
+
+test('the jacket creases on the side of the raised arm and when the back bends', () => {
+  const places: Record<string, [number, number, number]> = { Pelvis: [0, 90, 0], Spine2: [0, 120, 0], Neck: [0, 150, 0], LUpperArm: [18, 142, 0], LForearm: [20, 115, 0], RUpperArm: [-18, 142, 0], RForearm: [-20, 115, 0], LThigh: [10, 88, 0], LCalf: [10, 48, 0], RThigh: [-10, 88, 0], RCalf: [-10, 48, 0] }
+  const parents: Record<string, string> = { Spine2: 'Pelvis', Neck: 'Spine2', LUpperArm: 'Spine2', RUpperArm: 'Spine2', LForearm: 'LUpperArm', RForearm: 'RUpperArm', LThigh: 'Pelvis', RThigh: 'Pelvis', LCalf: 'LThigh', RCalf: 'RThigh' }
+  const bones = Object.fromEntries(Object.keys(places).map((name) => [name, Object.assign(new THREE.Bone(), { name: `Bip01 ${name}` })]))
+  for (const [name, bone] of Object.entries(bones)) {
+    const from = places[parents[name]] ?? [0, 0, 0]
+    bone.position.set(places[name][0] - from[0], places[name][1] - from[1], 0)
+    bones[parents[name]]?.add(bone)
+  }
+  const skeleton = new THREE.Skeleton(Object.values(bones))
+  const bends = flexing(skeleton)
+  const settle = () => {
+    bones.Pelvis.updateMatrixWorld(true)
+    skeleton.update()
+    return bends.toArray()
+  }
+  assert.deepEqual(settle(), [0, 0, 0])
+  bones.LUpperArm.rotation.x = -1.5
+  assert.deepEqual(settle(), [1, 0, 0])
+  bones.Spine2.rotation.x = 0.5
+  assert.ok(settle()[2] > 0.5)
 })
