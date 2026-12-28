@@ -38,6 +38,8 @@ SUNK = 1
 NEEDLE = 2.2
 TAPERS = 2.8
 HOLDS = 3
+DRUM, ROUNDS, OVAL, DISK, AHEAD, PAD = 40, 4, 1.25, 0.85, 0.03, 6
+SIDES, DRUMMED, TIP = 24, 0.94, 0.8
 SHARE = 0.6
 BROAD = 12
 FINE = 0.9
@@ -82,6 +84,31 @@ def compact(here):
     spots = np.column_stack([columns, rows]).astype(float)
     box = shapely.MultiPoint(spots).minimum_rotated_rectangle.buffer(0.5, join_style="mitre")
     return len(spots) / max(box.area, 1)
+
+
+def alike(here, drawn):
+    return (here & drawn).sum() / max((here | drawn).sum(), 1)
+
+
+def rounder(here):
+    rows, columns = np.nonzero(here)
+    down, over = np.indices((here.shape[0] + 2 * PAD, here.shape[1] + 2 * PAD))
+    down, over = down - PAD - rows.mean(), over - PAD - columns.mean()
+    here, size = np.pad(here, PAD), here.sum()
+    disk = alike(here, down**2 + over**2 <= size / np.pi)
+    boxes = []
+    for turn in np.radians(np.arange(0, 90, 7.5)):
+        one, other = over * np.cos(turn) + down * np.sin(turn), down * np.cos(turn) - over * np.sin(turn)
+        boxes.append(alike(here, np.maximum(abs(one), abs(other)) <= size**0.5 / 2))
+    return disk, disk - max(boxes)
+
+
+def domed(found, long):
+    slices = [here for _, size, here in found if size >= DRUM]
+    if len(slices) < ROUNDS or max(long, 1 / long) > OVAL:
+        return False
+    disk, ahead = np.median([rounder(here) for here in slices], axis=0)
+    return bool(disk >= DISK and ahead >= AHEAD)
 
 
 def upright(found, peak, rises):
@@ -178,6 +205,44 @@ def stacked(found, center, along, long, foot):
             }
         )
     return tops
+
+
+def circle(center, radius):
+    turn = np.arange(SIDES) * 2 * np.pi / SIDES
+    return np.asarray(center) + radius * np.column_stack([np.cos(turn), np.sin(turn)])
+
+
+def outward(found):
+    radius, result = np.inf, []
+    for level, size, _ in reversed(found):
+        radius = min(radius, (size / np.pi) ** 0.5)
+        result.append((level, radius))
+    return result
+
+
+def dome(found, center, foot):
+    profile = outward(found)
+    widest = profile[0][1]
+    top = found[0][0] + STEP / 2
+    drum = max([level for level, radius in profile if radius >= DRUMMED * widest] + [foot + SHAFT])
+    rings = [(level, radius) for level, radius in profile if level > drum and radius >= TIP]
+    points = [circle(center, widest), *(circle(center, radius) for _, radius in rings), np.array([center])]
+    heights = [drum] * SIDES + [level for level, _ in rings for _ in range(SIDES)] + [max(top, drum + 0.2)]
+    faces = []
+    for ring in range(len(rings)):
+        for one in range(SIDES):
+            low, after = ring * SIDES + one, ring * SIDES + (one + 1) % SIDES
+            faces += [low, after, after + SIDES, low, after + SIDES, low + SIDES]
+    last = len(rings) * SIDES
+    for one in range(SIDES):
+        faces += [last + one, last + (one + 1) % SIDES, last + SIDES]
+    shell = {
+        "points": np.vstack(points).round(2).tolist(),
+        "heights": [round(float(height), 2) for height in heights],
+        "faces": faces,
+        "rim": [round(float(drum), 2)] * SIDES,
+    }
+    return [{"points": points[0].round(2).tolist(), "base": round(float(foot), 2), "height": round(float(drum), 2), "shell": shell, "wall": None, "material": None, "scanned": True}]
 
 
 def facing(outline):
@@ -320,7 +385,7 @@ def raised(buildings, scan, aerial, places, note=lambda *_: None):
             if not holy and not standing(outline, center, along, long, found):
                 continue
             foot = footing(building, outline, center, along, long, found)
-            building["tops"] += stacked(found, center, along, long, foot)
+            building["tops"] += dome(found, center, foot) if domed(found, long) else stacked(found, center, along, long, foot)
             if holy and not building.get("use"):
                 building["use"] = "religious"
     return buildings
