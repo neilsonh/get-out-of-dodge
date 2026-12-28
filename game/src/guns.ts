@@ -56,7 +56,7 @@ export interface Model {
   rig?: (motion: Motion) => void
 }
 
-const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, p90: SMGS.mp5, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, famas: RIFLES.aug, ...HEAVIES, spas12: HEAVIES.trench }
+const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, p90: SMGS.mp5, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, famas: RIFLES.aug, fal: RIFLES.m4, dragunov: RIFLES.ak47, rpk: RIFLES.ak47, ...HEAVIES, spas12: HEAVIES.trench }
 export const LIFT = 1.05
 export const OPEN = 1.35
 

@@ -1321,7 +1321,7 @@ export class Game {
   }
 
   private locks(gun: Gun) {
-    return ['slide', 'toggle'].includes(this.guns[gun].style) || gun === 'm4' || gun === 'm16' || SHOTS[gun].feed === 'clip'
+    return ['slide', 'toggle'].includes(this.guns[gun].style) || ['m4', 'm16', 'fal', 'dragunov'].includes(gun) || SHOTS[gun].feed === 'clip'
   }
 
   private load(gun: Gun, beat: Beat) {
@@ -2795,7 +2795,7 @@ export class Game {
       else if (style === 'revolver') action.rotation.z = -travel * OPEN
       else if (style === 'lever') action.rotation.x = -travel * LEVER
       else if (link) knee(action, link, travel, stroke)
-      else if (!bolt || loading) action.position.z -= travel * stroke
+      else if (!bolt || loading) action.position.z -= (bolt && loading ? level(loading.plan.travel, loading.clock) : travel) * stroke
       if (style === 'bolt') action.rotation.z = -1.1 * Math.min(1, travel * 5)
     }
     if (bolt) bolt.position.z = -travel * stroke
