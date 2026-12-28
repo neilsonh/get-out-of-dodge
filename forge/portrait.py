@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 SIZE = 480, 160
 EDGE = 8
 TURN, DROP = math.radians(13), math.radians(9)
-LAID = {'bow': math.radians(90)}
+LAID = {'bow': math.radians(-90)}
 COPIES = {'glass': {'ring': (-32, 38)}}
 LAMPS = [((-0.55, 0.35, 0.95), 0.75, 6.2), ((-0.9, -0.75, 0.15), 0.35, 1.9), ((0.35, 0.2, 1), 0.35, 4.6), ((-0.5, 0.9, -0.35), 0.4, 1.0)]
 

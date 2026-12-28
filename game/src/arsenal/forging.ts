@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Build, Style } from './build'
 import type { Spot3 } from './smith'
 
-export const MOVING = ['action', 'bolt', 'trigger', 'hammer', 'mag', 'rounds', 'lid', 'drum', 'cases'] as const
+export const MOVING = ['action', 'bolt', 'trigger', 'hammer', 'mag', 'rounds', 'lid', 'drum', 'cases', 'link'] as const
 export const MARKS = ['leftGrip', 'muzzle', 'ejection', 'sights'] as const
 
 interface Notes {
@@ -64,7 +64,7 @@ export function assemble(root: THREE.Object3D): Build {
   const drum = swinging('drum')
   const still = [...pieces].filter(([name]) => !(MOVING as readonly string[]).includes(name)).flatMap(([, meshes]) => meshes)
   return {
-    parts: still, action: action?.parts, pivot: action && [...action.pivot, action.across], bolt: pieces.get('bolt'), trigger: swinging('trigger'), hammer: swinging('hammer'), lid: swinging('lid'),
+    parts: still, action: action?.parts, pivot: action && [...action.pivot, action.across], bolt: pieces.get('bolt'), trigger: swinging('trigger'), hammer: swinging('hammer'), lid: swinging('lid'), link: swinging('link'),
     drum: drum && { ...drum, parts: [...drum.parts, ...(pieces.get('cases') ?? [])] },
     mag: mag && [...mag, ...(pieces.get('rounds') ?? [])], fore: spot('leftGrip'), muzzle: [high, ahead], port: spot('ejection'),
     long, style, sight, eye, stroke: stroke * 1000, low, finger: marked('finger'), palm: marked('rightGrip'), pull: pull && spots.has('pull') ? [pull, ...spot('pull')] : undefined,

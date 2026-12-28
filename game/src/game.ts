@@ -28,11 +28,13 @@ import { heft } from './burden'
 import { Spring } from './feel'
 import { wield } from './heft'
 import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way, HELD, LUNGE, worked, type Feat, type Stop, type Tool } from './motions'
+import { chambered } from './gate'
 import { Glide } from './glide'
 import { prop, reforge, shotOf } from './mounts'
 import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
 import { casting } from './arsenal/forge'
+import { knee } from './toggle'
 import { handle, thingOf } from './tools'
 import { Throws } from './thrown'
 import type { Person } from './person'
@@ -190,6 +192,8 @@ const LEVERED = {
 }
 const LEVER = 1.02
 const SPIN = Math.PI / 3
+const SWUNG = 1.5
+const GATED = -1.05
 
 const casing = (gun: Gun): Brass => {
   const { voice, pellets } = SHOTS[gun]
@@ -275,6 +279,7 @@ export class Game {
   struck: { kind: 'hit' | 'head' | 'down'; left: number } = { kind: 'hit', left: 0 }
   loading: Reload | null = null
   locked = false
+  private cleared = 0
   private known: Point = [0, 0]
   private calm = 0
   private safe = 0
@@ -1283,7 +1288,8 @@ export class Game {
     this.queue = 0
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
     this.drawn = gun
-    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time, racks, count, empty: !pockets.loaded[gun] })
+    this.cleared = Math.min(this.cleared, clip - pockets.loaded[gun])
+    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time, racks, count, empty: !pockets.loaded[gun], spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
   }
 
   private stow() {
@@ -1302,7 +1308,7 @@ export class Game {
   }
 
   private locks(gun: Gun) {
-    return this.guns[gun].style === 'slide' || gun === 'm4' || SHOTS[gun].feed === 'clip'
+    return ['slide', 'toggle'].includes(this.guns[gun].style) || gun === 'm4' || gun === 'm16' || SHOTS[gun].feed === 'clip'
   }
 
   private load(gun: Gun, beat: Beat) {
@@ -1311,13 +1317,14 @@ export class Game {
     const { clip, feed } = SHOTS[gun]
     if (beat === 'in') this.pockets.reload(gun)
     if (beat === 'load') this.pockets.reload(gun, 1)
+    if (feed === 'gate') this.cleared += Number(beat === 'eject') - Number(beat === 'load')
     if (beat === 'start') this.saw.start()
     if (beat === 'stop') this.saw.stop()
     if (beat === 'close') this.locked = false
     if (beat === 'drop' && mag && feed !== 'clip') this.effects.discard(mag, new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(player.feel.pace * 0.7).setY(-0.6))
     if (beat === 'eject') {
-      const used = clip - this.pockets.loaded[gun]
-      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' ? -0.9 : 0.6, -0.5).transformDirection(body.matrixWorld), casing(gun))
+      const used = feed === 'gate' ? 1 : clip - this.pockets.loaded[gun]
+      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' || feed === 'gate' ? -0.9 : 0.6, -0.5).transformDirection(body.matrixWorld), casing(gun))
     }
     player.feel.knock({ in: 1, load: 0.4, open: 0.45, close: 0.7, out: 0.3, lift: 0.3 }[beat as string] ?? 0)
     sounds.load(beat, gun)
@@ -1767,7 +1774,7 @@ export class Game {
       return
     }
     if (shot.burst) this.queue = this.queue > 0 ? this.queue - 1 : shot.burst - 1
-    this.wait = Math.max(this.wait, -0.02) + (this.queue > 0 ? 0.055 : shot.wait) * (pockets.perks.has('rapid') ? 0.67 : 1)
+    this.wait = Math.max(this.wait, -0.02) + (this.queue > 0 ? shot.gap ?? 0.055 : shot.wait) * (pockets.perks.has('rapid') ? 0.67 : 1)
     pockets.loaded[gun]--
     if (isOdd(gun)) return this.shed(gun as Dart)
     pockets.disguise = 0
@@ -2343,7 +2350,7 @@ export class Game {
     const { style } = this.guns[held]
     if (this.locked) return 1
     if (this.loading) return level(this.loading.plan.travel, this.loading.clock)
-    if (style === 'slide' || style === 'gas') return Math.max(0, 1 - this.since / 0.075)
+    if (style === 'slide' || style === 'gas' || style === 'toggle') return Math.max(0, 1 - this.since / 0.075)
     if (style === 'break' || style === 'revolver' || style === 'tube') return 0
     if (style === 'lever') return level(LEVERED.travel, this.worked)
     if (style === 'bolt') return level(BOLTED.travel, this.worked)
@@ -2713,7 +2720,7 @@ export class Game {
     person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
+    hold(person, model, { at, toward, roll: (this.loading?.job.feed === 'gate' ? GATED : flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     this.pass(person, held, ahead, left, model.body)
@@ -2739,7 +2746,7 @@ export class Game {
   }
 
   private work(gun: Gun, travel: number) {
-    const { style, action, bolt, drum, trigger, hammer, lid, stroke } = this.guns[gun]
+    const { style, action, bolt, drum, link, trigger, hammer, lid, stroke } = this.guns[gun]
     const { since, loading } = this
     if (action) {
       action.position.copy(action.userData.rest as THREE.Vector3)
@@ -2747,6 +2754,7 @@ export class Game {
       if (style === 'break') action.rotation.x = travel * 0.62
       else if (style === 'revolver') action.rotation.z = -travel * OPEN
       else if (style === 'lever') action.rotation.x = -travel * LEVER
+      else if (link) knee(action, link, travel, stroke)
       else if (!bolt || loading) action.position.z -= travel * stroke
       if (style === 'bolt') action.rotation.z = -1.1 * Math.min(1, travel * 5)
     }
@@ -2754,16 +2762,20 @@ export class Game {
     if (drum) {
       const turned = Math.min(1, since / 0.09)
       const when = (beat: string) => loading?.plan.beats.find(([, name]) => name === beat)?.[0] ?? Infinity
-      const bare = loading !== null && loading.clock > when('eject') && loading.clock < when('in')
+      const bare = loading !== null && loading.job.feed !== 'gate' && loading.clock > when('eject') && loading.clock < when('in')
       for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER || part.name === 'cases')) part.visible = !bare
       drum.rotation.z = (SHOTS[gun].clip - this.pockets.loaded[gun] - 1 + turned * turned * (3 - 2 * turned)) * SPIN
     }
+    if (drum && SHOTS[gun].feed === 'gate') chambered(drum, loading, SHOTS[gun].clip, this.pockets.loaded[gun], this.cleared)
     if (trigger) trigger.rotation.x = 0.26 * Math.max(0, Math.min(1, 1.5 - since / 0.1), Number(this.firing && !loading))
     if (hammer) {
       const cocked = style === 'slide' ? since / 0.05 : style === 'tube' ? Number(this.pockets.loaded[gun] > 0) : style === 'revolver' ? (since - 0.1) / 0.16 : travel > 0.5 ? 9 : (since - 0.3) / 0.1
       hammer.rotation.x = 0.75 * (1 - Math.max(0, Math.min(1, cocked)))
     }
-    if (lid) lid.rotation.x = loading ? level(loading.plan.lid, loading.clock) * (lid.position.z > 0 ? LIFT : -LIFT) : 0
+    const open = loading ? level(loading.plan.lid, loading.clock) : 0
+    if (hammer && SHOTS[gun].feed === 'gate') hammer.rotation.x += 0.36 * open
+    if (lid && SHOTS[gun].feed === 'gate') lid.rotation.z = open * SWUNG
+    else if (lid) lid.rotation.x = open * (lid.position.z > 0 ? LIFT : -LIFT)
   }
 
   private sling(person: Person, seen: boolean, held: Gun | null) {

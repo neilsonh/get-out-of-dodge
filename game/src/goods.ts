@@ -6,10 +6,10 @@ import { fit, lay, PART, SOFTER, type Parts } from './parts.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
-  'm1911', 'p38', 'glock', 'beretta', 'python', 'eagle',
-  'uzi', 'mp40', 'thompson', 'mp5', 'ppsh',
+  'm1911', 'p38', 'glock', 'luger', 'colt', 'beretta', 'python', 'eagle',
+  'sten', 'mac10', 'uzi', 'mp40', 'thompson', 'mp5', 'ppsh',
   'coach', 'trench', 'aa12',
-  'kar98', 'winchester', 'garand', 'stg44', 'ak47', 'm4', 'aug',
+  'kar98', 'winchester', 'garand', 'stg44', 'ak47', 'm4', 'm16', 'aug',
   'remington', 'barrett',
   'bar1918', 'mg42', 'm60',
   'm79', 'bazooka', 'rpg7',
@@ -41,6 +41,7 @@ export interface Shot {
   auto: boolean
   kick: number
   burst?: number
+  gap?: number
   pierce?: number
   scope?: number
   strip?: boolean
@@ -52,9 +53,13 @@ export const SHOTS: Record<Gun, Shot> = {
   m1911: { label: 'Colt M1911', price: 250, rack: 'Pistols', voice: 'heavy', damage: 110, reach: 70, wait: 0.16, pellets: 1, spread: 0.014, clip: 7, spare: 84, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.028 },
   p38: { label: 'Walther P38', price: 520, rack: 'Pistols', voice: 'pistol', damage: 90, reach: 70, wait: 0.14, pellets: 1, spread: 0.012, clip: 8, spare: 96, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.02 },
   glock: { label: 'Glock 17', price: 550, rack: 'Pistols', voice: 'pistol', damage: 70, reach: 70, wait: 0.13, pellets: 1, spread: 0.013, clip: 17, spare: 170, reload: 1.45, feed: 'mag', racks: null, auto: false, kick: 0.016 },
+  luger: { label: 'Luger P08', price: 650, rack: 'Pistols', voice: 'pistol', damage: 98, reach: 75, wait: 0.13, pellets: 1, spread: 0.009, clip: 8, spare: 96, reload: 1.6, feed: 'mag', racks: 'L', auto: false, kick: 0.019 },
+  colt: { label: 'Colt Single Action Army', price: 750, rack: 'Pistols', voice: 'magnum', damage: 240, reach: 85, wait: 0.46, pellets: 1, spread: 0.012, clip: 6, spare: 60, reload: 0.5, feed: 'gate', racks: null, auto: false, kick: 0.046 },
   beretta: { label: 'Beretta 93R', price: 800, rack: 'Pistols', voice: 'pistol', damage: 50, reach: 70, wait: 0.34, pellets: 1, spread: 0.016, clip: 20, spare: 160, reload: 1.55, feed: 'mag', racks: null, auto: false, kick: 0.011, burst: 3 },
   python: { label: 'Colt Python .357', price: 1000, rack: 'Pistols', voice: 'magnum', damage: 300, reach: 90, wait: 0.42, pellets: 1, spread: 0.01, clip: 6, spare: 60, reload: 2.8, feed: 'cylinder', racks: null, auto: false, kick: 0.05 },
   eagle: { label: 'Desert Eagle .50', price: 1500, rack: 'Pistols', voice: 'magnum', damage: 260, reach: 90, wait: 0.32, pellets: 1, spread: 0.016, clip: 7, spare: 63, reload: 1.7, feed: 'mag', racks: null, auto: false, kick: 0.06, pierce: 2 },
+  sten: { label: 'Sten Mk II', price: 1300, rack: 'Submachine guns', voice: 'pistol', damage: 72, reach: 60, wait: 0.11, pellets: 1, spread: 0.028, clip: 32, spare: 256, reload: 2.1, feed: 'mag', racks: 'R', auto: true, kick: 0.0075 },
+  mac10: { label: 'MAC-10', price: 1450, rack: 'Submachine guns', voice: 'heavy', damage: 46, reach: 40, wait: 0.054, pellets: 1, spread: 0.045, clip: 30, spare: 270, reload: 1.8, feed: 'mag', racks: 'L', auto: true, kick: 0.0088 },
   uzi: { label: 'Uzi', price: 1700, rack: 'Submachine guns', voice: 'pistol', damage: 62, reach: 55, wait: 0.1, pellets: 1, spread: 0.03, clip: 32, spare: 256, reload: 1.9, feed: 'mag', racks: 'L', auto: true, kick: 0.0065 },
   mp40: { label: 'MP 40', price: 2100, rack: 'Submachine guns', voice: 'pistol', damage: 85, reach: 65, wait: 0.12, pellets: 1, spread: 0.022, clip: 32, spare: 256, reload: 2.0, feed: 'mag', racks: 'L', auto: true, kick: 0.007 },
   thompson: { label: 'Thompson M1A1', price: 2500, rack: 'Submachine guns', voice: 'heavy', damage: 95, reach: 65, wait: 0.086, pellets: 1, spread: 0.027, clip: 30, spare: 240, reload: 2.0, feed: 'mag', racks: 'R', auto: true, kick: 0.0095 },
@@ -69,6 +74,7 @@ export const SHOTS: Record<Gun, Shot> = {
   stg44: { label: 'StG 44', price: 3700, rack: 'Rifles', voice: 'rifle', damage: 132, reach: 110, wait: 0.11, pellets: 1, spread: 0.022, clip: 30, spare: 240, reload: 2.3, feed: 'mag', racks: 'L', auto: true, kick: 0.01 },
   ak47: { label: 'AK-47', price: 4300, rack: 'Rifles', voice: 'rifle', damage: 145, reach: 110, wait: 0.1, pellets: 1, spread: 0.026, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: 'R', auto: true, kick: 0.0125 },
   m4: { label: 'M4A1', price: 4700, rack: 'Rifles', voice: 'sharp', damage: 112, reach: 115, wait: 0.075, pellets: 1, spread: 0.02, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: null, auto: true, kick: 0.0072 },
+  m16: { label: 'M16A2', price: 5000, rack: 'Rifles', voice: 'sharp', damage: 190, reach: 160, wait: 0.3, pellets: 1, spread: 0.008, clip: 30, spare: 240, reload: 2.25, feed: 'mag', racks: null, auto: false, kick: 0.0105, burst: 3, gap: 0.066 },
   aug: { label: 'Steyr AUG', price: 6000, rack: 'Rifles', voice: 'sharp', damage: 158, reach: 125, wait: 0.086, pellets: 1, spread: 0.016, clip: 30, spare: 270, reload: 2.4, feed: 'mag', racks: 'L', auto: true, kick: 0.0075 },
   remington: { label: 'Remington 700', price: 3000, rack: 'Snipers', voice: 'rifle', damage: 800, reach: 240, wait: 1.25, pellets: 1, spread: 0.024, clip: 5, spare: 50, reload: 0.6, feed: 'top', racks: 'R', auto: false, kick: 0.056, pierce: 2, scope: 14 },
   barrett: { label: 'Barrett M82', price: 9000, rack: 'Snipers', voice: 'cannon', damage: 1500, reach: 280, wait: 0.6, pellets: 1, spread: 0.03, clip: 10, spare: 50, reload: 3.0, feed: 'mag', racks: 'R', auto: false, kick: 0.088, pierce: 5, scope: 9 },
@@ -92,10 +98,10 @@ export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
 export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', strike: 'Air strike', nuke: 'Nuke' }
 export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, strike: 2, nuke: 1 }
 export const PUNCHED: Record<Gun, string> = {
-  m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
-  uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga',
+  m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', luger: 'Toggle Boggle', colt: 'Snake Oil', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
+  sten: 'Plumber\'s Friend', mac10: 'Big Mac', uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga',
   coach: 'Last Stagecoach', trench: 'Trench Mouth', aa12: 'Barn Burner',
-  kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', aug: 'Dog Days',
+  kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', m16: 'Third Time Lucky', aug: 'Dog Days',
   remington: 'Long Goodbye', barrett: 'Next County',
   bar1918: 'Last Call', mg42: 'Buzz Kill', m60: 'Hog Wild',
   m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',

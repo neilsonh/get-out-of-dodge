@@ -1,6 +1,7 @@
+import { gated } from './gate.ts'
 import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
-export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'clip' | 'front' | 'rear' | OddFeed
+export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
 export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
 export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop'
 type Track<T> = [at: number, value: T][]
@@ -11,6 +12,7 @@ export interface Plan {
   right: Track<Spot>
   travel: Track<number>
   lid: Track<number>
+  turn?: Track<number>
   beats: Track<Beat>
 }
 
@@ -20,10 +22,13 @@ export interface Job {
   count: number
   empty: boolean
   racks: 'L' | 'R' | null
+  spent?: number
+  live?: number
 }
 
-export function planned({ feed, time, count, empty, racks }: Job): Plan {
+export function planned({ feed, time, count, empty, racks, spent = count, live = 0 }: Job): Plan {
   if (isOddFeed(feed)) return reloading(feed, time)
+  if (feed === 'gate') return gated(time, count, spent, live)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
   const { left, right, travel, lid, beats } = plan
   const rack = (from: number) => {
@@ -160,8 +165,8 @@ export class Reload {
   private loaded = 0
 
   constructor(job: Job) {
-    this.job = job
-    this.plan = planned(job)
+    this.job = { ...job, spent: job.spent ?? job.count }
+    this.plan = planned(this.job)
   }
 
   get done() {
@@ -191,7 +196,7 @@ export class Reload {
   }
 
   get stoppable() {
-    return this.job.feed === 'shell' || this.job.feed === 'top'
+    return ['shell', 'top', 'gate'].includes(this.job.feed)
   }
 
   finish() {

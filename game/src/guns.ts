@@ -40,6 +40,7 @@ export interface Model {
   action: THREE.Object3D | null
   bolt: THREE.Object3D | null
   drum: THREE.Object3D | null
+  link?: THREE.Object3D | null
   trigger: THREE.Object3D | null
   hammer: THREE.Object3D | null
   mag: THREE.Object3D | null
@@ -52,7 +53,7 @@ export interface Model {
   rig?: (motion: Motion) => void
 }
 
-const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, ...SMGS, ...RIFLES, ...HEAVIES }
+const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, ...HEAVIES }
 export const LIFT = 1.05
 export const OPEN = 1.35
 
@@ -96,9 +97,19 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
 const cartridge = (x: number, y: number, z: number, wide = 5.4, long = 46) => round(z - long, z + long * 0.08, z + long * 0.5, y, wide, x)
 const shell = (x: number) => [rod(-26, 34, 0, 9.8, RED, x), rod(-30, -14, 0, 10.4, BRASS, x)]
 const loader = () => [rod(-22, -8, 0, 10, DARK), rod(-8, -2, 0, 17, DARK), ...Array.from({ length: 6 }, (_, i) => cartridge(Math.sin(i * 1.0472) * 12.4, Math.cos(i * 1.0472) * 12.4, 24, 5, 26)).flat()]
+const cupped = (hold: Hold): Hold => {
+  const { section: { tall } } = hold
+  const middle = new THREE.Vector3().setFromMatrixPosition(hold.frame)
+  return { ...hold, palm: middle.add(new THREE.Vector3(0, -tall - 0.021, -0.016)), along: new THREE.Vector3(-0.25, 0.12, 0.96).normalize(), across: new THREE.Vector3(0.96, 0, 0.25).normalize(), thumb: new THREE.Vector3(0, -0.01, -0.028) }
+}
+const pinched = (hold: Hold): Hold => {
+  const { section: { wide, tall } } = hold
+  const middle = new THREE.Vector3().setFromMatrixPosition(hold.frame)
+  return { ...hold, palm: middle.add(new THREE.Vector3(-wide - 0.022, 0.03, -0.014)), along: new THREE.Vector3(0.12, -0.84, 0.5).normalize(), across: new THREE.Vector3(0, -0.5, -0.84).normalize(), thumb: new THREE.Vector3(-0.012, tall + 0.011, 0) }
+}
 const stripper = () => [box(13, 46, 4, [0, 0, -44], STEEL, 0.8), ...[0, 1, 2, 3, 4].flatMap((i) => cartridge(0, -20 + i * 10, 8, 5, 50))]
 
-function hinged(body: THREE.Object3D, part: Swinging | undefined, x = 0) {
+function hinged(body: THREE.Object3D, part: Swinging | undefined, x = part?.across ?? 0) {
   if (!part) return null
   const group = weld(part.parts)
   const [y, z] = part.pivot
@@ -199,7 +210,7 @@ function modelled(gun: Gun, build: Build): Model {
   }
   const mag = build.mag ? weld(build.mag) : null
   if (mag) body.add(mag)
-  const [cover, trigger, hammer] = [build.lid, build.trigger, build.hammer].map((part) => hinged(body, part))
+  const [cover, trigger, hammer, link] = [build.lid, build.trigger, build.hammer, build.link].map((part) => hinged(body, part))
   if (trigger) {
     const reach = new THREE.Box3().setFromObject(trigger)
     main.trigger!.set(-0.001, reach.min.y * 0.45 + reach.max.y * 0.55, (reach.min.z + reach.max.z) / 2 + 0.0095)
@@ -216,11 +227,11 @@ function modelled(gun: Gun, build: Build): Model {
     body.add(round)
     return round
   }
-  const round = loose(feed === 'cylinder' ? loader() : feed === 'break' ? (pellets > 1 ? Array.from({ length: clip }, (_, i) => shell((i - (clip - 1) / 2) * 23)).flat() : grenade()) : feed === 'shell' && pellets > 1 ? shell(0) : feed === 'shell' || feed === 'top' ? cartridge(0, 0, 12) : null)
+  const round = loose(feed === 'cylinder' ? loader() : feed === 'break' ? (pellets > 1 ? Array.from({ length: clip }, (_, i) => shell((i - (clip - 1) / 2) * 23)).flat() : grenade()) : feed === 'shell' && pellets > 1 ? shell(0) : feed === 'gate' ? cartridge(0, 0, 9, 6, 30) : feed === 'shell' || feed === 'top' ? cartridge(0, 0, 12) : null)
   const model: Model = {
     body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
-    action: moving, bolt: sliding, drum, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
+    action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
     holds, clasp: null,
   }
   const { poses } = model
@@ -238,13 +249,16 @@ function modelled(gun: Gun, build: Build): Model {
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {
     const [left, bottom, right, top, z] = build.held
-    const hold = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', 'below', undefined, 0.02, mag)
-    seat(hold, { mag: [0, 0, 0], pulled: [50, -70, -10] })
+    const taken = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', 'below', undefined, 0.02, mag)
+    const hold = gun === 'sten' ? cupped(taken) : taken
+    seat(hold, { mag: [0, 0, 0], pulled: build.drawn ?? [50, -70, -10] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
-  } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'shell')) {
-    const hold = claw(round, 'L', feed === 'shell' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
+  } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
+    const taken = claw(round, 'L', feed === 'shell' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
+    const hold = feed === 'gate' ? pinched(taken) : taken
     if (feed === 'break') seat(hold, { pulled: [16, port[1] + 14, -70], breech: [0, port[1] - 3, 10] }, 'action')
     if (feed === 'cylinder') seat(hold, { breech: [18, 20, 4], pressed: [18, 20, 34] })
+    if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })
     if (feed === 'shell') seat(hold, { under: [0, -34, 46], pushed: [0, -4, 80] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (taken) {

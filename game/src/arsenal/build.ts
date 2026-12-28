@@ -2,11 +2,12 @@ import type * as THREE from 'three'
 import type { Spot } from '../reload'
 import type { Spot3 } from './smith'
 
-export type Style = 'slide' | 'bolt' | 'pump' | 'break' | 'gas' | 'revolver' | 'lever' | 'tube'
+export type Style = 'slide' | 'bolt' | 'pump' | 'break' | 'gas' | 'revolver' | 'lever' | 'tube' | 'toggle'
 
 export interface Swinging {
   parts: THREE.Mesh[]
   pivot: [y: number, z: number]
+  across?: number
 }
 
 export interface Placed {
@@ -22,6 +23,7 @@ export interface Build {
   bolt?: THREE.Mesh[]
   pivot?: [y: number, z: number, x?: number]
   drum?: Swinging
+  link?: Swinging
   mag?: THREE.Mesh[]
   lid?: Swinging
   trigger?: Swinging
@@ -40,6 +42,7 @@ export interface Build {
   low?: boolean
   finger?: Spot3
   palm?: Spot3
+  drawn?: Spot3
   held?: readonly [left: number, bottom: number, right: number, top: number, z: number]
   pull?: [side: 'L' | 'R' | 'over', x: number, y: number, z: number]
   poses?: Partial<Record<Spot, Placed>>

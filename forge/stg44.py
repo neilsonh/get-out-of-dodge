@@ -18,8 +18,8 @@ BEND, ARC = 560, 200
 
 pack.clear()
 left = etched('left', [('StG 44', -36, 50, 7), ('4176 z', 6, 50, 5.4), ('45', 34, 50, 5.4), ('S', -14, 19, 4.4), ('F', 14, 19, 4.4), ('E', 54, 23, 4), ('D', 66, 23, 4)], (-70, 10), (120, 62), 1)
-frame = steel('frame', (0.118, 0.115, 0.107), rough=0.45, wear=0.8, warm=(0.135, 0.108, 0.082), marks=(left,), ridge=4)
-dark = steel('dark', (0.074, 0.073, 0.071), rough=0.4, wear=1.0)
+frame = steel('frame', (0.118, 0.115, 0.107), rough=0.42, wear=1.8, warm=(0.135, 0.108, 0.082), marks=(left,), ridge=4)
+dark = steel('dark', (0.074, 0.073, 0.071), rough=0.38, wear=1.6)
 tube = steel('tube', (0.09, 0.089, 0.086), rough=0.38, wear=0.8, soft=0.4)
 bright = steel('bright', (0.38, 0.375, 0.365), bare=(0.56, 0.55, 0.53), rough=0.26, wear=0.6, warm=(0.27, 0.25, 0.22))
 tin = steel('tin', (0.104, 0.102, 0.097), rough=0.44, wear=0.7, warm=(0.13, 0.108, 0.086))
@@ -47,11 +47,28 @@ def receiver():
         made.append(slab('press', [(-78, 31.6, 2), (62, 31.6, 2), (62, 35.6, 2), (-78, 35.6, 2)], low, high, FRAME, 1.1, 2))
         made.append(slab('press', [(146, 34, 3), (170, 34, 3), (170, 52, 3), (146, 52, 3)], low, high, FRAME, 1.1, 2))
         made += [rivet('pin', x, z, way, 17, r, BRIGHT, 1) for x, z, r in ((-84, 38, 4), (69, 38, 3), (158, 43, 3))]
+    cut(body, *[slab('channel', [(low, 78), (low + 2, 90), (high - 2, 90), (high, 78)], -3.6, 3.6, DARK, 0) for low, high in ((-60, -45), (-19, -13), (13, 68), (166, 174))])
     spine = [slab('rib', [(x, 77, 2), (x + 5, 80.6, 2), (x + 12, 80.6, 2), (x + 17, 77, 2)], -8, 8, FRAME, 1, 2) for x in (-40, -8, 146)]
-    cap = slab('cap', [(-100, 34, 3), (-90, 30), (-90, 66), (-100, 58, 3)], -14.6, 14.6, DARK, 1.6, 2)
+    made += [rivet('weld', x, 66, way, 13, 1.7, FRAME, 0.7) for way in (-1, 1) for x in range(-60, 40, 16)]
+    made += rear(profile)
     door = slab('door', [(74, 40, 2), (136, 40, 2), (136, 52, 1), (74, 52, 1)], -20.6, -17.2, FRAME, 0.7, 2)
     hinge = lathe('hinge', [(68, 1.8), (142, 1.8)], BRIGHT, y=-19.4, z=52.6, sides=14)
-    return [*made, *spine, cap, door, hinge]
+    return [*made, *spine, door, hinge]
+
+
+def rear(profile):
+    wide = [(y + 1.3, z + (1.3 if z > 70 else 0), *rest) for y, z, *rest in profile]
+    hood = shell(wide, -99, -69, 'hood')
+    cut(hood, slab('slope', [(-110, 60.6), (-99, 65.8), (-71, 80.6), (-71, 95), (-110, 95)], -30, 30, FRAME, 0))
+    cut(hood, *[slab('step', [(-73.4, 20), (-73.4, 90), (-72, 90), (-72, 20)], *sorted((way * 18, way * 26)), DARK, 0) for way in (-1, 1)])
+    lean = math.atan2(14.8, 28)
+    ahead, high = (math.cos(lean), math.sin(lean)), (-math.sin(lean), math.cos(lean))
+    spot = lambda along, up: (-99 + ahead[0] * along + high[0] * up, 65.8 + ahead[1] * along + high[1] * up)
+    cut(hood, slab('inset', [spot(4, -1.5), spot(28, -1.5), spot(28, 6), spot(4, 6)], -8.6, 8.6, DARK, 0))
+    bars = [slab('bar', [spot(a, -2), spot(a + 0.8, 0.9), spot(a + 2.2, 0.9), spot(a + 3, -2)], -7.2, 7.2, FRAME, 0.4, 2) for a in (6, 10.6, 15.2, 19.8)]
+    plate = run('plate', [(-14.6, 32, 4), (-14.6, 56, 5), (-10, 63.5, 4), (10, 63.5, 4), (14.6, 56, 5), (14.6, 32, 4)], -101.6, -97, DARK, 1.1, 2)
+    studs = [lathe('stud', [(-103.6, 1.6), (-103, 2.6), (-100, 2.8)], BRIGHT, y=y, z=58.6, sides=20) for y in (-8.4, 8.4)]
+    return [hood, *bars, plate, *studs]
 
 
 def lower():

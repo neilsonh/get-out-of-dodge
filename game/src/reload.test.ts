@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SHOTS, GUNS, Pockets } from './goods.ts'
+import { kneed } from './toggle.ts'
 import { level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
 
 const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
@@ -10,7 +11,7 @@ const run = (reload: Reload, until = Infinity) => {
   return heard
 }
 const every = (check: (over: Partial<Job>) => void) => {
-  for (const feed of ['mag', 'belt', 'shell', 'top', 'strip', 'break', 'cylinder', 'clip', 'front', 'rear'] as const) for (const empty of [true, false]) for (const racks of ['L', 'R'] as const) check({ feed, empty, racks, count: feed === 'break' ? 1 : 4 })
+  for (const feed of ['mag', 'belt', 'shell', 'top', 'strip', 'break', 'cylinder', 'gate', 'clip', 'front', 'rear'] as const) for (const empty of [true, false]) for (const racks of ['L', 'R'] as const) check({ feed, empty, racks, count: feed === 'break' ? 1 : 4 })
 }
 
 test('every track runs forward in time and both hands end back on the gun', () => {
@@ -54,6 +55,40 @@ test('stopping before a shell is picked up loads no more', () => {
   assert.equal([...before, ...run(reload)].filter((beat) => beat === 'load').length, 1)
 })
 
+test('a gate gun pushes out only its spent cases and then loads that many rounds', () => {
+  const heard = run(new Reload(job({ feed: 'gate', time: 0.42, count: 4, spent: 4, live: 2 })))
+  assert.equal(heard.filter((beat) => beat === 'eject').length, 4)
+  assert.equal(heard.filter((beat) => beat === 'load').length, 4)
+  assert.ok(heard.lastIndexOf('eject') < heard.indexOf('load'))
+})
+
+test('the cylinder goes round once, a chamber at a time, and stops lined up with the barrel', () => {
+  for (let spent = 1; spent <= 6; spent++) {
+    const { turn, long } = planned(job({ feed: 'gate', time: 0.42, count: spent, spent, live: 6 - spent }))
+    for (let i = 1; i < turn!.length; i++) assert.ok(turn![i][0] >= turn![i - 1][0] && turn![i][1] >= turn![i - 1][1], `${spent} ${i}`)
+    assert.equal(level(turn!, long), spent + 6 + 0.5)
+  }
+})
+
+test('stopping a gate reload at any moment shuts the gate and keeps the rounds already in', () => {
+  for (let at = 0.05; at < 5; at += 0.1) {
+    const reload = new Reload(job({ feed: 'gate', time: 0.42, count: 6 }))
+    const before = run(reload, at).filter((beat) => beat === 'load').length
+    reload.finish()
+    const after = run(reload)
+    assert.ok(before + after.filter((beat) => beat === 'load').length <= 6)
+    assert.equal(level(reload.plan.lid, reload.plan.long), 0, `${at}`)
+    assert.equal(reload.plan.left[reload.plan.left.length - 1][1], 'home')
+    assert.equal((level(reload.plan.turn!, reload.plan.long) + 0.5) % 1, 0, `${at}`)
+  }
+})
+
+test('a toggle lies flat when shut and folds as far as the bolt travels', () => {
+  assert.equal(kneed(39, 40, 0), 0)
+  const bend = kneed(39, 40, 1)
+  assert.ok(Math.abs(2 * 39 * (1 - Math.cos(bend)) - 40) < 1e-9)
+})
+
 test('single rounds move from the pocket to the gun one by one', () => {
   const pockets = new Pockets()
   pockets.loaded.trench = 4
@@ -71,7 +106,7 @@ test('every gun puts its whole load in exactly once', () => {
   for (const gun of GUNS) {
     const { feed, clip, reload, racks, strip } = SHOTS[gun]
     const heard = run(new Reload({ feed: strip ? 'strip' : feed, time: reload, count: clip, empty: true, racks }))
-    const single = feed === 'shell' || (feed === 'top' && !strip)
+    const single = feed === 'shell' || feed === 'gate' || (feed === 'top' && !strip)
     assert.equal(heard.filter((beat) => beat === (single ? 'load' : 'in')).length, single ? clip : 1, gun)
   }
 })
