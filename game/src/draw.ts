@@ -1,4 +1,4 @@
-const [UP, DOWN] = [0.38, 0.1]
+const [UP, DOWN] = [0.35, 0.13]
 
 export const DRAWN = 0.35
 
