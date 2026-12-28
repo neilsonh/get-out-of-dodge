@@ -42,7 +42,7 @@ export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
   m4: { scope: { piece: 'magnifier', at: [0, 106, 2], lens: 20 }, suppressor: can(46, 470), extended: longer('m4', 60), taped: pair('m4') },
   aug: { suppressor: can(44, 450), extended: longer('aug', 42), taped: pair('aug') },
   m16: { extended: longer('m16', 40), taped: pair('m16') },
-  sten: { extended: longer('sten', 44) },
+  sten: { extended: longer('sten', 50) },
   glock: { extended: longer('glock', 33) },
   luger: { extended: longer('luger', 32) },
 }

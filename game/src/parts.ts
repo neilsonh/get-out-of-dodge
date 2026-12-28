@@ -91,7 +91,8 @@ export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage:
     damage: shot.damage * punch * (parts.includes('suppressor') ? SOFTER : 1),
     heard: parts.includes('suppressor') ? QUIET : LOUD,
     rounds: held(gun, parts, shot.clip, punch > 1 && mag),
-    reload: shot.reload * wait(parts) * (parts.includes('taped') ? FLIP.end : 1),
+    reload: shot.reload * wait(parts),
+    quick: shot.reload * wait(parts) * (parts.includes('taped') ? FLIP.end : 1),
   })
   const now = read(worn)
   const then = read(next ? fit(worn, next) : worn)
@@ -101,6 +102,6 @@ export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage:
     line('heat', 'Damage', now.damage, then.damage, (value) => `${shot.pellets > 1 ? `${shot.pellets} × ` : ''}${Math.round(value).toLocaleString('en-US')}`, true),
     line('sound', 'Heard', now.heard, then.heard, (value) => `${value} m`, false),
     line('ammo', 'Rounds', now.rounds, then.rounds, String, true),
-    line('reload', 'Reload', now.reload, then.reload, (value) => `${value.toFixed(1)} s`, false),
+    line('reload', 'Reload', now.quick, then.quick, (value) => `${[...new Set([value, value === then.quick ? then.reload : now.reload].map((one) => one.toFixed(1)))].join(' / ')} s`, false),
   ]
 }

@@ -91,7 +91,7 @@ test('only shops that sell guns sell parts, and a town with a gun shop has every
     for (const { trade, goods } of shops) if (goods.some(({ part }) => part)) assert.ok(ARMED[trade], trade)
     for (const part of PARTS) assert.ok(shops.some(({ goods }) => goods.some((good) => good.part === part)), part)
   }
-  assert.ok(town(['meals', 'coffee']).every(({ goods }) => goods.every(({ part }) => !part)))
+  assert.deepEqual(town(['meals', 'coffee']).map(({ goods }) => goods.some(({ part }) => part)), [true, false])
   const [meals, used] = town(['meals', 'used'])
   assert.ok(meals.goods.every(({ part }) => !part))
   assert.equal(used.goods.filter(({ part }) => part).length, PARTS.length)
@@ -114,7 +114,12 @@ test('saved parts that no longer suit a gun are left out', () => {
 })
 
 test('the numbers show what a part changes', () => {
-  const [aim, damage, heard] = stats('ak47', [], 'suppressor', SHOTS.ak47, 1)
+  const [aim, damage, heard, rounds, reload] = stats('ak47', [], 'suppressor', SHOTS.ak47, 1)
+  assert.deepEqual([rounds.now, reload.now, reload.then], ['30', '2.2 s', null])
+  const changed = (now: Part[], next: Part, punch = 1) => stats('ak47', now, next, SHOTS.ak47, punch, true).slice(3).map(({ now, then, better }) => [now, then, better])
+  assert.deepEqual(changed([], 'extended'), [['30', '40', true], ['2.2 s', '2.5 s', false]])
+  assert.deepEqual(changed([], 'taped'), [['30', null, false], ['2.2 s', '1.5 / 2.2 s', true]])
+  assert.deepEqual(changed(['taped'], 'extended', 2), [['45', '60', true], ['1.5 / 2.2 s', '2.5 s', false]])
   assert.equal(aim.then, null)
   assert.ok(damage.then !== null && !damage.better)
   assert.deepEqual([heard.now, heard.then, heard.better], ['60 m', '16 m', true])

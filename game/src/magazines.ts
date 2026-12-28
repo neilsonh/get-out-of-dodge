@@ -34,14 +34,14 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
   const spare = mag.getObjectByName('spare')
   if (SIDEWAYS.includes(gun)) return { mag, rounds, spare, turn, poses: own.poses, clasp: own.clasp }
   const box = new THREE.Box3().setFromObject(mag)
-  const old = new THREE.Box3().setFromObject(own.mag!)
+  const old = new THREE.Box3().setFromObject(new THREE.Group().add(...own.mag!.children.map((node) => node.clone())))
   const well = turn ? turn.y * 2 - old.min.y + THUMB : 0
   const size = box.getSize(new THREE.Vector3())
   let [hold, at]: [Hold | null, THREE.Vector3] = [null, new THREE.Vector3()]
   if (!turn && size.x > DRUM - 0.01) {
     hold = claw(new THREE.Box3(new THREE.Vector3(box.min.x, box.min.y, box.min.z), new THREE.Vector3(box.max.x, box.min.y + size.z, box.max.z)), 'L', 'below', undefined, 0.02, mag)
     at = hold.palm.clone()
-  } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.36, 0.085)))
+  } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.4, 0.115)))
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
   const down = turn ? box.max.y - well + 0.012 : Math.min(0.17, size.y * 0.95)
   const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
