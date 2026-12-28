@@ -49,60 +49,126 @@ export interface Key {
   eye: Way
   blade: Way
   edge: Way
-  ease?: 'in' | 'out'
+  still?: boolean
+  met?: boolean
 }
+export type Stroke = Pick<Key, 'body' | 'eye' | 'blade' | 'edge'>
+const PARTS = ['body', 'eye', 'blade', 'edge'] as const
 
-const mirrored = ({ body, eye, blade, edge, ...rest }: Key): Key => ({ ...rest, body: flipped(body), eye: flipped(eye), blade: flipped(blade), edge: flipped(edge) })
 const flipped = ([ahead, left, up]: Way): Way => [ahead, -left, up]
+const mirrored = <T extends Omit<Key, 'edge'>>({ body, eye, blade, ...rest }: T) => ({ ...rest, body: flipped(body), eye: flipped(eye), blade: flipped(blade) })
 
-export const GUARD: Record<Heavy, Key> = {
-  sword: { at: 0, body: [0.36, -0.04, -0.34], eye: [0.42, -0.1, -0.27], blade: [0.35, 0.28, 0.9], edge: [1, 0, -0.35] },
-  golf: { at: 0, body: [0.34, -0.1, -0.34], eye: [0.42, -0.15, -0.29], blade: [0.42, 0.4, 0.8], edge: [1, 0, -0.4] },
-  guitar: { at: 0, body: [0.34, -0.1, -0.36], eye: [0.42, -0.16, -0.32], blade: [0.42, 0.42, 0.8], edge: [1, 0, -0.4] },
+export const GUARD: Record<Heavy, Stroke> = {
+  sword: { body: [0.36, -0.05, -0.3], eye: [0.5, -0.1, -0.19], blade: [0.42, 0.2, 0.88], edge: [1, 0.1, -0.45] },
+  golf: { body: [0.34, -0.1, -0.32], eye: [0.5, -0.15, -0.2], blade: [0.4, 0.26, 0.88], edge: [-0.7, -0.65, 0.5] },
+  guitar: { body: [0.34, -0.1, -0.3], eye: [0.5, -0.14, -0.2], blade: [0.35, 0.34, 0.87], edge: [0.9, -0.3, -0.35] },
 }
-export const TROT: Pick<Key, 'body' | 'eye' | 'blade'> = { body: [0.24, -0.1, -0.4], eye: [0.36, -0.14, -0.36], blade: [0.1, 0.75, 0.65] }
+export const TROT: Record<Heavy, Stroke> = {
+  sword: { body: [0.24, -0.12, -0.36], eye: [0.44, -0.17, -0.24], blade: [0.18, 0.72, 0.67], edge: [0.9, -0.3, 0.1] },
+  golf: { body: [0.24, -0.12, -0.36], eye: [0.44, -0.17, -0.23], blade: [0.12, 0.62, 0.77], edge: [-0.6, -0.7, 0.5] },
+  guitar: { body: [0.24, -0.12, -0.34], eye: [0.44, -0.17, -0.23], blade: [0.16, 0.6, 0.78], edge: [0.9, -0.3, 0] },
+}
 
-const slash: Key[] = [
-  { at: 0.22, body: [0.26, -0.24, -0.1], eye: [0.36, -0.24, -0.1], blade: [-0.25, -0.6, 0.76], edge: [0.8, 0.3, 0.5], ease: 'out' },
-  { at: 0.4, body: [0.52, -0.02, -0.2], eye: [0.56, -0.03, -0.17], blade: [0.97, -0.1, 0.12], edge: [0.1, 0.95, -0.3], ease: 'in' },
-  { at: 0.58, body: [0.36, 0.24, -0.36], eye: [0.42, 0.22, -0.27], blade: [0.25, 0.92, -0.28], edge: [-0.8, 0.3, -0.4], ease: 'out' },
-  { at: 0.72, body: [0.3, 0.22, -0.38], eye: [0.38, 0.2, -0.3], blade: [0.05, 0.96, -0.1], edge: [-0.7, 0.1, -0.6] },
+const slash: Omit<Key, 'edge'>[] = [
+  { at: 0.2, body: [0.2, -0.22, 0.02], eye: [0.42, -0.2, 0.02], blade: [-0.3, -0.42, 0.86], still: true },
+  { at: 0.33, body: [0.36, -0.14, 0.02], eye: [0.5, -0.12, 0.02], blade: [0.5, -0.42, 0.76] },
+  { at: 0.404, body: [0.5, 0, -0.12], eye: [0.58, 0, -0.08], blade: [0.98, 0.1, 0.1], met: true },
+  { at: 0.48, body: [0.44, 0.14, -0.26], eye: [0.55, 0.13, -0.17], blade: [0.7, 0.66, -0.26] },
+  { at: 0.58, body: [0.36, 0.22, -0.32], eye: [0.49, 0.19, -0.2], blade: [0.3, 0.92, -0.24] },
+  { at: 0.72, body: [0.33, 0.21, -0.33], eye: [0.48, 0.18, -0.21], blade: [0.3, 0.94, -0.12], still: true },
+  { at: 0.88, body: [0.35, 0.06, -0.32], eye: [0.49, 0.03, -0.2], blade: [0.42, 0.68, 0.6] },
 ]
 
-const guarded = (melee: Heavy, keys: Key[]): Key[] => [GUARD[melee], ...keys, { ...GUARD[melee], at: 1 }]
+const cross = ([a, b, c]: Way, [x, y, z]: Way): Way => [b * z - c * y, c * x - a * z, a * y - b * x]
+const dot = (a: Way, b: Way) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const unit = (way: Way) => way.map((value) => value / (Math.hypot(...way) || 1)) as Way
+
+function carried(edge: Way, from: Way, to: Way): Way {
+  const [a, b] = [unit(from), unit(to)]
+  const axis = cross(a, b)
+  const [turn, share] = [cross(axis, edge), dot(axis, edge) / (1 + dot(a, b))]
+  return unit(edge.map((value, i) => value * dot(a, b) + turn[i] + axis[i] * share) as Way)
+}
+
+function rolled(edge: Way, blade: Way, angle: number): Way {
+  const side = cross(unit(blade), edge)
+  return edge.map((value, i) => value * Math.cos(angle) + side[i] * Math.sin(angle)) as Way
+}
+
+function edged(met: Way, keys: Omit<Key, 'edge'>[], guard: Stroke): Way[] {
+  const edges = [unit(met)]
+  for (let i = 1; i < keys.length; i++) edges[i] = carried(edges[i - 1], keys[i - 1].blade, keys[i].blade)
+  const last = carried(edges[keys.length - 1], keys[keys.length - 1].blade, guard.blade)
+  const [up, goal] = [unit(guard.blade), guard.edge]
+  const flat = unit(goal.map((value, i) => value - up[i] * dot(goal, up)) as Way)
+  const turn = Math.atan2(dot(cross(last, flat), up), dot(last, flat))
+  const far = Math.abs((keys[0].at > keys[keys.length - 1].at ? 0 : 1) - keys[0].at)
+  return edges.map((edge, i) => rolled(edge, keys[i].blade, turn * (Math.abs(keys[i].at - keys[0].at) / far) ** 2))
+}
+
+function guarded(melee: Heavy, met: Way, keys: Omit<Key, 'edge'>[]): Key[] {
+  const hit = keys.findIndex(({ met }) => met)
+  const guard = GUARD[melee]
+  const edges = [...edged(met, keys.slice(0, hit + 1).reverse(), guard).reverse(), ...edged(met, keys.slice(hit), guard).slice(1)]
+  return [{ ...guard, at: 0 }, ...keys.map((key, i) => ({ ...key, edge: edges[i] })), { ...guard, at: 1 }]
+}
 
 export const SWINGS: Record<Heavy, Key[][]> = {
-  sword: [guarded('sword', slash), guarded('sword', slash.map(mirrored))],
-  golf: [guarded('golf', [
-    { at: 0.14, body: [0.36, -0.1, -0.42], eye: [0.44, -0.12, -0.3], blade: [0.62, -0.3, -0.72], edge: [0.6, 0.6, 0.3] },
-    { at: 0.26, body: [0.22, -0.3, -0.24], eye: [0.36, -0.3, -0.2], blade: [-0.2, -0.95, 0.2], edge: [0.8, -0.2, 0.5] },
-    { at: 0.4, body: [0.12, -0.26, 0.04], eye: [0.32, -0.28, -0.04], blade: [-0.45, -0.1, 0.88], edge: [0.7, 0.5, 0.4], ease: 'out' },
-    { at: 0.46, body: [0.26, -0.22, -0.22], eye: [0.42, -0.22, -0.2], blade: [0.05, -0.92, -0.38], edge: [0.9, 0, -0.3], ease: 'in' },
-    { at: 0.51, body: [0.44, -0.02, -0.38], eye: [0.54, -0.05, -0.24], blade: [0.82, -0.1, -0.56], edge: [0.5, 0.75, 0.6] },
-    { at: 0.58, body: [0.48, 0.18, -0.14], eye: [0.54, 0.14, -0.14], blade: [0.62, 0.7, 0.35], edge: [-0.5, 0.2, 0.85] },
-    { at: 0.72, body: [0.26, 0.24, 0.02], eye: [0.38, 0.22, -0.05], blade: [-0.3, 0.75, 0.58], edge: [-0.75, 0.1, -0.6], ease: 'out' },
-    { at: 0.82, body: [0.26, 0.22, -0.02], eye: [0.38, 0.2, -0.08], blade: [-0.2, 0.78, 0.58], edge: [-0.7, 0.1, -0.6] },
+  sword: [guarded('sword', [0, 0.7, -0.7], slash), guarded('sword', [0, -0.7, -0.7], slash.map(mirrored))],
+  golf: [guarded('golf', [0.24, 0, 0.95], [
+    { at: 0.13, body: [0.38, -0.05, -0.4], eye: [0.5, -0.09, -0.21], blade: [0.95, 0.14, -0.2], still: true },
+    { at: 0.22, body: [0.34, -0.2, -0.3], eye: [0.5, -0.19, -0.18], blade: [0.6, -0.78, -0.12] },
+    { at: 0.3, body: [0.26, -0.28, -0.08], eye: [0.48, -0.25, -0.02], blade: [0.12, -0.72, 0.68] },
+    { at: 0.385, body: [0.18, -0.24, 0.1], eye: [0.46, -0.24, 0.08], blade: [-0.45, 0.06, 0.89], still: true },
+    { at: 0.445, body: [0.28, -0.24, -0.08], eye: [0.48, -0.22, -0.02], blade: [0.02, -0.68, 0.73] },
+    { at: 0.485, body: [0.38, -0.14, -0.3], eye: [0.53, -0.13, -0.16], blade: [0.66, -0.66, -0.36] },
+    { at: 0.515, body: [0.46, -0.02, -0.36], eye: [0.56, -0.02, -0.21], blade: [0.95, 0.04, -0.24], met: true },
+    { at: 0.56, body: [0.48, 0.12, -0.22], eye: [0.57, 0.12, -0.13], blade: [0.78, 0.62, 0.06] },
+    { at: 0.63, body: [0.38, 0.22, 0], eye: [0.51, 0.21, 0.03], blade: [0.2, 0.62, 0.76] },
+    { at: 0.72, body: [0.26, 0.22, 0.1], eye: [0.47, 0.22, 0.09], blade: [-0.4, 0.1, 0.91] },
+    { at: 0.82, body: [0.25, 0.2, 0.08], eye: [0.46, 0.2, 0.08], blade: [-0.42, 0.02, 0.9], still: true },
+    { at: 0.91, body: [0.3, 0.04, -0.14], eye: [0.48, 0.02, -0.08], blade: [0.02, 0.2, 0.98] },
   ])],
-  guitar: [guarded('guitar', [
-    { at: 0.18, body: [0.3, -0.1, -0.08], eye: [0.38, -0.1, -0.1], blade: [0.1, -0.1, 0.99], edge: [1, 0, 0] },
-    { at: 0.38, body: [0.2, -0.06, 0.2], eye: [0.36, -0.06, 0.06], blade: [-0.62, -0.1, 0.78], edge: [0.8, 0, 0.6], ease: 'out' },
-    { at: 0.49, body: [0.5, -0.02, -0.12], eye: [0.54, -0.03, -0.14], blade: [0.98, 0.02, 0.12], edge: [0.1, 0, -1], ease: 'in' },
-    { at: 0.56, body: [0.48, 0, -0.36], eye: [0.54, -0.02, -0.28], blade: [0.8, 0.08, -0.6], edge: [-0.6, 0, -0.8], ease: 'out' },
-    { at: 0.7, body: [0.46, 0, -0.38], eye: [0.52, -0.02, -0.3], blade: [0.76, 0.1, -0.64], edge: [-0.6, 0, -0.8] },
+  guitar: [guarded('guitar', [0.1, 0, -1], [
+    { at: 0.1, body: [0.36, -0.08, -0.32], eye: [0.51, -0.1, -0.21], blade: [0.55, 0.22, 0.8] },
+    { at: 0.24, body: [0.28, -0.05, 0.04], eye: [0.48, -0.06, 0.03], blade: [0.1, 0.04, 0.99] },
+    { at: 0.38, body: [0.2, -0.03, 0.24], eye: [0.44, -0.03, 0.15], blade: [-0.6, -0.04, 0.8], still: true },
+    { at: 0.44, body: [0.34, -0.03, 0.14], eye: [0.49, -0.03, 0.11], blade: [0.35, -0.02, 0.94] },
+    { at: 0.486, body: [0.5, -0.02, -0.1], eye: [0.56, -0.02, -0.08], blade: [0.99, 0, 0.1], met: true },
+    { at: 0.525, body: [0.5, -0.01, -0.3], eye: [0.57, -0.02, -0.19], blade: [0.93, 0.02, -0.37], still: true },
+    { at: 0.585, body: [0.46, -0.01, -0.2], eye: [0.54, -0.02, -0.13], blade: [0.93, 0.05, 0.36], still: true },
+    { at: 0.65, body: [0.47, -0.01, -0.28], eye: [0.55, -0.03, -0.18], blade: [0.97, 0.06, -0.12], still: true },
+    { at: 0.7, body: [0.46, -0.02, -0.26], eye: [0.54, -0.04, -0.17], blade: [0.98, 0.07, 0.03] },
+    { at: 0.77, body: [0.44, -0.03, -0.28], eye: [0.53, -0.05, -0.18], blade: [0.97, 0.1, 0.05], still: true },
   ])],
 }
 
-const EASE = { in: (share: number) => share * share, out: (share: number) => 1 - (1 - share) ** 2, both: (share: number) => share * share * (3 - 2 * share) }
+const lined = (share: number, [before, from, to, after]: [Key | undefined, Key, Key, Key | undefined], part: (typeof PARTS)[number]) => {
+  const long = to.at - from.at
+  const t = Math.max(0, Math.min(1, (share - from.at) / long))
+  const slope = (key: Key, a: Key | undefined, b: Key | undefined, axis: number) => (key.still || !a || !b ? 0 : ((b[part][axis] - a[part][axis]) / (b.at - a.at)) * long)
+  return from[part].map((value, axis) => {
+    const [out, into] = [slope(from, before, to, axis), slope(to, from, after, axis)]
+    return value * (1 + 2 * t) * (1 - t) ** 2 + to[part][axis] * t * t * (3 - 2 * t) + out * t * (1 - t) ** 2 - into * t * t * (1 - t)
+  }) as Way
+}
 
-export function swung(keys: Key[], share: number): Omit<Key, 'at' | 'ease'> {
+export function swung(keys: Key[], share: number): Stroke {
   const next = Math.max(1, Math.min(keys.length - 1, keys.findIndex(({ at }) => at >= share)))
-  const [from, to] = [keys[next - 1], keys[next]]
-  const part = EASE[to.ease ?? 'both'](Math.max(0, Math.min(1, (share - from.at) / (to.at - from.at))))
-  const mix = (key: 'body' | 'eye' | 'blade' | 'edge') => from[key].map((value, axis) => value + (to[key][axis] - value) * part) as Way
-  return { body: mix('body'), eye: mix('eye'), blade: mix('blade'), edge: mix('edge') }
+  const near: [Key | undefined, Key, Key, Key | undefined] = [keys[next - 2], keys[next - 1], keys[next], keys[next + 1]]
+  return { body: lined(share, near, 'body'), eye: lined(share, near, 'eye'), blade: lined(share, near, 'blade'), edge: lined(share, near, 'edge') }
 }
+
+export const blended = (from: Stroke, to: Stroke, share: number) => Object.fromEntries(PARTS.map((part) => [part, from[part].map((value, axis) => value + (to[part][axis] - value) * share)])) as unknown as Stroke
+export const listed = (stroke: Stroke) => PARTS.flatMap((part) => stroke[part])
+export const parted = (values: number[]) => Object.fromEntries(PARTS.map((part, i) => [part, values.slice(i * 3, i * 3 + 3)])) as unknown as Stroke
 
 export const ARCHER = {
-  low: { body: [0.42, 0.06, -0.34] as Way, eye: [0.5, 0.02, -0.25] as Way, cant: 0.75, nock: 0.06 },
-  drawn: { body: [0.62, -0.02, 0.02] as Way, eye: [0.6, -0.055, -0.075] as Way, cant: 0.22, nock: 1 },
+  low: { body: [0.42, 0.06, -0.34] as Way, eye: [0.52, 0.03, -0.2] as Way, cant: 0.75 },
+  run: { body: [0.3, 0.1, -0.42] as Way, eye: [0.46, 0.12, -0.24] as Way, cant: 0.35 },
+  drawn: { body: [0.62, -0.02, 0.02] as Way, eye: [0.6, -0.1, -0.1] as Way, cant: 0.22 },
+  cheek: { body: [-0.02, 0.05, 0.16] as Way, eye: [-0.06, -0.12, -0.05] as Way },
+  rest: { body: [0.26, 0.02, -0.26] as Way, eye: [0.34, -0.2, -0.25] as Way },
+  quiver: { body: [-0.08, -0.02, 0.18] as Way, eye: [-0.02, -0.26, 0] as Way },
+  arc: { body: [0.12, -0.12, 0.06] as Way, eye: [0.12, -0.1, 0.02] as Way },
 }

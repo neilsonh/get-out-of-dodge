@@ -4,20 +4,30 @@ import type { Prop } from './mounts'
 import { gripped } from './mounts'
 import type { Person } from './person'
 
-const [PALM, REACH, LEAN] = [0.08, 0.97, 0.5]
+const [PALM, REACH, LEAN, QUICK] = [0.08, 0.97, 0.5, 40]
 const WORLD = { matrixWorld: new THREE.Matrix4() }
 const holds = new Map<Prop, Record<'L' | 'R', Hold>>()
+const turned: Record<'L' | 'R', THREE.Vector3 | null> = { L: null, R: null }
+
+export function turning(from: THREE.Vector3, to: THREE.Vector3, axis: THREE.Vector3, delta: number) {
+  const flat = to.clone().addScaledVector(axis, -to.dot(axis))
+  const last = from.clone().addScaledVector(axis, -from.dot(axis))
+  if (last.length() < 0.01) return flat.normalize()
+  last.normalize()
+  const angle = Math.atan2(last.clone().cross(flat).dot(axis), last.dot(flat))
+  return last.applyAxisAngle(axis, angle * (1 - Math.exp(-delta * QUICK * flat.length())))
+}
 
 export interface Stance {
   at: THREE.Vector3
   blade: THREE.Vector3
   edge: THREE.Vector3
-  down: THREE.Vector3
+  chest: { left: THREE.Vector3; ahead: THREE.Vector3 }
   steady: boolean
-  free?: boolean
+  delta: number | null
 }
 
-export function wield(person: Person, prop: Prop, { at, blade, edge, down, steady, free = false }: Stance) {
+export function wield(person: Person, prop: Prop, { at, blade, edge, chest, steady, delta }: Stance) {
   const { body, spot } = prop
   if (!holds.has(prop)) holds.set(prop, { L: gripped(spot('leftGrip'), 'L'), R: gripped(spot('rightGrip'), 'R') })
   const held = holds.get(prop)!
@@ -26,8 +36,9 @@ export function wield(person: Person, prop: Prop, { at, blade, edge, down, stead
   body.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(front), up, front))
   const middle = spot('rightGrip').position.clone().applyQuaternion(body.quaternion)
   body.position.copy(at).sub(middle)
-  const sides = (free ? ['R'] : ['L', 'R']) as ('L' | 'R')[]
+  const sides = ['L', 'R'] as const
   const post = (side: 'L' | 'R') => spot(side === 'L' ? 'leftGrip' : 'rightGrip').position.clone().applyQuaternion(body.quaternion).add(body.position)
+  if (steady) person.nudge(chest.ahead.clone().multiplyScalar(-0.05).setY(-0.13))
   for (let i = 0; i < 4; i++) {
     for (const side of sides) {
       const from = person.shoulder(side, new THREE.Vector3())
@@ -44,13 +55,14 @@ export function wield(person: Person, prop: Prop, { at, blade, edge, down, stead
     const { section, thumb } = held[side]
     const out = side === 'L' ? 1 : -1
     const centre = post(side)
-    const elbow = down.clone().addScaledVector(up.clone().cross(front), out * 0.35)
+    const elbow = new THREE.Vector3(0, -1, 0).addScaledVector(chest.left, out * 0.55).addScaledVector(chest.ahead, -0.25)
     let along = front.clone()
+    const last = delta === null ? null : turned[side]
     let across = up.clone()
     let frame = new THREE.Matrix4()
     const lie = (fore: THREE.Vector3) => {
-      const flat = fore.clone().addScaledVector(up, -fore.dot(up))
-      if (flat.length() > 0.12) along = flat.normalize()
+      along = turning(last ?? fore, fore, up, delta ?? 1)
+      turned[side] = along.clone()
       const beside = along.clone().cross(up.clone().negate())
       frame = new THREE.Matrix4().makeBasis(beside, along, up.clone().negate()).setPosition(centre)
       const tilt = Math.max(-LEAN, Math.min(LEAN, fore.dot(up)))
