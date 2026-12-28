@@ -2487,11 +2487,12 @@ export class Game {
         .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04))
         .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03)
         .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 + feel.dip * 0.25)
+      const turning = tilt < 0 ? 4 * busy * (1 - busy) : 0
       const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null, style === 'bolt' ? model.stroke : 0)
       near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
-      if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? -0.06 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? -0.02 : 0.32)).addScaledVector(over, busy * (tilt > 0 ? -0.24 : -0.1))
+      if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? 0.2 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? 0.07 : 0.36)).addScaledVector(over, busy * (tilt > 0 ? -0.03 : -0.1) - turning * 0.35)
       at.lerp(near, eyes)
-      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : 0)).addScaledVector(over, busy * (tilt > 0 ? 0.55 : tilt < 0 ? -0.2 : 0)).addScaledVector(right, busy * (tilt < 0 ? 1.3 : 0)).addScaledVector(right, -busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
       toward.lerp(facing, eyes).normalize()
     }
     const loose = 1 - player.zoom * 0.7

@@ -121,7 +121,7 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
   }
 
   if (feed === 'front' || feed === 'rear') {
-    left.push([time * 0.26, 'pouch'], [time * 0.31, 'pouch'], [time * 0.6, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
+    left.push([time * 0.1, 'home'], [time * 0.26, 'pouch'], [time * 0.31, 'pouch'], [time * 0.5, 'pulled'], [time * 0.55, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
     beats.push([time * 0.28, 'fresh'], [time * 0.75, 'in'], [time * 0.82, 'close'])
   }
   return plan

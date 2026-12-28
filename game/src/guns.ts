@@ -66,7 +66,7 @@ const GRASPED: Facing = { along: [0.12, 0.12, 1], across: [0, 1, 0] }
 const ABOVE: Facing = { along: [-1, -0.1, 0.25], across: [-0.2, 0, -1] }
 const RIGHT: Facing = { along: [0.35, -0.1, 1], across: [0, 1, 0] }
 
-function posed({ low, pull, stroke = 0, poses = {}, lid }: Build, mag: THREE.Object3D | null): Poses {
+function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THREE.Object3D | null): Poses {
   const placed: Partial<Record<Spot, Placed>> = {}
   if (mag) {
     const box = new THREE.Box3().setFromObject(mag)
@@ -87,7 +87,9 @@ function posed({ low, pull, stroke = 0, poses = {}, lid }: Build, mag: THREE.Obj
     placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
     placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
   }
-  return Object.fromEntries(Object.entries({ ...placed, ...poses }).map(([spot, value]) => [spot, pose(value)]))
+  const all = { ...placed, ...poses }
+  if (tilt && tilt > 0 && all.mag) all.pulled = { ...all.mag, at: [all.mag.at[0] + 8, all.mag.at[1] - 24, all.mag.at[2] + 250] }
+  return Object.fromEntries(Object.entries(all).map(([spot, value]) => [spot, pose(value)]))
 }
 
 const cartridge = (x: number, y: number, z: number, wide = 5.4, long = 46) => round(z - long, z + long * 0.08, z + long * 0.5, y, wide, x)
@@ -202,7 +204,7 @@ function modelled(gun: Gun, build: Build): Model {
   else if (feed === 'clip' && mag && poses.mag) model.clasp = { side: 'R', hold: claw(mag), off: poses.mag.at.clone().negate() }
   else if (gun === 'bazooka' && mag) {
     const hold = tray(new THREE.Box3(metres([-18, 70, -640]), metres([18, 106, -520])), mag)
-    seat(hold, { mag: [0, 0, 0], pulled: [0, 0, -170] })
+    seat(hold, { mag: [0, 0, 0], pulled: [-16, -22, -260] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {
     const [left, bottom, right, top, z] = build.held

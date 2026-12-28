@@ -88,3 +88,14 @@ test('a gun whose bolt slides back toward the face is held further out and lower
   const [plain, open] = [raised(grip), raised(grip, null, 0.092)]
   assert.ok(open.out > plain.out + 0.09 && open.up < plain.up)
 })
+
+test('a rocket is held up beside the tube well before it goes in, and the left hand stays on the gun until the tube is down', () => {
+  for (const feed of ['front', 'rear'] as const) {
+    const { left, long, beats } = planned({ feed, time: 3, count: 1, empty: true, racks: null })
+    assert.equal(long, 3)
+    assert.deepEqual(beats.map(([time, beat]) => [Number(time.toFixed(2)), beat]), [[0.84, 'fresh'], [2.25, 'in'], [2.46, 'close']])
+    const at = (spot: string) => left.filter(([, name]) => name === spot).map(([time]) => time)
+    assert.ok(at('home').some((time) => time > 0.25 && time < 0.4))
+    assert.ok(at('mag')[0] - at('pulled')[0] > 0.6)
+  }
+})
