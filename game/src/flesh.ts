@@ -14,7 +14,7 @@ varying vec4 vClose;
 varying vec3 vRound;
 uniform sampler2D detailMap;
 uniform sampler2D closeDepth;
-uniform float closeOn;
+uniform float closeOn, grown;
 float fleshy = 0.0, thin = 0.0, hairy = 0.0, wet = 0.0, woven = 0.0, closeShade = 1.0;
 vec3 roundNormal = vec3(0.0, 0.0, 1.0), strand = vec3(0.0, 1.0, 0.0);
 
@@ -69,7 +69,7 @@ void RE_Direct_Life(const in IncidentLight directLight, const in vec3 geometryPo
     float open = smoothstep(-0.15, 0.5, rounded);
     vec3 first = normalize(strand + geometryNormal * 0.08), second = normalize(strand - geometryNormal * 0.14);
     vec3 glint = vec3(0.011) * shine(first, half_, 90.0) + (material.diffuseContribution * 0.7 + 0.002) * shine(second, half_, 26.0);
-    reflectedLight.directSpecular += glint * color * open * hairy;
+    reflectedLight.directSpecular += glint * color * open * hairy * (1.0 - grown * 0.7);
   }
   float rim = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.5);
   reflectedLight.directDiffuse += color * material.diffuseContribution * RECIPROCAL_PI * rim * saturate(facing * 0.6 + 0.4) * (woven * 0.7 + fleshy * 0.25);
@@ -88,6 +88,7 @@ export interface Life {
 const EASE = 1.4 / 499
 
 export const armsOnly = { value: 0 }
+export const grown = { value: 0 }
 const pores = { value: null as THREE.Texture | null }
 
 const HANDS = `
@@ -137,7 +138,7 @@ export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { det
   const parted = close && !face
   if (hands) pores.value ??= pelt()
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, closeup, { detailMap: { value: detail }, closeOn: { value: close ? 1 : 0 }, armsOnly, poreMap: pores })
+    Object.assign(shader.uniforms, closeup, { detailMap: { value: detail }, closeOn: { value: close ? 1 : 0 }, grown: close && face ? grown : { value: 0 }, armsOnly, poreMap: pores })
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vStrand;\nvarying vec4 vClose;\nvarying vec3 vRound;\nuniform mat4 closeMatrix;\nvoid main() {')
       .replace(
@@ -168,6 +169,7 @@ export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { det
         woven = ${face ? '0.0' : '1.0 - fleshy'};
         float roughnessFactor = kind.r;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.71, 0.65), fleshy);
+        diffuseColor.rgb *= 1.0 - hairy * grown * 0.45;
         if (wet > 0.5) diffuseColor.rgb *= vec3(0.8, 0.77, 0.76);`,
       )
       .replace(

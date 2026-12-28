@@ -33,7 +33,7 @@ export function open(height: number) {
 }
 
 const bared = (height: number) => 1.6 + 3 * smoothstep(92, 100, height)
-const fronted = (height: number) => 6 + 4.5 * smoothstep(86, 96, height)
+const fronted = (height: number) => 10.5 * smoothstep(108, 124, height)
 
 export function crease(a: number, b: number) {
   const bend = Math.sin(a * 0.31 + Math.sin(b * 0.23) * 1.7) + Math.sin(a * 0.53 - b * 0.19 + 2.1) * 0.7 + Math.sin(a * 0.17 + b * 0.41 + 0.6) * 0.5
@@ -670,9 +670,9 @@ export function snug(geometry: THREE.BufferGeometry, bind = new THREE.Matrix4())
   const [back, at] = [bind.clone().invert(), new THREE.Vector3()]
   for (let i = 0; i < position.count; i++) {
     at.fromBufferAttribute(position, i).applyMatrix4(bind)
-    if (at.y < HEM - 4 || at.y > WAIST || Math.abs(at.x) > 23 || (at.z > 0 && Math.abs(at.x) < 6)) continue
+    if (at.y < HEM - 4 || at.y > WAIST || Math.abs(at.x) > 23) continue
     const far = Math.hypot(at.x, at.z)
-    const share = 1 - (TIGHT * smoothstep(HEM - 4, HEM - 0.5, at.y) * (at.z > 0 ? smoothstep(6, 9, Math.abs(at.x)) : 1)) / Math.max(far, 1)
+    const share = 1 - (TIGHT * smoothstep(HEM - 4, HEM - 0.5, at.y)) / Math.max(far, 1)
     at.x *= share
     at.z *= share
     position.setXYZ(i, ...at.applyMatrix4(back).toArray())
@@ -717,11 +717,12 @@ export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Textu
         vec3 sewn = mix(texture2D(straightSheet, vPage).rgb, texture2D(bentSheet, vPage).rgb, vBend);
         float knitted = smoothstep(0.205, 0.195, vPage.y);
         float metal = ${zipped ? 'step(0.2246, vPage.y) * step(vPage.y, 0.2436)' : '0.0'};
+        ${zipped ? '' : 'sewn.b = mix(0.66, sewn.b, smoothstep(0.92, 0.78, vPage.y));'}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.25), metal) * sewn.b * 1.4;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + 0.06 - sewn.b * 0.12 + knitted * 0.1, 0.4, 1.0);\nroughnessFactor = mix(roughnessFactor, 0.38, metal);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, metal);')
       .replace('#include <normal_fragment_maps>', `
-        vec3 crumpled = vec3(sewn.r * 2.0 - 1.0, 1.0 - sewn.g * 2.0, 0.0);
+        vec3 crumpled = vec3(sewn.r * 2.0 - 1.0, 1.0 - sewn.g * 2.0, 0.0)${zipped ? '' : ' * smoothstep(0.92, 0.74, vPage.y)'};
         crumpled.z = sqrt(max(0.05, 1.0 - dot(crumpled.xy, crumpled.xy)));
         mat3 paged = getTangentFrame(-vViewPosition, normal, vPage);
         vec3 threads = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;

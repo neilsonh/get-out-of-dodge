@@ -37,6 +37,8 @@ function whole({ geometry: from, material }: THREE.Mesh, bones: string[]): Pair 
 }
 
 export function paired(scene: THREE.Object3D): Pair {
+  const hair = scene.getObjectByName('hair') as THREE.Mesh | undefined
+  if (hair?.geometry) return { bend: 0, geometry: hair.geometry, bones: [], material: hair.material as THREE.MeshStandardMaterial }
   const bones: string[] = scene.getObjectByName('root')?.userData.bones ?? []
   const body = scene.getObjectByName('body') as THREE.Mesh | undefined
   if (bones.length && body?.geometry) return whole(body, bones)

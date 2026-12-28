@@ -20,17 +20,18 @@ PEOPLE = HERE.parent / 'towns/shared/people'
 SLEEVES = HERE.parent / 'game/src/worn/sleeves.glb'
 OUT = HERE.parent / 'game/src/worn/jacket.glb'
 SIDE = 1024
-STEP = 1.0
+STEP = 1.06
 LOW, HIGH = np.array([-38.0, -24, 76]), np.array([38.0, 24, 160])
 HEM, BAND, EDGE = 81.5, 86.6, 0.5
 ROUNDS = 700
+SHUT, CLOSED = 0.85, 119.0
 SEAM = 0.8
 PANELS, ZIP, KNIT, COLLAR = (0.006, 0.705), (0.722, 0.782), (0.808, 0.894), (0.904, 0.992)
 BONES = ('Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LClavicle', 'LShoulder', 'LUpperArm', 'RClavicle', 'RShoulder', 'RUpperArm', 'LThigh', 'RThigh')
 
 
 def opened(high):
-    return 3.2 + 2.5 * smoothstep(100, 148, high)
+    return SHUT + 4.85 * smoothstep(CLOSED, 146, high)
 
 
 def unit(way):
@@ -416,7 +417,7 @@ def panelled(rest, depth, beside):
     body = ~arm
     patch(front & body, high - 133.5 - (x - 9) * 0.1, rest[:, 0])
     patch(~front & body, high - 136 + 0.012 * rest[:, 0] ** 2 * 0.4, rest[:, 0])
-    patch((x > 8), rest[:, 1] - SEAM, np.where(high > 140, x, high))
+    patch((x > 8) & ~(arm & (depth > 0.13)), rest[:, 1] - SEAM, np.where(high > 140, x, high))
     patch(front & (high < 147), x - opened(high) - 2.3, high)
     patch(arm, (0.13 + 0.05 * smoothstep(3, -5, rest[:, 2] - 141) - depth) * 28.5, rest[:, 1])
     slit = np.stack([x - 12.4, high - 100], 1) @ np.array([[0.94, 0.34], [-0.34, 0.94]])
@@ -525,6 +526,14 @@ def main():
     spots = fine + (fine - broad) * (0.45 * (1 - pin))[:, None]
     shift = net.soften((spots - rest) * own[:, None], 30, 0.5, True)
     spots[own] = rest[own] + shift[own]
+    for side in (1, -1):
+        here, there = (np.where(own & (np.sign(rest[:, 0]) == way))[0] for way in (side, -side))
+        there = there[np.argsort(spots[there, 2])]
+        over = np.interp(spots[here, 2], spots[there, 2], spots[there, 1])
+        zipped = smoothstep(CLOSED + 7, CLOSED, spots[here, 2])
+        shift[here, 1] = (over - spots[here, 1]) / 2 * zipped
+        shift[here, 0] = (side * opened(spots[here, 2]) - spots[here, 0]) * zipped
+    spots[own] += shift[own] * [1, 1, 0]
 
     weights = weigh(body, shell, sleeve, net, rest)
     uv, panel = unrolled(rest, faces)
@@ -567,7 +576,7 @@ def main():
         return smoothed(spots[own], 20)
 
     fronts = {side: edges(side) for side in (1, -1)}
-    turns = np.linspace(0, 1, 109)
+    turns = np.linspace(0, 1, 91)
     begin = [np.arctan2(fronts[side][0][0], -(fronts[side][0][1] - 0.5)) for side in (1, -1)]
     angle = begin[0] + (begin[1] + 2 * np.pi - begin[0]) * turns
     ways = np.stack([np.sin(angle), -np.cos(angle), 0 * angle], 1)
@@ -583,7 +592,7 @@ def main():
         rows.append(row)
         tall.append(down)
     grid = np.array(rows)
-    length = walked(grid[4], 109)[1]
+    length = walked(grid[4], 91)[1]
     low, high = KNIT
     down = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(grid, axis=0), axis=2).mean(1))])
     flat = np.stack(np.meshgrid(0.004 + turns * 0.992, low + (high - low) * down / down[-1]), -1).reshape(-1, 2)
@@ -628,7 +637,7 @@ def main():
     zips = []
     for which, side in enumerate((1, -1)):
         line = np.concatenate([[knits[0][1][k][0 if side > 0 else -1] for k in (8, 6, 4, 3)], fronts[side], [knits[1][1][k][0 if side > 0 else -1] for k in (3, 5, 7)]])
-        line = smoothed(walked(line, 90)[0], 10)
+        line = smoothed(walked(line, 60)[0], 5)
         ahead = unit(np.gradient(line, axis=0))
         out = np.stack([0 * line[:, 0], -1 + 0 * line[:, 0], 0 * line[:, 0]], 1)
         across = unit(np.cross(ahead, out)) * 1.0
@@ -638,13 +647,29 @@ def main():
         grid = np.array([line + across * a + out * o for a, o in ((-0.5, -0.05), (-0.3, 0.12), (0, 0.12), (0.12, 0.02), (0.42, 0.0), (0.46, 0.13), (0.86, 0.13), (0.9, 0.0), (0.88, -0.14), (0.3, -0.16), (-0.4, -0.22))])
         low, high = ZIP
         v = low + (high - low) * np.array([0, 0.09, 0.3, 0.38, 0.56, 0.6, 0.86, 0.9, 0.93, 0.97, 1])
-        flat = np.stack(np.meshgrid(np.linspace(0.004, 0.996, 90), v), -1).reshape(-1, 2)
+        flat = np.stack(np.meshgrid(np.linspace(0.004, 0.996, 60), v), -1).reshape(-1, 2)
         points, index = grid.reshape(-1, 3), strip(grid)
         facing = facings(points, index)
-        if (facing[:7 * 90] * np.tile(out, (7, 1))).sum() < 0:
+        if (facing[:7 * 60] * np.tile(out, (7, 1))).sum() < 0:
             index, facing = index[:, ::-1], -facing
         zips.append((points, facing, index, flat, lent(np.repeat(line[None], len(grid), 0).reshape(-1, 3)), 'zip'))
     parts += zips
+    top = np.mean([path[np.abs(path[:, 2] - CLOSED - 2).argmin()] for path in fronts.values()], 0) * [0, 1, 1]
+    for middle, size in (([0, -0.2, 0], [0.42, 0.2, 0.55]), ([0, -0.42, -1.2], [0.22, 0.05, 0.95])):
+        corners = np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)], float)
+        block, ways = [], []
+        for axis in range(3):
+            for sign in (-1, 1):
+                own_ = corners[corners[:, axis] == sign]
+                block += [own_[0], own_[1], own_[2], own_[3]]
+                ways += [np.eye(3)[axis] * sign] * 4
+        block, ways = np.array(block), np.array(ways)
+        index = np.concatenate([[[k, k + 1, k + 2], [k + 1, k + 3, k + 2]] for k in range(0, 24, 4)])
+        turned = (np.cross(block[index[:, 1]] - block[index[:, 0]], block[index[:, 2]] - block[index[:, 0]]) * ways[index[:, 0]]).sum(1) < 0
+        index[turned] = index[turned][:, ::-1]
+        points = top + middle + block * size
+        flat = np.tile([0.5, ZIP[0] + (ZIP[1] - ZIP[0]) * 0.73], (24, 1)) + block[:, [2, 0]] * [0.0008, 0.0004]
+        parts.append((points, ways, index, flat, lent(np.repeat(top[None], 24, 0)), 'pull'))
     say(f'parts {[(part[-1], len(part[2])) for part in parts]}')
     bake(parts, spots, rest, faces, shell, knits, say)
 
@@ -674,7 +699,7 @@ def bake(parts, spots, rest, faces, shell, knits, say):
     paint = np.full((SIDE, SIDE), 0.75)
     names, first = [part[-1] for part in parts], {}
     for i, (own, out, tri, flat, _, name) in enumerate(parts):
-        if name in first or name == 'lip':
+        if name in first or name in ('lip', 'pull'):
             continue
         first[name] = i
         made = sheet.Sheet(own, out, tri, flat[tri], SIDE)

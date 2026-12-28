@@ -6,12 +6,14 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
 import { swivel, type Eye } from './elbow'
-import { armsOnly, enliven, supple } from './flesh'
+import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { eased } from './hold'
 import { cycle, pace as stride, wrap as around, type Gait } from './gait'
+import { tressed } from './hair'
+import { cap, shorn } from './shear'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
 import { refine } from './hands'
@@ -175,7 +177,7 @@ function fashioned(cloth: THREE.Texture, { shirt, legs }: Outfit) {
 function ballcap(color: string) {
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
   const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.94, 0.86, 1.08), cloth)
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.007, 24, 1, false, -1.2, 2.4).scale(0.95, 1, 1.5).rotateX(0.14).translate(0, -0.002, 0.045), cloth)
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.007, 24, 1, false, -1.2, 2.4).scale(0.95, 1, 1.5).rotateX(0.14).translate(0, 0.009, 0.045), cloth)
   return new THREE.Group().add(crown, brim, new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6).translate(0, 0.097, 0), cloth))
 }
 
@@ -184,7 +186,7 @@ function shades() {
   const group = new THREE.Group()
   for (const side of [-1, 1]) {
     const glass = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 8).scale(1, 0.82, 0.28).translate(side * 0.034, 0, 0), lens)
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.005, 0.1).translate(side * 0.069, 0.008, -0.05), lens)
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.005, 0.124).translate(0, 0, -0.062).rotateY(side * -0.1).translate(side * 0.069, 0.008, 0), lens)
     group.add(glass, arm)
   }
   group.add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.005, 0.006).translate(0, 0.008, 0.004), lens))
@@ -348,7 +350,7 @@ export class Person {
       soldier.wear(nape(), 'Head', new THREE.Vector3(-0.0025, 0.025, -0.0925))
       soldier.wear(helmet('#565a3c', false), 'Head', new THREE.Vector3(0, 0.1, 0.012))
       soldier.wear(vest('#5a5a3e'), 'Spine2', new THREE.Vector3(0, 0, 0))
-      if (face.shades) soldier.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, 0.006))
+      if (face.shades) soldier.wear(shades(), 'MNose', new THREE.Vector3(0, 0.032, -0.012))
       body.scale.multiplyScalar(face.tall)
       bounded(body)
       return soldier
@@ -361,6 +363,7 @@ export class Person {
   veil(on: boolean) {
     for (const material of [this.head, this.hair]) if (material) material.colorWrite = material.depthWrite = !on
     for (const extra of this.extras) extra.visible = !on
+    if (this.tresses) this.tresses.visible = !on
     armsOnly.value = Number(on)
   }
 
@@ -374,15 +377,17 @@ export class Person {
     this.cloth!.map = fashioned(this.plain!, outfit)
     for (const extra of this.extras) extra.removeFromParent()
     this.extras = []
+    cap(Boolean(outfit.cap))
     if (outfit.cap) this.extras.push(ballcap(outfit.cap))
     if (outfit.cap) this.wear(this.extras[0], 'Head', new THREE.Vector3(0, 0.138, 0.008))
     if (outfit.shades) {
       const pair = shades()
-      this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, 0.006))
+      this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
       this.extras.push(pair)
     }
   }
 
+  private tresses: THREE.Mesh | null = null
   private plain: THREE.Texture | null = null
   private jacket: THREE.MeshStandardMaterial | null = null
   private sleeves: THREE.MeshStandardMaterial | null = null
@@ -415,6 +420,7 @@ export class Person {
     mesh.geometry = without(mesh.geometry, covered)
     if (pair) mesh.geometry = snug(mesh.geometry, mesh.bindMatrix)
     if (!(await this.handed(mesh))) mesh.geometry = refine(mesh)
+    await this.haired(mesh)
     await breathe()
     for (const { geometry, skeleton } of [mesh, jacket]) limbs(geometry, skeleton)
     await breathe()
@@ -445,6 +451,18 @@ export class Person {
       console.warn('sleeves', error)
       return false
     }
+  }
+
+  private async haired(mesh: THREE.SkinnedMesh) {
+    const pair = (await wardrobe()).get('hair')
+    if (!pair) return
+    const materials = mesh.material as THREE.Material[]
+    mesh.geometry = without(mesh.geometry, shorn(mesh, materials.indexOf(this.hair!), materials.indexOf(this.head!)))
+    this.tresses = tressed(pair)
+    grown.value = 1
+    const bone = this.bone('Head') as THREE.Bone
+    mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)].decompose(this.tresses.position, this.tresses.quaternion, this.tresses.scale)
+    bone.add(this.tresses)
   }
 
   private async handed(mesh: THREE.SkinnedMesh) {
