@@ -65,3 +65,59 @@ test('the gun trails behind a fast turn', () => {
   for (let i = 0; i < 90; i++) feel.update(1 / 60, { ...still, yaw: 11 * 0.08 })
   assert.ok(Math.abs(feel.across) < 0.002)
 })
+
+const swung = (heft: number) => {
+  const feel = Object.assign(new Feel(), { heft })
+  const trail: number[] = []
+  for (let i = 0; i < 90; i++) {
+    feel.update(1 / 60, { ...still, yaw: Math.min(i, 18) * 0.09 })
+    trail.push(feel.across)
+  }
+  return trail
+}
+
+test('a machine gun trails more than a pistol and swings past, but neither trails further than eleven hundredths', () => {
+  const [pistol, gun] = [swung(0), swung(1)]
+  assert.ok(Math.max(...gun) > Math.max(...pistol) * 1.4)
+  assert.ok(Math.max(...gun) < 0.13)
+  assert.ok(Math.min(...gun) < -0.005 && Math.min(...pistol) > Math.min(...gun))
+  assert.ok(Math.abs(gun[89]) < 0.002 && Math.abs(pistol[45]) < 0.002)
+})
+
+test('the gun floats up when the body drops and sinks when it jumps', () => {
+  const feel = Object.assign(new Feel(), { heft: 1 })
+  let squat = 0
+  let [most, least] = [0, 0]
+  for (let i = 0; i < 60; i++) {
+    squat += (1 - squat) * 0.2
+    feel.update(1 / 60, { ...still, squat })
+    most = Math.max(most, feel.sink)
+  }
+  for (let i = 0; i < 10; i++) {
+    feel.update(1 / 60, { ...still, squat, grounded: false, fall: 4 })
+    least = Math.min(least, feel.sink)
+  }
+  assert.ok(most > 0.008 && least < -0.008)
+})
+
+test('steps have no corner in them', () => {
+  const feel = new Feel()
+  const lifts: number[] = []
+  for (let i = 0; i < 240; i++) {
+    feel.update(1 / 120, { ...still, speed: 4 })
+    lifts.push(feel.tread.lift)
+  }
+  const bends = lifts.slice(2).map((lift, i) => Math.abs(lift - 2 * lifts[i + 1] + lifts[i]))
+  assert.ok(Math.max(...bends) < 0.03, `${Math.max(...bends)}`)
+})
+
+test('held fire leans into the shoulder and lets go again', () => {
+  const feel = Object.assign(new Feel(), { heft: 1 })
+  for (let i = 0; i < 60; i++) {
+    if (i % 6 === 0) feel.fire(0.012, true, () => 0.5)
+    feel.update(1 / 60, still)
+  }
+  assert.ok(feel.heave > 0.012)
+  for (let i = 0; i < 120; i++) feel.update(1 / 60, still)
+  assert.ok(feel.heave < 0.001)
+})

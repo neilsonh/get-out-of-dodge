@@ -828,6 +828,16 @@ export class Person {
   }
 
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
+
+  private unbent(bone: THREE.Object3D) {
+    const known = this.fingers.get(bone)
+    if (known) return known
+    const idle = this.clips[0].tracks.find(({ name }) => name === `${bone.name}.quaternion`)
+    const rest = idle ? new THREE.Quaternion().fromArray(idle.values) : bone.quaternion.clone()
+    this.fingers.set(bone, rest)
+    return rest
+  }
+
   private settled = new Map<THREE.Object3D, THREE.Quaternion>()
   private gripped = new Map<THREE.Object3D, THREE.Quaternion>()
 
@@ -882,8 +892,7 @@ export class Person {
     for (const finger of [1, 2, 3, 4]) {
       for (const joint of ['', '1', '2']) {
         const bone = this.bone(`${side}Finger${finger}${joint}`)
-        if (!this.fingers.has(bone)) this.fingers.set(bone, bone.quaternion.clone())
-        bone.quaternion.copy(this.fingers.get(bone)!).multiply(turned.setFromAxisAngle(goal.set(0, 0, 1), ((finger === 1 ? index : amount) + fan * (finger - 2)) * (joint ? 1 : 0.7)))
+        bone.quaternion.copy(this.unbent(bone)).multiply(turned.setFromAxisAngle(goal.set(0, 0, 1), ((finger === 1 ? index : amount) + fan * (finger - 2)) * (joint ? 1 : 0.7)))
       }
     }
   }
@@ -914,8 +923,7 @@ export class Person {
   wrap(side: 'L' | 'R', body: { matrixWorld: THREE.Matrix4 }, held: Hold, settled: boolean) {
     const chain = (finger: number) => ['', '1', '2'].map((joint) => {
       const bone = this.bone(`${side}Finger${finger}${joint}`)
-      if (!this.fingers.has(bone)) this.fingers.set(bone, bone.quaternion.clone())
-      return { bone, rest: this.fingers.get(bone)! }
+      return { bone, rest: this.unbent(bone) }
     })
     wrap(this.bone(`${side}Hand`), [1, 2, 3, 4].map(chain), chain(0), body, held, settled, side === 'R' ? this.squeeze : 1)
   }

@@ -330,7 +330,7 @@ export class Player {
     this.position.x = Math.min(this.limit, Math.max(-this.limit, this.position.x))
     this.position.z = Math.min(this.limit, Math.max(-this.limit, this.position.z))
     const floor = this.ground.floor(this.position.x, this.position.z)
-    const grounded = this.position.y <= floor + 0.35 && this.lift <= 0
+    const grounded = this.position.y <= floor + (this.dropping ? 0.01 : 0.35) && this.lift <= 0
     if (grounded) {
       this.position.y = floor
       this.lift = this.leaping ? 8 : 0
@@ -338,7 +338,7 @@ export class Player {
     this.position.y = Math.max(floor, this.position.y + this.lift * delta)
     const pace = amount ? speed : stepping ? 1 : 0
     this.stride(pace, delta, grounded)
-    this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift })
+    this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift, squat: this.squat })
     this.person.update(delta, !amount ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', amount ? Math.max(rush, speed * 0.25) * (grounded ? 1 : 0.35) : undefined)
     this.hold += (Number(locked && this.armed) - this.hold) * Math.min(1, delta * 14)
     this.held += (this.hold - this.held) * Math.min(1, delta * 15)
@@ -434,7 +434,7 @@ export class Player {
     const ease = this.eyes * this.eyes * (3 - 2 * this.eyes)
     const mix = (from: number, to: number) => from + (to - from) * ease
     const { stride, pace, dip } = this.feel
-    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 + dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
+    const [ex, ey, ez] = [this.position.x - Math.sin(this.yaw) * EYE, this.position.y + 1.63 - this.squat * 0.62 - dip * 0.6 + stride.lift * Math.min(0.022, pace * 0.0035) * (1 - this.zoom * 0.8), this.position.z - Math.cos(this.yaw) * EYE]
     camera.position.set(mix(x, ex), mix(y, ey), mix(z, ez))
     const { position: at } = camera
     camera.lookAt(at.x - Math.sin(this.yaw) * flat, at.y - Math.sin(pitch), at.z - Math.cos(this.yaw) * flat)

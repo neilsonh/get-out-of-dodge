@@ -129,6 +129,8 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
 
+export const delved = (share: number) => smooth(Math.max(0, 1 - Math.abs(share - 0.28) / 0.08))
+
 export function between<T>(track: Track<T>, at: number): { from: T; to: T; share: number; raw: number } {
   const next = track.findIndex(([time]) => time > at)
   if (next === 0) return { from: track[0][1], to: track[0][1], share: 0, raw: 0 }
