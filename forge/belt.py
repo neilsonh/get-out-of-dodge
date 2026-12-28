@@ -17,6 +17,10 @@ BONES = ('Pelvis', 'LThigh', 'RThigh', 'Spine')
 WIDE, TALL = 512, 256
 RING, STRAP, POUCH, INNER, METAL = (0.01, 0.2), (0.22, 0.33), (0.35, 0.86), (0.88, 0.93), (0.95, 0.99)
 HIGH, LOW, HUNG = 83.6, 67.0, 81.5
+SHAPE = (
+    (0.6, -2.6, 7.6, 2.6), (1.6, -3.8, 7.8, 2.8), (2.7, -4.3, 7.9, 2.85), (4.2, -4.6, 7.9, 2.9), (6, -5.1, 7.9, 2.85), (8.2, -5.8, 7.9, 2.6), (10.2, -6.1, 7.9, 2.35),
+    (12.2, -5.8, 7.9, 2.3), (14, -3.9, 8, 2.25), (16.2, -1.2, 8, 2.2), (19, 0.1, 8.05, 2.15), (22.4, 0.7, 8.05, 2.05), (23, 0.8, 7.95, 1.95),
+)
 LEATHER, BRASS = np.array([0.085, 0.045, 0.024]), np.array([0.62, 0.52, 0.32])
 
 
@@ -116,12 +120,12 @@ def main():
     ahead = unit(np.array([0, -1.0, 0.05]) - down * (np.array([0, -1.0, 0.05]) @ down))
     across = np.cross(ahead, down)
     frame = np.stack([across, ahead, down])
-    origin = np.array([side[0] - 3.1, -1.0, HUNG]) + ahead * -3.6
+    origin = np.array([side[0] - 3.3, -1.0, HUNG]) + ahead * -3.6
     rows = []
     turn = np.arange(28) / 28 * 2 * np.pi
     corner = lambda value: np.sign(value) * np.abs(value) ** 0.62
-    for z, low, high, half in ((-0.8, 0.9, 7.2, 2.2), (0.3, -1.2, 7.4, 2.35), (1.8, -3.0, 7.5, 2.55), (3.6, -3.4, 7.5, 2.65), (5.4, -2.8, 7.5, 2.6), (7.2, -0.8, 7.4, 2.4), (9.0, 0.7, 7.3, 2.1), (12, 1.2, 7.2, 1.9), (15.5, 1.5, 7.1, 1.8), (18.6, 1.8, 7.0, 1.7), (19.2, 1.9, 6.9, 1.6)):
-        tilt = 1.0 * smoothstep(3, -1, z)
+    for z, low, high, half in SHAPE:
+        tilt = -1.6 * smoothstep(3, -1, z)
         loop = np.stack([half * corner(np.cos(turn)), (low + high) / 2 + (high - low) / 2 * corner(np.sin(turn)), z + tilt * np.sin(turn)], 1)
         rows.append(origin + loop @ frame)
     rows = np.array(rows)
