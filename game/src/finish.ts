@@ -35,7 +35,8 @@ void main() {
   }
   float tight = 0.0;
   if (z < 7.0) {
-    float close = 0.035 + z * 0.008;
+    float beside = smoothstep(1.4, 0.6, z);
+    float close = mix(0.035 + z * 0.008, 0.02, beside);
     for (int i = 0; i < 10; i++) {
       float part = (float(i) + 0.5) / 10.0;
       float angle = turn + 1.7 + float(i) * 2.3999632;
@@ -44,9 +45,9 @@ void main() {
       float span = length(gap);
       tight += max(0.0, dot(normal, gap) / (span + 0.0004) - 0.2) * smoothstep(close * 1.8, close * 0.4, span);
     }
-    tight *= smoothstep(7.0, 4.0, z);
+    tight *= smoothstep(7.0, 4.0, z) * (1.0 + beside * 0.7);
   }
-  float open = clamp(1.0 - shut * 0.26, 0.0, 1.0) * clamp(1.0 - tight * 0.24, 0.25, 1.0);
+  float open = clamp(1.0 - shut * 0.26, 0.0, 1.0) * clamp(1.0 - tight * 0.24, 0.12, 1.0);
   gl_FragColor = vec4(mix(open, 1.0, smoothstep(70.0, 160.0, z)));
 }`
 
@@ -94,7 +95,7 @@ void main() {
   }
   float open = weight > 0.0 ? sum / weight : 1.0;
   float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color *= mix(1.0, open, strength * mix(1.0, 0.6, smoothstep(0.3, 1.2, light)));
+  color *= mix(1.0, open, strength * mix(1.0, mix(0.85, 0.6, smoothstep(0.6, 1.4, z)), smoothstep(0.3, 1.2, light)));
   color += texture2D(bloom, vUv).rgb * haze;
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>

@@ -9,6 +9,7 @@ import { armsOnly, enliven } from './flesh'
 import { breathe } from './breath'
 import { fabric, sewn, tailor, without } from './jacket'
 import { wrap, type Hold } from './fingers'
+import { refine } from './hands'
 import { articulate, flex } from './joints'
 import { smooth } from './smooth'
 import type { Swing } from './swing'
@@ -390,6 +391,8 @@ export class Person {
     this.bare = mesh.geometry
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
+    mesh.geometry = refine(mesh)
+    await breathe()
     for (const { geometry } of [mesh, jacket]) limbs(geometry, mesh.skeleton)
     await breathe()
     this.plain = this.cloth!.map
@@ -770,7 +773,7 @@ export class Person {
     }, SHARP)
     looks.body.normalMap = smoothed
     person.details = { body: bodyDetail, head: headDetail }
-    enliven(looks.body, { detail: person.details.body, close: true, face: false })
+    enliven(looks.body, { detail: person.details.body, close: true, face: false, hands: true })
     enliven(looks.head, { detail: headDetail, close: true, face: true })
     person.cloth = looks.body
     person.hair = looks.opacity

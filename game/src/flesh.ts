@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { closeup } from './closeup'
+import { pelt, RELIEF } from './grain'
 
 const SPECKS = Array.from({ length: 14 }, (_, i) => {
   const angle = i * 2.3999632
@@ -81,16 +82,62 @@ export interface Life {
   detail: THREE.Texture
   close: boolean
   face: boolean
+  hands?: boolean
 }
 
 const EASE = 1.4 / 499
 
 export const armsOnly = { value: 0 }
+const pores = { value: null as THREE.Texture | null }
 
-export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { detail, close, face }: Life) {
+const HANDS = `
+varying vec3 vSide, vPalm, vNail;
+varying vec4 vFinger;
+uniform sampler2D poreMap;
+${RELIEF}
+float bump(float x, float wide) { return exp(-x * x / (wide * wide)); }
+vec4 around(vec3 at, float size) {
+  vec3 share = pow(abs(normalize(vSide)), vec3(5.0));
+  share /= share.x + share.y + share.z;
+  return texture2D(poreMap, at.zy * size) * share.x + texture2D(poreMap, at.xz * size) * share.y + texture2D(poreMap, at.xy * size + 0.4) * share.z;
+}
+float plate(vec3 nail) {
+  vec2 half_ = vec2(0.62, 0.56);
+  vec2 off = abs(vec2(nail.x - vFinger.z + 0.62, nail.z)) - half_ + 0.34;
+  return length(max(off, 0.0)) - 0.34 + step(-0.05, nail.y) * 4.0;
+}
+float folds(vec3 nail, float back, float wander) {
+  float x = nail.x + wander * 0.09, middle = -vFinger.x, sum = 0.0;
+  float knit = smoothstep(0.95, 0.35, abs(nail.z)) * back;
+  sum += (bump(x + 0.17, 0.035) + bump(x, 0.045) + bump(x - 0.15, 0.03) * 0.8) * knit * 0.7;
+  x = nail.x + wander * 0.16;
+  sum += (bump(x - middle + 0.42, 0.04) * 0.6 + bump(x - middle + 0.2, 0.05) + bump(x - middle, 0.055) + bump(x - middle - 0.2, 0.05) + bump(x - middle - 0.4, 0.04) * 0.6) * knit;
+  float front = 1.0 - back;
+  sum += (bump(nail.x + 0.05, 0.05) + bump(nail.x - middle + 0.12, 0.05) + bump(nail.x - middle - 0.13, 0.045) * 0.7) * front * 0.9;
+  return sum;
+}
+float veins(vec3 palm, float back) {
+  float net = texture2D(poreMap, palm.xz * vec2(0.045, 0.075) + 0.13).a;
+  return smoothstep(0.075, 0.0, abs(net - 0.5)) * back * smoothstep(9.5, 7.0, palm.x);
+}
+float skinned(vec3 palm, vec3 nail) {
+  float back = smoothstep(0.1, -0.6, vSide.y), digit = smoothstep(0.35, 0.8, abs(vFinger.w));
+  float hard = smoothstep(0.03, -0.03, plate(nail)) * digit;
+  vec4 fine = around(palm, 0.42);
+  float high = fine.r * 0.00006 - fine.b * 0.00006 * back;
+  high -= folds(nail, back, fine.g - 0.5) * 0.00042 * digit;
+  high += veins(palm, back) * 0.0005 * (1.0 - digit);
+  high += around(palm, 0.13).r * 0.00012 * (1.0 - digit * 0.6);
+  high = mix(high, 0.00025, hard);
+  return high - bump(plate(nail) - 0.02, 0.045) * 0.00045 * digit;
+}
+`
+
+export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { detail, close, face, hands = false }: Life) {
   const parted = close && !face
+  if (hands) pores.value ??= pelt()
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, closeup, { detailMap: { value: detail }, closeOn: { value: close ? 1 : 0 }, armsOnly })
+    Object.assign(shader.uniforms, closeup, { detailMap: { value: detail }, closeOn: { value: close ? 1 : 0 }, armsOnly, poreMap: pores })
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vStrand;\nvarying vec4 vClose;\nvarying vec3 vRound;\nuniform mat4 closeMatrix;\nvoid main() {')
       .replace(
@@ -132,11 +179,53 @@ export function enliven<T extends THREE.MeshStandardMaterial>(material: T, { det
         material.specularColorBlended *= mix(1.0, 0.7, fleshy);`,
       )
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 1.0 - hairy * 0.72 - fleshy * 0.35 - woven * 0.4;')
+    if (hands) {
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec3 side, palm, nail;\nattribute vec4 finger;\nvarying vec3 vSide, vPalm, vNail;\nvarying vec4 vFinger;\nvoid main() {\nvSide = side;\nvPalm = palm;\nvNail = nail;\nvFinger = finger;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `${HANDS}\nvoid main() {`)
+        .replace(
+          'vec3 kind = texture2D(detailMap, vMapUv).rgb;',
+          `vec3 kind = texture2D(detailMap, vMapUv).rgb;
+          bool handed = vFinger.z > 1.0;
+          if (handed) {
+            float back = smoothstep(0.1, -0.6, vSide.y), digit = smoothstep(0.35, 0.8, abs(vFinger.w));
+            vec4 fine = around(vPalm, 0.42), blotch = around(vPalm, 0.11);
+            float fold = folds(vNail, back, fine.g - 0.5) * digit;
+            float knuckle = max(bump(vNail.x + vFinger.x, 0.55), max(bump(vNail.x, 0.35) * 0.7, bump(vNail.x + vFinger.x + vFinger.y, 0.8) * 0.8)) * back;
+            float tip = smoothstep(0.6, 2.2, vNail.x) * digit;
+            float shell = plate(vNail), hard = smoothstep(0.03, -0.03, shell) * digit;
+            vec3 tone = diffuseColor.rgb;
+            tone *= mix(vec3(1.0), mix(vec3(0.93, 0.98, 1.04), vec3(1.07, 0.92, 0.86), blotch.g), 0.8);
+            tone *= mix(vec3(1.0), vec3(1.05, 0.8, 0.74), clamp(knuckle * 0.6 + tip * 0.55, 0.0, 1.0));
+            tone *= mix(vec3(1.0, 0.95, 0.94), vec3(0.95, 0.94, 0.92), back);
+            tone *= 1.0 - (1.0 - fine.r) * 0.1;
+            tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.14);
+            tone *= mix(vec3(1.0), vec3(0.72, 0.5, 0.42), clamp(fold * 0.42, 0.0, 0.7));
+            tone *= mix(vec3(1.0), vec3(0.88, 0.97, 1.02), veins(vPalm, back) * 0.6 * (1.0 - digit));
+            tone *= 1.0 - smoothstep(0.55, 0.9, fine.b) * smoothstep(0.6, 0.9, blotch.b) * 0.35;
+            float moon = smoothstep(0.42, 0.34, length(vec2(vNail.x - vFinger.z + 1.32, vNail.z * 0.8)));
+            float edge = smoothstep(-0.1, -0.06, vNail.x - vFinger.z);
+            vec3 horn = mix(mix(vec3(0.68, 0.38, 0.3), vec3(0.74, 0.5, 0.42), moon * 0.8), vec3(0.74, 0.62, 0.5), edge) * (0.98 + 0.02 * sin(vNail.z * 40.0 + blotch.g * 6.0));
+            tone = mix(tone, horn, hard * 0.85);
+            tone *= mix(vec3(1.0), vec3(0.55, 0.36, 0.3), bump(shell - 0.02, 0.05) * digit * 0.5);
+            diffuseColor.rgb = tone;
+            kind.r = mix(clamp(kind.r + (0.5 - fine.r) * 0.12 + (blotch.g - 0.5) * 0.14 - tip * 0.05, 0.25, 1.0), 0.3, hard);
+          }`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          if (handed) {
+            float base = skinned(vPalm, vNail);
+            normal = lifted(normal, -vViewPosition, vec2(skinned(vPalm + dFdx(vPalm), vNail + dFdx(vNail)), skinned(vPalm + dFdy(vPalm), vNail + dFdy(vNail))) - base);
+          }`,
+        )
+    }
     if (parted) {
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float arm;\nvarying float vArm;\nvoid main() {\nvArm = arm;')
       shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vArm;\nuniform float armsOnly;\nvoid main() {\nif (armsOnly > 0.5 && vArm < 0.55) discard;')
     }
   }
-  material.customProgramCacheKey = () => `alive-${close}-${face}`
+  material.customProgramCacheKey = () => `alive-${close}-${face}-${hands}`
   return material
 }
