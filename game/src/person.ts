@@ -861,6 +861,14 @@ export class Person {
     }
   }
 
+  flick(side: 'L' | 'R', share: number) {
+    for (const joint of ['', '1', '2']) {
+      const bone = this.bone(`${side}Finger0${joint}`)
+      const rest = this.fingers.get(bone)
+      if (rest) bone.quaternion.slerp(rest, share)
+    }
+  }
+
   sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number, steer = 0) {
     const axle = new THREE.Vector3(0, 0.408, 0.913)
     const round = (from: THREE.Vector3, share = 1) => from.applyAxisAngle(axle, -steer * share)

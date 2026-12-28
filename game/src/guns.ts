@@ -258,11 +258,11 @@ export function modelThrown(kind: Thrown) {
   dress()
   const upright = (meshes: THREE.Mesh[]) => meshes.map((mesh) => (mesh.geometry.rotateX(-Math.PI / 2), mesh))
   const spoon = strap(LEVER, 2, 13, STEEL)
-  const ring = hoop(-1.2, 1.2, 13, 10.6, STEEL, 48, -22)
-  if (kind === 'strike') return weld([...upright([rod(-62, 50, 0, 26, GREEN), rod(20, 40, 0, 26.6, RED), rod(-70, -62, 0, 27.5, PARK), rod(50, 58, 0, 27.5, PARK), rod(58, 68, 0, 10, STEEL)]), spoon, ring])
+  const ring = Object.assign(weld([hoop(-1.4, 1.4, 14, 11, STEEL, 48, -24), rod(-1.6, 1.6, 48, 4.4, STEEL, -11), pin(48, 0, 1.6, 30, STEEL, 4)]), { name: 'ring' })
+  if (kind === 'strike') return weld([...upright([rod(-62, 50, 0, 26, GREEN), rod(20, 40, 0, 26.6, RED), rod(-70, -62, 0, 27.5, PARK), rod(50, 58, 0, 27.5, PARK), rod(58, 68, 0, 10, STEEL)]), spoon]).add(ring)
   if (kind === 'flash') {
     const holes = Array.from({ length: 18 }, (_, i) => { const angle = (i / 6) * Math.PI * 2; const hole = pin(-26 + Math.floor(i / 6) * 26, 0, 5, 2.6, HOLE, 21); hole.rotation.y = angle; return hole })
-    return weld([...upright([rod(-50, 44, 0, 22, DARK), lathe([[-60, 25], [-58, 27], [-48, 27], [-46, 25]], PARK, { sides: 6 }), lathe([[40, 25], [42, 27], [52, 27], [54, 25]], PARK, { sides: 6 }), rod(52, 62, 0, 9, STEEL)]), ...holes, spoon, ring])
+    return weld([...upright([rod(-50, 44, 0, 22, DARK), lathe([[-60, 25], [-58, 27], [-48, 27], [-46, 25]], PARK, { sides: 6 }), lathe([[40, 25], [42, 27], [52, 27], [54, 25]], PARK, { sides: 6 }), rod(52, 62, 0, 9, STEEL)]), ...holes, spoon]).add(ring)
   }
   const rows: [y: number, out: number, lean: number][] = [[-33, 22, -0.66], [-20, 28.4, -0.32], [-6, 31, -0.06], [8, 30.2, 0.18], [21, 25.6, 0.48], [31, 18.6, 0.8]]
   const blocks = rows.flatMap(([y, out, lean]) => Array.from({ length: 8 }, (_, i) => {
@@ -271,5 +271,5 @@ export function modelThrown(kind: Thrown) {
     block.rotation.set(-lean, angle, 0, 'YXZ')
     return block
   }))
-  return weld([...upright([lathe([[-40, 12], [-36, 20], [-20, 28], [-4, 30.4], [12, 29], [28, 21], [40, 12]], PARK, { sides: 32 }), rod(36, 56, 0, 11, STEEL), hoop(39, 43, 12.4, 9, OLIVE)]), ...blocks, spoon, ring])
+  return weld([...upright([lathe([[-40, 12], [-36, 20], [-20, 28], [-4, 30.4], [12, 29], [28, 21], [40, 12]], PARK, { sides: 32 }), rod(36, 56, 0, 11, STEEL), hoop(39, 43, 12.4, 9, OLIVE)]), ...blocks, spoon]).add(ring)
 }

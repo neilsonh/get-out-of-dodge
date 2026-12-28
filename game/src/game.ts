@@ -198,6 +198,8 @@ const FROM_STATION = 0.4
 const BESIDE = 3
 const THROW = 0.95
 const PIN = 0.2
+const HOOKED = 0.07
+const TWIST = 0.55
 const RELEASE = 0.58
 const LETTING = 0.05
 const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, left: number, up: number]][] = [
@@ -589,12 +591,28 @@ export class Game {
     this.primed = null
     this.throwing = THROW
     this.gripped = kind
+    for (const item of Object.values(this.hand)) item.getObjectByName('ring')!.visible = true
     this.stow()
     this.world.player.face()
   }
 
   private get flinger() {
     return this.pockets.held === 'bow' && this.swing <= 0 ? 'R' : 'L'
+  }
+
+  private unpin() {
+    sounds.pin()
+    const ring = this.gripped && this.gripped !== 'nuke' ? this.hand[this.gripped].getObjectByName('ring') : null
+    if (!ring?.visible) return
+    const { ahead, left } = this.world.person.chest()
+    this.effects.discard(ring, left.multiplyScalar(this.flinger === 'L' ? 0.9 : -0.9).addScaledVector(ahead, 0.5).setY(1.7), 'pistol')
+    ring.visible = false
+  }
+
+  private get plucked() {
+    const now = THROW - this.throwing
+    const ease = (part: number) => part * part * (3 - 2 * part)
+    return this.throwing <= 0 ? 0 : now < PIN ? ease(Math.max(0, Math.min(1, (now - HOOKED) / (PIN - HOOKED)))) : 1 - ease(Math.min(1, (now - PIN) / 0.1))
   }
 
   private release(kind: Thrown) {
@@ -1394,7 +1412,7 @@ export class Game {
     this.stick(delta)
     const before = THROW - this.throwing
     this.throwing = Math.max(0, this.throwing - delta)
-    if (this.throwing > 0 && before < PIN && THROW - this.throwing >= PIN) sounds.pin()
+    if (this.throwing > 0 && before < PIN && THROW - this.throwing >= PIN) this.unpin()
     if (this.gripped && THROW - this.throwing >= RELEASE) this.release(this.gripped)
     this.since += delta
     this.notice.left -= delta
@@ -2618,13 +2636,14 @@ export class Game {
     const cocked = Math.max(0, 1 - Math.abs(now - 0.46) / 0.16)
     const along = ahead.clone().multiplyScalar(0.75 - cocked * 0.6).addScaledVector(up, 0.55 + cocked * 0.5).addScaledVector(left, -0.45 * out).normalize()
     const across = up.clone().addScaledVector(ahead, -0.5 - cocked)
-    across.addScaledVector(along, -across.dot(along)).normalize()
+    across.addScaledVector(along, -across.dot(along)).normalize().applyAxisAngle(along, out * TWIST * this.plucked)
     return { at, along, across, share: ease(Math.min(1, now / 0.18)) * ease(Math.min(1, this.throwing / 0.2)) }
   }
 
   private clutch(person: Person) {
     const gone = THROW - this.throwing - RELEASE
     if (this.throwing > 0 && gone > -LETTING) person.open(this.flinger, Math.min(1, (gone + LETTING) / (LETTING * 2), this.throwing / 0.2), 0.12)
+    if (this.gripped) person.flick(this.flinger, this.plucked)
     for (const [kind, item] of Object.entries(this.hand)) {
       item.visible = kind === this.gripped
       if (!item.visible) continue
