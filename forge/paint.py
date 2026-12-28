@@ -96,12 +96,13 @@ class Paint:
     def picture(self, image, low, high, side):
         x, y, z = self.split(self.spot)
         join = self.nodes.new('ShaderNodeCombineXYZ')
-        self.join(self.math('DIVIDE', self.math('SUBTRACT', x, low[0] * MM), (high[0] - low[0]) * MM), join.inputs[0])
-        self.join(self.math('DIVIDE', self.math('SUBTRACT', z, low[1] * MM), (high[1] - low[1]) * MM), join.inputs[1])
+        across, over = (x, z) if side else (self.times(y, -1.0), x)
+        self.join(self.math('DIVIDE', self.math('SUBTRACT', across, low[0] * MM), (high[0] - low[0]) * MM), join.inputs[0])
+        self.join(self.math('DIVIDE', self.math('SUBTRACT', over, low[1] * MM), (high[1] - low[1]) * MM), join.inputs[1])
         node = self.nodes.new('ShaderNodeTexImage')
         node.image, node.extension = image, 'CLIP'
         self.join(join.outputs[0], node.inputs[0])
-        turned = self.math('GREATER_THAN', self.times(self.split(self.facing)[1], side), 0.7)
+        turned = self.math('GREATER_THAN', self.times(self.split(self.facing)[1], side) if side else self.split(self.facing)[2], 0.7)
         return self.times(self.split(node.outputs[0])[0], turned)
 
     def finish(self, color, rough, metal, height, deep=0.05, soft=0.5):
@@ -257,7 +258,7 @@ def etched(name, lines, low, high, side, fine=14):
         spots = np.array([vert.co[:2] for vert in mesh.vertices], np.float32)
         if not len(spots):
             continue
-        spots[:, 0] *= -side
+        spots[:, 0] *= -side or 1
         spots = (spots + np.array([x - low[0], z - low[1]])) * fine
         for corners in mesh.loop_triangles:
             a, b, c = (spots[i] for i in corners.vertices)
