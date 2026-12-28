@@ -62,9 +62,13 @@ import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
 import { hush, KEYS, LANDING, swoop } from './arrive'
 import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots, type PaintSheet, type Point, type Shape, type Street, type StreetObject, type WallPhoto } from './town'
+import { seeded } from './tally'
 import { bestStreet, seen, streets } from './view'
 
 const query = new URLSearchParams(location.search)
+const speed = query.has('speed')
+const bench = speed || query.has('bench')
+if (speed) Math.random = seeded(1)
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = element<HTMLCanvasElement>('view')
 const name = query.get('town') ?? 'sonora'
@@ -142,6 +146,7 @@ const earth = addTerrain(town, data, ground, photo, cover, tint, materials)
 if (laid) ground.raised = raised([laid.walks, laid.medians, laid.lawns], data.size)
 addRoads(town, data, ground, roads, materials, laid, earth, lots)
 await loaded(0.48)
+performance.mark('ground')
 const updateTrees = addTrees(town, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
 const { cars, update: updateCars } = addCars(town, parkingSpots(data, roads, lots), ground)
 await loaded(0.5)
@@ -156,8 +161,10 @@ const colors = new Map(data.buildings.flatMap((building, number): [string, strin
   return color ? [[building.id, color]] : []
 }))
 await loaded(0.53)
+performance.mark('streets')
 const { glow, detail, hang, recolor } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
 await loaded(0.57)
+performance.mark('buildings')
 const faraway = new Faraway(renderer, (mesh) => {
   photoWalls.added(mesh)
   town.add(mesh)
@@ -195,6 +202,7 @@ player.yaw = query.has('yaw') ? Number(query.get('yaw')) : bestStreet(Math.atan2
 player.body.rotation.y = player.yaw + Math.PI
 
 await loaded(0.61)
+performance.mark('shops')
 const under = surfaces({ size: data.size, side: cover?.image.width ?? 0, pixels: cover && pixelsOf(cover.image), paved: laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => false, lawn: pavement([laid?.lawns], data.size), road: (x, z) => roads.covers(x, z, 0) })
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
@@ -237,7 +245,7 @@ game.onOutfit = () => {
   seated = riding(person, undefined, true)
 }
 storefronts.added = (body) => lamplight.reach(body)
-element('hud').hidden = !query.has('bench')
+element('hud').hidden = !bench
 
 let night = pack?.night ?? (query.has('night') || settings.night)
 const menu = element<HTMLDialogElement>('start')
@@ -273,7 +281,7 @@ addEventListener('padchange', listKeys)
 listKeys()
 
 const pause = element<HTMLDialogElement>('pause')
-let ready = query.has('bench') || eye !== null
+let ready = bench || eye !== null
 let away = false
 const held = () => !ready || menu.open || pause.open || landing < 1 || away
 const rest = () => {
@@ -282,7 +290,7 @@ const rest = () => {
   game.drop()
 }
 const hold = () => {
-  if (held() || eye || query.has('bench') || game.stopped) return
+  if (held() || eye || bench || game.stopped) return
   leaving(false)
   rest()
   document.exitPointerLock()
@@ -325,7 +333,7 @@ document.addEventListener('pointerlockchange', () => {
   }, RECLAIM)
 })
 addEventListener('blur', () => {
-  if (held() || eye || query.has('bench') || game.stopped) return
+  if (held() || eye || bench || game.stopped) return
   rest()
   away = true
 })
@@ -423,7 +431,7 @@ resize()
 const named = data.roads.filter((road) => road.name)
 const street = element('street')
 const stats = element('stats')
-stats.hidden = !query.has('bench')
+stats.hidden = !bench
 let frames = 0
 let since = performance.now()
 let last = since
@@ -453,7 +461,7 @@ function report(now: number) {
   since = now
 }
 
-renderer.setAnimationLoop((now) => {
+const tick = (now: number) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
   last = now
@@ -490,7 +498,8 @@ renderer.setAnimationLoop((now) => {
   look.render(player.position)
   frames++
   if (now - since > 400) report(now)
-})
+}
+renderer.setAnimationLoop(tick)
 signs.update(player.position.x, player.position.z)
 updateTrees(player.position.x, player.position.z)
 updateCars(player.position.x, player.position.z)
@@ -503,6 +512,7 @@ for (let i = 0; i <= game.pockets.guns.length; i++) {
   game.arm()
 }
 await loaded(0.73)
+performance.mark('game')
 await photoWalls.fill((share) => fill(0.73 + share * 0.04))
 const sheets = pictures(scene)
 for (const [i, sheet] of sheets.entries()) {
@@ -511,6 +521,7 @@ for (const [i, sheet] of sheets.entries()) {
   await breathe()
 }
 await loaded(0.9)
+performance.mark('pictures')
 const rides = DESIGNED.map((_, design) => carBody(design, PAINTS[0]))
 rides[0].seat(seated)
 const samples = new THREE.Group().add(...swatches(), ...game.effects.samples())
@@ -526,11 +537,12 @@ look.closeup.casters = look.closeup.casters.filter((one) => one !== worn)
 lighten()
 warmed = true
 await loaded(1)
+performance.mark('shaders')
 element('loading').hidden = true
-if (!eye && !query.has('bench')) menu.showModal()
+if (!eye && !bench) menu.showModal()
 ready = true
 performance.mark('ready')
-if (!eye && !drawn && (!query.has('bench') || query.has('paint'))) {
+if (!eye && !drawn && (!bench || query.has('paint'))) {
   roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
     for (const [building, { color }] of Object.entries(tones)) {
       const known = wallColor(data.buildings[Number(building)], color)
@@ -553,4 +565,9 @@ if (query.has('bench')) {
   const each = (performance.now() - from) / 30
   const { triangles, calls } = renderer.info.render
   document.title = `bench ${each.toFixed(1)} ms, ${triangles} triangles, ${calls} calls, ${renderer.domElement.width}x${renderer.domElement.height}`
+}
+if (speed) {
+  const { measure } = await import('./speed')
+  renderer.setAnimationLoop(null)
+  await measure({ town: name, renderer, game, player, look, supply, shops, walks, ways: net.ways, tick })
 }

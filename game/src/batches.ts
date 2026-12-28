@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-const MOST = 14000
+const MOST = 7000
 
 export function* fused(parts: THREE.Mesh[], fuse: (some: THREE.Mesh[]) => THREE.Group, most = MOST): Generator<void, THREE.Group> {
   const pieces = new Map<THREE.Material, THREE.Mesh[]>()

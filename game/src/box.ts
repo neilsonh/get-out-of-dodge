@@ -16,7 +16,7 @@ const SENSED = 40
 const NEARBY = 60
 const STREET = 11
 const [WIDE, DEEP] = [1.5, 0.7]
-const [HAND, FEW] = [14, 4]
+const HAND = 8
 
 function dealt() {
   const deck = [...GUNS]
@@ -259,7 +259,7 @@ export class MysteryBox {
         this.tick = 0.07 + (1 - this.left / SPIN) ** 3 * 0.45
         const others = this.hand.filter((gun) => gun !== this.shown)
         const ready = others.filter(this.ready)
-        const from = ready.length > FEW ? ready : others
+        const from = ready.length ? ready : others
         this.shown = from[Math.floor(Math.random() * from.length)]
         event = 'tick'
       }
