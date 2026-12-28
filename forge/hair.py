@@ -22,7 +22,7 @@ BROW = np.array([0.0, -9.0, 164.0])
 TAIL = np.array([[0.1, 9.6, 160.8], [0.1, 11.8, 160.2], [0.2, 13.6, 158.0], [0.3, 14.6, 154.4], [0.3, 15.2, 150.2], [0.1, 15.8, 146.4], [-0.1, 16.0, 143.0]])
 TIE = (4.5, 9.5)
 THICK = [0.9, 1.7, 2.45, 2.6, 2.3, 1.7, 0.7]
-TILES = {'full': (0.004, 0.236, 230, 0.8), 'other': (0.244, 0.476, 210, 0.72), 'loose': (0.484, 0.676, 90, 0), 'fine': (0.684, 0.876, 64, 0)}
+TILES = {'full': (0.004, 0.236, 230, 0.8), 'other': (0.244, 0.476, 210, 0.72), 'loose': (0.484, 0.676, 90, 0), 'fine': (0.684, 0.876, 64, 0), 'wisp': (0.884, 0.958, 7, 0)}
 SOLID = (0.965, 0.996)
 chance = np.random.default_rng(7)
 
@@ -162,7 +162,7 @@ class Sheaf:
     def __init__(self):
         self.parts = []
 
-    def card(self, path, facing, wide, tile, ends=(0, 1), round_=0.26, hang=0.0):
+    def card(self, path, facing, wide, tile, ends=(0, 1), round_=0.26, hang=0.0, shade=1.0):
         ahead = unit(np.gradient(path, axis=0))
         side = unit(np.cross(ahead, facing))
         wide = np.reshape(wide, (-1, 1))
@@ -178,9 +178,9 @@ class Sheaf:
         count = len(path)
         i = np.arange(count - 1)
         faces = np.concatenate([np.stack([i, i + count, i + 1], 1), np.stack([i + 1, i + count, i + count + 1], 1)])
-        self.add(np.concatenate(spots), np.concatenate(normals), np.concatenate(uv), np.concatenate(along), faces, hang=np.tile(np.broadcast_to(hang, count), 2))
+        self.add(np.concatenate(spots), np.concatenate(normals), np.concatenate(uv), np.concatenate(along), faces, hang=np.tile(np.broadcast_to(hang, count), 2), shade=shade)
 
-    def add(self, spots, normals, uv, along, faces, rim=None, hang=0.0):
+    def add(self, spots, normals, uv, along, faces, rim=None, hang=0.0, shade=1.0):
         a, b, c = (spots[faces[:, k]] for k in range(3))
         flat = np.cross(b - a, c - a)
         if (flat * normals[faces].mean(1)).sum() < 0:
@@ -189,6 +189,7 @@ class Sheaf:
         trait[:, 0] = rim is not None
         trait[:, 1] = 1 if rim is None else np.clip(rim / 4, 0, 1)
         trait[:, 2] = hang
+        trait[:, 3] = shade
         self.parts.append((spots, normals, uv, along, trait, faces))
 
     def joined(self):
@@ -269,9 +270,9 @@ def grown(scalp):
         return smoothed(path, 1), unit(smoothed(facing, 2)), share
 
     front = hair[(rim < 0.22) & (clear > 6) & ~ear]
-    for start in spaced(front, 0.72, 84):
+    for start in spaced(front, 0.62, 100):
         near = scalp.skin[((scalp.skin - start) ** 2).sum(1).argmin()]
-        made = laid(start + (near - start) * chance.uniform(0.2, 1.5), chance.uniform(0.05, 0.2), chance.uniform(3.2, 5.6), 5, 2)
+        made = laid(start + (near - start) * chance.uniform(0.2, 2.1), chance.uniform(0.05, 0.2), chance.uniform(3.2, 5.6), 5, 2)
         if made is None:
             continue
         path, facing, share = made
@@ -281,9 +282,9 @@ def grown(scalp):
     thick = smoothed(np.interp(np.linspace(0, 6, 61), np.arange(7), THICK)[:, None], 25)[:, 0]
     thick *= 0.6 + 0.4 * smoothstep(6, 17, np.arange(61))
     down = lambda at: np.clip((np.asarray(at) - TIE[1]) / (60 - TIE[1]), 0, 1)
-    core = np.linspace(6, 54, 9)
+    core = np.linspace(6, 47, 9)
     pick = lambda at, held: np.stack([np.interp(at, np.arange(61), held[:, k]) for k in range(3)], -1)
-    tube(sheaf, pick(core, line), np.interp(core, np.arange(61), thick) * 0.8, 10, TILES['full'][:2], 2, hang=down(core))
+    tube(sheaf, pick(core, line), np.interp(core, np.arange(61), thick) * 0.8 * (1 - 0.75 * smoothstep(30, 47, core)), 10, TILES['full'][:2], 2, hang=down(core))
     ahead = unit(np.gradient(line, axis=0))
     across = unit(np.cross(ahead, [1.0, 0, 0]))
     over = np.cross(ahead, across)
@@ -296,9 +297,25 @@ def grown(scalp):
         twist = turn + 0.5 * share + 0.25 * np.sin(share * 5 + i)
         way = unit(pick(at, across) * np.cos(twist)[:, None] + pick(at, over) * np.sin(twist)[:, None])
         path = pick(at, line) + way * (np.interp(at, np.arange(61), thick) * outer)[:, None]
-        path[-1] += [chance.normal(0, 0.35), chance.normal(0, 0.35), chance.uniform(-1.6, 0.2)]
+        path[-1] += [chance.normal(0, 0.5), chance.normal(0, 0.5), chance.uniform(-2.6, 0.5)]
         width = np.interp(at, np.arange(61), thick) * 0.85 * chance.uniform(0.8, 1.15) + 0.15
-        sheaf.card(path, way, width, ('loose', 'full', 'other')[i % 3], (0.1 if first == 7 else 0.0, 1), hang=down(at))
+        sheaf.card(path, way, width, ('loose', 'full', 'other')[i % 3], (0.1 if first == 7 else 0.0, 1), hang=down(at), shade=chance.uniform(0.45, 1))
+    for i in range(16):
+        turn = i * 2.39996 + chance.normal(0, 0.4)
+        first, last = chance.uniform(8, 30), chance.uniform(42, 60)
+        at = np.linspace(first, last, 7)
+        share = np.linspace(0, 1, 7)
+        way = unit(pick(at, across) * np.cos(turn + share * 0.7)[:, None] + pick(at, over) * np.sin(turn + share * 0.7)[:, None])
+        off = np.interp(at, np.arange(61), thick) + chance.uniform(0.25, 1.1) * np.sin(share * np.pi * chance.uniform(0.6, 0.95))
+        sheaf.card(pick(at, line) + way * off[:, None], way, chance.uniform(0.7, 1.4), 'wisp', hang=down(at))
+    for start in spaced(hair[(rim > 0.1) & (clear > 5) & ~ear], 2.0, 44):
+        made = laid(start, 0.42, chance.uniform(4, 9), 6, 2)
+        if made is None:
+            continue
+        path, way, share = made
+        side = np.cross(way, unit(np.gradient(path, axis=0)))
+        lift = chance.uniform(0.12, 0.6) * np.sin(share * np.pi * chance.uniform(0.55, 1))
+        sheaf.card(path + way * lift[:, None] + side * (chance.normal(0, 0.45) * share ** 2)[:, None], way, chance.uniform(0.6, 1.2), 'wisp')
     gathered(sheaf, spots, facing, faces, pick(TIE[0], line), pick(TIE[0], ahead))
     where = np.linspace(*TIE, 6)
     tube(sheaf, pick(where, line), np.array([0.85, 1.24, 1.4, 1.42, 1.34, 1.1]), 16, SOLID, 5)
@@ -333,7 +350,7 @@ def strands():
             line = root + (lock - root) * pull + 0.012 * np.sin(v * chance.uniform(4, 13) + chance.random() * 6) + 0.05 * (chance.random() - 0.5) * v
             line = np.clip(line, 0.02, 0.98)
             line = a + line * (b - a)
-            thin = chance.uniform(0.9, 1.7) * (0.5 if name == 'fine' else 1)
+            thin = chance.uniform(0.9, 1.7) * (0.5 if name in ('fine', 'wisp') else 1)
             body = smoothstep(start, start + 0.05, v) * smoothstep(end, end - 0.12, v)
             half = thin * fine * 0.62 * (0.35 + 0.65 * body)
             color = np.clip(chance.normal(0.62, 0.17), 0.25, 1) * (0.78 + 0.22 * smoothstep(0, 0.2, v))
@@ -398,7 +415,7 @@ def main():
     scalp = Scalp(Body(PEOPLE / 'player.fbx'))
     print(round(time.time() - start), len(scalp.hair), 'scalp', flush=True)
     spots, normals, uv, along, trait, faces = grown(scalp)
-    trait[:, 3] = sheet.Solid(spots, faces).shut(spots, unit(normals), 2.2, 24, 0.3)
+    trait[:, 3] *= sheet.Solid(spots, faces).shut(spots, unit(normals), 2.2, 24, 0.3)
     turned = lambda held: np.stack([held[:, 0], held[:, 2], -held[:, 1]], 1)
     part = {'position': turned(spots), 'normal': turned(unit(normals)), 'tangent': np.c_[turned(unit(along)), np.ones(len(spots))], 'trait': trait, 'uv': np.stack([uv[:, 0], 1 - uv[:, 1]], 1), 'index': faces.ravel()}
     sheet.ship(OUT, {'hair': part}, {'color': webp(*strands(), 82), 'normal': sheet.webp('flowing', np.repeat(flowing()[:, :, None], 3, 2), 90)}, {})
