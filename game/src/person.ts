@@ -5,7 +5,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
-import { swivel, type Eye } from './elbow'
+import { apart, jointed, swivel, type Bend, type Eye } from './elbow'
 import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
@@ -294,6 +294,7 @@ function limbs(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   geometry.setAttribute('arm', new THREE.BufferAttribute(amount, 1))
 }
 
+const TRUNK = 0.235
 const TRAIL = 15
 const BLEND = 0.26
 const ROOTS = ['', 'Spine', 'LThigh', 'RThigh', 'LClavicle', 'RClavicle']
@@ -939,9 +940,24 @@ export class Person {
     const back = turn.clone().invert()
     const [before, now] = this.swung.get(side) ?? [null, null]
     const last = this.lapse ? (now && now.beat !== this.beat ? now : before) : null
-    const out = swivel({ from, to: target, ...this.arm(side) }, elbow, this.eye, last && this.beat - last.beat < 3 ? last.way.clone().applyQuaternion(turn) : null, SWIVEL * this.lapse)
+    const bend = { from, to: target, ...this.arm(side) }
+    const out = swivel(bend, this.gait && !this.eye ? this.freed(side, bend, elbow) : elbow, this.eye, last && this.beat - last.beat < 3 ? last.way.clone().applyQuaternion(turn) : null, SWIVEL * this.lapse)
     this.swung.set(side, [last, { beat: this.beat, way: out.clone().applyQuaternion(back) }])
     this.hinge([`${side}UpperArm`, `${side}Forearm`, `${side}Hand`], target, out)
+  }
+
+  private freed(side: 'L' | 'R', bend: Bend, elbow: THREE.Vector3) {
+    const [low, high] = ['Pelvis', 'Neck'].map((name) => this.bone(name).getWorldPosition(new THREE.Vector3()))
+    const { left, ahead } = this.chest()
+    const line = bend.to.clone().sub(bend.from).normalize()
+    const outward = left.multiplyScalar(side === 'L' ? 1 : -1).addScaledVector(ahead, 0.25)
+    const way = elbow.clone().normalize()
+    for (let i = 0; i < 8; i++) {
+      const flat = way.clone().addScaledVector(line, -way.dot(line)).normalize()
+      if (apart(jointed(bend, flat), low, high) > TRUNK) return way
+      way.addScaledVector(outward, 0.3)
+    }
+    return way
   }
 
   arm(side: 'L' | 'R') {
