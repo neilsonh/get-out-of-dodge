@@ -217,11 +217,19 @@ const PITCH = new Map<Gun, number>([['stg44', 1.2], ['ak47', 0.98], ['bar1918', 
 
 const TWANG: Partial<Record<Gun, () => void>> = {
   bow: () => (note(150 * vary(0.05), 88, 0.16, 0.5, 'triangle'), burst(0.35, 0.05, 1900, { type: 'bandpass', sweep: 700 }), burst(0.16, 0.26, 2600, { type: 'bandpass', sweep: 900, after: 0.02 })),
-  crossbow: () => (click(0, 1300, 0.8), note(210 * vary(0.05), 74, 0.13, 0.9, 'triangle'), burst(0.6, 0.06, 1200, { sweep: 260 }), burst(0.16, 0.24, 3000, { type: 'bandpass', sweep: 1100, after: 0.02 })),
+  crossbow: () => (click(0, 820, 0.9), note(128 * vary(0.05), 58, 0.2, 1, 'triangle'), note(330 * vary(0.05), 240, 0.16, 0.22, 'triangle', 0.012), burst(0.8, 0.05, 900, { sweep: 220 }), burst(0.18, 0.05, 420, { type: 'bandpass', after: 0.05 }), burst(0.14, 0.24, 2600, { type: 'bandpass', sweep: 1000, after: 0.02 })),
   nailgun: () => (burst(1.3, 0.045, 2600 * vary(0.08), { sweep: 500, echo: 0.2 }), note(170 * vary(0.06), 60, 0.05, 0.9), click(0.012, 2300, 0.7), burst(0.28, 0.06, 5200, { type: 'highpass', after: 0.03 })),
 }
 
 let blade: { waves: OscillatorNode[]; out: GainNode; tone: BiquadFilterNode; grit: AudioBufferSourceNode } | null = null
+
+function spanning(beat: Beat) {
+  if (beat === 'open') (click(0, 1500, 0.5), click(0.05, 900, 0.35))
+  if (beat === 'open' || beat === 'lift') [0, 0.07, 0.15, 0.22, 0.3].forEach((after, i) => (burst(0.13, 0.08, 330 + i * 60, { type: 'bandpass', after }), note(74 + i * 5, 68 + i * 5, 0.06, 0.12, 'sawtooth', after)))
+  if (beat === 'catch') (click(0, 1050, 1), note(190, 88, 0.09, 0.5, 'triangle'), click(0.03, 2100, 0.4))
+  if (beat === 'fresh') burst(0.09, 0.1, 900, { type: 'bandpass', sweep: 1500 })
+  if (beat === 'in') (click(0, 620, 0.55), note(260, 170, 0.05, 0.3, 'triangle'), burst(0.1, 0.12, 1500, { type: 'bandpass', sweep: 700 }))
+}
 
 export const sounds = {
   shot: (gun: Gun) => {
@@ -559,6 +567,7 @@ export const sounds = {
   },
   empty: () => click(0, 3200, 0.25),
   load: (beat: Beat, gun: Gun) => {
+    if (gun === 'crossbow') return spanning(beat)
     const { voice, rack } = SHOTS[gun]
     const heavy = rack === 'Machine guns' || rack === 'Launchers' || voice === 'shotgun' || voice === 'cannon' ? 0.72 : rack === 'Pistols' ? 1.25 : 1
     if (beat === 'lift') click(0, 1500 * heavy, 0.4)
