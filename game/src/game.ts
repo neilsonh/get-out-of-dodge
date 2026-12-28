@@ -229,6 +229,8 @@ const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, l
 ]
 const DAZZLE = 13
 
+const TIPPING = 0.06
+const TOPPED = { low: 0.1, roll: -0.3 }
 const LIDDED = new Set<Spot>(['lid', 'raised'])
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
@@ -1301,7 +1303,7 @@ export class Game {
     for (const { mag, lid, round, strip } of Object.values(this.guns)) {
       if (mag) {
         mag.position.set(0, 0, 0)
-        mag.rotation.z = 0
+        mag.rotation.set(0, 0, 0)
         mag.visible = true
       }
       if (lid) lid.rotation.x = 0
@@ -2394,7 +2396,7 @@ export class Game {
     const turn = facing(a).slerp(facing(b), share)
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
-    const { roll } = this.flipped
+    const roll = side === 'L' ? this.flipped.roll : 0
     const found = { clasp, over, roll, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
     if (roll && model === this.guns[this.pockets.held!]) this.smith.roll(this.pockets.held!, roll, found)
     return found
@@ -2420,7 +2422,7 @@ export class Game {
   }
 
   private carry(person: Person, gun: Gun) {
-    const { body, mag, rounds, round, strip, poses, action, style, clasp, port } = this.guns[gun]
+    const { body, mag, rounds, round, strip, poses, action, style, clasp, port, tips } = this.guns[gun]
     const carrying = this.loading?.carrying ?? null
     const past = (name: string) => this.loading !== null && this.loading.clock > (this.loading.plan.beats.find(([, beat]) => beat === name)?.[0] ?? Infinity)
     const { feed } = this.loading?.job ?? SHOTS[gun]
@@ -2429,8 +2431,12 @@ export class Game {
       const shown = style === 'tube' || feed === 'clip' ? carrying === 'mag' || (this.pockets.loaded[gun] > 0 && carrying !== 'nothing') : carrying !== 'nothing'
       mag.visible = shown
       mag.position.set(0, 0, 0)
-      mag.rotation.z = 0
-      if (carrying === 'mag' && poses.mag) this.smith.swing(gun, body.worldToLocal(person.palm(side)), this.flipped)
+      mag.rotation.set(0, 0, 0)
+      if (carrying === 'mag' && poses.mag) {
+        const palm = body.worldToLocal(person.palm(side))
+        if (tips) mag.rotation.x = tips * Math.min(1, palm.distanceTo(poses.mag.at) / TIPPING)
+        if (!this.smith.swing(gun, palm, this.flipped)) mag.position.copy(palm).sub(poses.mag.at.clone().applyAxisAngle(X, mag.rotation.x))
+      }
     }
     this.smith.refill(gun, !this.pockets.turned.has(gun) || past('fresh'))
     if (rounds) rounds.visible = this.pockets.loaded[gun] > 0 || past('fresh')
@@ -2465,7 +2471,7 @@ export class Game {
     if (style === 'break' || style === 'revolver' || style === 'tube') return
     if (hand) sounds.rack(style)
     body.updateMatrixWorld(true)
-    const away = new THREE.Vector3(-1, 0.25, -0.2).transformDirection(body.matrixWorld)
+    const away = (port.y < 0 ? new THREE.Vector3(-0.1, -1, -0.1) : new THREE.Vector3(-1, 0.25, -0.2)).transformDirection(body.matrixWorld)
     this.effects.eject(body.localToWorld(port.clone()), away, casing(held))
   }
 
@@ -2670,7 +2676,7 @@ export class Game {
     if (isOdd(held)) return this.handled(person, held as Tool, ahead, left)
     const busy = this.loading?.busy ?? 0
     const shown = ['mag', 'shell', 'belt'].includes(this.loading?.job.feed ?? '') ? eyes : 0
-    const low = this.loading?.job.feed === 'belt' ? 0.05 : this.loading?.job.feed === 'shell' ? -0.035 : 0
+    const low = model.tips ? TOPPED.low : this.loading?.job.feed === 'belt' ? 0.05 : this.loading?.job.feed === 'shell' ? -0.035 : 0
     const bare = (this.loading?.bare ?? 0) * shown
     const flat = ['top', 'strip', 'clip'].includes(this.loading?.job.feed ?? '')
     const { feel } = player
@@ -2732,7 +2738,7 @@ export class Game {
     person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (this.loading?.job.feed === 'gate' ? GATED : flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
+    hold(person, model, { at, toward, roll: (this.loading?.job.feed === 'gate' ? GATED : model.tips ? TOPPED.roll : flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     this.pass(person, held, ahead, left, model.body)

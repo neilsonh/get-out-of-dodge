@@ -96,9 +96,10 @@ export class Gunsmith {
   swing(gun: Gun, palm: THREE.Vector3, { spin, roll }: Flipped) {
     const { mag, poses } = this.guns[gun]
     const { turn } = this.swapped.get(gun)?.now ?? {}
-    if (!mag || !poses.mag) return
-    mag.rotation.z = turn ? spin : 0
-    mag.position.copy(turn ? turned(palm, poses.mag.at, turn, spin, roll) : palm.clone().sub(poses.mag.at))
+    if (!mag || !poses.mag || !turn) return false
+    mag.rotation.z = spin
+    mag.position.copy(turned(palm, poses.mag.at, turn, spin, roll))
+    return true
   }
 
   roll(gun: Gun, roll: number, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
