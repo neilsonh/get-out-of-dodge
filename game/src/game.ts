@@ -1626,6 +1626,8 @@ export class Game {
     this.wounds = [...this.wounds.slice(-3), { from: from && from.clone(), lost, left: MARKED }]
     this.change = { icon: CAUSES[harm], amount: -lost, left: MARKED }
     if (!STEADY) this.world.player.shake = Math.max(this.world.player.shake, lost / 18)
+    const { gait, position } = this.world.player
+    gait.struck(from ? position.x - from.x : 0, from ? position.z - from.z : 0, 0.25 + lost / 40)
     if (this.browsing) this.browse(false)
     sounds.hurt(harm)
     if (this.pockets.health > 0) return
@@ -2358,7 +2360,7 @@ export class Game {
     camera.getWorldDirection(this.ray)
     player.body.updateWorldMatrix(true, true)
     const up = new THREE.Vector3(0, 1, 0)
-    const ahead = player.armed && !player.moving ? this.ray.clone().setY(0).normalize() : new THREE.Vector3(Math.sin(player.body.rotation.y), 0, Math.cos(player.body.rotation.y))
+    const ahead = player.armed && !player.moving ? this.ray.clone().setY(0).normalize() : new THREE.Vector3(Math.sin(player.gait.aim), 0, Math.cos(player.gait.aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
     const base = person.shoulder('R', new THREE.Vector3())
     const eyes = player.eyes
@@ -2395,7 +2397,10 @@ export class Game {
       if (guard > 0.05) {
         const other = person.shoulder('L', new THREE.Vector3())
         const cover = person.bone('LHand').getWorldPosition(new THREE.Vector3()).lerp(other.addScaledVector(ahead, 0.3 - slash.out * 0.16).addScaledVector(left, -0.06).addScaledVector(up, -0.02 - slash.out * 0.1), guard)
+        const arm = ['Clavicle', 'UpperArm', 'Forearm'].map((name) => person.bone(`L${name}`)).map((bone) => ({ bone, was: bone.quaternion.clone() }))
         person.grasp('L', cover, left.clone().multiplyScalar(0.7).addScaledVector(up, -1))
+        for (const { bone, was } of arm) bone.quaternion.copy(was.slerp(bone.quaternion, Math.min(1, (guard - 0.05) * 2.2)))
+        arm[0].bone.updateWorldMatrix(false, true)
         person.curl('L', 0.55 * guard)
       }
       if (this.throwing > 0) {
