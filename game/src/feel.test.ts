@@ -159,3 +159,16 @@ test('the SPAS hits harder and farther than the trench gun but pumps slower', ()
   assert.ok(heavy.damage * heavy.pellets > old.damage * old.pellets && heavy.reach > old.reach && heavy.spread < old.spread)
   assert.ok(heavy.wait > old.wait && heavy.kick > old.kick)
 })
+
+test('the Dragunov sits between the other two scoped rifles and fires fastest', () => {
+  const [bolt, half, heavy] = [SHOTS.remington, SHOTS.dragunov, SHOTS.barrett]
+  assert.ok(bolt.price < half.price && half.price < heavy.price)
+  assert.ok(half.wait < heavy.wait && heavy.wait < bolt.wait)
+  assert.ok(half.damage < bolt.damage && half.scope! > bolt.scope! && bolt.scope! > heavy.scope!)
+})
+
+test('the FAL fires one slow heavy round per pull', () => {
+  const { fal, garand, ak47, m4 } = SHOTS
+  assert.ok(!fal.auto && fal.wait > garand.wait && fal.damage > garand.damage)
+  assert.ok(fal.kick > ak47.kick * 3 && fal.kick > m4.kick * 3)
+})
