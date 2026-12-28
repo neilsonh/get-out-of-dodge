@@ -220,7 +220,24 @@ export function dress() {
 const [GILT, INK]: [THREE.Material[], THREE.Material[]] = [[BLUED, PARK, STAINLESS, POLYMER, TAN, GREEN, OLIVE], [DARK, STEEL, RUBBER, WALNUT, BEECH, LAMINATE, BAKELITE, WALNUT_CHECK, BLACK_CHECK, BROWN_CHECK]]
 const plated = new Map<THREE.Material, THREE.Material>()
 
+const GILDING = `#include <metalnessmap_fragment>
+  float bare = smoothstep(0.35, 0.75, metalnessFactor);
+  float worn = clamp(dot(diffuseColor.rgb, vec3(0.3333)) * 3.2, 0.0, 1.0);
+  diffuseColor.rgb = mix(vec3(0.012, 0.011, 0.014) * (0.5 + worn), vec3(0.72, 0.36, 0.055) * (0.72 + worn * 0.6), bare);
+  roughnessFactor = mix(0.34, clamp(roughnessFactor * 0.55, 0.16, 0.42), bare);`
+
+function gilt(plain: THREE.Material) {
+  const material = (plain as THREE.MeshStandardMaterial).clone()
+  material.envMapIntensity = 2
+  settle(material, 'gilt', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', GILDING)
+  })
+  plated.set(plain, material)
+  return material
+}
+
 export function gilded(plain: THREE.Material) {
+  if (plain.userData.forged) return plated.get(plain) ?? gilt(plain)
   const gold = GILT.includes(plain)
   if (!gold && !INK.includes(plain)) return plain
   const known = plated.get(plain)

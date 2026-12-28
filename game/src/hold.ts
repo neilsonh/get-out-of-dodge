@@ -12,6 +12,11 @@ const BEHIND = 0.95
 const WRIST = 0.42
 const CUPPED = 0.8
 const GRIPPED = 0.85
+const CLEAR = 0.06
+const LOOSE = 0.55
+const QUICK = 3
+
+export const between = (share: number) => 4 * share * (1 - share)
 
 export function eased(from: THREE.Vector3, to: THREE.Vector3, most: number) {
   const angle = from.angleTo(to)
@@ -91,13 +96,14 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     if (!gone?.share) return [wrist, along, across] as const
     const lead = along.clone().lerp(gone.along, gone.share).normalize()
     const spot = wrist.clone().addScaledVector(along, PALM).lerp(gone.at, gone.share)
+    spot.addScaledVector(side === 'L' ? left : right, CLEAR * between(gone.share))
     return [spot.addScaledVector(lead, -PALM), lead, across.clone().lerp(gone.across, gone.share).normalize()] as const
   }
   const free = away.R?.share ?? 0
   settle('R', ...mixed('R', main(), pull, stack), right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15), GRIPPED)
   if (free < 1) {
     person.wrap('R', body, holds.R, !free)
-    if (free) person.open('R', free, 0.8)
+    if (free) person.open('R', Math.min(1, free * QUICK), 0.8 - LOOSE * between(free))
   } else person.curl('R', 0.8, 0.75)
   const { left: side, ahead: front } = person.chest()
   const gone = away.L?.share ?? 0
@@ -112,6 +118,6 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   if (tight > 0 && clasp?.side === 'L') return
   if (gone < 1) {
     person.wrap('L', body, holds.L, !gone)
-    if (gone) person.open('L', gone, 0.7)
+    if (gone) person.open('L', Math.min(1, gone * QUICK), 0.7 - LOOSE * between(gone))
   } else person.curl('L', 0.8)
 }

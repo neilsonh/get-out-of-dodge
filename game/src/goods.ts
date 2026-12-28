@@ -4,7 +4,7 @@ import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Hea
 import type { Feed } from './reload'
 
 export const GUNS = [
-  'm1911', 'glock', 'beretta', 'python', 'eagle',
+  'm1911', 'p38', 'glock', 'beretta', 'python', 'eagle',
   'uzi', 'mp40', 'thompson', 'mp5', 'ppsh',
   'coach', 'trench', 'aa12',
   'kar98', 'winchester', 'garand', 'stg44', 'ak47', 'm4', 'aug',
@@ -48,6 +48,7 @@ export interface Shot {
 
 export const SHOTS: Record<Gun, Shot> = {
   m1911: { label: 'Colt M1911', price: 250, rack: 'Pistols', voice: 'heavy', damage: 110, reach: 70, wait: 0.16, pellets: 1, spread: 0.014, clip: 7, spare: 84, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.028 },
+  p38: { label: 'Walther P38', price: 520, rack: 'Pistols', voice: 'pistol', damage: 90, reach: 70, wait: 0.14, pellets: 1, spread: 0.012, clip: 8, spare: 96, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.02 },
   glock: { label: 'Glock 17', price: 550, rack: 'Pistols', voice: 'pistol', damage: 70, reach: 70, wait: 0.13, pellets: 1, spread: 0.013, clip: 17, spare: 170, reload: 1.45, feed: 'mag', racks: null, auto: false, kick: 0.016 },
   beretta: { label: 'Beretta 93R', price: 800, rack: 'Pistols', voice: 'pistol', damage: 50, reach: 70, wait: 0.34, pellets: 1, spread: 0.016, clip: 20, spare: 160, reload: 1.55, feed: 'mag', racks: null, auto: false, kick: 0.011, burst: 3 },
   python: { label: 'Colt Python .357', price: 1000, rack: 'Pistols', voice: 'magnum', damage: 300, reach: 90, wait: 0.42, pellets: 1, spread: 0.01, clip: 6, spare: 60, reload: 2.8, feed: 'cylinder', racks: null, auto: false, kick: 0.05 },
@@ -89,7 +90,7 @@ export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
 export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', strike: 'Air strike', nuke: 'Nuke' }
 export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, strike: 2, nuke: 1 }
 export const PUNCHED: Record<Gun, string> = {
-  m1911: 'Judge Colt', glock: 'Glockenspiel', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
+  m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
   uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga',
   coach: 'Last Stagecoach', trench: 'Trench Mouth', aa12: 'Barn Burner',
   kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', aug: 'Dog Days',

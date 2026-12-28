@@ -2080,7 +2080,7 @@ export class Game {
   }
 
   private carry(person: Person, gun: Gun) {
-    const { body, mag, round, strip, poses, action, style, clasp } = this.guns[gun]
+    const { body, mag, rounds, round, strip, poses, action, style, clasp } = this.guns[gun]
     const carrying = this.loading?.carrying ?? null
     const { feed } = this.loading?.job ?? SHOTS[gun]
     const side = this.loading?.side ?? 'L'
@@ -2090,6 +2090,7 @@ export class Game {
       mag.position.set(0, 0, 0)
       if (carrying === 'mag' && poses.mag) mag.position.copy(body.worldToLocal(person.palm(side))).sub(poses.mag.at)
     }
+    if (rounds) rounds.visible = this.pockets.loaded[gun] > 0 || (this.loading !== null && this.loading.clock > (this.loading.plan.beats.find(([, beat]) => beat === 'fresh')?.[0] ?? Infinity))
     for (const item of [round, strip]) {
       if (!item) continue
       const lean = feed === 'break' && action ? action.rotation.x : 0
