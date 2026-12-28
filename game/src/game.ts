@@ -16,6 +16,12 @@ import { between, level, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
+import { draw as archery } from './archer'
+import { Darts, type Dart } from './darts'
+import { wield } from './heft'
+import { ARCHER, CORD, GUARD, SWINGS, swung, TROT, type Way } from './motions'
+import { prop, shotOf } from './mounts'
+import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
 import { Throws } from './thrown'
 import type { Person } from './person'
@@ -103,7 +109,7 @@ export interface World {
   police: Police
 }
 
-function blades(): Record<Melee, THREE.Object3D> {
+function blades(): Record<Exclude<Melee, Heavy>, THREE.Object3D> {
   const wood = new THREE.MeshStandardMaterial({ color: '#a5773f', roughness: 0.6 })
   const red = new THREE.MeshStandardMaterial({ color: '#8c2119', roughness: 0.5, metalness: 0.3 })
   const long = (radius: number, thin: number, length: number, material: THREE.Material) => new THREE.Mesh(new THREE.CylinderGeometry(radius, thin, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2 - 0.08), material)
@@ -254,6 +260,18 @@ export class Game {
   private firing = false
   private blades = blades()
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
+  private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
+  private readonly darts: Darts<Cop | Local>
+  readonly saw = new Saw()
+  taut = 0
+  private poise = 0
+  private loosed = false
+  private long = SWING
+  private landing = 0
+  private halted = 0
+  private strokes = 0
+  private turn = 0
+  private growl = 0
   private ready = 0
   private eager = 0
   private jolt = 0
@@ -311,6 +329,11 @@ export class Game {
     }
     for (const { body } of Object.values(this.guns)) scene.add(body)
     for (const item of Object.values(this.hand)) scene.add(Object.assign(item, { visible: false }))
+    for (const { body } of Object.values(this.heavies)) scene.add(Object.assign(body, { visible: false }))
+    this.darts = new Darts<Cop | Local>(scene, { solid: (x, z) => world.field.solid(x, z, WALL), beside: (x, z) => !world.walls.clear(x, z, 0.05), floor: (x, z) => world.ground.at(x, z), car: (from, way, reach) => {
+      const { away, local } = world.bustle.along(from, way, 0, reach)
+      return local ? Infinity : away
+    } }, shotOf)
     this.burst.visible = false
     scene.add(this.flash, this.burst)
     this.effects = new Effects(scene, world.ground)
@@ -418,6 +441,7 @@ export class Game {
 
   trigger(down: boolean) {
     if (down && this.primed && !this.wheel) return this.toss(this.primed)
+    if (!down && this.taut > 0) this.loosed = true
     this.firing = down && !this.stopped && !this.browsing && !this.wheel
     if (this.firing) this.tapped = TAP
   }
@@ -1033,6 +1057,8 @@ export class Game {
   }
 
   drop() {
+    this.taut = 0
+    this.loosed = false
     this.wheel = this.world.player.pointing = null
   }
 
@@ -1157,6 +1183,8 @@ export class Game {
     this.since = 9
     this.ready = this.eager = 0
     this.wait = 0.35
+    this.taut = 0
+    this.saw.stop()
   }
 
   reload() {
@@ -1195,6 +1223,8 @@ export class Game {
     const { clip, feed } = SHOTS[gun]
     if (beat === 'in') this.pockets.reload(gun)
     if (beat === 'load') this.pockets.reload(gun, 1)
+    if (beat === 'start') this.saw.start()
+    if (beat === 'stop') this.saw.stop()
     if (beat === 'close') this.locked = false
     if (beat === 'drop' && mag && feed !== 'clip') this.effects.discard(mag, new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(player.feel.pace * 0.7).setY(-0.6))
     if (beat === 'eject') {
@@ -1277,6 +1307,8 @@ export class Game {
     const { chasing } = this.world.bustle.traffic
     sounds.wails(delta && !this.stopped ? chasing.filter(({ chase }) => !chase!.stopping).slice(0, 3).map(({ id, x, z }) => ({ id, x, z, y: this.world.ground.at(x, z) + 1.5 })) : [])
     if (!this.driving || !delta) sounds.skid(0)
+    if (this.driving || this.stopped) this.saw.stop()
+    sounds.saw(delta && this.saw.running && this.swing <= 0 ? (this.saw.biting ? 1 : this.firing ? 0.7 : 0) : null)
     if (chasing.length) this.wail = Math.max(this.wail, 9)
     if (this.rounds.phase === 'round' && (this.wail -= delta) < 0) this.siren(1.1)
     const { player, field, person } = this.world
@@ -1300,7 +1332,8 @@ export class Game {
     this.grace = Math.max(0, this.grace - delta)
     this.dented = Math.max(0, this.dented - delta)
     this.swallow(delta)
-    this.swing = Math.max(0, this.swing - delta)
+    this.heaved(delta)
+    this.stick(delta)
     const before = THROW - this.throwing
     this.throwing = Math.max(0, this.throwing - delta)
     if (this.throwing > 0 && before < PIN && THROW - this.throwing >= PIN) sounds.pin()
@@ -1422,7 +1455,7 @@ export class Game {
       if (this.loading.done) this.stow()
     }
     this.wait -= delta
-    if ((this.firing || this.tapped > 0 || this.queue > 0) && this.wait <= 0) {
+    if (!this.odd(delta) && (this.firing || this.tapped > 0 || this.queue > 0) && this.wait <= 0) {
       this.tapped = 0
       this.attack()
     }
@@ -1438,7 +1471,7 @@ export class Game {
     if (next || this.drawn === null || held === null) this.drawn = held
     this.raise = this.swing > 0 ? DRAWN : raise
     runner.armed = held !== null && this.swing <= 0
-    runner.slash = this.swing > 0 ? path(1 - this.swing / SWING).across : 0
+    runner.slash = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.swept : path(1 - this.swing / SWING).across) : 0
     this.pose(person)
     this.fade(delta)
   }
@@ -1571,9 +1604,10 @@ export class Game {
     const quiet = this.mark
     this.stow()
     this.queue = 0
-    this.swing = SWING
+    this.swing = this.long = SWING
     this.pockets.disguise = 0
     player.face()
+    if (isHeavy(melee)) return this.heave(melee)
     sounds.swing()
     const facing = [-Math.sin(player.yaw), -Math.cos(player.yaw)]
     const hit = this.cops
@@ -1618,6 +1652,7 @@ export class Game {
     if (shot.burst) this.queue = this.queue > 0 ? this.queue - 1 : shot.burst - 1
     this.wait = Math.max(this.wait, -0.02) + (this.queue > 0 ? 0.055 : shot.wait) * (pockets.perks.has('rapid') ? 0.67 : 1)
     pockets.loaded[gun]--
+    if (isOdd(gun)) return this.shed(gun as Dart)
     pockets.disguise = 0
     sounds.shot(gun)
     this.unseen = Math.min(this.unseen, 1)
@@ -1688,6 +1723,288 @@ export class Game {
       if (shot.feed === 'clip') sounds.ping()
     }
     scene.updateMatrixWorld()
+  }
+
+  private odd(delta: number) {
+    const { pockets, saw } = this
+    const { held } = pockets
+    const { player } = this.world
+    const busy = Boolean(this.loading || this.meal) || this.swing > 0 || this.throwing > 0 || this.drawn !== held
+    if (held === 'bow') {
+      const ready = !busy && pockets.loaded.bow > 0
+      if (!ready) {
+        if (this.firing && !busy) this.reload()
+        if (this.firing && !busy && !pockets.spare.bow) {
+          this.firing = false
+          sounds.empty()
+        }
+        this.taut = 0
+        this.loosed = false
+        return true
+      }
+      if (this.loosed && looses(this.taut)) {
+        pockets.loaded.bow--
+        this.shed('bow', this.taut)
+        this.taut = 0
+      } else if (this.firing && this.wait <= 0) {
+        if (!this.taut) sounds.creak()
+        player.face()
+        this.drawn = held
+        this.taut = pulled(this.taut, delta, pockets.perks.has('rapid'))
+      } else this.taut = Math.max(0, this.taut - delta * 4)
+      this.loosed = false
+      return true
+    }
+    this.taut = 0
+    if (held !== 'chainsaw') {
+      saw.stop()
+      return false
+    }
+    if (!busy && !saw.running && pockets.loaded.chainsaw && this.raise >= 1) this.loading = new Reload({ feed: 'cord', time: CORD, count: 0, empty: false, racks: null })
+    if (this.firing && !busy && !pockets.loaded.chainsaw) {
+      if (pockets.spare.chainsaw) this.reload()
+      else {
+        this.firing = false
+        sounds.empty()
+      }
+      return true
+    }
+    if (this.firing && !busy) player.face()
+    const { burnt, bites } = saw.cut(delta, this.firing && !busy, pockets.loaded.chainsaw, SHOTS.chainsaw.wait * (pockets.perks.has('rapid') ? 0.67 : 1))
+    pockets.loaded.chainsaw -= burnt
+    if (saw.running) this.roar(delta)
+    const near = this.within(SHOTS.chainsaw.reach, 0.55)
+    saw.biting &&= near.length > 0
+    if (!saw.biting || !bites) return true
+    const way = this.ray.clone().setY(0).normalize()
+    for (const cop of near.slice(0, 2)) {
+      const spot = cop.position.clone().setY(cop.position.y + 1.1 + Math.random() * 0.3)
+      this.effects.hit(spot)
+      if (cop.stops(way, 1.2, pockets.force('chainsaw') * bites)) {
+        sounds.clang()
+        continue
+      }
+      cop.stagger(0.22)
+      this.wound(cop, pockets.force('chainsaw') * bites, REWARD.kill, way.clone().multiplyScalar(0.3), spot)
+    }
+    player.shake = Math.max(player.shake, 0.35)
+    return true
+  }
+
+  private roar(delta: number) {
+    const { player } = this.world
+    this.growl -= delta
+    if (this.growl > 0) return
+    this.growl = 0.5
+    if (!this.firing) return this.rouse(player.position, IDLING)
+    this.din(NOISE.chainsaw)
+  }
+
+  private din(range: number) {
+    const { player, bustle } = this.world
+    this.pockets.disguise = 0
+    this.unseen = Math.min(this.unseen, 1)
+    this.known = [player.position.x, player.position.z]
+    this.rouse(player.position, range)
+    if (bustle.scare(player.position.x, player.position.z, Math.min(EARSHOT, range))) this.call()
+    this.panic()
+  }
+
+  private within(reach: number, cone: number) {
+    const { position, yaw } = this.world.player
+    const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)]
+    return this.cops
+      .filter((cop) => cop.standing)
+      .map((cop) => ({ cop, dx: cop.position.x - position.x, dz: cop.position.z - position.z }))
+      .map(({ cop, dx, dz }) => ({ cop, away: Math.hypot(dx, dz), ahead: dx * fx + dz * fz }))
+      .filter(({ away, ahead }) => away < reach && ahead > away * cone)
+      .sort((a, b) => a.away - b.away)
+      .map(({ cop }) => cop)
+  }
+
+  private shed(gun: Dart, draw = 1) {
+    const { camera, player, person } = this.world
+    const { pockets } = this
+    const { speed } = FLIGHT[gun]
+    const { spread, kick, wait } = SHOTS[gun]
+    const push = gun === 'bow' ? power(draw) : { speed: 1, force: 1 }
+    camera.updateMatrixWorld()
+    this.ready = this.eager = 1
+    this.pose(person)
+    const { body, muzzle, long } = this.guns[gun]
+    body.updateMatrixWorld(true)
+    const from = body.localToWorld(muzzle.clone())
+    camera.getWorldDirection(this.ray)
+    this.side.randomDirection().multiplyScalar(spread * Math.random() * this.steady)
+    this.ray.add(this.side).normalize()
+    const { away } = this.along(camera.position, this.ray, 120, new Set())
+    const aim = camera.position.clone().addScaledVector(this.ray, Math.max(4, away)).sub(from)
+    aim.y += (FLIGHT[gun].drop * (Math.min(28, aim.length()) / speed) ** 2) / 2
+    this.darts.shoot(gun, from, aim, speed * push.speed, pockets.force(gun) * push.force)
+    sounds.shot(gun)
+    this.since = 0
+    this.spent = true
+    this.wait = Math.max(this.wait, gun === 'bow' ? wait : 0)
+    player.feel.fire(kick, long)
+    player.shake = Math.max(player.shake, kick * 9)
+    if (NOISE[gun]) this.din(NOISE[gun])
+  }
+
+  private stick(delta: number) {
+    const people = this.world.bustle.locals.people
+    for (const { kind, who, at, way, force } of this.darts.update(delta, [...this.cops, ...people])) {
+      const flat = way.clone().setY(0).normalize()
+      if (!who) {
+        sounds.lodge(at, kind)
+        this.effects.impact(at.clone().addScaledVector(way, -0.08))
+        continue
+      }
+      this.effects.hit(at)
+      if (!(who instanceof Cop)) {
+        this.strike(who, flat)
+        continue
+      }
+      const high = at.y - who.position.y
+      if (who.stops(way, high, force)) {
+        this.darts.bounce(who)
+        sounds.clang()
+        continue
+      }
+      this.wound(who, force * (high > 1.52 ? 2.5 : 1), high > 1.52 ? REWARD.head : REWARD.kill, flat.multiplyScalar(kind === 'nailgun' ? 0.4 : 1.4), at)
+    }
+  }
+
+  private heave(melee: Heavy) {
+    const { long, lands } = BLOW[melee]
+    this.swing = this.long = long
+    this.landing = long - lands
+    this.halted = 0
+    this.strokes++
+    sounds.heave(melee)
+  }
+
+  private heaved(delta: number) {
+    const held = Math.min(this.halted, delta)
+    this.halted -= held
+    this.swing = Math.max(0, this.swing - delta + held)
+    if (!this.landing || this.swing > this.landing) return
+    this.landing = 0
+    const { melee } = this.pockets
+    if (this.stopped || this.driving || !isHeavy(melee)) return
+    const { reach, cone, many, pause, shake, push, flings } = BLOW[melee]
+    const { player } = this.world
+    const quiet = this.mark
+    const near = this.within(reach, cone)
+    const struck = [...near.filter((cop) => cop === quiet), ...near.filter((cop) => cop !== quiet)].slice(0, many)
+    if (!struck.length) return
+    const { damage } = BLOWS[melee]
+    const way = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw))
+    this.halted = pause
+    player.shake = Math.max(player.shake, shake)
+    sounds.heavy(melee)
+    for (const cop of struck) {
+      const spot = cop.position.clone().setY(cop.position.y + (melee === 'guitar' ? 1.6 : 1.25))
+      this.effects.hit(spot)
+      if (cop !== quiet && cop.stops(way, 1.2, damage * 2)) {
+        sounds.clang()
+        continue
+      }
+      if (cop === quiet) this.say('Takedown', 'knife')
+      this.wound(cop, cop === quiet ? Infinity : damage, REWARD.melee, way.clone().multiplyScalar(push), spot)
+      if (flings) cop.bowl(melee === 'golf' ? 'over' : 'knock', flings, [way.x, way.z])
+    }
+  }
+
+  private get stroke() {
+    const { melee } = this.pockets
+    if (!isHeavy(melee)) return null
+    if (this.swing <= 0) return GUARD[melee]
+    const kinds = SWINGS[melee]
+    return swung(kinds[this.strokes % kinds.length], 1 - this.swing / this.long)
+  }
+
+  private get swept() {
+    return Math.max(-1, Math.min(1, (this.stroke?.body[1] ?? 0) * 3))
+  }
+
+  private placed(person: Person, { body, eye }: { body: Way; eye: Way }, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const { camera, player } = this.world
+    const up = new THREE.Vector3(0, 1, 0)
+    const middle = person.shoulder('R', new THREE.Vector3()).lerp(person.shoulder('L', new THREE.Vector3()), 0.5)
+    const at = middle.addScaledVector(ahead, body[0]).addScaledVector(left, body[1]).addScaledVector(up, body[2])
+    if (player.eyes < 0.01) return at
+    const side = new THREE.Vector3().crossVectors(up, this.ray).normalize()
+    const over = new THREE.Vector3().crossVectors(this.ray, side)
+    return at.lerp(camera.position.clone().addScaledVector(this.ray, eye[0]).addScaledVector(side, eye[1]).addScaledVector(over, eye[2]), player.eyes)
+  }
+
+  private aimed(way: Way, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const front = ahead.clone().lerp(this.ray, this.world.player.eyes).normalize()
+    const side = left.clone().lerp(new THREE.Vector3(front.z, 0, -front.x).normalize(), this.world.player.eyes).normalize()
+    return front.clone().multiplyScalar(way[0]).addScaledVector(side, way[1]).addScaledVector(new THREE.Vector3().crossVectors(front, side), way[2]).normalize()
+  }
+
+  private swung(person: Person, melee: Heavy, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const { player } = this.world
+    const { stride, breathing, pace } = player.feel
+    const gait = Math.min(1, pace / 6)
+    const stroke = this.stroke!
+    const trot = this.swing > 0 ? 0 : this.rush
+    const mix = (from: Way, to: Way) => from.map((value, axis) => value + (to[axis] - value) * trot) as Way
+    const at = this.placed(person, { body: mix(stroke.body, TROT.body), eye: mix(stroke.eye, TROT.eye) }, ahead, left)
+    const into = this.pockets.held ? Math.min(1, (this.long - this.swing) / 0.1, this.swing / 0.12) : 1
+    at.addScaledVector(left, stride.side * 0.02 * gait).y += stride.lift * 0.022 * gait + breathing.lift * 0.003 - (1 - into) * 0.35
+    const free = this.throwing > 0
+    wield(person, this.heavies[melee], { at, blade: this.aimed(mix(stroke.blade, TROT.blade), ahead, left), edge: this.aimed(stroke.edge, ahead, left), down: new THREE.Vector3(0, -1, 0), steady: player.eyes > 0.5, free })
+    if (free) {
+      const { at: spot, along, across, share } = this.lob(person, ahead, left)
+      person.grasp('L', person.bone('LHand').getWorldPosition(new THREE.Vector3()).lerp(spot.addScaledVector(along, -0.08), share), left.clone().multiplyScalar(0.7).setY(-1))
+      person.orient('L', eased(person.forearm('L'), along, 0.5), across)
+      person.curl('L', 0.9)
+    }
+    person.settle(SETTLE * 2 * this.lapse)
+    this.clutch(person)
+  }
+
+  private nocked(person: Person, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const { player } = this.world
+    const { stride, breathing, pace } = player.feel
+    const gait = Math.min(1, pace / 6)
+    const model = this.guns.bow
+    const target = this.taut > 0 ? Math.min(1, this.taut * 2.4) : this.since < 0.22 ? 1 : 0
+    this.poise += (target - this.poise) * (1 - Math.exp(-this.lapse * (target ? 16 : 9)))
+    const ease = this.poise
+    const { low, drawn } = ARCHER
+    const mix = (from: Way, to: Way) => from.map((value, axis) => value + (to[axis] - value) * ease) as Way
+    const at = this.placed(person, { body: mix(low.body, drawn.body), eye: mix(low.eye, drawn.eye) }, ahead, left)
+    const lower = 1 - this.raise + this.rush * 0.3
+    at.addScaledVector(left, stride.side * 0.016 * gait).y += stride.lift * 0.018 * gait * (1 - ease) + breathing.lift * 0.003 - lower * 0.3
+    const { spot, part } = prop('bow')
+    const nock = spot('nockFree').position.clone().lerp(spot('nockDrawn').position, this.taut > 0 ? this.taut : 0)
+    const load = part('load')!
+    const track = this.loading?.job.feed === 'quiver' ? between(this.loading.plan.right, this.loading.clock) : null
+    const gone = track ? (track.from === 'home' ? track.share : track.to === 'home' ? 1 - track.share : 1) : 0
+    const { left: side, ahead: front } = person.chest()
+    const back = person.shoulder('R', new THREE.Vector3()).addScaledVector(front, -0.02).addScaledVector(side, -0.1).add(new THREE.Vector3(0, 0.16, 0))
+    archery(person, model, prop('bow'), nock, { at, toward: this.ray.clone().lerp(ahead.clone().multiplyScalar(0.8).setY(-0.35), (1 - ease) * 0.4).normalize(), cant: low.cant + (drawn.cant - low.cant) * ease, down: new THREE.Vector3(0, -1, 0), away: track ? back : null, share: gone, steady: player.eyes > 0.5 })
+    const carrying = this.loading?.carrying === 'round'
+    load.visible = this.pockets.loaded.bow > 0 || carrying
+    load.rotation.set(0, 0, 0)
+    if (carrying) {
+      load.position.copy(model.body.worldToLocal(person.palm('R')))
+      load.rotation.set(-0.9 * gone, 0.35 * gone, 0)
+    }
+    person.settle(SETTLE * this.lapse)
+  }
+
+  private bide(held: Odd | null) {
+    const seconds = this.lapse
+    this.turn += this.saw.running ? seconds * (this.firing ? 41 : 6) : 0
+    if (!held) return
+    const { loading, pockets, since } = this
+    const travel = loading ? level(loading.plan.travel, loading.clock) : 0
+    const strung = held === 'bow' ? this.taut : loading?.job.feed === 'span' ? travel : pockets.loaded[held] ? 1 : Math.max(0, 1 - since / 0.03)
+    this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, loaded: pockets.loaded[held] > 0 })
   }
 
   private finish() {
@@ -1889,6 +2206,8 @@ export class Game {
     const base = person.shoulder('R', new THREE.Vector3())
     const eyes = player.eyes
     if (seen && eyes < 0.4) this.sling(person)
+    for (const [name, { body }] of Object.entries(this.heavies)) body.visible = swinging && seen && name === melee
+    if (swinging && isHeavy(melee)) return this.swung(person, melee, ahead, left)
     if (swinging) {
       const share = this.swing > 0 ? 1 - this.swing / SWING : 0
       const slash = path(share)
@@ -1939,6 +2258,8 @@ export class Game {
     const { long, style, sight, tilt, eye } = model
     const travel = this.travel
     this.work(held, travel)
+    this.bide(isOdd(held) ? held : null)
+    if (held === 'bow') return this.nocked(person, ahead, left)
     const busy = this.loading?.busy ?? 0
     const shown = ['mag', 'shell', 'belt'].includes(this.loading?.job.feed ?? '') ? eyes : 0
     const low = this.loading?.job.feed === 'belt' ? 0.05 : this.loading?.job.feed === 'shell' ? -0.035 : 0
@@ -1984,6 +2305,9 @@ export class Game {
     const loose = 1 - player.zoom * 0.7
     toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
     at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
+    if (model.hang) at.addScaledVector(left, model.hang.x).addScaledVector(over, model.hang.y).addScaledVector(this.ray, model.hang.z + (this.saw.biting ? 0.09 : 0))
+    if (held === 'chainsaw') toward.addScaledVector(left, 0.34 * (1 - this.rush)).addScaledVector(over, 0.16).normalize()
+    if (held === 'chainsaw' && this.saw.running) at.add(this.side.randomDirection().multiplyScalar(this.saw.biting ? 0.006 : this.firing ? 0.0035 : 0.0014))
     model.body.updateMatrixWorld(true)
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left), R: this.away(person, 'R', model, ahead, left) }
     hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - this.rush * 0.25, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5 })

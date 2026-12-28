@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
 import { arm, ARMED, BEST, BOX, CAN, GUNS, HEAVY, MILE, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
+import { isOdd } from './oddments.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
 
@@ -26,7 +27,8 @@ test('each store carries only guns it would really have', () => {
     assert.deepEqual([...racks('mart')].filter((rack) => !['Pistols', 'Shotguns', 'Rifles'].includes(rack)), [])
     assert.ok(racks('army').has('Launchers') || racks('army').has('Machine guns'))
     for (const trade of ['guns', 'outdoors', 'mart', 'pawn'] as Trade[]) assert.ok(!racks(trade).has('Launchers') && !racks(trade).has('Machine guns'))
-    for (const trade of ['meals', 'gas', 'tools'] as Trade[]) assert.equal(racks(trade).size, 0)
+    for (const trade of ['meals', 'gas'] as Trade[]) assert.equal(racks(trade).size, 0)
+    assert.deepEqual([...racks('tools')], ['Tools'])
   }
 })
 
@@ -222,7 +224,7 @@ test('each better gun takes more rounds to afford, and the best takes many', () 
 test('there are several of every kind of gun, up to rocket launchers', () => {
   const racks = new Map<string, number>()
   for (const gun of GUNS) racks.set(SHOTS[gun].rack, (racks.get(SHOTS[gun].rack) ?? 0) + 1)
-  assert.equal(racks.size, 7)
+  assert.equal(racks.size, 9)
   for (const [rack, count] of racks) assert.ok(count >= 2, rack)
   assert.ok(GUNS.some((gun) => SHOTS[gun].voice === 'rocket'))
 })
@@ -290,7 +292,7 @@ test('each kind of store has one job', () => {
     [({ can }) => can, ['gas', 'garage']],
     [({ perk }) => perk === 'tough', ['meals']],
     [({ heal }) => heal, ['mart', 'used', 'medicine', 'meals', 'coffee', 'bar', 'food', 'stand']],
-    [({ gun }) => gun && gun !== 'm1911', ['guns', 'outdoors', 'mart', 'army', 'surplus', 'pawn']],
+    [({ gun }) => gun && gun !== 'm1911' && !isOdd(gun), ['guns', 'outdoors', 'mart', 'army', 'surplus', 'pawn']],
   ]
   for (const [sells, trades] of jobs) assert.deepEqual([...sellers(sells)].sort(), [...trades].sort(), String(sells))
 })
@@ -299,7 +301,7 @@ test('secondhand things are never better than the real store', () => {
   const [old, real] = [town('used', 'garage'), town('tools', 'gas')].map((shops) => shops.flatMap(({ goods }) => goods))
   const each = ({ price, boards }: Good) => price / boards!
   assert.ok(Math.min(...old.filter(({ boards }) => boards).map(each)) >= Math.min(...real.filter(({ boards }) => boards).map(each)))
-  assert.ok(old.every(({ melee }) => !melee || melee === 'bat'))
+  assert.ok(old.every(({ melee }) => !melee || melee === 'bat' || melee === 'sword'))
   assert.equal(old.find(({ can }) => can)!.price, real.find(({ can }) => can)!.price)
 })
 

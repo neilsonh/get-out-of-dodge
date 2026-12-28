@@ -31,6 +31,7 @@ let heard = { at: 0, time: 0 }
 function renew() {
   const old = context
   context = hiss = master = output = street = drone = motor = dull = room = air = tires = null
+  blade = null
   wails.clear()
   stale = false
   heard = { at: performance.now(), time: 0 }
@@ -214,8 +215,17 @@ const RECORDED: Partial<Record<Gun, [clip: string, rate: number]>> = {
 }
 const PITCH = new Map<Gun, number>([['stg44', 1.2], ['ak47', 0.98], ['bar1918', 0.8], ['m60', 0.66], ['mg42', 1.32]])
 
+const TWANG: Partial<Record<Gun, () => void>> = {
+  bow: () => (note(150 * vary(0.05), 88, 0.16, 0.5, 'triangle'), burst(0.35, 0.05, 1900, { type: 'bandpass', sweep: 700 }), burst(0.16, 0.26, 2600, { type: 'bandpass', sweep: 900, after: 0.02 })),
+  crossbow: () => (click(0, 1300, 0.8), note(210 * vary(0.05), 74, 0.13, 0.9, 'triangle'), burst(0.6, 0.06, 1200, { sweep: 260 }), burst(0.16, 0.24, 3000, { type: 'bandpass', sweep: 1100, after: 0.02 })),
+  nailgun: () => (burst(1.3, 0.045, 2600 * vary(0.08), { sweep: 500, echo: 0.2 }), note(170 * vary(0.06), 60, 0.05, 0.9), click(0.012, 2300, 0.7), burst(0.28, 0.06, 5200, { type: 'highpass', after: 0.03 })),
+}
+
+let blade: { waves: OscillatorNode[]; out: GainNode; tone: BiquadFilterNode; grit: AudioBufferSourceNode } | null = null
+
 export const sounds = {
   shot: (gun: Gun) => {
+    if (TWANG[gun]) return TWANG[gun]()
     const { voice, wait, auto, kick } = SHOTS[gun]
     const { crack, body, tone, deep, long, echo, low } = VOICE[voice]
     if (!PITCH.has(gun)) PITCH.set(gun, 0.85 + ((gun.length * 37 + gun.charCodeAt(0) * 11 + gun.charCodeAt(1) * 5) % 30) / 100)
@@ -427,6 +437,49 @@ export const sounds = {
     note(2900, 2860, 0.7, 0.022, 'sine', 0.04)
     muffle(750, 0.45)
   },
+  creak: () => [0, 0.09, 0.2, 0.33, 0.48].forEach((after, i) => burst(0.07, 0.07, 500 + i * 90, { type: 'bandpass', after })),
+  lodge: (at: Spot, kind: 'bow' | 'crossbow' | 'nailgun') => (knock(kind === 'nailgun' ? 2.6 : 6, 0.06, 900, 220, at), knock(kind === 'nailgun' ? 2 : 2.4, 0.03, 2800, 1700, at, 0.004, 'bandpass')),
+  heave: (melee: 'sword' | 'golf' | 'guitar') => {
+    if (melee === 'sword') burst(0.4, 0.2, 1500, { type: 'bandpass', sweep: 4200, after: 0.1 })
+    else burst(0.45, 0.26, 380, { type: 'bandpass', sweep: melee === 'golf' ? 2600 : 1300, after: melee === 'golf' ? 0.36 : 0.3 })
+  },
+  heavy: (melee: 'sword' | 'golf' | 'guitar') => {
+    if (melee === 'sword') return void (burst(0.9, 0.09, 2600, { sweep: 500 }), note(170, 60, 0.1, 0.7), note(3300, 3240, 0.24, 0.05))
+    note(110, 38, 0.2, 1.4)
+    if (melee === 'golf') return void (click(0, 3600, 1.1), note(2450, 2400, 0.3, 0.14), burst(1.2, 0.1, 1200, { sweep: 200 }))
+    burst(1.6, 0.16, 1700, { sweep: 240, echo: 0.3 })
+    for (const [i, tone] of [82, 110, 147, 196, 247, 330].entries()) note(tone * vary(0.03), tone * 0.96, 1.3 - i * 0.12, 0.16, 'triangle', i * 0.006)
+  },
+  saw: (level: number | null) => {
+    if (level === null && !blade) return
+    const audio = ready()
+    const now = audio.currentTime
+    if (level === null) {
+      const { waves, out, grit } = blade!
+      out.gain.setTargetAtTime(0, now, 0.06)
+      for (const node of [...waves, grit]) node.stop(now + 0.4)
+      blade = null
+      return
+    }
+    if (!blade) {
+      const tone = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 900 })
+      const out = new GainNode(audio, { gain: 0 })
+      const chop = new GainNode(audio, { gain: 0.6 })
+      const waves = [1, 1.98, 0.5].map((ratio, i) => new OscillatorNode(audio, { type: i === 2 ? 'square' : 'sawtooth', frequency: 46 * ratio }))
+      const grit = new AudioBufferSourceNode(audio, { buffer: hiss, loop: true })
+      waves[0].connect(new GainNode(audio, { gain: 0.5 })).connect(tone)
+      waves[1].connect(new GainNode(audio, { gain: 0.3 })).connect(tone)
+      waves[2].connect(new GainNode(audio, { gain: 0.5 })).connect(chop.gain)
+      grit.connect(new GainNode(audio, { gain: 0.35 })).connect(chop).connect(tone)
+      tone.connect(out).connect(master!)
+      for (const node of [...waves, grit]) node.start()
+      blade = { waves, out, tone, grit }
+    }
+    const pitch = 46 + level * (level === 1 ? 72 : 128)
+    blade.waves.forEach((wave, i) => wave.frequency.setTargetAtTime(pitch * [1, 1.98, 0.5][i] * vary(0.02), now, 0.06))
+    blade.tone.frequency.setTargetAtTime(800 + level * 3400, now, 0.06)
+    blade.out.gain.setTargetAtTime(0.2 + level * 0.36, now, 0.05)
+  },
   chew: () => [0, 0.22, 0.44, 0.66].forEach((after) => burst(0.2, 0.07, 1500, { type: 'bandpass', sweep: 600, after })),
   wrap: () => [0, 0.3, 0.6].forEach((after) => burst(0.16, 0.2, 2600, { type: 'bandpass', sweep: 4200, after })),
   gulp: () => (note(190, 330, 0.12, 0.25, 'sine'), note(420, 620, 0.16, 0.12, 'sine', 0.1)),
@@ -509,6 +562,10 @@ export const sounds = {
     const { voice, rack } = SHOTS[gun]
     const heavy = rack === 'Machine guns' || rack === 'Launchers' || voice === 'shotgun' || voice === 'cannon' ? 0.72 : rack === 'Pistols' ? 1.25 : 1
     if (beat === 'lift') click(0, 1500 * heavy, 0.4)
+    if (beat === 'catch') (click(0, 1150, 0.8), note(240, 110, 0.07, 0.3))
+    if (beat === 'tug') (burst(0.7, 0.24, 700, { type: 'bandpass', sweep: 1900 }), [0.05, 0.11, 0.17].forEach((after) => note(62, 48, 0.05, 0.5, 'sawtooth', after)))
+    if (beat === 'pour') [0, 0.16, 0.32, 0.48].forEach((after) => (note(230 * vary(0.1), 390, 0.1, 0.14, 'sine', after), burst(0.08, 0.1, 1100, { type: 'bandpass', sweep: 1700, after })))
+    if (beat === 'stop') note(60, 26, 0.3, 0.4, 'sawtooth')
     if (beat === 'out') (click(0, 1900 * heavy, 0.4), burst(0.14, 0.12, 1300, { type: 'bandpass', sweep: 700, after: 0.02 }))
     if (beat === 'fresh' || beat === 'round') burst(0.09, 0.1, 900, { type: 'bandpass', sweep: 1500 })
     if (beat === 'in') (click(0, 1300 * heavy, 0.6), note(190 * heavy, 90, 0.06, 0.25), click(0.035, 2300 * heavy, 0.35))

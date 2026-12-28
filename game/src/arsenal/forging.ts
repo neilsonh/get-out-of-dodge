@@ -3,7 +3,7 @@ import type { Build, Style } from './build'
 import type { Spot3 } from './smith'
 
 export const MOVING = ['action', 'bolt', 'trigger', 'hammer', 'mag', 'rounds'] as const
-export const MARKS = ['fore', 'muzzle', 'port', 'sight'] as const
+export const MARKS = ['leftGrip', 'muzzle', 'ejection', 'sights'] as const
 
 interface Notes {
   style: Style
@@ -17,21 +17,30 @@ const SHARP = 8
 
 const millimetres = ({ x, y, z }: THREE.Vector3): Spot3 => [x * 1000, y * 1000, z * 1000]
 
-export function assemble(scene: THREE.Object3D, dressed: (material: THREE.MeshStandardMaterial) => THREE.Material = (material) => material): Build {
-  scene.updateMatrixWorld(true)
+export function cast(scene: THREE.Object3D, dressed: (material: THREE.MeshStandardMaterial) => THREE.Material = (material) => material) {
   const root = scene.getObjectByName('gun')
   if (!root) throw new Error('No gun')
+  root.removeFromParent()
+  root.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return
+    part.material = dressed(part.material)
+    part.castShadow = part.receiveShadow = true
+  })
+  return root
+}
+
+export function assemble(root: THREE.Object3D): Build {
+  root.updateMatrixWorld(true)
   const { style, stroke = 0, low, long = false, pull } = root.userData as Notes
   const spots = new Map<string, THREE.Vector3>()
   const pieces = new Map<string, THREE.Mesh[]>()
   for (const node of root.children) {
     const at = new THREE.Vector3().setFromMatrixPosition(node.matrixWorld)
-    if (node.name.startsWith('at_')) spots.set(node.name.slice(3), at)
-    else spots.set(`${node.name} pivot`, at)
+    spots.set(node.name, at)
     const meshes: THREE.Mesh[] = []
     node.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return
-      const mesh = new THREE.Mesh(part.geometry.clone().applyMatrix4(part.matrixWorld), dressed(part.material))
+      const mesh = new THREE.Mesh(part.geometry.clone().applyMatrix4(part.matrixWorld), part.material)
       mesh.name = node.name
       mesh.geometry.userData.forged = true
       mesh.castShadow = mesh.receiveShadow = true
@@ -44,17 +53,18 @@ export function assemble(scene: THREE.Object3D, dressed: (material: THREE.MeshSt
   const spot = (name: string) => millimetres(spots.get(name)!)
   const swinging = (name: string) => {
     const parts = pieces.get(name)
-    const [x, y, z] = parts ? spot(`${name} pivot`) : [0, 0, 0]
+    const [x, y, z] = parts ? spot(name) : [0, 0, 0]
     return parts && { parts, pivot: [y, z] as [number, number], across: x }
   }
+  const marked = (name: string) => (spots.has(name) ? spot(name) : undefined)
   const [, high, ahead] = spot('muzzle')
-  const [eye, sight] = spot('sight')
+  const [eye, sight] = spot('sights')
   const [action, mag] = [swinging('action'), pieces.get('mag')]
   const still = [...pieces].filter(([name]) => !(MOVING as readonly string[]).includes(name)).flatMap(([, meshes]) => meshes)
   return {
     parts: still, action: action?.parts, pivot: action && [...action.pivot, action.across], bolt: pieces.get('bolt'), trigger: swinging('trigger'), hammer: swinging('hammer'),
-    mag: mag && [...mag, ...(pieces.get('rounds') ?? [])], fore: spot('fore'), muzzle: [high, ahead], port: spot('port'),
-    long, style, sight, eye, stroke: stroke * 1000, low, pull: pull && spots.has('pull') ? [pull, ...spot('pull')] : undefined,
+    mag: mag && [...mag, ...(pieces.get('rounds') ?? [])], fore: spot('leftGrip'), muzzle: [high, ahead], port: spot('ejection'),
+    long, style, sight, eye, stroke: stroke * 1000, low, finger: marked('finger'), palm: marked('rightGrip'), pull: pull && spots.has('pull') ? [pull, ...spot('pull')] : undefined,
   }
 }
 

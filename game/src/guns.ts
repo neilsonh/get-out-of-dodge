@@ -7,6 +7,9 @@ import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
 import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
+import { isOdd, type Odd } from './oddments'
+import { gripped, prop, ways, type Named } from './mounts'
+import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import type { Spot } from './reload'
 
@@ -39,15 +42,17 @@ export interface Model {
   trigger: THREE.Object3D | null
   hammer: THREE.Object3D | null
   mag: THREE.Object3D | null
-  rounds: THREE.Object3D | null
+  rounds?: THREE.Object3D
   lid: THREE.Object3D | null
   round: THREE.Object3D | null
   strip: THREE.Object3D | null
   poses: Poses
   stroke: number
+  hang?: THREE.Vector3
+  rig?: (motion: Motion) => void
 }
 
-const BUILD: Record<Gun, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, ...SMGS, ...RIFLES, ...HEAVIES }
+const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, ...SMGS, ...RIFLES, ...HEAVIES }
 export const LIFT = 1.05
 export const OPEN = 1.35
 
@@ -100,9 +105,49 @@ function hinged(body: THREE.Object3D, part: Swinging | undefined, x = 0) {
 
 const models = new Map<Gun, Model>()
 
+function modelOdd(gun: Odd): Model {
+  const made = prop(gun)
+  const { body, spot, has, part } = made
+  const placed = (name: Named): Pose => {
+    const [, across, along] = ways(spot(name))
+    return { at: spot(name).position.clone(), along, across }
+  }
+  const poses: Poses = Object.fromEntries((['pull', 'back'] as const).filter(has).map((name) => [name, placed(name)]))
+  const [round, mag] = [part('round'), gun === 'crossbow' || gun === 'nailgun' ? part('load') : null]
+  const side = gun === 'nailgun' ? 'L' : 'R'
+  const taken = mag ?? round
+  let clasp: Clasp | null = null
+  if (taken) {
+    const seat = taken.position.clone()
+    const hold = claw(gun === 'nailgun' ? new THREE.Box3(new THREE.Vector3(-0.005, -0.12, -0.03), new THREE.Vector3(0.005, -0.075, 0.03)) : new THREE.Box3().setFromObject(taken).translate(seat.clone().negate()), side, gun === 'nailgun' ? 'below' : 'above')
+    const at = (off: THREE.Vector3): Pose => ({ at: hold.palm.clone().add(seat).add(off), along: hold.along.clone(), across: hold.across.clone() })
+    if (gun === 'chainsaw') {
+      const cap = spot('mouth').position
+      poses.port = at(cap.clone().sub(seat).add(new THREE.Vector3(0, 0.05, -0.03)))
+      poses.pressed = at(cap.clone().sub(seat))
+      poses.pulled = poses.port
+    } else {
+      poses.mag = at(new THREE.Vector3())
+      poses.pulled = at(gun === 'nailgun' ? new THREE.Vector3(0.05, -0.11, -0.05) : new THREE.Vector3(-0.02, 0.09, -0.03))
+    }
+    clasp = { side, hold, off: gun === 'chainsaw' ? hold.palm.clone().negate() : hold.palm.clone().add(seat).negate() }
+  }
+  const slot = mag ? new THREE.Group() : null
+  if (slot) body.add(slot.add(mag!))
+  const model: Model = {
+    body, holds: { R: gripped(spot('rightGrip'), 'R'), L: gripped(spot('leftGrip'), 'L') }, clasp, fore: spot('leftGrip').position.clone(), muzzle: spot('muzzle').position.clone(), port: new THREE.Vector3(),
+    long: gun !== 'nailgun', sight: spot('sights').position.y, butt: gun === 'crossbow' ? 0.32 : 0.1, tilt: 0, eye: 0, upright: false, style: 'tube', action: null, bolt: null, drum: null, trigger: null, hammer: null, mag: slot, lid: null, round, strip: null,
+    poses, stroke: 0, hang: has('hang') ? spot('hang').position.clone() : undefined, rig: rigged(gun, made),
+  }
+  model.rig!({ draw: 0, cord: 0, spin: 0, loaded: true })
+  models.set(gun, model)
+  return model
+}
+
 export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
+  if (isOdd(gun)) return modelOdd(gun)
   dress()
   const build = forged(gun) ?? BUILD[gun]()
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
@@ -123,6 +168,11 @@ export function modelGun(gun: Gun): Model {
   if (trigger) {
     const reach = new THREE.Box3().setFromObject(trigger)
     main.trigger!.set(-0.001, reach.min.y * 0.45 + reach.max.y * 0.55, (reach.min.z + reach.max.z) / 2 + 0.0095)
+    if (build.finger) main.trigger!.copy(metres(build.finger))
+  }
+  if (build.palm) {
+    const { y, z } = metres(build.palm)
+    main.palm.setY(y).setZ(z)
   }
   const loose = (pieces: THREE.Mesh[] | null) => {
     if (!pieces) return null
@@ -135,7 +185,7 @@ export function modelGun(gun: Gun): Model {
   const model: Model = {
     body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
-    action: moving, bolt: sliding, drum, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds') ?? null, lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
+    action: moving, bolt: sliding, drum, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
     holds, clasp: null,
   }
   const { poses } = model

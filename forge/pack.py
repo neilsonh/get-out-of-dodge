@@ -110,7 +110,7 @@ def ship(out, parts, pivots, marks, notes, material, shift=(0, 0, 0), quality=82
         kept.append(item)
     turn = Matrix.Rotation(-math.pi / 2, 4, 'Z')
     for name, spot in marks.items():
-        mark = bpy.data.objects.new(f'at_{name}', None)
+        mark = bpy.data.objects.new(name, None)
         mark.location = turn @ (Vector(spot) - Vector(shift))
         bpy.context.scene.collection.objects.link(mark)
         kept.append(mark)
