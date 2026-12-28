@@ -30,6 +30,7 @@ const TIP = [0.022, 0.026]
 const ENDS = [0.0195, 0.0175, 0.018, 0.0175, 0.0155]
 const FLESH = [[0.0098, 0.0094, 0.0082], [0.0092, 0.0087, 0.0074], [0.0095, 0.009, 0.0076], [0.009, 0.0084, 0.0072], [0.0082, 0.0074, 0.0062]]
 const PRESS = 0.0008
+const ROUND = new THREE.Vector3(0.64, 0, 0.77)
 const SHARES = [0.2, 0.45, 0.72, 1]
 const BEND = new THREE.Vector3(0, 0, 1)
 const SPREAD = new THREE.Vector3(0, 1, 0)
@@ -114,6 +115,10 @@ export function handle(body: THREE.Object3D, side: 'L' | 'R', y: number, z: numb
     const [a, b] = [span(upper), span(lower)]
     const frame = post(new THREE.Vector3(0, y + 0.014, (a.low + a.high) / 2), new THREE.Vector3(0, y - 0.016, (b.low + b.high) / 2))
     const section = { y: 0, wide: (a.wide + b.wide) / 2, tall: (a.high - a.low + b.high - b.low) / 4 }
+    if (side === 'L') {
+      const palm = new THREE.Vector3().setFromMatrixPosition(frame).addScaledVector(ROUND, section.wide + THICK).add(new THREE.Vector3(0.008, 0.009, -0.007))
+      return { frame, section, solid, palm, along: aim(-0.69, 0.42, 0.58), across: aim(0.32, 0.91, -0.27), thumb: new THREE.Vector3(-section.wide - PAD - 0.002, 0.012, -0.012) }
+    }
     const palm = new THREE.Vector3().setFromMatrixPosition(frame).add(new THREE.Vector3(out * (section.wide + THICK - 0.003), 0.009 - drop, -0.018))
     return { frame, section, solid, palm, along: aim(out * 0.2, -0.16, 0.97), across: aim(0, 1, 0.16), thumb: new THREE.Vector3(-out * (section.wide + PAD + 0.002), 0.012 - drop, -0.012), trigger }
   }
