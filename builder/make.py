@@ -12,7 +12,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 PAINTING = 100
 BEYOND = "far", "outskirts"
-OPTIONAL = "pull far", "pull outskirts", "sweep", "objects", "street", "lots", "horizon", "distant"
+OPTIONAL = "pull far", "pull outskirts", "sweep", "objects", "street", "lots", "horizon", "distant", "landmarks"
 
 
 class Steps:
@@ -63,6 +63,7 @@ def main():
     steps.run("horizon", args.name)
     steps.finish(painting)
     steps.run("distant", args.name)
+    steps.run("landmarks", args.name)
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)
 
 
