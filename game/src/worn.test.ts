@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { gather } from './arsenal/forging.ts'
-import { paired, rigged } from './worn.ts'
+import { bending, paired, rigged } from './worn.ts'
 
 const FINGERS = [0, 1, 2, 3, 4].flatMap((digit) => ['', '1', '2'].map((joint) => `Finger${digit}${joint}`))
 
@@ -72,4 +72,41 @@ test('a half joint turns half as far as its bone', () => {
   own.update()
   const turn = new THREE.Quaternion().setFromRotationMatrix(own.bones[1].matrixWorld)
   assert.ok(Math.abs(turn.angleTo(new THREE.Quaternion()) - 0.5) < 1e-6)
+})
+
+test('the sleeves file is small and has a straight and a bent sleeve for each arm', () => {
+  const data = readFileSync(new URL('./worn/sleeves.glb', import.meta.url))
+  const { nodes } = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString()) as { nodes: { name: string; mesh?: number; extras?: { bend?: number } }[] }
+  assert.ok(data.length < 1.5e6)
+  for (const name of ['L', 'R', 'LBent', 'RBent']) assert.ok(nodes.some((node) => node.name === name && node.mesh !== undefined), name)
+  assert.ok(nodes.some(({ extras }) => extras?.bend! > 0))
+})
+
+test('bending one arm only moves its own sleeve', () => {
+  const bent = ['LBent', 'RBent'].map((name) => {
+    const mesh = half(name)
+    mesh.geometry.translate(0, 0, 1)
+    return mesh
+  })
+  const whole = scene()
+  whole.children[0].add(...bent)
+  const [left, right] = paired(whole).geometry.morphAttributes.position
+  assert.deepEqual([left.getZ(0), left.getZ(4), right.getZ(0), right.getZ(4)], [1, 0, 0, 1])
+  assert.equal(paired(scene()).geometry.morphAttributes.position, undefined)
+})
+
+test('a sleeve folds with its elbow and stops at the limit', () => {
+  const [upper, fore, other, last] = ['L UpperArm', 'L Forearm', 'R UpperArm', 'R Forearm'].map((name) => Object.assign(new THREE.Bone(), { name: `Bip01 ${name}` }))
+  upper.add(fore)
+  other.add(last)
+  const geometry = new THREE.PlaneGeometry()
+  geometry.morphAttributes.position = [0, 1].map(() => geometry.getAttribute('position').clone() as THREE.BufferAttribute)
+  const mesh = new THREE.SkinnedMesh(geometry)
+  mesh.bind(new THREE.Skeleton([upper, fore, other, last]), new THREE.Matrix4())
+  const bends = bending(mesh, 1)
+  fore.rotation.z = -0.5
+  last.rotation.z = -3
+  mesh.skeleton.update()
+  assert.ok(Math.abs(bends[0] - 0.5) < 1e-6)
+  assert.equal(bends[1], 1.35)
 })

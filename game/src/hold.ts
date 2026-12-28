@@ -19,6 +19,8 @@ const QUICK = 3
 const SLID = 0.24
 const ALIGNED = 0.65
 const HUNG = 0.16
+const SWAY = 22
+const FIRM = 200
 
 export const between = (share: number) => 4 * share * (1 - share)
 
@@ -27,6 +29,11 @@ export function eased(from: THREE.Vector3, to: THREE.Vector3, most: number) {
   if (angle <= most) return to.clone()
   const axis = from.clone().cross(to).normalize()
   return from.clone().applyAxisAngle(axis, most)
+}
+
+export function slack(gap: THREE.Vector3, way: THREE.Vector3, reach: number) {
+  const along = gap.dot(way)
+  return Math.sqrt(Math.max(0, along * along - gap.lengthSq() + reach * reach)) - along
 }
 
 export interface Away {
@@ -67,11 +74,7 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const second = () => local(fore.palm.x, fore.palm.y, fore.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
   if (steady) {
     const back = toward.clone().setY(0).normalize().multiplyScalar(-0.86).addScaledVector(UP, -0.5).normalize()
-    const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => {
-      const gap = person.shoulder(side, new THREE.Vector3()).sub(spot())
-      const along = gap.dot(back)
-      return Math.sqrt(Math.max(0, along * along - gap.lengthSq() + (person.span(side) * BEHIND) ** 2)) - along
-    })
+    const room = ([['L', second], ['R', main]] as const).map(([side, spot]) => slack(person.shoulder(side, new THREE.Vector3()).sub(spot()), back, person.span(side) * BEHIND))
     person.nudge(back.multiplyScalar(Math.max(0, Math.min(...room))))
   }
 
@@ -111,10 +114,12 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       bent.y = Math.min(bent.y, wrist.y - HUNG)
       elbow.lerp(bent.sub(person.shoulder(side, new THREE.Vector3())).normalize(), ALIGNED * gone * (1 - (away[side]?.over ?? 0))).normalize()
     }
+    person.sway(`${side}elbow`, elbow, gone ? SWAY * 0.6 : SWAY)
     for (let i = 0; i < 4; i++) {
       person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
       hand.copy(eased(person.forearm(side), along, most))
     }
+    person.sway(`${side}hand`, hand, gone ? SWAY : FIRM)
     person.grasp(side, palm.clone().addScaledVector(hand, -PALM), elbow)
     person.orient(side, hand, across.clone().addScaledVector(hand, -across.dot(hand)).normalize())
   }

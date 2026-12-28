@@ -134,6 +134,12 @@ export class MysteryBox {
     return nooks(from, blocked, open, exposed)
   }
 
+  renew(gun: Gun) {
+    const copy = this.guns[GUNS.indexOf(gun)]
+    copy.clear()
+    copy.add(...modelGun(gun).body.clone().children)
+  }
+
   tip() {
     this.clue ??= rough(this.at, Infinity)
   }

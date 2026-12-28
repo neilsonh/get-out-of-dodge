@@ -117,18 +117,44 @@ function modelOdd(gun: Odd): Model {
   return model
 }
 
+const LOW = 0.014
+
 export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
   if (isOdd(gun)) return modelOdd(gun)
   dress()
-  const build = forged(gun) ?? BUILD[gun]()
+  const model = modelled(gun, forged(gun) ?? BUILD[gun]())
+  models.set(gun, model)
+  return model
+}
+
+const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
+
+export function refit(gun: Gun) {
+  const model = modelGun(gun)
+  const plain = plains.get(gun) ?? { model: { ...model }, pieces: [...model.body.children] }
+  plains.set(gun, plain)
+  const build = forged(gun)
+  const next = build ? modelled(gun, build) : plain.model
+  const pieces = build ? [...next.body.children] : plain.pieces
+  const old = [...model.body.children]
+  model.body.clear()
+  model.body.add(...pieces)
+  Object.assign(model, next, { body: model.body })
+  return () => {
+    for (const piece of old) piece.traverse((node) => node instanceof THREE.Mesh && node.geometry.userData.forged && node.geometry.dispose())
+  }
+}
+
+function modelled(gun: Gun, build: Build): Model {
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
   const body = weld(parts)
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
-  const main = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, 0.026))
+  const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
+  const main = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
   const holds = { R: main, L: !long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000) }
   const drum = hinged(body, build.drum)
   if (drum && moving) {
@@ -192,7 +218,6 @@ export function modelGun(gun: Gun): Model {
     for (const spot of [poses.port, poses.pressed]) spot?.at.add(slid)
     model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }
   }
-  models.set(gun, model)
   return model
 }
 

@@ -82,6 +82,17 @@ class Paint:
     def edges(self, far=1.5):
         return self.math('SUBTRACT', 1.0, self.shut(far, True))
 
+    def ridges(self, wide):
+        soft = self.nodes.new('ShaderNodeBevel')
+        soft.samples = 8
+        soft.inputs['Radius'].default_value = wide * MM
+        turned = self.nodes.new('ShaderNodeVectorMath')
+        turned.operation = 'DOT_PRODUCT'
+        self.links.new(soft.outputs[0], turned.inputs[0])
+        self.links.new(self.nodes.new('ShaderNodeNewGeometry').outputs['Normal'], turned.inputs[1])
+        open_ = self.between(self.shut(wide * 2), 0.5, 0.72)
+        return self.times(self.math('SUBTRACT', 1.0, turned.outputs['Value']), open_)
+
     def picture(self, image, low, high, side):
         x, y, z = self.split(self.spot)
         join = self.nodes.new('ShaderNodeCombineXYZ')
@@ -120,7 +131,13 @@ class Paint:
         self.links.new(self.glow.outputs[0], self.out.inputs[0])
 
 
-def steel(name, tone, bare=(0.46, 0.45, 0.43), rough=0.4, wear=1.0, warm=(0.115, 0.093, 0.073), marks=(), brush=0.4, soft=0.5):
+def scuffed(paint, patchy, ridge, wear):
+    rim = paint.times(paint.ridges(0.9), paint.between(patchy, 0.3, 0.62, 0.35, 1.5))
+    crest = paint.times(paint.ridges(ridge), paint.between(patchy, 0.4, 0.62, 0.0, 1.4))
+    return paint.math('MULTIPLY', paint.math('MAXIMUM', paint.between(rim, 0.012, 0.085, 0.0, 1.0), paint.between(crest, 0.014, 0.1, 0.0, 0.62)), wear, True)
+
+
+def steel(name, tone, bare=(0.46, 0.45, 0.43), rough=0.4, wear=1.0, warm=(0.115, 0.093, 0.073), marks=(), brush=0.4, soft=0.5, ridge=3.4, grime=0.75):
     paint = Paint(name)
     broad = paint.noise(paint.scaled(1, 1, 1), 28, 5)
     grit = paint.noise(paint.scaled(1, 1, 1), 1500, 3, 0.6)
@@ -128,14 +145,13 @@ def steel(name, tone, bare=(0.46, 0.45, 0.43), rough=0.4, wear=1.0, warm=(0.115,
     scored = paint.noise(paint.scaled(34, 1500, 1500, (0.0, 0.16, 0.05)), 1, 2, 0.4)
     slashed = paint.noise(paint.scaled(60, 1300, 1300, (0.0, -0.62, 0.1)), 1, 2, 0.4)
     scratch = paint.times(paint.add(paint.between(scored, 0.66, 0.74), paint.times(paint.between(slashed, 0.7, 0.77), 0.7)), paint.between(broad, 0.46, 0.64))
-    rim = paint.times(paint.edges(0.8), paint.between(patchy, 0.32, 0.66, 0.1, 1.35))
-    worn = paint.math('MULTIPLY', paint.between(rim, 0.16, 0.5, 0.0, 0.9), wear, True)
+    worn = scuffed(paint, patchy, ridge, wear)
     rubbed = paint.times(paint.between(broad, 0.55, 0.78), 0.14 * wear)
     crevice = paint.between(paint.shut(5), 0.3, 0.85, 1.0, 0.0)
     color = paint.mix(paint.between(patchy, 0.35, 0.75, 0.0, 0.24), tone, warm)
-    color = paint.mix(paint.math('ADD', paint.times(scratch, 0.32 * wear), rubbed, True), color, tuple(value * 0.5 for value in bare))
+    color = paint.mix(paint.math('ADD', paint.times(scratch, 0.5 * wear), rubbed, True), color, tuple(value * 0.5 for value in bare))
     color = paint.mix(worn, color, bare)
-    color = paint.mix(paint.times(crevice, 0.75), color, (0.022, 0.017, 0.012))
+    color = paint.mix(paint.times(crevice, grime), color, (0.022, 0.017, 0.012))
     gloss = paint.add(paint.between(patchy, 0.25, 0.75, rough - 0.04, rough + 0.08), paint.times(grit, 0.06))
     gloss = paint.add(gloss, paint.add(paint.times(crevice, 0.28), paint.times(worn, -0.1)))
     height = paint.add(paint.times(grit, 0.32), paint.add(paint.times(scratch, -0.5), paint.times(paint.noise(paint.scaled(40, 1600, 1600), 1, 2), brush)))
@@ -176,6 +192,51 @@ def laminate(name, light=(0.235, 0.078, 0.025), dark=(0.088, 0.024, 0.0095), ply
     gloss = paint.add(paint.between(broad, 0.3, 0.7, 0.36, 0.5), paint.add(paint.times(streaks, 0.1), paint.math('ADD', paint.times(worn, 0.22), paint.add(paint.times(nicks, 0.25), paint.times(crevice, 0.25)))))
     height = paint.add(paint.times(streaks, 0.8), paint.add(paint.times(glue, -0.7), paint.add(paint.times(pores, -1.2), paint.times(nicks, -3.0))))
     return paint.finish(color, gloss, 0.0, height, 0.05, 0.9)
+
+
+def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0.35, 0.34), marks=(), ridge=2.2, soft=0.5):
+    paint = Paint(name)
+    patchy = paint.noise(paint.scaled(1, 1, 1), 170, 5, 0.65)
+    broad = paint.noise(paint.scaled(1, 1, 1), 26, 4)
+    grit = paint.noise(paint.scaled(1, 1, 1), 1100, 3, 0.6)
+    scored = paint.noise(paint.scaled(38, 1400, 1400, (0.0, 0.2, 0.05)), 1, 2, 0.4)
+    slashed = paint.noise(paint.scaled(60, 1300, 1300, (0.0, -0.7, 0.1)), 1, 2, 0.4)
+    scratch = paint.times(paint.add(paint.between(scored, 0.67, 0.74), paint.between(slashed, 0.71, 0.77)), paint.between(broad, 0.46, 0.62))
+    worn = paint.times(scuffed(paint, patchy, ridge, wear), paint.between(paint.noise(paint.scaled(1, 1, 1), 15, 3), 0.4, 0.58, 0.3, 1.0))
+    crevice = paint.between(paint.shut(5), 0.3, 0.85, 1.0, 0.0)
+    color = paint.mix(paint.between(broad, 0.3, 0.75), tone, tuple(value * 1.45 for value in tone))
+    color = paint.mix(paint.times(scratch, 0.35 * wear), color, tuple(value * 4 for value in tone))
+    color = paint.mix(worn, color, under)
+    color = paint.mix(paint.times(crevice, 0.7), color, (0.012, 0.01, 0.008))
+    gloss = paint.add(paint.between(broad, 0.3, 0.7, rough - 0.05, rough + 0.07), paint.add(paint.times(grit, 0.07), paint.add(paint.times(crevice, 0.25), paint.times(worn, -0.08))))
+    height = paint.add(paint.times(grit, 0.55), paint.add(paint.times(scratch, -0.4), paint.times(worn, -0.5)))
+    for image, low, high, side, *ink in marks:
+        etched_ = paint.picture(image, low, high, side)
+        height = paint.add(height, paint.times(etched_, -4.0))
+        color = paint.mix(paint.times(etched_, 0.85), color, ink[0] if ink else (0.006, 0.006, 0.006))
+        gloss = paint.add(gloss, paint.times(etched_, 0.2))
+    return paint.finish(color, gloss, paint.between(worn, 0.0, 1.0, 0.16, 1.0), height, 0.05, soft)
+
+
+def polymer(name, tone=(0.02, 0.02, 0.0215), rough=0.52, grain=1.0, wear=1.0, marks=(), soft=0.8):
+    paint = Paint(name)
+    broad = paint.noise(paint.scaled(1, 1, 1), 30, 4)
+    patchy = paint.noise(paint.scaled(1, 1, 1), 190, 5, 0.65)
+    pebble = paint.between(paint.noise(paint.scaled(1, 1, 1), 1250, 2, 0.5), 0.4, 0.62)
+    nicks = paint.times(paint.between(paint.noise(paint.scaled(110, 520, 520, (0, 0.4, 0.2)), 1, 3, 0.5), 0.69, 0.74), paint.between(broad, 0.48, 0.62))
+    rubbed = scuffed(paint, patchy, 3.0, wear)
+    crevice = paint.between(paint.shut(6), 0.3, 0.88, 1.0, 0.0)
+    color = paint.mix(paint.between(broad, 0.3, 0.72), tone, tuple(value * 1.5 for value in tone))
+    color = paint.mix(paint.times(rubbed, 0.55), color, tuple(value * 3.4 for value in tone))
+    color = paint.mix(paint.times(nicks, 0.5), color, tuple(value * 4 for value in tone))
+    color = paint.mix(paint.times(crevice, 0.55), color, (0.02, 0.016, 0.012))
+    gloss = paint.add(paint.between(broad, 0.3, 0.7, rough - 0.05, rough + 0.06), paint.add(paint.times(rubbed, -0.14), paint.times(crevice, 0.2)))
+    height = paint.add(paint.times(pebble, 1.1 * grain), paint.times(nicks, -2.0))
+    for image, low, high, side, *ink in marks:
+        etched_ = paint.picture(image, low, high, side)
+        height = paint.add(height, paint.times(etched_, -4.0))
+        color = paint.mix(paint.times(etched_, 0.9), color, ink[0] if ink else (0.006, 0.006, 0.006))
+    return paint.finish(color, gloss, 0.0, height, 0.05, soft)
 
 
 def plain(name, tone, rough, metal):

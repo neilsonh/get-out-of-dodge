@@ -180,7 +180,7 @@ function bake(pieces: Triangle[][]) {
   return geometry
 }
 
-export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
+export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material, armless = false) {
   const { geometry, skeleton } = mesh
   const [position, uv, skinIndex, skinWeight] = ['position', 'uv', 'skinIndex', 'skinWeight'].map((item) => geometry.getAttribute(item) as THREE.BufferAttribute)
   const names = skeleton.bones.map(name)
@@ -292,7 +292,7 @@ export async function tailor(mesh: THREE.SkinnedMesh, cloth: THREE.Material) {
   }
 
   const sleeves: Triangle[][] = []
-  for (const side of ['L', 'R']) {
+  for (const side of armless ? [] : ['L', 'R']) {
     await breathe()
     sleeves.push(sleeve(arms[side], (at) => at.applyMatrix4(inverse(`${side}UpperArm`)), (at) => at.applyMatrix4(inverse(`${side}UpperArm`).clone().invert()), inverse(`${side}UpperArm`).clone().multiply(inverse(`${side}Forearm`).clone().invert()), span(`${side}Forearm`), span(`${side}Hand`)))
   }
@@ -631,5 +631,50 @@ export function sewn(material: THREE.MeshStandardMaterial) {
   }
   const named = material.customProgramCacheKey
   material.customProgramCacheKey = () => `${named.call(material)}-sewn`
+  return material
+}
+
+export function sleeved(geometry: THREE.BufferGeometry) {
+  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
+  const half = uv.count / 2
+  const [page, weave] = [new Float32Array(uv.count * 2), new Float32Array(uv.count * 2)]
+  for (let i = 0; i < uv.count; i++) {
+    const [u, v] = [uv.getX(i), uv.getY(i)]
+    page.set([u + (i < half ? 0 : 2), v], i * 2)
+    weave.set([(1 - v) * 2.25, u * 2], i * 2)
+  }
+  geometry.setAttribute('page', new THREE.BufferAttribute(page, 2))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(weave, 2))
+  return geometry
+}
+
+export function folded(material: THREE.MeshStandardMaterial, sheets: THREE.Texture[], bends: number[]) {
+  for (const sheet of sheets) {
+    sheet.colorSpace = THREE.NoColorSpace
+    sheet.anisotropy = 8
+  }
+  const before = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer)
+    Object.assign(shader.uniforms, { straightSheet: { value: sheets[0] }, bentSheet: { value: sheets[1] }, bends: { value: bends } })
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 page;\nuniform float bends[2];\nvarying vec2 vPage;\nvarying float vBend;\nvoid main() {\nvPage = page;\nvBend = clamp(page.x > 1.5 ? bends[1] : bends[0], 0.0, 1.0);')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform sampler2D straightSheet, bentSheet;\nvarying vec2 vPage;\nvarying float vBend;\nvoid main() {')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 sewn = mix(texture2D(straightSheet, vPage).rgb, texture2D(bentSheet, vPage).rgb, vBend);
+        float knitted = smoothstep(0.205, 0.195, vPage.y);
+        diffuseColor.rgb *= sewn.b * 1.4;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + 0.06 - sewn.b * 0.12 + knitted * 0.1, 0.4, 1.0);')
+      .replace('#include <normal_fragment_maps>', `
+        vec3 crumpled = vec3(sewn.r * 2.0 - 1.0, 1.0 - sewn.g * 2.0, 0.0);
+        crumpled.z = sqrt(max(0.05, 1.0 - dot(crumpled.xy, crumpled.xy)));
+        mat3 paged = getTangentFrame(-vViewPosition, normal, vPage);
+        vec3 threads = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        threads.xy *= normalScale * (1.0 - knitted);
+        normal = normalize(paged * crumpled);
+        normal = normalize(tbn[0] * threads.x + tbn[1] * threads.y + normal * threads.z);`)
+  }
+  const named = material.customProgramCacheKey
+  material.customProgramCacheKey = () => `${named.call(material)}-folded`
   return material
 }

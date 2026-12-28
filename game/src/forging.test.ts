@@ -43,7 +43,7 @@ const model = (left: string[] = []) => {
 }
 
 test('every model file is small and has the parts and spots a gun needs', () => {
-  for (const file of readdirSync(FORGED)) {
+  for (const file of readdirSync(FORGED).filter((file) => file.endsWith('.glb'))) {
     const { size, nodes, materials } = read(file)
     const names = nodes.map(({ name }) => name)
     assert.ok(size < 2.1e6, file)
@@ -53,7 +53,8 @@ test('every model file is small and has the parts and spots a gun needs', () => 
       continue
     }
     assert.ok(nodes.find(({ name }) => name === 'gun')?.extras?.style, file)
-    for (const name of ['body', 'action', 'mag', 'rounds', 'trigger', 'rightGrip', 'magazine', 'finger', ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
+    const fed = nodes.find(({ name }) => name === 'gun')!.extras!.style === 'break' ? [] : ['mag', 'rounds', 'magazine']
+    for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
     const [x, y, z] = nodes.find(({ name }) => name === 'muzzle')!.translation!
     assert.ok(Math.abs(x) < 0.001 && y > 0.03 && z > 0.1, file)
   }
@@ -68,6 +69,19 @@ test('a model keeps its moving parts apart and measures in millimetres', () => {
   assert.equal(build.stroke, 30)
   assert.equal(build.pull![0], 'over')
   assert.ok(build.parts.every(({ castShadow, geometry }) => castShadow && geometry.userData.forged))
+})
+
+test('a model can bring a lid and facts of its own', () => {
+  const scene = model()
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), new THREE.MeshStandardMaterial())
+  lid.name = 'lid'
+  lid.position.set(0, 0.074, -0.07)
+  scene.children[0].add(lid)
+  scene.children[0].userData.facts = '{"held":[25,-86,95,20,108]}'
+  const build = assemble(cast(scene))
+  assert.deepEqual(build.lid!.pivot.map(Math.round), [74, -70])
+  assert.deepEqual(build.held, [25, -86, 95, 20, 108])
+  assert.deepEqual(build.parts.map(({ name }) => name), ['body'])
 })
 
 test('a model without a body or a spot is refused', () => {
