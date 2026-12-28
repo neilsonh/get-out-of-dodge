@@ -13,6 +13,7 @@ const BEHIND = 0.95
 const WRIST = 0.42
 const CUPPED = 0.8
 const GRIPPED = 0.85
+const DROPPED = 0.75
 const CLEAR = 0.06
 const LOOSE = 0.25
 const QUICK = 3
@@ -138,7 +139,8 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     return [spot.addScaledVector(lead, -PALM), lead, across.clone().lerp(gone.across, gone.share).normalize()] as const
   }
   const free = away.R?.share ?? 0
-  settle('R', ...mixed('R', main(), pull, stack), elbows.R.lerp(right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15).normalize(), 0.15 + 0.85 * free).normalize(), GRIPPED + (WRIST - GRIPPED) * free)
+  const tucked = steady ? 0.15 : DROPPED
+  settle('R', ...mixed('R', main(), pull, stack), elbows.R.lerp(right.clone().multiplyScalar(0.85).addScaledVector(UP, -1).addScaledVector(ahead, -0.15).normalize(), tucked + (1 - tucked) * free).normalize(), GRIPPED + (WRIST - GRIPPED) * free)
   if (free < 1) {
     person.wrap('R', body, holds.R, !free)
     if (free) person.open('R', Math.min(1, free * QUICK), 0.8 - LOOSE * between(free))

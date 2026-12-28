@@ -11,7 +11,7 @@ registerHooks({
   },
 })
 
-const { cycle, Footing, Gait, hips, pace, Settle } = await import('./gait.ts')
+const { cycle, Footing, Gait, glance, hips, pace, Settle } = await import('./gait.ts')
 
 const STEP = 1 / 60
 const still = { x: 0, z: 0, facing: 0, grounded: true, fall: 0, squat: 0, aim: 0, pitch: 0, locked: true, calm: 1, eyes: 0, y: 0, going: true }
@@ -137,4 +137,11 @@ test('each foot finds its own ground, and a drop it cannot reach is left alone',
   assert.ok(Math.abs(gait.ground(0, 0.2, 0, 0) - 0.14) < 0.001)
   assert.ok(Math.abs(gait.ground(1, -0.2, 0, 0)) < 0.001)
   assert.ok(Math.abs(gait.ground(1, -2, 0, 0)) < 0.001)
+})
+
+test('the head follows a look to the side, stops short of the shoulder and gives up on a look behind', () => {
+  assert.equal(glance(0.05), 0)
+  assert.ok(glance(0.8) > 0.6 && glance(-0.8) < -0.6)
+  assert.ok(glance(1.8) <= 0.95)
+  assert.equal(Math.abs(glance(3)), 0)
 })

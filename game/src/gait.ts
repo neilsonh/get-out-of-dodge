@@ -39,6 +39,11 @@ export function pace(phase: number, speed: number) {
   return { along: (ease - 0.5) * span, high: Math.sin(Math.PI * swing), early: swing }
 }
 
+export function glance(off: number) {
+  const far = Math.abs(off)
+  return Math.sign(off) * Math.min(0.95, Math.max(0, far - 0.12)) * (1 - smooth(2, 2.75, far))
+}
+
 export class Settle {
   private spring: Spring
   private last = 0
@@ -176,7 +181,7 @@ export interface Going {
 export class Gait {
   readonly footing = new Footing()
   private slow = { x: 0, z: 0 }
-  private springs = { x: new Spring(10, 0.8), z: new Spring(10, 0.8), sink: new Spring(14, 0.62), squat: new Spring(26, 1), hips: new Spring(28, 1), chest: new Spring(24, 1), hit: new Spring(13, 0.5), air: new Spring(16, 1), loose: new Spring(15, 0.9), aside: new Spring(20, 1), tx: new Spring(18, 1), tz: new Spring(18, 1), rise: new Spring(13, 1), low: new Spring(16, 1) }
+  private springs = { x: new Spring(10, 0.8), z: new Spring(10, 0.8), sink: new Spring(14, 0.62), squat: new Spring(26, 1), hips: new Spring(28, 1), chest: new Spring(24, 1), hit: new Spring(13, 0.5), air: new Spring(16, 1), loose: new Spring(15, 0.9), aside: new Spring(20, 1), tx: new Spring(18, 1), tz: new Spring(18, 1), rise: new Spring(13, 1), low: new Spring(16, 1), glance: new Spring(9, 0.9) }
   private stood: number | null = null
   private under = [0, 0]
   floor: ((x: number, z: number) => number) | null = null
@@ -227,6 +232,9 @@ export class Gait {
     this.springs.low.step(this.delta, Math.max(0, -Math.min(...this.under)) * 0.85)
   }
 
+  get glance() { return this.springs.glance.value * this.own }
+  get jog() { return smooth(1, 3.5, this.brisk) * (1 - smooth(6.2, 8, this.brisk)) * (1 - this.air) * this.own }
+  get swinging() { return smooth(1, 3.5, this.brisk) * (1 - this.air) * this.own }
   get still() { return 1 - smooth(1, 5, this.brisk) }
   get tuck() { return this.air * (0.25 + 0.75 * this.still) * (1 - Math.min(1, Math.abs(this.fall) / 9)) }
   get shift() {
@@ -285,6 +293,7 @@ export class Gait {
     springs.squat.step(delta, now.squat)
     springs.air.step(delta, Number(!now.grounded))
     springs.hit.step(delta)
+    springs.glance.step(delta, now.locked ? 0 : glance(wrap(now.aim - now.facing)))
     springs.loose.step(delta, this.air * 0.4 + Math.max(0, this.sink))
     springs.hips.value = this.fresh ? legs : legs + wrap(springs.hips.value - legs)
     springs.chest.value = this.fresh ? now.facing : now.facing + wrap(springs.chest.value - now.facing)
