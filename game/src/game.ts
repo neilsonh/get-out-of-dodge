@@ -221,6 +221,9 @@ const CHAMBER: { [gun in Gun]?: THREE.Vector3 } = { coach: new THREE.Vector3(0, 
 const SETTLE = 15
 const READY = 0.8
 const BARE = 'bare'
+const LEAD = 0.07
+const PASSED = 0.12
+const LENGTHS: Record<Melee, number> = { knife: 0.2, bat: 0.76, crowbar: 0.62, sword: 0.8, golf: 0.95, guitar: 0.8 }
 const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
@@ -277,6 +280,9 @@ export class Game {
   private turned = 0
   private firing = false
   private blades = blades()
+  private brought = new THREE.Matrix4()
+  private carried: { gun: Gun; frame: THREE.Matrix4 } | null = null
+  private hafts = new Map<THREE.Object3D, { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }>()
   readonly armory = new Armory({ has: (gun) => shaped(gun) && !isOdd(gun), bring, fit: (gun) => this.refit(gun), shed: (gun) => { shed(gun); this.refit(gun) } })
   readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
@@ -1557,6 +1563,8 @@ export class Game {
     else if (this.raise <= 0 || this.raise >= 1) this.risen = 0
     runner.armed = held !== null && this.swing <= 0
     runner.slash = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.swept : path(1 - this.swing / SWING).across) : 0
+    runner.hips = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.sweep(LEAD) : path(Math.min(1, 1 - this.swing / SWING + LEAD)).across) : 0
+    runner.lunge = this.swing > 0 ? Math.sin(Math.PI * (1 - this.swing / this.long)) : 0
     this.pose(person)
     this.fade(delta)
   }
@@ -2006,16 +2014,24 @@ export class Game {
   }
 
   private get stroke() {
+    return this.stroked(0)
+  }
+
+  private stroked(early: number) {
     const { melee } = this.pockets
     if (!isHeavy(melee)) return null
     if (this.swing <= 0) return GUARD[melee]
     const kinds = SWINGS[melee]
-    return swung(kinds[this.strokes % kinds.length], 1 - this.swing / this.long)
+    return swung(kinds[this.strokes % kinds.length], Math.min(1, 1 - this.swing / this.long + early))
   }
 
   private get swept() {
+    return this.sweep(0)
+  }
+
+  private sweep(early: number) {
     const { melee } = this.pockets
-    return isHeavy(melee) ? Math.max(-1, Math.min(1, (this.stroke!.body[1] - GUARD[melee].body[1]) * 3)) : 0
+    return isHeavy(melee) ? Math.max(-1, Math.min(1, (this.stroked(early)!.body[1] - GUARD[melee].body[1]) * 3)) : 0
   }
 
   private placed(person: Person, { body, eye }: { body: Way; eye: Way }, ahead: THREE.Vector3, left: THREE.Vector3) {
@@ -2039,16 +2055,64 @@ export class Game {
     return this.pockets.held && this.swing > 0 ? dipped(this.long - this.swing, this.swing, isHeavy(this.pockets.melee) ? 0.15 : undefined) : 0
   }
 
+  private get sheathing() {
+    return this.pockets.held && this.swing > 0 ? dipped(this.long - this.swing, this.swing, 0, 0) : 0
+  }
+
   private sunk(at: THREE.Vector3) {
     const { camera, player } = this.world
     const over = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
     const deep = Math.max(0.08, at.clone().sub(camera.position).dot(over) + UNDER)
-    return this.dip * (0.42 + (deep - 0.42) * player.eyes)
+    return this.dip * deep * player.eyes
+  }
+
+  private sheathed(person: Person, melee: Melee) {
+    const { left, ahead, at } = person.hips()
+    const long = LENGTHS[melee]
+    const high = at.y - this.world.player.position.y
+    const drop = -Math.min(long > 0.4 ? 0.8 : 0.94, Math.max(0, high - 0.12) / long)
+    const way = ahead.clone().multiplyScalar(-Math.sqrt(1 - drop * drop)).addScaledVector(left, long > 0.4 ? 0.12 : 0).setY(drop).normalize()
+    const grip = at.addScaledVector(left, 0.2).addScaledVector(ahead, long > 0.4 ? 0.12 : 0.04)
+    grip.y += long > 0.4 ? 0.02 : -0.05
+    const front = ahead.clone().addScaledVector(way, -ahead.dot(way)).normalize()
+    const drawn = (blade: THREE.Vector3, edge: THREE.Vector3, share: number) => {
+      blade.lerp(way, share).addScaledVector(ahead, 4 * share * (1 - share)).normalize()
+      edge.lerp(front, share)
+      return edge.addScaledVector(blade, -edge.dot(blade)).normalize()
+    }
+    return { grip, way, front, drawn }
+  }
+
+  private stash(person: Person) {
+    const { player } = this.world
+    const { held, melee } = this.pockets
+    if (!held || !player.body.visible || player.eyes > 0.4) return
+    const { grip, way, front, drawn } = this.sheathed(person, melee)
+    if (isHeavy(melee)) {
+      const { body, spot } = this.heavies[melee]
+      body.visible = true
+      if (!this.bared) body.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(way.clone().cross(front), way, front))
+      body.position.lerp(grip.sub(spot('rightGrip').position.clone().applyQuaternion(body.quaternion)), this.bared ? this.sheathing : 1)
+      return
+    }
+    const item = this.blades[melee]
+    const hand = item.parent!
+    hand.updateWorldMatrix(true, false)
+    item.updateMatrix()
+    const [at, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()]
+    item.visible = true
+    new THREE.Matrix4().multiplyMatrices(hand.matrixWorld, item.matrix).decompose(at, turn, size)
+    const share = this.bared ? this.sheathing : 1
+    at.lerp(grip, share)
+    const [blade, edge] = [new THREE.Vector3(0, 0, 1).applyQuaternion(turn), new THREE.Vector3(0, 1, 0).applyQuaternion(turn)]
+    drawn(blade, edge, share)
+    turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(edge.clone().cross(blade), edge, blade))
+    new THREE.Matrix4().compose(at, turn, size).premultiply(hand.matrixWorld.clone().invert()).decompose(item.position, item.quaternion, item.scale)
   }
 
   private rolling(blade: THREE.Vector3, ahead: THREE.Vector3, left: THREE.Vector3) {
     const leaving = this.long - this.swing > this.long / 2 && blade.dot(left) > 0
-    return new THREE.Quaternion().setFromAxisAngle(ahead, this.dip * (leaving ? -ROLL : ROLL))
+    return new THREE.Quaternion().setFromAxisAngle(ahead, this.dip * this.world.player.eyes * (leaving ? -ROLL : ROLL))
   }
 
   private swung(person: Person, melee: Heavy, ahead: THREE.Vector3, left: THREE.Vector3) {
@@ -2066,6 +2130,12 @@ export class Game {
     const [blade, edge] = [this.aimed(stroke.blade, ahead, left), this.aimed(stroke.edge, ahead, left)]
     const roll = this.rolling(blade, ahead, left)
     for (const way of [blade, edge]) way.applyQuaternion(roll)
+    const near = this.sheathing * (1 - player.eyes)
+    if (near > 0) {
+      const { grip, drawn } = this.sheathed(person, melee)
+      at.lerp(grip, near)
+      drawn(blade, edge, near)
+    }
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 4 * this.lapse)
@@ -2413,13 +2483,47 @@ export class Game {
   }
 
   private pose(person: Person) {
+    this.placing(person)
+    this.stash(person)
+    this.shoulder()
+  }
+
+  private shoulder() {
+    const { player } = this.world
+    const { held } = this.pockets
+    if (!held || !player.body.visible || player.eyes > 0.4) return void (this.carried = null)
+    const { body } = this.guns[held]
+    const back = this.brought.copy(player.body.matrixWorld).invert()
+    if (this.swing <= 0) {
+      body.updateMatrix()
+      this.carried = { gun: held, frame: back.multiply(body.matrix).clone() }
+      return
+    }
+    if (!this.bared || !body.visible || this.carried?.gun !== held) return
+    const share = Math.max(0, 1 - (this.long - this.swing - STOWED) / PASSED, 1 - (this.swing - BACK) / PASSED)
+    if (share <= 0) return
+    const [at, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()]
+    this.brought.multiplyMatrices(player.body.matrixWorld, this.carried.frame).decompose(at, turn, size)
+    const ease = share * share * (3 - 2 * share)
+    body.position.lerp(at, ease)
+    body.quaternion.slerp(turn, ease)
+  }
+
+  private placing(person: Person) {
     person.ready()
     const { player, camera } = this.world
     const { melee } = this.pockets
     const held = this.pockets.held && (this.drawn ?? this.pockets.held)
     const seen = player.body.visible
     const swinging = this.bared || !held
-    for (const [name, item] of Object.entries(this.blades)) item.visible = swinging && name === melee
+    for (const [name, item] of Object.entries(this.blades)) {
+      item.visible = swinging && name === melee
+      const kept = this.hafts.get(item) ?? { at: item.position.clone(), turn: item.quaternion.clone(), size: item.scale.clone() }
+      this.hafts.set(item, kept)
+      item.position.copy(kept.at)
+      item.quaternion.copy(kept.turn)
+      item.scale.copy(kept.size)
+    }
     for (const [name, { body }] of Object.entries(this.guns)) body.visible = !swinging && name === held && seen && !this.scoped
     camera.getWorldDirection(this.ray)
     player.body.updateWorldMatrix(true, true)
@@ -2451,6 +2555,7 @@ export class Game {
         at.lerp(near, eyes)
       }
       at.addScaledVector(up, -this.sunk(at))
+      if (this.sheathing > 0 && eyes < 1) at.lerp(this.sheathed(person, melee).grip, this.sheathing * (1 - eyes))
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
       const { elbow, lean } = slash

@@ -16,8 +16,8 @@ const SUNK = 0.1
 
 export const stowing = (since: number) => 1 - Math.min(1, Math.max(0, since / STOWED)) ** (2 / 3)
 
-export function dipped(since: number, left: number, hid = HID) {
-  const into = Math.max(0, Math.min(1, hid + ((1 - hid) * (since - STOWED)) / (RISEN - STOWED), GONE + (left - BACK) / SUNK))
+export function dipped(since: number, left: number, hid = HID, gone = GONE) {
+  const into = Math.max(0, Math.min(1, hid + ((1 - hid) * (since - STOWED)) / (RISEN - STOWED), gone + (left - BACK) / SUNK))
   return 1 - into * into * (3 - 2 * into)
 }
 

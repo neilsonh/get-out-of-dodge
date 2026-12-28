@@ -42,3 +42,7 @@ test('the gun starts back up as the blade leaves and is up as soon as before', (
   assert.deepEqual([returned(BACK, DRAWN), returned(0, 1)], [0, 1])
   assert.ok(returned(0, DRAWN) > 0.1)
 })
+
+test('seen from behind the weapon starts and ends at the hip', () => {
+  assert.deepEqual([dipped(STOWED, 1, 0, 0), dipped(0.14, 1, 0, 0), dipped(0.5, BACK, 0, 0)], [1, 0, 1])
+})

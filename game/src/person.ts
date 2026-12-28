@@ -267,6 +267,8 @@ export interface Stance {
   armed: number
   guard: number
   slash: number
+  hips: number
+  lunge: number
   sighted: number
   squat: number
   wide: number
@@ -630,7 +632,7 @@ export class Person {
     this.swing(name, new THREE.Vector3(1, 0, 0).applyQuaternion(turned), angle)
   }
 
-  stand({ aim, pitch, armed, guard, slash, sighted, squat, wide, shove, dip, lean, breath }: Stance) {
+  stand({ aim, pitch, armed, guard, slash, hips, lunge, sighted, squat, wide, shove, dip, lean, breath }: Stance) {
     const { gait } = this
     this.stood = null
     this.body.position.set(0, 0, 0)
@@ -662,9 +664,17 @@ export class Person {
         turn.premultiply(settle)
       }
     }
+    const still = gait ? gait.still * gait.own * (1 - gait.air) : 0
+    feet[0].at.addScaledVector(facing, 0.2 * Number(lunge > 0.25) * still)
     const poles = gait ? this.tread(gait, feet, facing, beside, spread) : null
     this.body.position.set(0, -drop, 0)
     if (gait) this.weigh(gait, facing, beside)
+    const swivel = hips * 0.42 * (gait?.own ?? 0)
+    if (gait && still * lunge > 0.002) this.body.position.add(settled.copy(facing).multiplyScalar(0.09 * still * lunge).applyQuaternion(this.body.parent!.getWorldQuaternion(parent).invert()))
+    if (swivel) {
+      this.body.updateWorldMatrix(false, true)
+      this.swing('Pelvis', SKY, swivel)
+    }
     this.body.updateWorldMatrix(false, true)
     if (poles || drop > 0.001 || spread > 0.01) {
       this.planted = feet.map(({ side, at, turn }) => {
@@ -676,7 +686,7 @@ export class Person {
     }
     const ahead = new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
-    const twist = Math.min(1.5, Math.max(-1.5, around(aim - legs) + blade)) + turned
+    const twist = Math.min(1.5, Math.max(-1.5, around(aim - legs) + blade)) + turned - swivel
     const tip = (0.1 * armed + 0.2 * guard + 0.3 * squat + pitch * 0.45 * armed - shove + breath * 0.006) / 3
     for (const name of ['Spine', 'Spine1', 'Spine2']) {
       this.swing(name, SKY, twist / 3)
@@ -807,6 +817,11 @@ export class Person {
   chest() {
     const left = this.shoulder('L', new THREE.Vector3()).sub(this.shoulder('R', new THREE.Vector3())).setY(0).normalize()
     return { left, ahead: new THREE.Vector3(-left.z, 0, left.x) }
+  }
+
+  hips() {
+    const left = this.bone('LThigh').getWorldPosition(new THREE.Vector3()).sub(this.bone('RThigh').getWorldPosition(new THREE.Vector3())).setY(0).normalize()
+    return { left, ahead: new THREE.Vector3(-left.z, 0, left.x), at: this.bone('Pelvis').getWorldPosition(new THREE.Vector3()) }
   }
 
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
