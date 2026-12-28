@@ -20,11 +20,11 @@ from shapely import wkb
 from cranes import without_cranes
 from endpoints import SCAN_INDEX, SCANS
 from surface import utah
+from tiles import NOISE, tiled
 
 ROOT = Path(__file__).parent.parent
 SPACING = 0.6
 CELL = 0.5
-NOISE = (7, 18)
 ATTEMPTS = 4
 STORE = "points"
 FEW = 10
@@ -199,6 +199,8 @@ def surveys(folder, chosen=None):
         with rasterio.open(folder / "elevation.tif") as source:
             side = int((source.bounds.right - source.bounds.left) / CELL)
         for name, *found in utah(folder, folder / STORE, fetch, side):
+            yield name, "", *found
+        for name, *found in tiled(folder, side):
             yield name, "", *found
 
 

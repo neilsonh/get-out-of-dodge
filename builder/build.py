@@ -24,6 +24,7 @@ from widths import measure
 
 ROOT = Path(__file__).parent.parent
 GRID = 2
+TALLER, SHORT, EMPTY, LEAST_STORY = 8, 0.6, 3.5, 2.5
 TREE_GAP = 3
 MAX_RISE = 6
 ROAD_WIDTHS = {
@@ -95,6 +96,12 @@ def distinct(keys):
     return result
 
 
+def unbuilt(mapped, floors, scan):
+    if not mapped or mapped < TALLER or scan["peak"] > mapped * SHORT:
+        return False
+    return scan["middle"] < EMPTY or bool(floors and scan["peak"] < floors * LEAST_STORY)
+
+
 class Town:
     def __init__(self, folder):
         self.folder = folder
@@ -108,6 +115,9 @@ class Town:
             self.aerial_transform = source.transform
         measured = folder / "heights.json"
         self.measured = json.loads(measured.read_text()) if measured.exists() else {}
+        for _, key, mapped, floors in read_layer(folder, "building", "id, height, num_floors") if self.measured else ():
+            if key in self.measured and unbuilt(mapped, floors, self.measured[key]):
+                del self.measured[key]
         scan = folder / "height.npy"
         self.scan = np.load(scan) if scan.exists() else None
         self.size = round(self.bounds.right - self.bounds.left)

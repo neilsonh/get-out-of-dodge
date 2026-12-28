@@ -18,3 +18,4 @@ PEOPLE = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master
 MAP_FEATURES = "https://graph.mapillary.com/map_features"
 UTAH_SURFACES = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/LiDAR_Extents/FeatureServer/0"
 UTAH_TILES = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Lidar/FeatureServer/0"
+SCAN_TILES = "https://tnmaccess.nationalmap.gov/api/v1/products"
