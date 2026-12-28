@@ -102,10 +102,10 @@ export class Gunsmith {
     return true
   }
 
-  roll(gun: Gun, roll: number, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
+  roll(gun: Gun, flipped: Flipped, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
     const { body, poses } = this.guns[gun]
     const { turn } = this.swapped.get(gun)?.now ?? {}
-    if (turn && poses.mag) rolled(body, poses.mag.at, turn, roll, hand)
+    if (turn && poses.mag && poses.pulled) rolled(body, poses.mag.at, turn, poses.mag.at.y - poses.pulled.at.y, flipped, hand)
   }
 
   dress(carried: Gun[], parts: Parts) {

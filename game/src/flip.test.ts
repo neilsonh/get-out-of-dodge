@@ -40,5 +40,5 @@ test('the pair turns right over while it is out of the gun', () => {
   }
   assert.ok(Math.abs(last + Math.PI) < 1e-6)
   assert.ok(most > 1.5 && most < 1.9)
-  assert.deepEqual(flipping({ time: 2 }, 0.8, false), { spin: 0, roll: 0 })
+  assert.deepEqual(flipping({ time: 2 }, 0.8, false), { spin: 0, roll: 0, ahead: 0, above: 0 })
 })

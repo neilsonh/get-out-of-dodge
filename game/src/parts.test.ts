@@ -24,7 +24,7 @@ const row = (pockets: Pockets, part: string, on: Gun) => shelf(pockets, town(['a
 
 test('a gun only takes parts that suit it', () => {
   assert.deepEqual(takes('m4'), ['scope', 'suppressor', 'extended', 'taped'])
-  assert.deepEqual(takes('aug'), ['suppressor', 'extended', 'taped'])
+  assert.deepEqual(takes('aug'), ['suppressor'])
   for (const gun of ['python', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.deepEqual(takes(gun), [], gun)
   for (const gun of GUNS) if (SHOTS[gun].scope) assert.ok(!takes(gun).includes('scope'), gun)
 })

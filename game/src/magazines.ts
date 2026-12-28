@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { beside, claw, midst, shaped, type Clasp, type Hold } from './fingers'
+import { beside, midst, shaped, type Clasp, type Hold } from './fingers'
+import type { Flipped } from './flip'
 import type { Gun } from './goods'
 import type { Model } from './guns'
 
@@ -15,7 +16,8 @@ export interface Magazine {
 const PAST = 0.017
 const THUMB = 0.02
 const SIDEWAYS: Gun[] = ['sten']
-const DRUM = 0.06
+const DRUM = 0.05
+const DEEP = 0.08
 
 const aim = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize()
 
@@ -38,9 +40,11 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
   const well = turn ? turn.y * 2 - old.min.y + THUMB : 0
   const size = box.getSize(new THREE.Vector3())
   let [hold, at]: [Hold | null, THREE.Vector3] = [null, new THREE.Vector3()]
-  if (!turn && size.x > DRUM - 0.01) {
-    hold = claw(new THREE.Box3(new THREE.Vector3(box.min.x, box.min.y, box.min.z), new THREE.Vector3(box.max.x, box.min.y + size.z, box.max.z)), 'L', 'below', undefined, 0.02, mag)
-    at = hold.palm.clone()
+  if (!turn && size.x > DRUM) {
+    const height = box.min.y + size.z * 0.46
+    const { x, wide } = midst(mag, height)
+    at = new THREE.Vector3(x + wide + PAST, height, box.max.z - 0.052)
+    hold = beside(mag, at, height + 0.02, height - 0.02, x, 0.05)
   } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.4, 0.115)))
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
   const down = turn ? box.max.y - well + 0.012 : Math.min(0.17, size.y * 0.95)
@@ -62,10 +66,11 @@ export function turned(palm: THREE.Vector3, grip: THREE.Vector3, turn: THREE.Vec
   return middle.sub(turn.clone().applyAxisAngle(over, spin))
 }
 
-export function rolled(body: THREE.Object3D, grip: THREE.Vector3, turn: THREE.Vector3, roll: number, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
+export function rolled(body: THREE.Object3D, grip: THREE.Vector3, turn: THREE.Vector3, down: number, { roll, ahead, above }: Flipped, hand: { at: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3 }) {
   const over = new THREE.Vector3(0, 0, 1)
   const off = grip.clone().sub(turn)
   const palm = body.worldToLocal(hand.at.clone()).sub(off).add(off.applyAxisAngle(over, roll))
+  if (down > DEEP) palm.add(new THREE.Vector3(0, above * (down - 0.02), ahead * 0.11))
   hand.at.copy(body.localToWorld(palm))
   const axis = over.transformDirection(body.matrixWorld)
   hand.along.applyAxisAngle(axis, roll)

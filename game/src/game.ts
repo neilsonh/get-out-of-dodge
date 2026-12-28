@@ -2396,14 +2396,15 @@ export class Game {
     const turn = facing(a).slerp(facing(b), share)
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
-    const roll = side === 'L' ? this.flipped.roll : 0
+    const flipped = side === 'L' ? this.flipped : null
+    const roll = flipped?.roll
     const found = { clasp, over, roll, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
-    if (roll && model === this.guns[this.pockets.held!]) this.smith.roll(this.pockets.held!, roll, found)
+    if (flipped?.ahead || roll) this.smith.roll(this.pockets.held!, flipped!, found)
     return found
   }
 
   private get flipped() {
-    return this.loading ? flipping(this.loading.job, this.loading.clock, this.loading.carrying !== 'mag') : { spin: 0, roll: 0 }
+    return this.loading ? flipping(this.loading.job, this.loading.clock, this.loading.carrying !== 'mag') : { spin: 0, roll: 0, ahead: 0, above: 0 }
   }
 
   private lidding({ plan, clock }: Reload) {
