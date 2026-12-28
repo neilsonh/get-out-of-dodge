@@ -335,7 +335,7 @@ export class Hud {
     this.arm.textContent = held ? pockets.name(held) : BLOWS[pockets.melee].label
     this.count()
     this.scope.hidden = !this.game.scoped
-    this.scope.dataset.glass = (held && pockets.fitted(held, 'scope') && FITTINGS[held]?.scope?.piece) || 'glass'
+    this.scope.dataset.glass = (held && pockets.fitted(held, 'scope') && FITTINGS[held]?.scope?.piece) || (held && SHOTS[held].glass) || 'glass'
     this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])

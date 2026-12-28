@@ -9,9 +9,9 @@ export const GUNS = [
   'm1911', 'p38', 'glock', 'luger', 'colt', 'beretta', 'python', 'eagle',
   'sten', 'mac10', 'uzi', 'mp40', 'thompson', 'mp5', 'ppsh', 'p90',
   'coach', 'trench', 'spas12', 'aa12',
-  'kar98', 'winchester', 'garand', 'stg44', 'ak47', 'm4', 'm16', 'famas', 'aug',
-  'remington', 'barrett',
-  'bar1918', 'mg42', 'm60',
+  'kar98', 'winchester', 'garand', 'fal', 'stg44', 'ak47', 'm4', 'm16', 'famas', 'aug',
+  'remington', 'dragunov', 'barrett',
+  'bar1918', 'rpk', 'mg42', 'm60',
   'm79', 'bazooka', 'rpg7',
   ...ODD,
 ] as const
@@ -44,6 +44,7 @@ export interface Shot {
   gap?: number
   pierce?: number
   scope?: number
+  glass?: 'chevron'
   strip?: boolean
   launch?: { speed: number; drop: number; reach: number }
   unit?: string
@@ -73,6 +74,7 @@ export const SHOTS: Record<Gun, Shot> = {
   kar98: { label: 'Kar98k', price: 600, rack: 'Rifles', voice: 'rifle', damage: 420, reach: 180, wait: 1.2, pellets: 1, spread: 0.018, clip: 5, spare: 60, reload: 0.6, feed: 'top', racks: 'R', auto: false, kick: 0.048, strip: true },
   winchester: { label: 'Winchester 1894', price: 1250, rack: 'Rifles', voice: 'rifle', damage: 400, reach: 130, wait: 0.62, pellets: 1, spread: 0.018, clip: 7, spare: 70, reload: 0.42, feed: 'shell', racks: 'R', auto: false, kick: 0.04 },
   garand: { label: 'M1 Garand', price: 2300, rack: 'Rifles', voice: 'rifle', damage: 230, reach: 150, wait: 0.17, pellets: 1, spread: 0.016, clip: 8, spare: 96, reload: 1.75, feed: 'clip', racks: null, auto: false, kick: 0.032 },
+  fal: { label: 'FN FAL', price: 4500, rack: 'Rifles', voice: 'rifle', damage: 330, reach: 180, wait: 0.27, pellets: 1, spread: 0.01, clip: 20, spare: 160, reload: 2.35, feed: 'mag', racks: 'L', auto: false, kick: 0.04, pierce: 2 },
   stg44: { label: 'StG 44', price: 3700, rack: 'Rifles', voice: 'rifle', damage: 132, reach: 110, wait: 0.11, pellets: 1, spread: 0.022, clip: 30, spare: 240, reload: 2.3, feed: 'mag', racks: 'L', auto: true, kick: 0.01 },
   ak47: { label: 'AK-47', price: 4300, rack: 'Rifles', voice: 'rifle', damage: 145, reach: 110, wait: 0.1, pellets: 1, spread: 0.026, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: 'R', auto: true, kick: 0.0125 },
   m4: { label: 'M4A1', price: 4700, rack: 'Rifles', voice: 'sharp', damage: 112, reach: 115, wait: 0.075, pellets: 1, spread: 0.02, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: null, auto: true, kick: 0.0072 },
@@ -80,8 +82,10 @@ export const SHOTS: Record<Gun, Shot> = {
   famas: { label: 'FAMAS F1', price: 5400, rack: 'Rifles', voice: 'sharp', damage: 128, reach: 110, wait: 0.2, pellets: 1, spread: 0.015, clip: 25, spare: 225, reload: 2.3, feed: 'mag', racks: 'L', auto: false, kick: 0.0082, burst: 3, gap: 0.045 },
   aug: { label: 'Steyr AUG', price: 6000, rack: 'Rifles', voice: 'sharp', damage: 158, reach: 125, wait: 0.086, pellets: 1, spread: 0.016, clip: 30, spare: 270, reload: 2.4, feed: 'mag', racks: 'L', auto: true, kick: 0.0075 },
   remington: { label: 'Remington 700', price: 3000, rack: 'Snipers', voice: 'rifle', damage: 800, reach: 240, wait: 1.25, pellets: 1, spread: 0.024, clip: 5, spare: 50, reload: 0.6, feed: 'top', racks: 'R', auto: false, kick: 0.056, pierce: 2, scope: 14 },
+  dragunov: { label: 'Dragunov SVD', price: 5800, rack: 'Snipers', voice: 'rifle', damage: 480, reach: 260, wait: 0.36, pellets: 1, spread: 0.022, clip: 10, spare: 70, reload: 2.4, feed: 'mag', racks: 'R', auto: false, kick: 0.044, pierce: 2, scope: 17, glass: 'chevron' },
   barrett: { label: 'Barrett M82', price: 9000, rack: 'Snipers', voice: 'cannon', damage: 1500, reach: 280, wait: 0.6, pellets: 1, spread: 0.03, clip: 10, spare: 50, reload: 3.0, feed: 'mag', racks: 'R', auto: false, kick: 0.088, pierce: 5, scope: 9 },
   bar1918: { label: 'BAR M1918', price: 5500, rack: 'Machine guns', voice: 'rifle', damage: 225, reach: 130, wait: 0.12, pellets: 1, spread: 0.024, clip: 20, spare: 200, reload: 2.3, feed: 'mag', racks: 'L', auto: true, kick: 0.015 },
+  rpk: { label: 'RPK', price: 6700, rack: 'Machine guns', voice: 'rifle', damage: 165, reach: 135, wait: 0.1, pellets: 1, spread: 0.02, clip: 75, spare: 375, reload: 3, feed: 'mag', racks: 'R', auto: true, kick: 0.009 },
   mg42: { label: 'MG 42', price: 7500, rack: 'Machine guns', voice: 'rifle', damage: 150, reach: 120, wait: 0.05, pellets: 1, spread: 0.03, clip: 100, spare: 400, reload: 4.4, feed: 'belt', racks: 'R', auto: true, kick: 0.0095 },
   m60: { label: 'M60', price: 8200, rack: 'Machine guns', voice: 'rifle', damage: 210, reach: 130, wait: 0.109, pellets: 1, spread: 0.03, clip: 100, spare: 400, reload: 5.4, feed: 'belt', racks: 'R', auto: true, kick: 0.012 },
   m79: { label: 'M79 Thumper', price: 6500, rack: 'Launchers', voice: 'thump', damage: 900, reach: 0, wait: 0.3, pellets: 1, spread: 0.012, clip: 1, spare: 18, reload: 2.0, feed: 'break', racks: null, auto: false, kick: 0.06, launch: { speed: 46, drop: 9.8, reach: 6.5 } },
@@ -104,9 +108,9 @@ export const PUNCHED: Record<Gun, string> = {
   m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', luger: 'Toggle Boggle', colt: 'Snake Oil', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
   sten: 'Plumber\'s Friend', mac10: 'Big Mac', uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga', p90: 'Fish Tank',
   coach: 'Last Stagecoach', trench: 'Trench Mouth', spas12: 'Spa Day', aa12: 'Barn Burner',
-  kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', m16: 'Third Time Lucky', famas: 'Hall of Famas', aug: 'Dog Days',
-  remington: 'Long Goodbye', barrett: 'Next County',
-  bar1918: 'Last Call', mg42: 'Buzz Kill', m60: 'Hog Wild',
+  kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', fal: 'Pride and Fal', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', m16: 'Third Time Lucky', famas: 'Hall of Famas', aug: 'Dog Days',
+  remington: 'Long Goodbye', dragunov: 'Puff', barrett: 'Next County',
+  bar1918: 'Last Call', rpk: 'Drum Solo', mg42: 'Buzz Kill', m60: 'Hog Wild',
   m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',
   ...ODD_NAMES,
 }

@@ -209,9 +209,9 @@ const RECORDED: Partial<Record<Gun, [clip: string, rate: number]>> = {
   m1911: ['m1911', 1], p38: ['ppq', 0.93], glock: ['ppq', 1], beretta: ['bersa', 0.97], luger: ['ppq', 1.07], colt: ['revolver', 0.84], python: ['revolver', 0.9], eagle: ['revolver', 0.76],
   uzi: ['smg', 0.94], mac10: ['smg', 1.04], sten: ['smg', 0.9], mp40: ['smg', 1], thompson: ['m1911', 0.93], mp5: ['smg', 1.12], ppsh: ['ppsh', 1], p90: ['smg', 1.22],
   coach: ['nova', 0.9], trench: ['model12', 1], spas12: ['mossberg', 0.86], aa12: ['mossberg', 1],
-  kar98: ['mosin', 1], winchester: ['lever', 1], garand: ['springfield', 1], stg44: ['sks', 1.06], ak47: ['ak47', 1], m4: ['ar15', 1], m16: ['ar15', 0.92], famas: ['ar15', 1.1], aug: ['savage', 1],
-  remington: ['tikka', 1], barrett: ['springfield', 0.7],
-  bar1918: ['springfield', 0.94], mg42: ['arisaka', 1.08], m60: ['sks', 0.88],
+  kar98: ['mosin', 1], winchester: ['lever', 1], garand: ['springfield', 1], fal: ['tikka', 0.86], stg44: ['sks', 1.06], ak47: ['ak47', 1], m4: ['ar15', 1], m16: ['ar15', 0.92], famas: ['ar15', 1.1], aug: ['savage', 1],
+  remington: ['tikka', 1], dragunov: ['mosin', 1.1], barrett: ['springfield', 0.7],
+  bar1918: ['springfield', 0.94], rpk: ['ak47', 0.88], mg42: ['arisaka', 1.08], m60: ['sks', 0.88],
 }
 const PITCH = new Map<Gun, number>([['stg44', 1.2], ['ak47', 0.98], ['bar1918', 0.8], ['m60', 0.66], ['mg42', 1.32]])
 
