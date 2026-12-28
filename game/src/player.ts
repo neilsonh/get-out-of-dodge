@@ -330,7 +330,7 @@ export class Player {
     this.position.x = Math.min(this.limit, Math.max(-this.limit, this.position.x))
     this.position.z = Math.min(this.limit, Math.max(-this.limit, this.position.z))
     const floor = this.ground.floor(this.position.x, this.position.z)
-    const grounded = this.position.y <= floor + 0.35 && this.lift <= 0
+    const grounded = this.position.y <= floor + (this.dropping ? 0.01 : 0.35) && this.lift <= 0
     if (grounded) {
       this.position.y = floor
       this.lift = this.leaping ? 8 : 0
