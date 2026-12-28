@@ -94,7 +94,7 @@ export function circle({ lon, lat }: { lon: number; lat: number }, miles: number
   })
 }
 
-interface Trip {
+export interface Trip {
   gas: number
   from?: { lon: number; lat: number } | null
   leaving?: boolean

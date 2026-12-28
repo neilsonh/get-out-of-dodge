@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -136,10 +137,10 @@ async function search(text: string) {
   return merge(...[addresses, places].map((one) => (one.status === 'fulfilled' ? one.value : [])))
 }
 
-async function findCovered(asked: URLSearchParams) {
-  const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked)
+async function findCovered(asked: URLSearchParams, signal: AbortSignal) {
+  const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked, signal)
   if (!stores) return null
-  const file = join(ROOT, 'raw', 'stores', `covered_${['lon', 'lat'].map((key) => Number(asked.get(key)).toFixed(3)).join('_')}_${Math.ceil(Number(asked.get('miles')) / 20) * 20}.json`)
+  const file = join(ROOT, 'raw', 'stores', `covered_${createHash('sha1').update(JSON.stringify(stores)).digest('hex').slice(0, 16)}.json`)
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
   const tiles = new Map<string, { key: string; at: [number, number]; meters: number }[]>()
   for (const store of stores) {
@@ -162,12 +163,14 @@ async function findCovered(asked: URLSearchParams) {
   return covered
 }
 
-async function findStores(asked: URLSearchParams) {
+async function findStores(asked: URLSearchParams, signal: AbortSignal) {
   const [lon, lat, miles] = ['lon', 'lat', 'miles'].map((key) => Number(asked.get(key)))
   const spot = readRequest({ label: 'stores', lon, lat })
   if (!spot || !(miles > 0 && miles <= FARTHEST)) return null
-  const { stdout } = await run(PYTHON, [join(ROOT, 'builder', 'stores.py'), String(spot.lon), String(spot.lat), String(Math.ceil(miles / 20) * 20)], { cwd: ROOT, maxBuffer: 2 ** 26 })
-  return JSON.parse(stdout)
+  const near = asked.has('all')
+  const { stdout } = await run(PYTHON, [join(ROOT, 'builder', 'stores.py'), String(spot.lon), String(spot.lat), ...(near ? ['1', 'all'] : [String(Math.ceil(miles / 20) * 20)])], { cwd: ROOT, maxBuffer: 2 ** 26, signal })
+  const found: { kind: string; what: string; name: string; lon: number; lat: number }[] = JSON.parse(stdout)
+  return near ? found.filter(({ kind, what, name }) => tradeOf(kind, what, name)) : found
 }
 
 async function answer(request: IncomingMessage, reply: ServerResponse) {
@@ -191,7 +194,9 @@ async function answer(request: IncomingMessage, reply: ServerResponse) {
     return reply.end(found)
   }
   if (path === '/stores' || path === '/covered') {
-    const stores = await (path === '/stores' ? findStores : findCovered)(searchParams)
+    const gone = new AbortController()
+    reply.on('close', () => gone.abort())
+    const stores = await (path === '/stores' ? findStores : findCovered)(searchParams, gone.signal)
     return send(reply, stores ? 200 : 400, stores)
   }
   if (path === '/search') {

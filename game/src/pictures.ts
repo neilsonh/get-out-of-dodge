@@ -68,5 +68,6 @@ const shape = (good: Good): Icon =>
   good.icon ?? good.thrown ?? good.perk ?? good.melee ?? (good.tune ? 'tools' : good.revive ? 'revive' : good.boards ? 'boards' : good.disguise ? 'clothes' : good.heal ? 'meals' : 'buy')
 
 export function picture(good: Good) {
-  return good.gun ? profile(good.gun) : icon(shape(good))
+  const gun = good.gun ?? good.sold
+  return gun ? profile(gun) : icon(shape(good))
 }

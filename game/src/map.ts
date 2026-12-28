@@ -3,17 +3,24 @@ import { ARMED, TRADES, type Trade } from './goods'
 import { ICONS } from './icons'
 import { LOOT, type Loot } from './loot'
 import type { Point, TownData } from './town'
+import { stamped } from './stamps'
 import { rough, SEARCH } from './trip'
 
 const SECRET: Trade[] = ['army', 'surplus']
+const [STAMP, DOT, ALIKE] = [13, 5, 110]
 
-export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[], found: Set<Shop>, pumps: Point[]) {
-  const sought = shops.filter(({ trade }) => ARMED[trade]).map((shop) => ({ shop, area: rough(shop.door, data.size) }))
-  const known = shops.filter(({ trade }) => !ARMED[trade] && trade !== 'gas')
+export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[], found: Set<Shop>, pumps: Point[], keeper: Shop | null) {
+  const sought = shops.filter((shop) => ARMED[shop.trade] || shop === keeper).map((shop) => ({ shop, area: rough(shop.door, data.size), mark: ARMED[shop.trade] ? shop.trade : 'guns' as const }))
   const side = 1600
   canvas.width = canvas.height = side
   const pen = canvas.getContext('2d')!
   const at = (value: number) => ((value + data.size / 2) / data.size) * side
+  const place = ([x, z]: Point): Point => [at(x), at(z)]
+  const known = shops
+    .filter((shop) => !ARMED[shop.trade] && shop.trade !== 'gas' && shop !== keeper)
+    .sort((a, b) => Number(TRADES[b.trade].gear) - Number(TRADES[a.trade].gear))
+    .map(({ trade, door }) => ({ trade, at: place(door) }))
+  const shown = stamped(known, STAMP * 2, ALIKE, pumps.map(place))
   pen.fillStyle = '#e9dfc6'
   pen.fillRect(0, 0, side, side)
   pen.fillStyle = '#cdbf9f'
@@ -43,7 +50,10 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.fillText(text, x, y)
     return true
   }
-  for (const { door } of known) taken.push([at(door[0]) - 9, at(door[1]) - 9, at(door[0]) + 9, at(door[1]) + 9])
+  for (const mark of known) {
+    const [[x, y], half] = [mark.at, (shown.has(mark) ? STAMP : DOT) + 4]
+    taken.push([x - half, y - half, x + half, y + half])
+  }
   pen.font = '600 19px Georgia, serif'
   pen.fillStyle = '#3e3220'
   const named = new Set<string>()
@@ -84,8 +94,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
     pen.stroke(new Path2D(ICONS[trade]))
     pen.restore()
   }
-  for (const { trade, door } of known) if (!TRADES[trade].gear) dot(at(door[0]), at(door[1]), 5, TRADES[trade].color)
-  for (const { trade, door } of known) if (TRADES[trade].gear) stamp(at(door[0]), at(door[1]), 14, trade)
+  for (const mark of known) if (!shown.has(mark)) dot(...mark.at, DOT, TRADES[mark.trade].color)
+  for (const mark of shown) stamp(...mark.at, STAMP, mark.trade)
   for (const [x, z] of pumps) stamp(at(x), at(z), 18, 'gas')
   const base = document.createElement('canvas')
   base.width = base.height = side
@@ -99,16 +109,16 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
       pen.strokeRect(at(spot[0]) - 9, at(spot[1]) - 9, 18, 18)
       pen.fillRect(at(spot[0]) - 9, at(spot[1]) - 9, 18, 18)
     }
-    for (const { shop, area } of sought) {
-      const { color } = TRADES[shop.trade]
+    for (const { shop, area, mark } of sought) {
+      const { color } = TRADES[mark]
       if (found.has(shop)) {
-        stamp(at(shop.door[0]), at(shop.door[1]), 22, shop.trade)
+        stamp(at(shop.door[0]), at(shop.door[1]), 22, mark)
         continue
       }
       if (SECRET.includes(shop.trade)) continue
       const [cx, cy] = [at(area[0]), at(area[1])]
       ring(cx, cy, color)
-      stamp(cx, cy, 26, shop.trade)
+      stamp(cx, cy, 26, mark)
     }
     const guess = box.found ? box.at : box.clue
     if (guess && Number.isFinite(guess[0])) {
