@@ -211,7 +211,7 @@ const DAZZLE = 13
 const LIDDED = new Set<Spot>(['lid', 'raised'])
 const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
-const CHAMBER = new THREE.Vector3(0, -0.003, 0.044)
+const CHAMBER: { [gun in Gun]?: THREE.Vector3 } = { coach: new THREE.Vector3(0, -0.003, 0.044), m79: new THREE.Vector3(0, -0.002, 0.0405) }
 const SETTLE = 15
 const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
@@ -2258,12 +2258,13 @@ export class Game {
     for (const item of [round, strip]) {
       if (!item) continue
       const lean = feed === 'break' && action ? action.rotation.x : 0
-      const seated = gun === 'coach' && action !== null && past('in') && !past('close')
+      const chamber = CHAMBER[gun]
+      const seated = chamber && action && past('in') && !past('close')
       item.visible = seated || (carrying === 'round' && item === (feed === 'strip' ? strip : round))
       if (!item.visible) continue
       if (seated) {
         const hinge = action.userData.rest as THREE.Vector3
-        item.position.copy(port).add(CHAMBER).sub(hinge).applyAxisAngle(X, lean).add(hinge)
+        item.position.copy(port).add(chamber).sub(hinge).applyAxisAngle(X, lean).add(hinge)
         item.rotation.x = lean
         continue
       }
