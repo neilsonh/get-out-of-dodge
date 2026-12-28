@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { beside, claw, cradle, handle, support, type Clasp, type Hold } from './fingers'
+import { beside, claw, cradle, handle, support, tray, type Clasp, type Hold } from './fingers'
 import type { Build, Placed, Style, Swinging } from './arsenal/build'
 import { forged } from './arsenal/forge'
 import { HANDGUNS } from './arsenal/handguns'
@@ -201,7 +201,7 @@ function modelled(gun: Gun, build: Build): Model {
   if (box) model.clasp = { side: 'L', hold: box, off: poses.mag!.at.clone().negate() }
   else if (feed === 'clip' && mag && poses.mag) model.clasp = { side: 'R', hold: claw(mag), off: poses.mag.at.clone().negate() }
   else if (gun === 'bazooka' && mag) {
-    const hold = claw(mag, 'L', 'above', -0.6)
+    const hold = tray(new THREE.Box3(metres([-18, 70, -640]), metres([18, 106, -520])), mag)
     seat(hold, { mag: [0, 0, 0], pulled: [0, 0, -170] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {

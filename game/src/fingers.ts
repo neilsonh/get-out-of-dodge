@@ -168,6 +168,12 @@ export function claw(item: THREE.Object3D | THREE.Box3, side: 'L' | 'R' = 'R', f
   }
 }
 
+export function tray(item: THREE.Box3, shape: THREE.Object3D): Hold {
+  const held = claw(item, 'L', 'below', undefined, 0.02, shape)
+  const { palm, section, thumb } = held
+  return { ...held, palm: palm.setX(-0.012), along: aim(0.96, 0.2, 0.1), across: aim(0.1, 0, -1), thumb: thumb.setX(-section.wide - PAD - 0.002) }
+}
+
 export function support(under: Hold): Hold {
   const { frame, section, palm, solid } = under
   const [wide, tall] = [section.wide + 0.013, section.tall + 0.014]

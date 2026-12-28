@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { apart, handle, seated, wrap } from './fingers.ts'
+import { apart, handle, seated, tray, wrap } from './fingers.ts'
 
 const stock = { y: 0.02, wide: 0.02, tall: 0.03 }
 
@@ -79,4 +79,11 @@ test('a grip met with a strained wrist is the same once the hand arrives', () =>
   }
   const [late, early] = [met(true), met(false)]
   late.forEach((value, i) => assert.ok(Math.abs(value - early[i]) < 1e-6))
+})
+
+test('a rocket is carried from below, palm up', () => {
+  const [box, shape] = [new THREE.Box3(new THREE.Vector3(-0.02, 0.07, -0.64), new THREE.Vector3(0.02, 0.11, -0.52)), new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.4).translate(0, 0.09, -0.5))]
+  const { palm, along, across } = seated(tray(box, Object.assign(shape, { castShadow: true })), 'L')
+  assert.ok(palm.y < 0.07)
+  assert.ok(along.clone().cross(across).y > 0.8)
 })
