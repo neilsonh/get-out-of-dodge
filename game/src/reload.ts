@@ -121,7 +121,7 @@ export function planned({ feed, time, count, empty, racks }: Job): Plan {
   }
 
   if (feed === 'front' || feed === 'rear') {
-    left.push([time * 0.26, 'pouch'], [time * 0.31, 'pouch'], [time * 0.6, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
+    left.push([time * 0.1, 'home'], [time * 0.26, 'pouch'], [time * 0.31, 'pouch'], [time * 0.5, 'pulled'], [time * 0.55, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
     beats.push([time * 0.28, 'fresh'], [time * 0.75, 'in'], [time * 0.82, 'close'])
   }
   return plan
@@ -141,6 +141,14 @@ export function between<T>(track: Track<T>, at: number): { from: T; to: T; share
 export function level(track: Track<number>, at: number) {
   const { from, to, share } = between(track, at)
   return from + (to - from) * share
+}
+
+type Seat = { y: number; z: number }
+
+export function raised(grip: Seat, well?: Seat | null, opens = 0) {
+  const back = Math.max(0, -grip.z - 0.036)
+  const [behind, below] = well ? [Math.max(0, -well.z), Math.max(0, -well.y - 0.1)] : [0, 0]
+  return { out: back * 2.1 + behind * 1.3 + below * 0.6 + opens * 1.1, up: back * 0.6 + behind * 0.32 + below * 0.45 - opens * 0.33 }
 }
 
 export class Reload {

@@ -14,7 +14,7 @@ const WRIST = 0.42
 const CUPPED = 0.8
 const GRIPPED = 0.85
 const CLEAR = 0.06
-const LOOSE = 0.55
+const LOOSE = 0.25
 const QUICK = 3
 const SLID = 0.24
 const ALIGNED = 0.65
@@ -53,10 +53,10 @@ export interface Grip {
   slip?: number
   away?: { L?: Away | null; R?: Away | null }
   steady?: boolean
-  sighted?: number
+  loading?: number
 }
 
-export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false, sighted = 0 }: Grip) {
+export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false, loading = 0 }: Grip) {
   const { body, style, holds, clasp, action } = model
   body.position.copy(at)
   body.up.copy(UP)
@@ -97,9 +97,9 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     const out = side === 'L' ? left : right
     const here = 1 - (away[side]?.share ?? 0)
     const { upper, fore } = person.arm(side)
-    const low = side === 'R' ? sighted : 0
+    const low = side === 'R' ? loading : 0
     const upright = side === 'L' && !holds.L.over && !holds.L.slides
-    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 1.15 : 0.42 + 0.28 * low).normalize().lerp(along, 0.3).normalize()
+    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low).normalize().lerp(along, 0.3).normalize()
     const elbow = person.trail(side, spot().addScaledVector(line, -fore))
     if (steady && (side === 'R' || holds.L.over)) {
       const from = person.shoulder(side, new THREE.Vector3())

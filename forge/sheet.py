@@ -170,9 +170,14 @@ def ship(out, parts, pictures, extras):
             'POSITION': attribute(part['position'].astype(np.float32), 'VEC3', 5126),
             'NORMAL': attribute(normal, 'VEC3', 5120, True),
             'TEXCOORD_0': attribute(np.round(np.clip(part['uv'], 0, 1) * 65535).astype(np.uint16), 'VEC2', 5123, True),
-            'JOINTS_0': attribute(part['joints'].astype(np.uint8), 'VEC4', 5121),
-            'WEIGHTS_0': attribute(part['weights'].astype(np.uint8), 'VEC4', 5121, True),
         }
+        if 'joints' in part:
+            attributes['JOINTS_0'] = attribute(part['joints'].astype(np.uint8), 'VEC4', 5121)
+            attributes['WEIGHTS_0'] = attribute(part['weights'].astype(np.uint8), 'VEC4', 5121, True)
+        if 'trait' in part:
+            attributes['COLOR_0'] = attribute(np.round(part['trait'] * 255).astype(np.uint8), 'VEC4', 5121, True)
+        if 'tangent' in part:
+            attributes['TANGENT'] = attribute(np.round(part['tangent'] * 127).astype(np.int8), 'VEC4', 5120, True)
         views[accessors[attributes['NORMAL']]['bufferView']]['byteStride'] = 4
         accessors[attributes['NORMAL']]['count'] = len(part['normal'])
         primitive = {'attributes': attributes, 'indices': attribute(part['index'].astype(np.uint16 if len(part['position']) < 65536 else np.uint32), 'SCALAR', 5123 if len(part['position']) < 65536 else 5125, target=34963), 'material': 0}

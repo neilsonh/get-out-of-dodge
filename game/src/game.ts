@@ -15,7 +15,7 @@ import { dipped, drawing, DRAWN, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
-import { between, level, Reload, type Beat, type Spot } from './reload'
+import { between, level, raised, Reload, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
@@ -150,20 +150,21 @@ function flare() {
 }
 
 const CUT = [
-  { at: 0, out: 0, across: 0, high: 0 },
-  { at: 0.2, out: -0.25, across: -0.55, high: 0.75 },
-  { at: 0.42, out: 1, across: 0.3, high: 0.35 },
-  { at: 0.6, out: 0.65, across: 1, high: -0.45 },
-  { at: 1, out: 0, across: 0, high: 0 },
+  { at: 0, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
+  { at: 0.2, out: -0.25, across: -0.55, high: 0.75, lean: -1.8, elbow: 0.8 },
+  { at: 0.42, out: 1, across: 0.3, high: 0.1, lean: 0.9, elbow: 1.3 },
+  { at: 0.6, out: 0.65, across: 1, high: -0.45, lean: 3.2, elbow: 1.1 },
+  { at: 1, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
 ]
+const [STRIKE, FOLLOW] = [2, 3]
 
 function path(share: number) {
   const next = Math.max(1, CUT.findIndex(({ at }) => at >= share))
   const [from, to] = [CUT[next - 1], CUT[next]]
   const part = (share - from.at) / (to.at - from.at)
-  const ease = part * part * (3 - 2 * part)
-  const mix = (key: 'out' | 'across' | 'high') => from[key] + (to[key] - from[key]) * ease
-  return { out: mix('out'), across: mix('across'), high: mix('high') }
+  const ease = next === STRIKE ? part * part : next === FOLLOW ? part * (2 - part) : part * part * (3 - 2 * part)
+  const mix = (key: 'out' | 'across' | 'high' | 'lean' | 'elbow') => from[key] + (to[key] - from[key]) * ease
+  return { out: mix('out'), across: mix('across'), high: mix('high'), lean: mix('lean'), elbow: mix('elbow') }
 }
 
 const BOLTED = {
@@ -198,6 +199,7 @@ const BESIDE = 3
 const THROW = 0.95
 const PIN = 0.2
 const RELEASE = 0.58
+const LETTING = 0.05
 const LOB: [number, [ahead: number, left: number, up: number], [ahead: number, left: number, up: number]][] = [
   [0, [0.34, -0.14, -0.2], [0.36, 0.09, -0.15]],
   [0.27, [0.34, -0.14, -0.16], [0.36, 0.08, -0.12]],
@@ -213,6 +215,8 @@ const GRABS = new Set<Spot>(['mag', 'pressed', 'breech', 'pushed'])
 const X = new THREE.Vector3(1, 0, 0)
 const CHAMBER: { [gun in Gun]?: THREE.Vector3 } = { coach: new THREE.Vector3(0, -0.003, 0.044), m79: new THREE.Vector3(0, -0.002, 0.0405) }
 const SETTLE = 15
+const READY = 0.8
+const BARE = 'bare'
 const SHORT = new Set(['pullback', 'backpull', 'underpushed', 'portpressed', 'breechpressed'])
 
 const smooth = (share: number) => share * share * (3 - 2 * share)
@@ -2021,6 +2025,7 @@ export class Game {
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 4 * this.lapse)
+    this.pass(person, melee, ahead, left, this.heavies[melee].body)
     this.clutch(person)
   }
 
@@ -2066,6 +2071,7 @@ export class Game {
     handle(person, model, { at, blade, edge, chest: person.chest(), steady: eyes > 0.5, hands, pouch: { L: pouch('L'), R: pouch('R') } })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
     person.settle(SETTLE * 1.6 * this.lapse)
+    this.pass(person, held, ahead, left, model.body)
     this.clutch(person)
   }
 
@@ -2402,11 +2408,12 @@ export class Game {
       if (this.pockets.held && this.swing > 0) at.addScaledVector(up, -0.42 * dipped(SWING - this.swing, this.swing))
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
-      person.grasp('R', at, left.clone().multiplyScalar(-0.7).addScaledVector(up, -1).addScaledVector(ahead, -0.3))
+      const { elbow, lean } = slash
+      person.grasp('R', at, left.clone().multiplyScalar(-0.7 - elbow * 0.5).addScaledVector(up, elbow * 1.15 - 1).addScaledVector(ahead, elbow * 0.2 - 0.3))
       const tip = 0.62 - slash.high * 0.8 + slash.out * 0.6
-      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5).normalize()
+      const wanted = ahead.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip)).addScaledVector(left, 0.25 + slash.across * 0.5 + elbow * 0.5).normalize()
       const along = eased(person.forearm('R'), wanted, 0.62)
-      const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, slash.across * 0.45)
+      const blade = up.clone().multiplyScalar(Math.cos(tip)).addScaledVector(ahead, Math.sin(tip)).addScaledVector(left, lean)
       person.orient('R', along, blade.addScaledVector(along, -blade.dot(along)).normalize())
       person.curl('R', 1.25)
       if (guard > 0.05) {
@@ -2430,7 +2437,7 @@ export class Game {
         hand.updateWorldMatrix(false, true)
         person.curl('L', 0.55 * guard + (0.9 - 0.55 * guard) * share)
       }
-      this.pass(person, true, ahead, left)
+      this.pass(person, BARE, ahead, left)
       this.clutch(person)
       return
     }
@@ -2484,9 +2491,12 @@ export class Game {
         .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04))
         .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03)
         .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 + feel.dip * 0.25)
-      if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? -0.06 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? -0.02 : 0.32)).addScaledVector(over, busy * (tilt > 0 ? -0.24 : -0.1))
+      const turning = tilt < 0 ? 4 * busy * (1 - busy) : 0
+      const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null, style === 'bolt' ? model.stroke : 0)
+      near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
+      if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? 0.2 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? 0.07 : 0.36)).addScaledVector(over, busy * (tilt > 0 ? -0.03 : -0.1) - turning * 0.35)
       at.lerp(near, eyes)
-      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : 0)).addScaledVector(over, busy * (tilt > 0 ? 0.55 : tilt < 0 ? -0.2 : 0)).addScaledVector(right, busy * (tilt < 0 ? 1.3 : 0)).addScaledVector(right, -busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
       toward.lerp(facing, eyes).normalize()
     }
     const loose = 1 - player.zoom * 0.7
@@ -2497,23 +2507,31 @@ export class Game {
     at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
     model.body.updateMatrixWorld(true)
     const pulled = Number(this.firing || this.since < 0.28) * (1 - busy)
-    person.squeeze += (pulled - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
+    person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }
-    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, sighted: eyes * Math.max(player.zoom * (1 - busy), busy) })
+    hold(person, model, { at, toward, roll: (flat ? 0.12 : -0.35 + shown * 0.85) * busy + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
-    this.pass(person, false, ahead, left)
+    this.pass(person, held, ahead, left, model.body)
     this.clutch(person)
   }
 
-  private pass(person: Person, bare: boolean, ahead: THREE.Vector3, left: THREE.Vector3) {
-    const armed = bare && this.swing > 0 && this.pockets.held !== null
-    for (const [side, out] of [['L', 0.7], ['R', -0.7]] as const) {
+  private pass(person: Person, mode: string, ahead: THREE.Vector3, left: THREE.Vector3, item: THREE.Object3D | null = null) {
+    const { eyes } = this.world.player
+    const armed = mode === BARE && this.swing > 0 && this.pockets.held !== null
+    for (const [side, out] of [['R', -0.7], ['L', 0.7]] as const) {
+      const passing = this.passing[side]
       const root = person.shoulder(side, new THREE.Vector3())
-      const off = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3()).sub(root)
-      const at = this.passing[side].mix(bare, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse, armed ? 0.3 : 0)
-      if (at && (side === 'L' || (bare && !armed))) person.grasp(side, root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y), left.clone().multiplyScalar(out).setY(-1))
+      const now = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3())
+      const off = now.clone().sub(root)
+      const at = passing.mix(mode, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse, armed ? 0.3 * eyes : 0)
+      const free = side === 'L' ? mode === BARE || passing.past === BARE : mode === BARE && !armed
+      const share = free ? 1 : 1 - eyes
+      if (!at || share <= 0) continue
+      const goal = root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y).lerp(now, 1 - share)
+      if (side === 'R') item?.position.add(goal).sub(now)
+      person.grasp(side, goal, left.clone().multiplyScalar(out).setY(-1))
     }
   }
 
@@ -2596,6 +2614,8 @@ export class Game {
   }
 
   private clutch(person: Person) {
+    const gone = THROW - this.throwing - RELEASE
+    if (this.throwing > 0 && gone > -LETTING) person.open(this.flinger, Math.min(1, (gone + LETTING) / (LETTING * 2), this.throwing / 0.2), 0.12)
     for (const [kind, item] of Object.entries(this.hand)) {
       item.visible = kind === this.gripped
       if (!item.visible) continue

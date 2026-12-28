@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SHOTS, GUNS, Pockets } from './goods.ts'
-import { level, planned, Reload, type Beat, type Job } from './reload.ts'
+import { level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
 
 const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
 const run = (reload: Reload, until = Infinity) => {
@@ -73,5 +73,29 @@ test('every gun puts its whole load in exactly once', () => {
     const heard = run(new Reload({ feed: strip ? 'strip' : feed, time: reload, count: clip, empty: true, racks }))
     const single = feed === 'shell' || (feed === 'top' && !strip)
     assert.equal(heard.filter((beat) => beat === (single ? 'load' : 'in')).length, single ? clip : 1, gun)
+  }
+})
+
+test('a gun is held further out when its magazine sits low or behind the hand, or the hand sits far back', () => {
+  const grip = { y: 0, z: -0.02 }
+  assert.deepEqual(raised(grip, { y: -0.09, z: 0.1 }), { out: 0, up: 0 })
+  assert.deepEqual(raised(grip), { out: 0, up: 0 })
+  for (const { out, up } of [raised(grip, { y: -0.09, z: -0.12 }), raised(grip, { y: -0.22, z: 0 }), raised({ y: 0, z: -0.06 })]) assert.ok(out > 0 && up > 0 && out < 0.2 && up < 0.1)
+})
+
+test('a gun whose bolt slides back toward the face is held further out and lower', () => {
+  const grip = { y: 0, z: -0.074 }
+  const [plain, open] = [raised(grip), raised(grip, null, 0.092)]
+  assert.ok(open.out > plain.out + 0.09 && open.up < plain.up)
+})
+
+test('a rocket is held up beside the tube well before it goes in, and the left hand stays on the gun until the tube is down', () => {
+  for (const feed of ['front', 'rear'] as const) {
+    const { left, long, beats } = planned({ feed, time: 3, count: 1, empty: true, racks: null })
+    assert.equal(long, 3)
+    assert.deepEqual(beats.map(([time, beat]) => [Number(time.toFixed(2)), beat]), [[0.84, 'fresh'], [2.25, 'in'], [2.46, 'close']])
+    const at = (spot: string) => left.filter(([, name]) => name === spot).map(([time]) => time)
+    assert.ok(at('home').some((time) => time > 0.25 && time < 0.4))
+    assert.ok(at('mag')[0] - at('pulled')[0] > 0.6)
   }
 })

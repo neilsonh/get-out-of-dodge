@@ -20,7 +20,7 @@ export const closing = (raw: number) => part(raw, 0.5, 1)
 export const letting = (raw: number) => 1 - part(raw, 0, 0.35)
 export const bowed = (share: number, far: number) => 4 * share * (1 - share) * Math.min(0.045, far * 0.2)
 export const staggered = (share: number, finger: number) => Math.min(1, Math.max(0, share * 1.3 - ((4 - finger) / 3) * 0.3))
-export const joining = (raise: number) => 1 - part(raise, 0.35, 0.95)
+export const joining = (raise: number) => 1 - part(raise, 0.15, 0.8)
 
 export interface Pull {
   from: Spot
