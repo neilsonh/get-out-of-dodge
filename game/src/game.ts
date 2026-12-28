@@ -22,6 +22,8 @@ import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
 import { draw as archery, pluck as plucked } from './archer'
 import { Darts, type Dart } from './darts'
+import { heft } from './burden'
+import { Spring } from './feel'
 import { wield } from './heft'
 import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way, HELD, LUNGE, worked, type Feat, type Stop, type Tool } from './motions'
 import { Glide } from './glide'
@@ -316,6 +318,8 @@ export class Game {
   private queue = 0
   private spent = true
   private rush = 0
+  private running = new Spring(15, 1)
+  private sights = new Spring(24, 1)
   private hurry = 0
   private dash = 0
   private weight = new Weight()
@@ -1564,7 +1568,8 @@ export class Game {
     const pace = 1 - Math.exp(-delta * (this.since < 0.25 ? 34 : up ? 22 : 14))
     this.eager += (Number(lifted) - this.eager) * pace
     this.ready += (this.eager - this.ready) * pace
-    this.rush += (Number(runner.moving && !this.loading) - this.rush) * Math.min(1, delta * 9)
+    this.running.tune(17 - runner.feel.heft * 4, 1)
+    this.rush = this.running.step(delta, Number(runner.moving && !this.loading))
     this.hurry += (Number(runner.moving && !this.loading) - this.hurry) * Math.min(1, delta * 12)
     this.dash += (this.hurry - this.dash) * Math.min(1, delta * 14)
     const [next, raise] = drawing({ raise: this.raise, change: this.drawn !== null && held !== null && this.drawn !== held, busy: this.meal !== null, delta })
@@ -2157,9 +2162,10 @@ export class Game {
 
   private handled(person: Person, held: Tool, ahead: THREE.Vector3, left: THREE.Vector3) {
     const { player, camera } = this.world
-    const { eyes, feel, zoom } = player
+    const { eyes, feel } = player
+    const zoom = this.sights.value
     const { loading, rush, since, clock, saw, pockets } = this
-    const { stride, breathing, pace } = feel
+    const { tread: stride, breathing, pace } = feel
     const gait = Math.min(1, pace / 6)
     const hush = 1 - zoom * 0.85
     const fresh = this.wielded !== held
@@ -2180,7 +2186,7 @@ export class Game {
     const purr = saw.running ? (saw.biting ? 0.0042 : this.firing ? 0.0026 : 0.0013) : 0
     const lower = (1 - this.shown) ** 3
     at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait * hush + breathing.side * 0.002 * hush + Math.sin(clock * 151) * purr)
-    at.y += stride.lift * (0.017 + rush * 0.02) * gait * hush + breathing.lift * 0.003 * hush + feel.dip * 0.22 - lower * 0.42 + Math.sin(clock * 187 + 1) * purr
+    at.y += stride.lift * (0.017 + rush * 0.02) * gait * hush + breathing.lift * 0.003 * hush - feel.dip * 0.15 + feel.sink * hush - lower * 0.42 + Math.sin(clock * 187 + 1) * purr
     at.addScaledVector(blade, -feel.back - kick * (held === 'nailgun' ? 0.02 : 0.03) + Math.sin(clock * 9) * 0.012 * this.thrust * Number(saw.biting))
     blade.addScaledVector(left, -feel.across * hush - feel.twist * 0.5 + Math.sin(clock * 131) * purr * 1.6).addScaledVector(up, feel.along * hush + feel.rise * (1 - zoom * 0.6) + kick * (held === 'nailgun' ? 0.035 : 0.03) * (1 - zoom * 0.5) - lower * 0.8)
     const pouch = (side: 'L' | 'R') => {
@@ -2207,7 +2213,7 @@ export class Game {
 
   private nocked(person: Person, ahead: THREE.Vector3, left: THREE.Vector3) {
     const { player, camera } = this.world
-    const { stride, breathing, pace, across, along, back, rise, dip } = player.feel
+    const { tread: stride, breathing, pace, across, along, back, rise, dip, sink } = player.feel
     const gait = Math.min(1, pace / 6)
     const model = this.guns.bow
     const { loading, since, rush } = this
@@ -2220,7 +2226,7 @@ export class Game {
     const tremble = this.taut >= 1 ? 0.0016 : 0
     const at = this.placed(person, { body: mix(mix(low.body, run.body, rush), drawn.body, ease), eye: mix(mix(low.eye, run.eye, rush), drawn.eye, ease) }, ahead, left)
     const lower = (1 - this.shown) ** 3
-    at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait + Math.sin(this.clock * 31) * tremble).y += stride.lift * (0.018 + rush * 0.02) * gait * (1 - ease) + breathing.lift * 0.003 - lower * 0.6 + dip * 0.2 + Math.sin(this.clock * 23) * tremble
+    at.addScaledVector(left, stride.side * (0.016 + rush * 0.02) * gait + Math.sin(this.clock * 31) * tremble).y += stride.lift * (0.018 + rush * 0.02) * gait * (1 - ease) + breathing.lift * 0.003 - lower * 0.6 - dip * 0.12 + sink + Math.sin(this.clock * 23) * tremble
     at.addScaledVector(this.ray, -back)
     const { spot, part } = prop('bow')
     const nock = spot('nockFree').position.clone().lerp(spot('nockDrawn').position, this.pulled)
@@ -2534,6 +2540,9 @@ export class Game {
     const { player, camera } = this.world
     const { melee } = this.pockets
     const held = this.pockets.held && (this.drawn ?? this.pockets.held)
+    player.feel.heft = heft(held)
+    this.sights.tune(26 - player.feel.heft * 4, 1)
+    this.sights.step(this.lapse, Number(player.sighting))
     const seen = player.body.visible
     const swinging = this.bared || !held
     for (const [name, item] of Object.entries(this.blades)) {
@@ -2626,15 +2635,17 @@ export class Game {
     const bare = (this.loading?.bare ?? 0) * shown
     const flat = ['top', 'strip', 'clip'].includes(this.loading?.job.feed ?? '')
     const { feel } = player
-    const { side: stepSide, lift: stepLift } = feel.stride
+    const { side: stepSide, lift: stepLift } = feel.tread
+    const { heft: load } = feel
+    const sights = this.sights.value
     const { side: airSide, lift: airLift } = feel.breathing
     const gait = Math.min(1, feel.pace / 6)
-    const hush = 1 - player.zoom * 0.85
+    const hush = 1 - sights * 0.85
     const draw = (1 - this.shown) ** 3
     const { weight } = this
     const handled = this.loading ? between(this.loading.plan[this.loading.side === 'L' && this.loading.plan.left.length > 1 ? 'left' : 'right'], this.loading.clock) : null
     const racked = this.loading?.job.racks === 'R' ? between(this.loading.plan.right, this.loading.clock) : null
-    weight.step(this.lapse, racked && racked.from !== 'home' ? racked : handled, player.zoom)
+    weight.step(this.lapse, racked && racked.from !== 'home' ? racked : handled, sights)
     const { drift } = weight
     const sprint = rush * gait
     const pocket = base.clone().addScaledVector(ahead, 0.1).addScaledVector(left, 0.02)
@@ -2657,12 +2668,12 @@ export class Game {
     at.lerp(across, rush)
     at.addScaledVector(right, stepSide * 0.014 * gait * hush + airSide * 0.002).addScaledVector(over, stepLift * 0.016 * gait * hush + airLift * 0.0025 - draw * 0.14)
     if (eyes > 0.01) {
-      const zoom = player.zoom * (1 - busy)
-      const mix = (hip: number, sights: number) => hip + (sights - hip) * zoom
+      const zoom = sights * (1 - busy)
+      const mix = (hip: number, eyed: number) => hip + (eyed - hip) * zoom
       const near = camera.position.clone()
         .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04) + lidded * 0.13)
         .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03)
-        .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 - lidded * 0.05 + feel.dip * 0.25)
+        .addScaledVector(over, mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 - lidded * 0.05 - feel.dip * (0.1 + load * 0.3))
       const turning = tilt < 0 ? 4 * busy * (1 - busy) : 0
       const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null, style === 'bolt' ? model.stroke : 0)
       near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
@@ -2671,12 +2682,12 @@ export class Game {
       const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 - draw * 0.7 - rush * 0.12).normalize()
       toward.lerp(facing, eyes).normalize()
     }
-    const loose = 1 - player.zoom * 0.7
-    const calmed = (1 - player.zoom * 0.9) * (1 - rush)
+    const loose = 1 - sights * 0.7
+    const calmed = (1 - sights * 0.9) * (1 - rush) * (0.8 + load * 0.8)
     toward.addScaledVector(right, drift.side * 0.0055 * calmed + stepSide * (0.01 * gait * hush + 0.034 * sprint)).addScaledVector(over, drift.lift * 0.0045 * calmed + stepLift * 0.012 * gait * hush + weight.tip * loose)
     at.addScaledVector(right, drift.side * 0.0016 * calmed + stepSide * 0.016 * sprint).addScaledVector(over, drift.lift * 0.0014 * calmed + stepLift * 0.014 * sprint + weight.lift).addScaledVector(this.ray, -weight.shove)
-    toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - player.zoom * 0.72) + feel.along * hush).normalize()
-    at.addScaledVector(toward, -feel.back).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose)
+    toward.addScaledVector(right, feel.twist * loose + feel.across * hush).addScaledVector(over, feel.rise * (1 - sights * 0.72) + feel.along * hush + (feel.sink * 0.9 - feel.dip * load * 0.5 + feel.heave) * hush).addScaledVector(right, feel.stray * hush).normalize()
+    at.addScaledVector(toward, -feel.back - feel.heave * loose).addScaledVector(over, feel.rise * (long ? 0.05 : 0.12) * loose + (feel.sink - rush * load * 0.022) * hush)
     model.body.updateMatrixWorld(true)
     const pulled = Number(this.firing || this.since < 0.28) * (1 - busy)
     person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
