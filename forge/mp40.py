@@ -14,13 +14,13 @@ MUZZLE = 455
 
 pack.clear()
 left = etched('left', [('MP 40', -36, 57, 6), ('43', -6, 57, 6), ('S', 108, 60, 5), ('7183', 142, 8, 5)], (-70, 0), (170, 70), 1)
-frame = steel('frame', (0.098, 0.097, 0.095), rough=0.36, wear=1.2, warm=(0.12, 0.105, 0.09), marks=(left,), ridge=4)
-dark = steel('dark', (0.07, 0.069, 0.069), rough=0.38, wear=1.0)
+frame = steel('frame', (0.098, 0.097, 0.095), rough=0.38, wear=1.9, warm=(0.12, 0.105, 0.09), marks=(left,), ridge=4)
+dark = steel('dark', (0.07, 0.069, 0.069), rough=0.4, wear=1.6)
 tube = steel('tube', (0.084, 0.083, 0.082), rough=0.32, wear=0.8, soft=0.4)
 strut = steel('strut', (0.092, 0.091, 0.089), rough=0.4, wear=1.4, warm=(0.125, 0.105, 0.085))
 bright = steel('bright', (0.38, 0.375, 0.365), bare=(0.56, 0.55, 0.53), rough=0.26, wear=0.6, warm=(0.27, 0.25, 0.22))
 tin = steel('tin', (0.12, 0.118, 0.115), rough=0.4, wear=0.9, warm=(0.13, 0.115, 0.1))
-bakelite = polymer('bakelite', (0.062, 0.021, 0.0105), rough=0.33, grain=0.25, wear=1.0)
+bakelite = polymer('bakelite', (0.062, 0.021, 0.0105), rough=0.33, grain=0.25, wear=1.5, dust=0.7)
 brass = plain('brass', (0.62, 0.40, 0.13), 0.26, 1.0)
 copper = plain('copper', (0.55, 0.21, 0.10), 0.3, 1.0)
 paints = [frame, dark, tube, strut, bright, tin, bakelite, brass, copper]
@@ -28,7 +28,7 @@ FRAME, DARK, TUBE, STRUT, BRIGHT, TIN, BAKELITE, BRASS, COPPER = (paint.material
 
 
 def receiver():
-    line = [(-88, 11), (-86, 15), (-82, 17.4), (-74, 17.4), (-72, 18.4), (-62, 18.4), (-60, 17.4), (182, 17.4), (184, 19), (188, 19), (188.4, 17.4), (190, 17.4), (190.4, 19), (205, 19), (205.4, 17.4), (207, 17.4), (207.4, 19), (212, 19), (214, 17), (226, 14)]
+    line = [(-86, 15.4), (-85, 16.8), (-83, 17.8), (-76, 17.8), (-75, 17.2), (-74, 17.2), (-72, 18.4), (-62, 18.4), (-60, 17.4), (182, 17.4), (184, 19), (188, 19), (188.4, 17.4), (190, 17.4), (190.4, 19), (205, 19), (205.4, 17.4), (207, 17.4), (207.4, 19), (212, 19), (214, 17), (226, 14)]
     body = lathe('receiver', line, FRAME, z=BORE, sides=60)
     grooves = []
     for i in range(9):
@@ -39,8 +39,15 @@ def receiver():
     cut(body, lathe('tunnel', [(60, 14.6), (200, 14.6)], DARK, z=BORE, sides=40))
     cut(body, slab('port', [(112, 45, 4), (168, 45, 4), (168, 64, 4), (112, 64, 4)], -26, -8, DARK, 0))
     cut(body, slab('track', [(56, 53.6, 2), (150, 53.6, 2), (150, 60.4, 2), (68, 60.4), (68, 66, 2), (56, 66, 2)], 9, 26, DARK, 0))
+    cut(body, lathe('dish', [(-90, 14), (-81, 14), (-80.4, 13.4)], DARK, z=BORE, sides=60))
+    cut(body, *[lathe('knurl', [(-90, 1), (-77, 1)], FRAME, y=math.cos(math.tau * i / 36) * 18.2, z=BORE + math.sin(math.tau * i / 36) * 18.2, sides=6) for i in range(36)])
+    disc = lathe('disc', [(-83.4, 10), (-83, 11.6), (-80, 12.4)], STRUT, z=BORE, sides=48)
+    cut(disc, lathe('ring', [(-90, 8.6), (-82.4, 8.6)], DARK, z=BORE, sides=40))
+    boss = lathe('boss', [(-86, 5), (-85.4, 6), (-80, 6.4)], BRIGHT, z=BORE, sides=36)
+    cut(boss, block('slit', (-90, -84.6), (-8, 8), (BORE - 0.9, BORE + 0.9), DARK, 0))
+    dots = [lathe('dot', [(-83.4, 1.1), (-82, 1.4)], BRIGHT, y=math.cos(math.radians(a)) * 7.4, z=BORE + math.sin(math.radians(a)) * 7.4, sides=12) for a in (45, 135, 225, 315)]
     nut = lathe('nut', [(212, 15), (213, 16.4), (227, 16.4), (229, 14)], DARK, z=BORE, sides=8)
-    return [body, nut]
+    return [body, disc, boss, *dots, nut]
 
 
 def well():
