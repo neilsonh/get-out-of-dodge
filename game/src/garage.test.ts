@@ -3,10 +3,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { stage } from './garage/dents.ts'
-import { dismantle, gather, LEVELS, PARTS, STAMPED } from './garage/forging.ts'
+import { pierced, rammed, SPARED, stage } from './garage/dents.ts'
+import { dismantle, gather, gripped, HELD, LEVELS, PARTS, STAMPED } from './garage/forging.ts'
 import { markOf, written } from './garage/plates.ts'
+import { leaning, pieced, placed } from './garage/riders.ts'
 import { Herd, shaded } from './herd.ts'
+import { battered } from './traffic.ts'
 
 const FORGED = join(import.meta.dirname, 'garage', 'forged')
 const SIZES: Record<string, [number, number]> = { sedan: [4.78, 0.91], suv: [4.66, 0.94], pickup: [5.62, 0.98], hatch: [4.08, 0.87], van: [5.04, 0.98], boxy: [4.3, 0.93], police: [4.66, 0.94], saloon: [4.92, 0.9] }
@@ -133,6 +135,87 @@ test('every car gets its own plate, three letters and four digits, and keeps it'
 
 test('damage shows in two steps', () => {
   assert.deepEqual([1, 0.66, 0.64, 0.31, 0.29, 0].map(stage), [0, 0, 1, 1, 2, 2])
+})
+
+test('a few shots or one ram shows the first step, more shows the second, and it never wrecks a car', () => {
+  const after = (hits: number, force: number) => Math.max(SPARED, 1 - (hits * pierced(force)) / 100)
+  assert.deepEqual([4, 8, 20, 500].map((hits) => stage(after(hits, 110))), [0, 1, 2, 2])
+  assert.deepEqual([4, 20].map((fast) => stage(1 - rammed(fast) / 100)), [1, 2])
+  assert.equal(battered({}), 0)
+  const chase = { crew: 2, age: 0, slew: 0, stopping: false, hits: 1 }
+  assert.deepEqual([1, 2].map((hits) => stage(1 - battered({ chase: { ...chase, hits } }) / 170)), [1, 2])
+})
+
+test('hands blend between the two nearest turns of the wheel', () => {
+  const near = (steer: number) => leaning(steer).map((share) => Math.round(share * 100) / 100)
+  assert.deepEqual(near(0), [0, 0, 0, 0])
+  assert.deepEqual(near(0.3), [0, 0, 0.5, 0])
+  assert.deepEqual(near(-0.9), [0.5, 0.5, 0, 0])
+  assert.deepEqual([near(5), near(-5)], [[0, 0, 0, 1], [1, 0, 0, 0]])
+})
+
+test('the driver is baked exactly as the skeleton moves, helper bones included', () => {
+  const geometry = new THREE.BoxGeometry(1, 2, 1)
+  const total = geometry.getAttribute('position').count
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: total }, () => [0, 1, 0, 0]).flat(), 4))
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: total }, (_, i) => [i / total, 1 - i / total, 0, 0]).flat(), 4))
+  const [root, helper, body] = [new THREE.Bone(), new THREE.Bone(), new THREE.Group()]
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial())
+  body.add(root, mesh)
+  mesh.position.set(0.2, 0, 0)
+  body.updateMatrixWorld(true)
+  mesh.bind(new THREE.Skeleton([root, helper]))
+  const plain = mesh.skeleton.update
+  mesh.skeleton.update = function () {
+    helper.matrixWorld.makeRotationZ(0.8).setPosition(0.3, 0.5, 0)
+    plain.call(this)
+  }
+  root.position.y = 0.4
+  body.rotation.y = 0.5
+  const flat = pieced({ body }).pieces.flat()
+  const { points } = placed({ body }, flat)
+  flat[0].kept.forEach((i, k) => {
+    const spot = mesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(geometry.getAttribute('position'), i)).applyMatrix4(mesh.matrixWorld)
+    assert.ok(spot.distanceTo(new THREE.Vector3().fromArray(points, k * 3)) < 1e-5)
+  })
+})
+
+test('whatever the player holds stays out of the car', () => {
+  const [body, hand, knife] = [new THREE.Group(), new THREE.Bone(), new THREE.Group()]
+  hand.name = 'Bip01_R_Hand'
+  const [blade, hat] = [1, 2].map((size) => new THREE.Mesh(new THREE.BoxGeometry(size), new THREE.MeshStandardMaterial()))
+  body.add(hand.add(knife.add(blade)), hat)
+  assert.deepEqual(pieced({ body }).pieces.flat().map(({ mesh }) => mesh), [hat])
+})
+
+test('only the steering wheel turns with the hands', () => {
+  const ring = new THREE.TorusGeometry(0.185, 0.015, 6, 20).rotateX(-0.42).translate(0.36, 1, 0.4)
+  const [held, away] = [ring, ring.clone().translate(0, 0, 0.3)].map((trim) => {
+    trim.setAttribute('hub', new THREE.BufferAttribute(new Float32Array(trim.getAttribute('position').count), 1))
+    gripped(trim, [0.36, 1, 0.4])
+    return [...trim.getAttribute('hub').array]
+  })
+  assert.ok(held.every((value) => value === HELD) && away.every((value) => value === 0))
+})
+
+test('a car near the switch is drawn both ways while one melts into the other', () => {
+  const scene = new THREE.Group()
+  const [near, far] = [new THREE.BufferGeometry(), new THREE.BufferGeometry()]
+  const parts = [{ near, far, material: new THREE.Material(), matrices: new Float32Array(48) }]
+  const herd = new Herd(scene, new Float32Array([10, 0, 29, 0, 40, 0]), parts, 32, 400, 80, 220, 0, null, 1.5, 6)
+  herd.update(0, 0)
+  const drawn = () => [near, far].map((shape) => (scene.children as THREE.InstancedMesh[]).filter((mesh) => mesh.geometry === shape && mesh.visible).reduce((sum, mesh) => sum + mesh.count, 0))
+  assert.deepEqual(drawn(), [2, 2])
+})
+
+test('a dent on a parked car shows without the player moving', () => {
+  const scene = new THREE.Group()
+  const marks = new Float32Array([0.1, 0])
+  const herd = new Herd(scene, new Float32Array([5, 0]), [{ near: new THREE.BufferGeometry(), material: new THREE.Material(), matrices: new Float32Array(16), marks }], 32, 400)
+  herd.update(0, 0)
+  marks[1] = 2
+  herd.refresh()
+  assert.equal((scene.children[0] as THREE.InstancedMesh).geometry.getAttribute('mark').getY(0), 2)
 })
 
 test('one simple shape throws the shadow of every close car and is never drawn itself', () => {
