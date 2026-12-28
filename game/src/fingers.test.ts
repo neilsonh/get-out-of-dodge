@@ -49,3 +49,34 @@ test('a straight stock is held low from behind, with the trigger in reach', () =
   assert.ok(held.along.y > -0.5, `${held.along.y}`)
   assert.ok(knuckle.distanceTo(trigger) < 0.072, `${knuckle.distanceTo(trigger)}`)
 })
+
+test('a grip met with a strained wrist is the same once the hand arrives', () => {
+  const met = (late: boolean) => {
+    const blocks = [new THREE.BoxGeometry(0.034, 0.045, 0.24, 4, 4, 30).translate(0, 0, -0.12).rotateX(-0.35).translate(0, 0.012, 0), new THREE.BoxGeometry(0.036, 0.06, 0.2, 4, 4, 30).translate(0, 0.022, 0.09)]
+    const body = new THREE.Group().add(...blocks.map((shape) => Object.assign(new THREE.Mesh(shape), { castShadow: true })))
+    const hold = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.012, 0.026))
+    const fit = seated(hold, 'R')
+    assert.ok('hand' in fit)
+    const hand = new THREE.Group()
+    const digit = (x: number, z: number) => {
+      const chain = [x, 0.04, 0.025].map((long) => new THREE.Object3D().translateX(long))
+      chain[0].position.z = z
+      hand.add(chain[0])
+      chain[0].add(chain[1])
+      chain[1].add(chain[2])
+      return chain.map((bone) => ({ bone, rest: new THREE.Quaternion() }))
+    }
+    const [fingers, thumb] = [[0.022, 0, -0.02, -0.04].map((z) => digit(0.094, z)), digit(0.03, 0.03)]
+    const at = (matrix: THREE.Matrix4) => {
+      matrix.decompose(hand.position, hand.quaternion, hand.scale)
+      hand.scale.setScalar(1)
+      hand.updateMatrixWorld(true)
+      wrap(hand, fingers, thumb, body, hold, true, 0)
+    }
+    if (late) for (let i = 0; i < 40; i++) at(fit.hand.clone().multiply(new THREE.Matrix4().makeRotationY(0.4)))
+    for (let i = 0; i < 10; i++) at(fit.hand.clone())
+    return fingers.flat().flatMap(({ bone }) => bone.quaternion.toArray())
+  }
+  const [late, early] = [met(true), met(false)]
+  late.forEach((value, i) => assert.ok(Math.abs(value - early[i]) < 1e-6))
+})

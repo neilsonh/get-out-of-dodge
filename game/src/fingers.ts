@@ -327,16 +327,41 @@ const LEAST = [-0.35, 0, -0.1]
 const DRAWN = [0.35, 0.8, 1.3]
 const PIERCED = 7
 const laid = new WeakMap<object, Map<number, Thumb>>()
+const [STILL, CALM, NEARBY, STRAINED] = [0.0004, 5, 0.01, 0.014]
+const PROBES = [[0, 0, 0], [0.1, 0, 0], [0, 0, 0.05]].map((at) => new THREE.Vector3(...at))
+const watched = new WeakMap<object, { last: THREE.Matrix4; calm: number; strained: boolean }>()
+const bent = new WeakMap<object, object>()
 
-export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], body: { matrixWorld: THREE.Matrix4 }, held: Hold, settled: boolean, squeeze = 1) {
+function strained(key: object, live: THREE.Matrix4, fitted: THREE.Matrix4, unit: number) {
+  const seen = watched.get(key) ?? { last: live.clone(), calm: 0, strained: false }
+  watched.set(key, seen)
+  const apart = (to: THREE.Matrix4) => Math.max(...PROBES.map((probe) => tip.copy(probe).multiplyScalar(unit).applyMatrix4(live).distanceTo(spot.copy(probe).multiplyScalar(unit).applyMatrix4(to))))
+  seen.calm = apart(seen.last) < STILL ? seen.calm + 1 : 0
+  seen.last.copy(live)
+  const off = apart(fitted)
+  if (off < NEARBY) seen.strained = false
+  else if (off > STRAINED && seen.calm >= CALM) seen.strained = true
+  return seen.strained
+}
+
+function other(key: object) {
+  if (!bent.has(key)) bent.set(key, {})
+  return bent.get(key)!
+}
+
+export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], body: { matrixWorld: THREE.Matrix4 }, held: Hold, whole: boolean, squeeze = 1) {
   const { frame: turned, section, thumb: rest, trigger } = held
   const solid = held.solid?.()
   const under = held.over && beads.get(held.over)
   const fit = fits.get(held)
   const early = Boolean(held.over && !fit)
-  const key = early ? turned : rest
-  const start = fit && !(settled && found.has(key)) ? turned.clone().invert().multiply(fit.hand).scale(hand.getWorldScale(spot)) : frames[0].multiplyMatrices(body.matrixWorld, turned).invert().multiply(hand.matrixWorld).clone()
   const unit = 1 / hand.getWorldScale(spot).x
+  const live = frames[0].multiplyMatrices(body.matrixWorld, turned).invert().multiply(hand.matrixWorld).clone()
+  const fitted = fit && turned.clone().invert().multiply(fit.hand).scale(hand.getWorldScale(spot))
+  const strain = Boolean(fitted && strained(rest, live, fitted, unit))
+  const settled = whole && (!fitted || strain)
+  const start = fitted && !strain ? fitted : live
+  const [key, pulling] = [early ? turned : rest, trigger].map((it) => (strain && it ? other(it) : it)) as [object, object]
   const rested = (tried.get(key) ?? 0) >= ENOUGH
   const gap = (frame: THREE.Matrix4, long: number, thick = PAD) => {
     let least = Infinity
@@ -378,7 +403,7 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     const cost = (at: Thumb) => {
       let sum = 0
       for (let k = 0; k < 3; k++) sum += joint(k, at[k]) + Math.max(0, LEAST[k] - at[k], at[k] - MOST[k]) * 0.2
-      return sum + Math.abs(at[2] - at[1] * 0.6) * 0.0035 + Math.abs(at[1] - 0.75) * 0.0012 + Math.max(0, 0.15 - at[0]) * 0.004
+      return sum + Math.abs(at[2] - at[1] * 0.6) * 0.0035 + Math.abs(at[1] - 0.75) * 0.0012 + Math.max(0, 0.6 - at[1]) * 0.03 + Math.max(0, 0.15 - at[0]) * 0.004
     }
     const cached = laid.get(key) ?? new Map<number, Thumb>()
     laid.set(key, cached)
@@ -432,8 +457,8 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
     spot.setFromMatrixPosition(frames[1])
     tip.set(TIP[1] * unit, 0, 0).applyMatrix4(frames[3])
     const off = Math.hypot(tip.x - rest.x, tip.y - rest.y, (tip.z - spot.z - rest.z) * 0.7)
-    const strain = solid ? (Math.max(0, Math.abs(at[0]) - 0.5) + Math.max(0, Math.abs(at[1]) - 0.45)) * 0.05 + Math.max(0, at[2] - 0.35) * 0.03 + lifted() : 0
-    return inside * 9 + off * (solid ? 0.55 : 1) + loose + strain + at[2] * 0.006
+    const bending = solid ? (Math.max(0, Math.abs(at[0]) - 0.5) + Math.max(0, Math.abs(at[1]) - 0.45)) * 0.05 + Math.max(0, at[2] - 0.35) * 0.03 + lifted() : 0
+    return inside * 9 + off * (solid ? 0.55 : 1) + loose + bending + at[2] * 0.006
   }
   pose(solve(key, cost, settled))
   if (trigger) {
@@ -453,9 +478,9 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
       tip.set(TIP[0] * 0.7 * unit, 0, 0).applyMatrix4(frames[3])
       return tip.distanceTo(goal) + wide * 3 + inside * 4 + Math.abs(at[1]) * 0.002
     }
-    const pulled = solve(trigger, miss, settled)
+    const pulled = solve(pulling, miss, settled)
     if (solid && squeeze < 1) {
-      if (!lain.has(trigger)) lain.set(trigger, {})
+      if (!lain.has(pulling)) lain.set(pulling, {})
       const beside = trigger.clone().add(LAID)
       const lie = (at: Thumb) => {
         point(at)
@@ -464,12 +489,12 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
         tip.set(TIP[0] * unit, 0, 0).applyMatrix4(frames[3]).applyMatrix4(turned)
         return inside * 5 + loose * 1.2 + Math.hypot(tip.y - beside.y, tip.z - beside.z) * 0.6 + Math.max(0, side * -tip.x) + Math.abs(at[1]) * 0.002 + Math.max(0, at[2] - 0.35) * 0.02
       }
-      const flat = solve(lain.get(trigger)!, lie, settled)
+      const flat = solve(lain.get(pulling)!, lie, settled)
       point(pulled.map((value, i) => flat[i] + (value - flat[i]) * squeeze) as Thumb)
     } else point(pulled)
   }
   hand.updateWorldMatrix(false, true)
-  if (solid && trigger && settled && !beads.has(held)) {
+  if (solid && trigger && whole && !beads.has(held)) {
     const back = body.matrixWorld.clone().invert()
     const list: Bead[] = []
     ;[thumb, ...fingers.slice(1)].forEach((chain, i) => chain.forEach(({ bone }, joint) => {
