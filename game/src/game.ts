@@ -2233,7 +2233,7 @@ export class Game {
     const carrying = this.loading?.side === side ? this.loading.carrying : null
     const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
-    const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) ? 0 : bowed(share, a.at.distanceTo(b.at))
+    const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
     return { clasp, over, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
   }

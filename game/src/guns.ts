@@ -204,7 +204,7 @@ function modelled(gun: Gun, build: Build): Model {
   else if (feed === 'clip' && mag && poses.mag) model.clasp = { side: 'R', hold: claw(mag), off: poses.mag.at.clone().negate() }
   else if (gun === 'bazooka' && mag) {
     const hold = tray(new THREE.Box3(metres([-18, 70, -640]), metres([18, 106, -520])), mag)
-    seat(hold, { mag: [0, 0, 0], pulled: [-16, -22, -260] })
+    seat(hold, { mag: [0, 0, 0], pulled: [0, -2, -330] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {
     const [left, bottom, right, top, z] = build.held

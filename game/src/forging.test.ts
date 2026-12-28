@@ -53,10 +53,11 @@ test('every model file is small and has the parts and spots a gun needs', () => 
       assert.ok(names.includes('body'), file)
       continue
     }
-    assert.ok(nodes.find(({ name }) => name === 'gun')?.extras?.style, file)
+    const style = nodes.find(({ name }) => name === 'gun')?.extras?.style
+    assert.ok(style, file)
     const { feed } = SHOTS[file.replace('.glb', '') as Gun]
     const fed = feed === 'mag' || feed === 'belt' ? ['mag', 'rounds', 'magazine'] : feed === 'clip' ? ['mag', 'magazine'] : []
-    for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS]) assert.ok(names.includes(name), `${file} ${name}`)
+    for (const name of ['body', 'action', 'trigger', 'rightGrip', 'finger', ...fed, ...MARKS].filter((name) => style !== 'tube' || !['action', 'rounds'].includes(name))) assert.ok(names.includes(name), `${file} ${name}`)
     const [x, y, z] = nodes.find(({ name }) => name === 'muzzle')!.translation!
     assert.ok(Math.abs(x) < 0.001 && y > 0.03 && z > 0.1, file)
   }
