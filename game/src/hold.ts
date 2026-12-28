@@ -22,6 +22,7 @@ const HUNG = 0.16
 const SWAY = 22
 const FIRM = 200
 const SWIVEL = 6
+const SLICE = 3
 
 export const between = (share: number) => 4 * share * (1 - share)
 
@@ -69,7 +70,7 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const local = (x: number, y: number, z: number) => body.localToWorld(new THREE.Vector3(x, y, z))
 
   const facing = (way: THREE.Vector3) => mix(way.x, way.y, way.z)
-  const [near, fore] = [seated(holds.R, 'R'), seated(holds.L, 'L')]
+  const [near, fore] = [seated(holds.R, 'R'), seated(holds.L, 'L', holds.L.over ? SLICE : Infinity)]
   const [pull, stack, cup, lift] = [near.along, near.across, fore.along, fore.across].map(facing)
   let slid = 0
   const main = () => local(near.palm.x, near.palm.y, near.palm.z).addScaledVector(pull, -PALM)

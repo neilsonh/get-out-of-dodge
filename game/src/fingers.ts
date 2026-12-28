@@ -299,11 +299,22 @@ const INDEX = [0.03, -0.022, -0.055]
 const [NEAR, PULL, FLAT, LEVEL] = [0.004, 5, 0.38, 0.4]
 const fits = new WeakMap<Hold, Fit>()
 
-export function seated(held: Hold, side: 'L' | 'R') {
+const seeking = new WeakMap<Hold, Generator<undefined, Fit, undefined>>()
+
+export function seated(held: Hold, side: 'L' | 'R', slice = Infinity) {
   const known = fits.get(held)
   if (known) return known
   if (!held.solid || (held.over && !beads.has(held.over))) return held
-  const solid = held.solid()
+  const work = seeking.get(held) ?? seating(held, held.solid(), side)
+  seeking.set(held, work)
+  for (const since = performance.now(); ; ) {
+    const { done, value } = work.next()
+    if (done) return value
+    if (performance.now() - since >= slice) return held
+  }
+}
+
+function* seating(held: Hold, solid: Solid, side: 'L' | 'R'): Generator<undefined, Fit, undefined> {
   const under = held.over && beads.get(held.over)
   const flip = side === 'L' ? 1 : -1
   const [first, middle, last] = ROOTS.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip))
@@ -349,12 +360,15 @@ export function seated(held: Hold, side: 'L' | 'R') {
   for (const start of starts) {
     let here = [...start, 0, 0, 0]
     let low = cost(here)
-    for (let size = 1; size > 0.05; size *= 0.6) for (let round = 0; round < 3; round++) for (let axis = 0; axis < 6; axis++) for (const way of [-1, 1]) {
-      const next = [...here]
-      next[axis] += way * size * (axis < 3 ? 0.012 : 0.16)
-      if (axis > 2 && Math.abs(next[axis]) > 0.4) continue
-      const value = cost(next)
-      if (value < low) [low, here] = [value, next]
+    for (let size = 1; size > 0.05; size *= 0.6) for (let round = 0; round < 3; round++) {
+      yield
+      for (let axis = 0; axis < 6; axis++) for (const way of [-1, 1]) {
+        const next = [...here]
+        next[axis] += way * size * (axis < 3 ? 0.012 : 0.16)
+        if (axis > 2 && Math.abs(next[axis]) > 0.4) continue
+        const value = cost(next)
+        if (value < low) [low, here] = [value, next]
+      }
     }
     if (low < least) [least, best] = [low, here]
   }

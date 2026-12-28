@@ -75,7 +75,7 @@ const met = (late: boolean, first?: THREE.Matrix4) => {
   if (first) at(fit.hand.clone().premultiply(first))
   if (late) for (let i = 0; i < 40; i++) at(fit.hand.clone().multiply(new THREE.Matrix4().makeRotationY(0.4)))
   for (let i = 0; i < 10; i++) at(fit.hand.clone())
-  return { bends: fingers.flat().flatMap(({ bone }) => bone.quaternion.toArray()), other: seated(support(hold), 'L').palm.toArray() }
+  return { bends: fingers.flat().flatMap(({ bone }) => bone.quaternion.toArray()), other: seated(support(hold), 'L').palm.toArray(), hold }
 }
 
 test('a grip met with a strained wrist is the same once the hand arrives', () => {
@@ -86,6 +86,15 @@ test('a grip met with a strained wrist is the same once the hand arrives', () =>
 test('the second hand settles the same wherever the first one was when it closed', () => {
   const [moved, still] = [met(false, new THREE.Matrix4().makeRotationZ(0.2).setPosition(0.01, -0.02, 0.015)).other, met(false).other]
   moved.forEach((value, i) => assert.ok(Math.abs(value - still[i]) < 1e-6, `${moved} ${still}`))
+})
+
+test('a grip found a slice at a time is the one found at once', () => {
+  const { other, hold } = met(false)
+  const second = support(hold)
+  let turns = 0
+  while (!('hand' in seated(second, 'L', 0))) turns++
+  assert.ok(turns > 20)
+  assert.deepEqual(seated(second, 'L').palm.toArray(), other)
 })
 
 test('a rocket is carried from below, palm up', () => {
