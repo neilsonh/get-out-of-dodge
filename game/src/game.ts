@@ -11,7 +11,7 @@ import { LOOT, LootPile, type Loot } from './loot'
 import { Armory } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
 import { gild, LIFT, modelGun, modelKnife, modelThrown, OPEN, refit, type Model } from './guns'
-import { drawing, DRAWN } from './draw'
+import { dipped, drawing, DRAWN, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
@@ -77,7 +77,6 @@ const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SWING = 0.55
-const STOW = 0.13
 const STEPS = 22
 const SCREAMS = 35
 const POWERFUL = 45
@@ -297,7 +296,13 @@ export class Game {
   private rush = 0
   private weight = new Weight()
   private risen = 0
+  private lowered = 1
+  private get stowed() {
+    return this.swing > 0 && this.long - this.swing < STOWED && this.pockets.held !== null
+  }
+
   private get shown() {
+    if (this.stowed) return stowing(this.long - this.swing) * this.lowered
     return Math.max(0, (this.raise - this.risen) / (1 - this.risen))
   }
   private studied = new Set<object>()
@@ -1649,6 +1654,7 @@ export class Game {
     const quiet = this.mark
     this.stow()
     this.queue = 0
+    this.lowered = this.shown
     this.swing = this.long = SWING
     this.pockets.disguise = 0
     player.face()
@@ -2002,8 +2008,7 @@ export class Game {
     this.wielded = melee
     const stroke = parted(this.glide.to(`${melee}${busy ? this.strokes : ''}`, listed(blended(this.stroke!, TROT[melee], busy ? 0 : this.rush)), this.lapse))
     const at = this.placed(person, stroke, ahead, left)
-    const into = this.pockets.held ? Math.min(1, (this.long - this.swing) / 0.14, this.swing / 0.14) : 1
-    at.addScaledVector(left, stride.side * (0.02 + this.rush * 0.03) * gait).y += stride.lift * (0.022 + this.rush * 0.03) * gait + breathing.lift * 0.003 - (1 - into * into * (3 - 2 * into)) * 0.42
+    at.addScaledVector(left, stride.side * (0.02 + this.rush * 0.03) * gait).y += stride.lift * (0.022 + this.rush * 0.03) * gait + breathing.lift * 0.003 - (this.pockets.held ? dipped(this.long - this.swing, this.swing) : 0) * 0.42
     const [blade, edge] = [this.aimed(stroke.blade, ahead, left), this.aimed(stroke.edge, ahead, left)]
     wield(person, this.heavies[melee], { at, blade, edge, chest: person.chest(), steady: player.eyes > 0.5, delta: fresh ? null : this.lapse })
     if (this.throwing > 0) this.fling(person, 'L', ahead, left)
@@ -2220,7 +2225,7 @@ export class Game {
   }
 
   private join(person: Person, left: THREE.Vector3): Away | null {
-    const share = this.drawn === this.pockets.held ? joining(this.shown) : 0
+    const share = this.drawn === this.pockets.held && !this.stowed ? joining(this.shown) : 0
     if (share <= 0) return null
     const { camera, player } = this.world
     const up = new THREE.Vector3(0, 1, 0)
@@ -2346,7 +2351,7 @@ export class Game {
     const { melee } = this.pockets
     const held = this.pockets.held && (this.drawn ?? this.pockets.held)
     const seen = player.body.visible
-    const swinging = this.swing > 0 || !held
+    const swinging = (this.swing > 0 && !this.stowed) || !held
     for (const [name, item] of Object.entries(this.blades)) item.visible = swinging && name === melee
     for (const [name, { body }] of Object.entries(this.guns)) body.visible = !swinging && name === held && seen && !this.scoped
     camera.getWorldDirection(this.ray)
@@ -2375,7 +2380,7 @@ export class Game {
         const near = camera.position.clone().addScaledVector(this.ray, 0.44 + slash.out * 0.16).addScaledVector(left, -0.2 + slash.across * 0.3 + stride.side * 0.012 * gait).addScaledVector(up, -0.19 + slash.high * 0.16 + stride.lift * 0.014 * gait + breathing.lift * 0.003)
         at.lerp(near, eyes)
       }
-      if (this.pockets.held && this.swing > 0) at.addScaledVector(up, -0.42 * Math.max(0, 1 - this.swing / STOW) ** 2)
+      if (this.pockets.held && this.swing > 0) at.addScaledVector(up, -0.42 * dipped(SWING - this.swing, this.swing))
       const far = at.distanceTo(base) - person.span('R') * 0.97
       if (eyes > 0.5 && far > 0) person.nudge(at.clone().sub(base).normalize().multiplyScalar(far))
       person.grasp('R', at, left.clone().multiplyScalar(-0.7).addScaledVector(up, -1).addScaledVector(ahead, -0.3))
@@ -2481,11 +2486,12 @@ export class Game {
   }
 
   private pass(person: Person, bare: boolean, ahead: THREE.Vector3, left: THREE.Vector3) {
+    const armed = bare && this.swing > 0 && this.pockets.held !== null
     for (const [side, out] of [['L', 0.7], ['R', -0.7]] as const) {
       const root = person.shoulder(side, new THREE.Vector3())
       const off = person.bone(`${side}Hand`).getWorldPosition(new THREE.Vector3()).sub(root)
-      const at = this.passing[side].mix(bare, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse)
-      if (at && (bare || side === 'L')) person.grasp(side, root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y), left.clone().multiplyScalar(out).setY(-1))
+      const at = this.passing[side].mix(bare, new THREE.Vector3(off.dot(left), off.y, off.dot(ahead)), this.lapse, armed ? 0.3 : 0)
+      if (at && (side === 'L' || (bare && !armed))) person.grasp(side, root.addScaledVector(left, at.x).addScaledVector(ahead, at.z).setY(root.y + at.y), left.clone().multiplyScalar(out).setY(-1))
     }
   }
 

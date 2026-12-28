@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { drawing } from './draw.ts'
+import { dipped, drawing, STOWED, stowing } from './draw.ts'
 
 const STEP = 1 / 60
 
@@ -25,4 +25,13 @@ test('eating lowers the gun and keeps it down', () => {
 
 test('nothing moves while the game is paused', () => {
   assert.deepEqual(drawing({ raise: 0.5, change: true, busy: false, delta: 0 }), [false, 0.5])
+})
+
+test('the gun drops before a swing and the blade is up well before it lands', () => {
+  const frames = [0, 1, 2, 3, 4].map((frame) => stowing(frame * STEP))
+  frames.slice(1).forEach((shown, i) => assert.ok(shown < frames[i]))
+  assert.deepEqual([frames[0], Math.abs(Number(frames[4].toFixed(6)))], [1, 0])
+  assert.equal(dipped(STOWED, 1), 1)
+  assert.equal(dipped(0.14, 1), 0)
+  assert.equal(dipped(0.5, 0), 1)
 })
