@@ -17,6 +17,7 @@ from seen import NOTHING, Seen, camera_of
 from sharpen import opened, sharper
 from shelf import Shelf, lost
 from skyline import land_of, skyline
+from walls import FARTHEST
 
 UNREAD = 0.05
 HOUSE, PLAIN, FRONTAL, PARKED = 0.45, 0.5, 0.32, 0.35
@@ -29,6 +30,14 @@ LIFT, FEWEST = 0.6, 50
 SURE, OVER = 0.6, 1.0
 KEPT = 48
 QUALITY = 84
+
+
+def distant(wall, photo):
+    return float(np.hypot(*(np.add(wall["start"], wall["end"]) / 2 - (photo["east"], photo["north"])))) > FARTHEST
+
+
+def faint(tone):
+    return tone and {**tone, "size": 1}
 
 
 def covered(alpha):
@@ -159,7 +168,7 @@ class Painter:
         least = PLAIN if unsure else FRONTAL if density >= CLEAR and facing >= STRAIGHT else HOUSE
         if unread or not self.whole(kinds, above, margin, least) and (kinds == GREEN).mean() < LEAFY:
             kinds = Hand(desk).kinds(picture.convert("RGB"))
-        known = facing >= FACING or wall["length"] >= LONG or fit is not None
+        known = not distant(wall, photo) and (facing >= FACING or wall["length"] >= LONG or fit is not None)
         whole = known and self.whole(kinds, above, margin, least)
         burnt = float((flat[kinds == BUILDING].max(axis=1, initial=0) >= BURNT).mean()) if whole else 0
         return {"picture": picture, "kinds": kinds, "whole": whole, "burnt": burnt, "facing": facing, "margin": margin, "above": above, "fit": fit, "open": sight, "length": wall["length"], "color": color, "photo": photo, "trust": photo["trust"], "move": move, "rise": rise}
@@ -193,7 +202,7 @@ class Painter:
             if found:
                 break
         for view in partial if tone is None else []:
-            tone = larger(tone, glimpsed(view))
+            tone = larger(tone, faint(glimpsed(view)) if distant(wall, view["photo"]) else glimpsed(view))
         if not found or not job["views"]:
             return None, tone
         tone = wall_below(found[1], wall["bottom"], wall.get("eave")) or tone

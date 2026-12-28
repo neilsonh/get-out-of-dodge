@@ -48,3 +48,15 @@ def test_every_wall_faces_away_from_its_building(tmp_path):
     for wall in walls(tmp_path / "towns" / "x", HOUSE).values():
         middle = np.add(wall["start"], wall["end"]) / 2 + wall["out"]
         assert not (0 < middle[0] < 10 and -20 < middle[1] < 0)
+
+
+def test_a_wide_building_can_be_seen_from_farther_away():
+    from walls import FARTHEST, reach_of
+
+    def box(wide, deep):
+        return [(0, 0), (wide, 0), (wide, deep), (0, deep)]
+
+    assert reach_of(box(12, 10)) == FARTHEST
+    assert reach_of(box(80, 12)) == FARTHEST
+    assert 100 < reach_of(box(40, 36)) < 150
+    assert reach_of(box(200, 200)) == 150

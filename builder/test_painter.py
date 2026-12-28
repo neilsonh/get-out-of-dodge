@@ -99,3 +99,21 @@ def test_two_photos_that_agree_replace_a_measured_top_no_photo_fits(tmp_path):
 def test_a_measured_top_that_one_photo_fits_stays(tmp_path):
     assert corrected(tmp_path, photographed((4, 0), 8.5), photographed((9, 0), 6)) is WALL
     assert corrected(tmp_path, photographed((4, 0), 8.5)) is WALL
+
+
+def test_a_photo_from_far_away_is_only_good_for_color():
+    from painter import distant
+
+    wall = {"start": (0, 0), "end": (10, 0)}
+    assert not distant(wall, {"east": 5, "north": 55})
+    assert distant(wall, {"east": 5, "north": 70})
+
+
+def test_a_color_from_far_away_gives_way_to_a_closer_one():
+    from clean import larger
+    from painter import faint
+
+    near, far = {"color": "#aa3333", "size": 300}, {"color": "#3e3a46", "size": 90000}
+    assert larger(near, faint(far)) == near
+    assert larger(None, faint(far))["color"] == far["color"]
+    assert faint(None) is None

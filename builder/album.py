@@ -50,7 +50,7 @@ class Album:
 
     def scores(self, wall):
         middle = np.add(wall["start"], wall["end"]) / 2
-        near = np.array(self.tree.query_ball_point(middle, FARTHEST), int)
+        near = np.array(self.tree.query_ball_point(middle, wall.get("reach", FARTHEST)), int)
         toward = self.spots[near] - middle
         away = np.maximum(np.hypot(*toward.T), 1e-6)
         facing = toward @ np.asarray(wall["out"]) / away

@@ -9,10 +9,16 @@ from sections import roofline
 SHORTEST = 2.5
 NEAREST = 4
 FARTHEST = 60
+MOST_FAR, GRAND, ACROSS = 150, 25, 3
 STEEPEST = 0.34
 SAMPLES = [(step + 0.5) / 16 for step in range(16)]
 FLUSH = 0.25
 LEVEL = 0.5
+
+
+def reach_of(points):
+    wide = float(np.ptp(np.asarray(points, float), axis=0).min())
+    return FARTHEST if wide < GRAND else min(MOST_FAR, max(FARTHEST, wide * ACROSS))
 
 
 def flipped(points):
@@ -100,6 +106,7 @@ class Walls:
         for number in self.index.query(area, predicate="intersects"):
             building = self.town["buildings"][number]
             corners = [(x, -z) for x, z in building["points"]]
+            reach = reach_of(corners)
             for edge, a in enumerate(corners):
                 b = corners[(edge + 1) % len(corners)]
                 length = math.dist(a, b)
@@ -119,6 +126,7 @@ class Walls:
                         "start": a,
                         "end": b,
                         "length": length,
+                        "reach": reach,
                         "out": ((b[1] - a[1]) / length, -(b[0] - a[0]) / length),
                         "bottom": building["floor"],
                         "eave": building.get("eave") and building["floor"] + building["eave"],
