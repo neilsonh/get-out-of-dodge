@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { addBacks } from './backs'
 import { breathe, onward } from './breath'
 import { addBuildings } from './buildings'
-import { Faraway } from './faraway'
+import { lighten, print, sending } from './darkroom'
+import { Faraway, read } from './faraway'
 import { Fixed } from './fixed'
+import { grained } from './grain'
 import { addRoads, addTerrain } from './landscape'
 import { addHorizon } from './horizon'
 import { Bustle } from './bustle'
@@ -20,11 +22,12 @@ import { Player, Walls } from './player'
 import { addCars, carBody, DESIGNED, PAINTS } from './cars'
 import { stock } from './garage/forge'
 import { addLamps, parkingSpots, RoadIndex } from './streets'
+import { coats } from './coats'
 import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
 import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
-import { loadTones, loadWallPhotos, WallPhotos } from './wallphotos'
+import { loadTones, loadWallPhotos, WallPhotos, type Tones } from './wallphotos'
 import { roadside } from './roadside'
 import { roam } from './roam'
 import { findShops, stationSpots } from './doors'
@@ -40,7 +43,8 @@ import { GUNS, shelve, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
 import { isPiece } from './gunsmith'
 import { Showcase } from './showcase'
-import { modelGun } from './guns'
+import { Supply } from './supply'
+import { advance, made } from './guns'
 import { isHeavy } from './oddments'
 import { Pumps } from './pumps'
 import { Pace, sharpness } from './pace'
@@ -90,6 +94,17 @@ const label = place?.label ?? name
 element('loading-name').textContent = label
 await loaded(0.04)
 
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
+renderer.debug.checkShaderErrors = import.meta.env.DEV && query.has('bench')
+sending(renderer)
+const extras = Promise.all([
+  read<Street>(`/${name}/street.json`),
+  read<Lots>(`/${name}/lots.json`),
+  new THREE.TextureLoader().loadAsync(`/${name}/cover.png`).catch(() => null),
+  print(`/${name}/tint.jpg`, { color: true }).catch(() => null),
+  drawn ? [] : loadWallPhotos(name),
+  drawn ? ({} as Tones) : loadTones(name),
+])
 const { data, ground } = await loadTown(name)
 fill(0.06)
 counting(0.06, 0.42)
@@ -100,22 +115,17 @@ const [fronts, shapes, objects, materials, person, { locals, police }, photo] = 
   loadMaterials(),
   Person.load(),
   loadCast(PATROL, RIOT, SWAT),
-  new THREE.TextureLoader().loadAsync(`/${name}/ground.jpg`),
+  print(`/${name}/ground.jpg`, { color: true, sharp: 8 }),
   stock(),
 ])
 THREE.DefaultLoadingManager.onProgress = () => undefined
 performance.mark('files')
 await loaded(0.43)
-const laid = await fetch(`/${name}/street.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Street>) : null))
-const lots = await fetch(`/${name}/lots.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<Lots>) : null))
-const [cover, tint] = await Promise.all(['cover.png', 'tint.jpg'].map((file) => new THREE.TextureLoader().loadAsync(`/${name}/${file}`).catch(() => null)))
-if (tint) tint.colorSpace = THREE.SRGBColorSpace
+const [laid, lots, cover, tint, photographed, tones] = await extras
 settle(data, shapes)
-const sheet = query.has('flat') || !drawn ? null : await fetch(`/${name}/paint.json`).then((reply) => (reply.ok && reply.headers.get('content-type')?.includes('json') ? (reply.json() as Promise<PaintSheet>) : null))
-if (sheet) setPaint(await new THREE.TextureLoader().loadAsync(`/${name}/paint.png`))
+const sheet = query.has('flat') || !drawn ? null : await read<PaintSheet>(`/${name}/paint.json`)
+if (sheet) setPaint(await print(`/${name}/paint.png`, { flip: false }, false))
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
-renderer.debug.checkShaderErrors = import.meta.env.DEV && query.has('bench')
 const scene = new THREE.Scene()
 const town = new Fixed()
 scene.add(town)
@@ -140,8 +150,7 @@ const { glow: lamps, glows, lamps: poles } = addLamps(town, data, ground, roads,
 await addProps(town, props, ground, data)
 const backs = addBacks(town, data, matches, cars, roads, ground)
 const walled = ({ building }: WallPhoto) => !airy(data.buildings[building])
-const wallPhotos = drawn ? [] : (await loadWallPhotos(name)).filter(walled)
-const tones = drawn ? {} : await loadTones(name)
+const wallPhotos = photographed.filter(walled)
 const colors = new Map(data.buildings.flatMap((building, number): [string, string][] => {
   const color = wallColor(building, tones[number]?.color)
   return color ? [[building.id, color]] : []
@@ -206,11 +215,6 @@ if (eye) {
 }
 
 await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name))
-for (const [i, gun] of GUNS.entries()) {
-  modelGun(gun)
-  fill(0.62 + (0.1 * (i + 1)) / GUNS.length)
-  await breathe()
-}
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
@@ -221,6 +225,11 @@ const hud = new Hud(game, new Showcase(renderer, game.smith))
 const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
 lamplight.reach(scene)
 photoWalls.added = (mesh) => lamplight.reach(mesh)
+game.racked = (body) => {
+  look.closeup.casters.push(body)
+  lamplight.reach(body)
+}
+game.unracked = (body) => (look.closeup.casters = look.closeup.casters.filter((one) => one !== body))
 await photoWalls.spread()
 game.onOutfit = () => {
   person.change()
@@ -394,6 +403,8 @@ addEventListener('keydown', (event) => {
   }
 })
 
+const supply = new Supply({ made, advance, free: (gun) => game.retire(gun) })
+
 const SLOWED = 0.25
 const PAUSED = 250
 
@@ -437,6 +448,7 @@ function report(now: number) {
   photoWalls.update(player.position.x, player.position.z)
   void photoWalls.trickle()
   storefronts.update(player.position.x, player.position.z)
+  supply.want(game.needs(), (now - since) / 1000)
   frames = 0
   since = now
 }
@@ -445,6 +457,7 @@ renderer.setAnimationLoop((now) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
   last = now
+  if (warmed) supply.spend(passed * 1000, menu.open || pause.open || away)
   if (!warmed || ((menu.open || pause.open || away) && now - rendered < PAUSED)) return
   rendered = now
   if (!eye) {
@@ -503,7 +516,14 @@ rides[0].seat(seated)
 const samples = new THREE.Group().add(...swatches(), ...game.effects.samples())
 samples.position.copy(player.position)
 lamplight.reach(samples)
-await warm(look, renderer, scene, [...rides, samples], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
+const worn = coats()
+worn.position.copy(player.position)
+lamplight.reach(worn)
+look.closeup.casters.push(worn)
+await grained()
+await warm(look, renderer, scene, [...rides, samples, worn], () => look.render(player.position), (share) => fill(0.9 + share * 0.08))
+look.closeup.casters = look.closeup.casters.filter((one) => one !== worn)
+lighten()
 warmed = true
 await loaded(1)
 element('loading').hidden = true

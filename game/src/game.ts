@@ -12,7 +12,7 @@ import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
 import { Gunsmith } from './gunsmith'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
-import { firm, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
+import { firm, free, LIFT, made, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
 import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
@@ -30,6 +30,7 @@ import { wield } from './heft'
 import { ARCHER, blended, CORD, GUARD, listed, parted, SWINGS, swung, TROT, type Way, HELD, LUNGE, worked, type Feat, type Stop, type Tool } from './motions'
 import { chambered } from './gate'
 import { Glide } from './glide'
+import { lazily } from './lazily'
 import { prop, reforge, shotOf } from './mounts'
 import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pulled, Saw, type Heavy, type Odd } from './oddments'
 import { line, Raids } from './raid'
@@ -54,6 +55,7 @@ import type { Bustle } from './bustle'
 import type { Police } from './cast'
 import type { Local } from './locals'
 import { Mouths } from './mouth'
+import { around } from './supply'
 import { apart, type Mover } from './traffic'
 import { sounds } from './sound'
 import { cover, sight } from './spotted'
@@ -298,7 +300,16 @@ export class Game {
   private carried: { gun: Gun; frame: THREE.Matrix4 } | null = null
   private hafts = new Map<THREE.Object3D, { at: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 }>()
   readonly armory = new Armory({ has: shaped, bring: async (arm) => { const here = await bring(arm); if (!isHeavy(arm)) await (here ? prepare(arm) : firm(arm)); return here }, fit: (arm) => this.refit(arm), shed: (arm) => { shed(arm); this.refit(arm) } })
-  readonly guns = Object.fromEntries(GUNS.map((gun) => [gun, modelGun(gun)])) as Record<Gun, Model>
+  private readonly rack = lazily(GUNS, (gun) => {
+    const model = modelGun(gun)
+    model.body.visible = false
+    this.world.scene.add(model.body)
+    this.racked(model.body)
+    return model
+  })
+  readonly guns: Record<Gun, Model> = this.rack.made
+  racked: (body: THREE.Object3D) => void = () => undefined
+  unracked: (body: THREE.Object3D) => void = () => undefined
   readonly smith = new Gunsmith(this.guns)
   private readonly heavies = Object.fromEntries(HEAVY.map((melee) => [melee, prop(melee)])) as Record<Heavy, ReturnType<typeof prop>>
   private readonly darts: Darts<Cop | Local>
@@ -397,7 +408,6 @@ export class Game {
       person.wield(item)
       item.visible = false
     }
-    for (const { body } of Object.values(this.guns)) scene.add(body)
     for (const item of Object.values(this.hand)) scene.add(Object.assign(item, { visible: false }))
     for (const { body } of Object.values(this.heavies)) scene.add(Object.assign(body, { visible: false }))
     for (const holder of Object.values(this.holders)) scene.add(Object.assign(holder, { visible: false }))
@@ -410,7 +420,7 @@ export class Game {
     this.effects = new Effects(scene, world.ground)
     this.throws = new Throws(scene, world.ground, world.field)
     this.raids = new Raids(world.scene, (x, z) => world.ground.floor(x, z))
-    this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z])
+    this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z], (gun) => made().includes(gun))
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
@@ -2294,6 +2304,27 @@ export class Game {
     this.guns[held].rig!({ draw: strung, cord: held === 'chainsaw' ? travel : 0, spin: this.turn, squeeze: Math.max(0, 1 - since / 0.25) })
   }
 
+  needs(): Gun[] {
+    const { box, pockets, world: { player, shops } } = this
+    const { x, z } = player.position
+    const [prize, hand] = [box.state === 'shut' ? [] : [box.prize], box.close(x, z) ? box.hand : []]
+    return [...pockets.guns, ...prize, ...around(shops, [x, z]), ...hand]
+  }
+
+  retire(gun: Gun) {
+    if (isOdd(gun) || this.armory.knows(gun) || this.pockets.guns.includes(gun)) return
+    if (this.rack.has(gun)) {
+      const { body } = this.guns[gun]
+      this.smith.strip(gun)
+      body.removeFromParent()
+      this.unracked(body)
+    }
+    this.box.drop(gun)
+    this.gilt.delete(gun)
+    this.rack.drop(gun)
+    free(gun)
+  }
+
   arm(seconds = 0) {
     const { box, pockets } = this
     const wanted = new Set<Arm>([...pockets.guns, ...this.darts.out])
@@ -2576,7 +2607,8 @@ export class Game {
       item.quaternion.copy(kept.turn)
       item.scale.copy(kept.size)
     }
-    for (const [name, { body }] of Object.entries(this.guns)) body.visible = !swinging && name === held && seen && !this.scoped
+    for (const { body } of Object.values(this.guns)) body.visible = false
+    if (held) this.guns[held].body.visible = !swinging && seen && !this.scoped
     camera.getWorldDirection(this.ray)
     player.body.updateWorldMatrix(true, true)
     const up = new THREE.Vector3(0, 1, 0)
