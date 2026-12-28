@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SHOTS, GUNS, Pockets } from './goods.ts'
-import { level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
+import { delved, level, planned, raised, Reload, type Beat, type Job } from './reload.ts'
 
 const job = (over: Partial<Job> = {}): Job => ({ feed: 'mag', time: 2, count: 30, empty: false, racks: 'R', ...over })
 const run = (reload: Reload, until = Infinity) => {
@@ -97,5 +97,15 @@ test('a rocket is held up beside the tube well before it goes in, and the left h
     const at = (spot: string) => left.filter(([, name]) => name === spot).map(([time]) => time)
     assert.ok(at('home').some((time) => time > 0.25 && time < 0.4))
     assert.ok(at('mag')[0] - at('pulled')[0] > 0.6)
+  }
+})
+
+test('the hand is out of sight at the moment a rocket appears in it, and only then', () => {
+  for (const feed of ['front', 'rear'] as const) {
+    const plan = planned(job({ feed, count: 1, empty: true }))
+    const fresh = plan.beats.find(([, beat]) => beat === 'fresh')![0]
+    assert.ok(delved(fresh / plan.long) > 0.99)
+    assert.equal(delved(0.18), 0)
+    assert.equal(delved(0.4), 0)
   }
 })
