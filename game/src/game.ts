@@ -2359,7 +2359,7 @@ export class Game {
     const carrying = this.loading?.side === side ? this.loading.carrying : null
     const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
-    const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) ? 0 : bowed(share, a.at.distanceTo(b.at))
+    const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
     return { clasp, over, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
   }
@@ -2717,7 +2717,7 @@ export class Game {
       const turned = Math.min(1, since / 0.09)
       const when = (beat: string) => loading?.plan.beats.find(([, name]) => name === beat)?.[0] ?? Infinity
       const bare = loading !== null && loading.clock > when('eject') && loading.clock < when('in')
-      for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER)) part.visible = !bare
+      for (const part of drum.children) if (part instanceof THREE.Mesh && (part.material === BRASS || part.material === COPPER || part.name === 'cases')) part.visible = !bare
       drum.rotation.z = (SHOTS[gun].clip - this.pockets.loaded[gun] - 1 + turned * turned * (3 - 2 * turned)) * SPIN
     }
     if (trigger) trigger.rotation.x = 0.26 * Math.max(0, Math.min(1, 1.5 - since / 0.1), Number(this.firing && !loading))

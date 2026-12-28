@@ -96,13 +96,25 @@ class Paint:
     def picture(self, image, low, high, side):
         x, y, z = self.split(self.spot)
         join = self.nodes.new('ShaderNodeCombineXYZ')
-        across, over = (x, z) if side else (self.times(y, -1.0), x)
+        round_ = isinstance(side, tuple)
+        if round_:
+            up = self.math('SUBTRACT', z, side[0] * MM)
+            turn = self.math('ARCTAN2', up, y)
+            across, over = x, self.times(turn, side[1] * MM)
+        else:
+            across, over = (x, z) if side else (self.times(y, -1.0), x)
         self.join(self.math('DIVIDE', self.math('SUBTRACT', across, low[0] * MM), (high[0] - low[0]) * MM), join.inputs[0])
         self.join(self.math('DIVIDE', self.math('SUBTRACT', over, low[1] * MM), (high[1] - low[1]) * MM), join.inputs[1])
         node = self.nodes.new('ShaderNodeTexImage')
         node.image, node.extension = image, 'CLIP'
         self.join(join.outputs[0], node.inputs[0])
-        turned = self.math('GREATER_THAN', self.times(self.split(self.facing)[1], side) if side else self.split(self.facing)[2], 0.7)
+        if round_:
+            facing = self.split(self.facing)
+            out = self.add(self.times(facing[1], self.math('COSINE', turn)), self.times(facing[2], self.math('SINE', turn)))
+            far = self.math('SQRT', self.add(self.times(y, y), self.times(up, up)))
+            turned = self.times(self.math('GREATER_THAN', out, 0.8), self.math('LESS_THAN', far, (side[1] + 1.2) * MM))
+        else:
+            turned = self.math('GREATER_THAN', self.times(self.split(self.facing)[1], side) if side else self.split(self.facing)[2], 0.7)
         return self.times(self.split(node.outputs[0])[0], turned)
 
     def finish(self, color, rough, metal, height, deep=0.05, soft=0.5):
