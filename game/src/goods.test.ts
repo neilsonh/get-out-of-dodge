@@ -26,7 +26,8 @@ test('each store carries only guns it would really have', () => {
     assert.deepEqual([...racks('mart')].filter((rack) => rack !== 'Shotguns' && rack !== 'Rifles'), [])
     assert.ok(racks('army').has('Launchers') || racks('army').has('Machine guns'))
     for (const trade of ['guns', 'outdoors', 'mart', 'pawn'] as Trade[]) assert.ok(!racks(trade).has('Launchers') && !racks(trade).has('Machine guns'))
-    for (const trade of ['meals', 'gas', 'tools'] as Trade[]) assert.equal(racks(trade).size, 0)
+    for (const trade of ['meals', 'gas'] as Trade[]) assert.equal(racks(trade).size, 0)
+    assert.deepEqual([...racks('tools')], ['Tools'])
   }
 })
 
@@ -220,7 +221,7 @@ test('each better gun takes more rounds to afford, and the best takes many', () 
 test('there are several of every kind of gun, up to rocket launchers', () => {
   const racks = new Map<string, number>()
   for (const gun of GUNS) racks.set(SHOTS[gun].rack, (racks.get(SHOTS[gun].rack) ?? 0) + 1)
-  assert.equal(racks.size, 7)
+  assert.equal(racks.size, 9)
   for (const [rack, count] of racks) assert.ok(count >= 2, rack)
   assert.ok(GUNS.some((gun) => SHOTS[gun].voice === 'rocket'))
 })

@@ -1,6 +1,8 @@
-export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'clip' | 'front' | 'rear'
+import { isOddFeed, reloading, type OddFeed } from './motions.ts'
+
+export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'clip' | 'front' | 'rear' | OddFeed
 export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
-export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close'
+export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop'
 type Track<T> = [at: number, value: T][]
 
 export interface Plan {
@@ -21,6 +23,7 @@ export interface Job {
 }
 
 export function planned({ feed, time, count, empty, racks }: Job): Plan {
+  if (isOddFeed(feed)) return reloading(feed, time)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
   const { left, right, travel, lid, beats } = plan
   const rack = (from: number) => {
@@ -169,7 +172,7 @@ export class Reload {
   }
 
   get side(): 'L' | 'R' {
-    return ['top', 'strip', 'clip'].includes(this.job.feed) ? 'R' : 'L'
+    return ['top', 'strip', 'clip', 'span', 'quiver', 'cord', 'fuel'].includes(this.job.feed) ? 'R' : 'L'
   }
 
   get stoppable() {

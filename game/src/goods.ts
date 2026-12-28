@@ -1,5 +1,6 @@
 import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
+import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -10,19 +11,20 @@ export const GUNS = [
   'remington', 'barrett',
   'bar1918', 'mg42', 'm60',
   'm79', 'bazooka', 'rpg7',
+  ...ODD,
 ] as const
 export type Gun = (typeof GUNS)[number]
-export type Melee = 'knife' | 'bat' | 'crowbar'
+export type Melee = 'knife' | 'bat' | 'crowbar' | Heavy
 export type Weapon = Gun | Melee
 export type Perk = 'tough' | 'quick' | 'rapid' | 'wind' | 'numb'
-export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'surplus' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand'
+export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'surplus' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand' | 'music'
 
 export type Voice = 'pistol' | 'heavy' | 'magnum' | 'shotgun' | 'rifle' | 'sharp' | 'cannon' | 'thump' | 'rocket'
 
-interface Shot {
+export interface Shot {
   label: string
   price: number
-  rack: 'Pistols' | 'Submachine guns' | 'Shotguns' | 'Rifles' | 'Snipers' | 'Machine guns' | 'Launchers'
+  rack: 'Pistols' | 'Submachine guns' | 'Shotguns' | 'Rifles' | 'Snipers' | 'Machine guns' | 'Launchers' | 'Bows' | 'Tools'
   voice: Voice
   damage: number
   reach: number
@@ -41,6 +43,7 @@ interface Shot {
   scope?: number
   strip?: boolean
   launch?: { speed: number; drop: number; reach: number }
+  unit?: string
 }
 
 export const SHOTS: Record<Gun, Shot> = {
@@ -72,12 +75,14 @@ export const SHOTS: Record<Gun, Shot> = {
   m79: { label: 'M79 Thumper', price: 6500, rack: 'Launchers', voice: 'thump', damage: 900, reach: 0, wait: 0.3, pellets: 1, spread: 0.012, clip: 1, spare: 18, reload: 2.0, feed: 'break', racks: null, auto: false, kick: 0.06, launch: { speed: 46, drop: 9.8, reach: 6.5 } },
   bazooka: { label: 'M1A1 Bazooka', price: 8600, rack: 'Launchers', voice: 'rocket', damage: 1700, reach: 0, wait: 0.5, pellets: 1, spread: 0.012, clip: 1, spare: 8, reload: 3.3, feed: 'rear', racks: null, auto: false, kick: 0.05, launch: { speed: 62, drop: 3, reach: 9 } },
   rpg7: { label: 'RPG-7', price: 9800, rack: 'Launchers', voice: 'rocket', damage: 2200, reach: 0, wait: 0.5, pellets: 1, spread: 0.012, clip: 1, spare: 8, reload: 3.1, feed: 'front', racks: null, auto: false, kick: 0.055, launch: { speed: 80, drop: 1.6, reach: 10 } },
+  ...ODD_SHOTS,
 }
 
 export const BLOWS: Record<Melee, { label: string; damage: number; reach: number }> = {
   knife: { label: 'Knife', damage: 160, reach: 2.1 },
   bat: { label: 'Bat', damage: 360, reach: 2.5 },
   crowbar: { label: 'Crowbar', damage: 700, reach: 2.4 },
+  ...HEAVY_BLOWS,
 }
 
 export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
@@ -91,6 +96,7 @@ export const PUNCHED: Record<Gun, string> = {
   remington: 'Long Goodbye', barrett: 'Next County',
   bar1918: 'Last Call', mg42: 'Buzz Kill', m60: 'Hog Wild',
   m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',
+  ...ODD_NAMES,
 }
 export const DISGUISE = 10
 
@@ -127,7 +133,7 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
   pierce ? `through ${pierce} cops` : '',
 ].filter(Boolean).join(', ')
 
-export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`, gun }))
+export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].unit ? `${SHOTS[gun].spare} ${SHOTS[gun].unit}` : `${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
 const STRIKE: Good = { label: 'Air strike', price: 4500, detail: 'Bombs a street', thrown: 'strike' }
@@ -167,6 +173,7 @@ const SOLD: Record<Trade, Good[]> = {
   clothes: [OUTFIT],
   garage: [{ ...LUMBER, label: 'Old door' }, BAT, JERRY],
   stand: [],
+  music: [],
 }
 
 interface Bite {
@@ -601,6 +608,7 @@ export const TRADES: Record<Trade, { label: string; color: string; gear: boolean
   clothes: { label: 'Clothes', color: '#5b4a9c', gear: false },
   garage: { label: 'Garage sale', color: '#c97a4a', gear: false },
   stand: { label: 'Lemonade', color: '#d9c22e', gear: false },
+  music: { label: 'Music store', color: '#7d4f9e', gear: true },
 }
 
 const listed = (trades: Partial<Record<Trade, string>>) => new Map(Object.entries(trades).flatMap(([trade, kinds]) => kinds.split(' ').map((kind) => [kind, trade as Trade] as const)))
@@ -627,6 +635,7 @@ const BROAD = listed({
   meals: 'restaurant casual_eatery fast_food_restaurant food_truck_stand',
   coffee: 'cafe coffee_shop',
   bar: 'bar brewery',
+  music: 'musical_instrument_and_pro_audio_store',
 })
 
 const OUTDOORS = /cabela|bass pro|scheels|sportsm[ae]n|\bguns?\b|firearm|rifle|\bammo\b|hunting|\bhunters?\b|^hunt/i
@@ -683,7 +692,8 @@ export function shelve(shops: Stocked[], from: [number, number], reached: (door:
     const fits = RACK.filter(({ gun, price }) => racks.includes(SHOTS[gun!].rack) && price >= least && price <= most)
     const menu = menuOf(shop.trade, shop.what, shop.name)
     const { feast } = kitchen(shop)
-    shop.goods = [...shuffled(fits, luck).slice(0, count), ...SOLD[shop.trade], ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    const odd = oddly(shop.trade, shop.what)
+    shop.goods = [...shuffled(fits, luck).slice(0, count), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
@@ -694,7 +704,7 @@ export function shelve(shops: Stocked[], from: [number, number], reached: (door:
 }
 
 export function stock(goods: Good[], carried: Gun[]) {
-  if (!goods.some(({ gun }) => gun)) return goods
+  if (!goods.some(({ gun }) => gun && !isOdd(gun))) return goods
   return [...goods, ...RACK.filter((good) => carried.includes(good.gun!) && !goods.includes(good))]
 }
 
@@ -837,12 +847,12 @@ export class Pockets {
     const ammo = good.gun && this.guns.includes(good.gun)
     const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / this.full(good.gun!))) / 10) * 10) : good.price
     const size = good.thrown || good.bag ? 1 : good.can ? 2 : (good.boards ?? 0)
-    const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && BLOWS[this.melee].damage >= BLOWS[good.melee].damage) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0) || (good.can && this.can !== null) || (good.room && this.room >= good.room)
+    const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && (good.melee === this.melee || (!isHeavy(good.melee) && !isHeavy(this.melee) && BLOWS[this.melee].damage >= BLOWS[good.melee].damage))) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0) || (good.can && this.can !== null) || (good.room && this.room >= good.room)
     const full = (ammo && this.spare[good.gun!] >= this.full(good.gun!)) || (good.thrown && this.thrown[good.thrown] >= CARRY[good.thrown]) || (size > 0 && !this.fits(size))
     return {
-      label: ammo ? `${this.name(good.gun!)} ammo` : good.label,
+      label: ammo ? `${this.name(good.gun!)} ${SHOTS[good.gun!].unit ?? 'ammo'}` : good.label,
       price,
-      detail: ammo ? `${this.full(good.gun!)} rounds` : good.detail,
+      detail: ammo ? `${this.full(good.gun!)} ${SHOTS[good.gun!].unit ?? 'rounds'}` : good.detail,
       blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : good.heal && !good.bag && this.health >= this.most ? 'Full health' : full ? 'Full' : price > this.money ? 'Not enough' : null,
     }
   }
