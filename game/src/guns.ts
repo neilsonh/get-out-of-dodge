@@ -52,10 +52,11 @@ export interface Model {
   strip: THREE.Object3D | null
   poses: Poses
   stroke: number
+  tips?: number
   rig?: (motion: Motion) => void
 }
 
-const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, ...HEAVIES }
+const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, p90: SMGS.mp5, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, famas: RIFLES.aug, ...HEAVIES, spas12: HEAVIES.trench }
 export const LIFT = 1.05
 export const OPEN = 1.35
 
@@ -271,7 +272,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   const model: Model = {
     body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
-    action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag),
+    action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag), tips: build.tips,
     holds, clasp: null,
   }
   yield
@@ -290,7 +291,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (build.held && mag) {
     const [left, bottom, right, top, z] = build.held
-    const taken = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', 'below', undefined, 0.02, mag)
+    const taken = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', gun === 'p90' ? 'above' : 'below', undefined, 0.02, mag)
     const hold = gun === 'sten' ? cupped(taken) : taken
     seat(hold, { mag: [0, 0, 0], pulled: build.drawn ?? [50, -70, -10] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }

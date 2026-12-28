@@ -147,3 +147,15 @@ test('every burst gun needs a new pull for each burst and pauses longer than the
     assert.ok(wait > gap * 3, gun)
   }
 })
+
+test('the FAMAS bursts faster and pauses less than the M16, which hits harder', () => {
+  const [short, long] = [SHOTS.famas, SHOTS.m16]
+  assert.ok(short.gap! < long.gap! && short.wait < long.wait)
+  assert.ok(short.damage < long.damage && short.reach < long.reach)
+})
+
+test('the SPAS hits harder and farther than the trench gun but pumps slower', () => {
+  const [heavy, old] = [SHOTS.spas12, SHOTS.trench]
+  assert.ok(heavy.damage * heavy.pellets > old.damage * old.pellets && heavy.reach > old.reach && heavy.spread < old.spread)
+  assert.ok(heavy.wait > old.wait && heavy.kick > old.kick)
+})
