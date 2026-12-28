@@ -1,12 +1,30 @@
 import * as THREE from 'three'
 import { settle } from '../closeup'
+import { HELD, TILT } from './forging'
 import { BENT, BROKEN, CRACKED, SCRAPED } from './dents'
 import { glyphs, STAMP } from './plates'
 
 const SHARP = 8
 const HIGH = 0.05
+export const GEARED = 2.4
 
 type Shader = THREE.WebGLProgramParametersWithUniforms
+
+export const MELT = [27.4, 30.4] as const
+export const eye = { value: new THREE.Vector2() }
+
+const MELTED = `float melted = clamp((vAway - ${MELT[0].toFixed(1)}) / ${(MELT[1] - MELT[0]).toFixed(1)}, 0.0, 1.0);
+float speckled = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));`
+
+export function melting(shader: Shader, far = false) {
+  shader.uniforms.eye = eye
+  shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform vec2 eye;\nvarying float vAway;\nvoid main() {').replace('#include <begin_vertex>', `#include <begin_vertex>
+    vAway = 0.0;
+    #ifdef USE_INSTANCING
+    if (instanceMatrix[3].xz != vec2(0.0)) vAway = distance(instanceMatrix[3].xz, eye);
+    #endif`)
+  shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying float vAway;\nvoid main() {\n${MELTED}\nif (speckled ${far ? '>=' : '<'} melted) discard;`)
+}
 
 const varied = (shader: Shader, names: string, vertex: string, extra = '') => {
   shader.vertexShader = shader.vertexShader.replace('void main() {', `${names}\n${extra}\nvoid main() {`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
@@ -43,6 +61,7 @@ export function lacquer(carved: THREE.Texture | null, coat: THREE.Texture | null
   if (carved) carved.anisotropy = SHARP
   if (coat) coat.anisotropy = SHARP
   return settle(paint, 'car paint', (shader) => {
+    melting(shader)
     shader.uniforms.girth = girth
     varied(shader, `${NAMES}\nvarying float vBent;`, `${SEED}\nvBent = mark.y > 0.0 ? dented(transformed, bruise) : 0.0;`, `attribute vec2 mark;\n${BENT}`)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 bruise = objectNormal;\nif (mark.y > 0.0) { vec3 held = position; dented(held, objectNormal); }')
@@ -62,7 +81,11 @@ export function lacquer(carved: THREE.Texture | null, coat: THREE.Texture | null
   }) as THREE.MeshPhysicalMaterial
 }
 
-const TURN = `if (hub != 0.0) {
+const TURN = `if (hub > ${(HELD / 2).toFixed(1)}) {
+  float s = sin(-spun.y * ${GEARED.toFixed(2)}), c = cos(spun.y * ${GEARED.toFixed(2)});
+  const mat3 lean = mat3(1.0, 0.0, 0.0, 0.0, ${Math.cos(TILT).toFixed(5)}, ${Math.sin(TILT).toFixed(5)}, 0.0, ${(-Math.sin(TILT)).toFixed(5)}, ${Math.cos(TILT).toFixed(5)});
+  WHAT = lean * mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0) * transpose(lean) * (WHAT - helm * AT) + helm * AT;
+} else if (hub != 0.0) {
   float s = sin(spun.x), c = cos(spun.x), high = nave.y;
   WHAT.yz = mat2(c, s, -s, c) * (WHAT.yz - vec2(high, hub) * AT) + vec2(high, hub) * AT;
   if (hub > 0.0 && spun.y != 0.0) {
@@ -72,16 +95,21 @@ const TURN = `if (hub != 0.0) {
   }
 }`
 
-export function fittings(nave: [number, number, number], [long, half, high]: number[], mixed: boolean) {
+const READABLE = `float dim = dot(diffuseColor.rgb, vec3(0.333));
+diffuseColor.rgb += vec3(0.042, 0.042, 0.043) * max(smoothstep(0.003, 0.008, dim) * smoothstep(0.09, 0.03, dim) * (1.0 - step(0.1, use.y)), abs(vRim));
+if (vRim > 0.5) use.y *= 0.45;`
+
+export function fittings(nave: [number, number, number], [long, half, high]: number[], helm: [number, number, number], mixed: boolean) {
   const girth = sized(long, half, high)
   const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 })
   const turned = (what: string, at: string) => TURN.replaceAll('WHAT', what).replaceAll('AT', at)
   return settle(trim, 'car trim', (shader) => {
-    Object.assign(shader.uniforms, { girth, nave: { value: new THREE.Vector2(nave[0], nave[1]) }, mixed: { value: Number(mixed) }, glyphs: { value: glyphs() } })
+    melting(shader)
+    Object.assign(shader.uniforms, { girth, helm: { value: new THREE.Vector3(...helm) }, nave: { value: new THREE.Vector2(nave[0], nave[1]) }, mixed: { value: Number(mixed) }, glyphs: { value: glyphs() } })
     shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${turned('objectNormal', '0.0')}\nvec3 bruise = objectNormal;\nif (mark.y > 0.0 && hub == 0.0) { vec3 held = position; dented(held, objectNormal); }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${turned('transformed', '1.0')}`)
-    varied(shader, `${NAMES}\nvarying vec2 vUse;\nvarying float vRim;`, `${SEED}\nvUse = uv;\nvRim = hub != 0.0 && uv.y > 0.1 ? 1.0 : 0.0;\nif (mark.y > 0.0 && hub == 0.0) dented(transformed, bruise);`, `attribute float hub;\nattribute vec2 spun;\nattribute vec2 mark;\nuniform vec2 nave;\n${BENT}`)
+    varied(shader, `${NAMES}\nvarying vec2 vUse;\nvarying float vRim;`, `${SEED}\nvUse = uv;\nvRim = hub != 0.0 && hub < ${(HELD / 2).toFixed(1)} ? (uv.y > 0.1 ? 1.0 : -step(0.005, color.g)) : 0.0;\nif (mark.y > 0.0 && hub == 0.0) dented(transformed, bruise);`, `attribute float hub;\nattribute vec2 spun;\nattribute vec2 mark;\nuniform vec2 nave;\nuniform vec3 helm;\n${BENT}`)
     soiled(shader, 0.35)
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `uniform float mixed;\nuniform vec3 girth;\n${STAMP}\nvoid main() {`)
@@ -92,10 +120,11 @@ export function fittings(nave: [number, number, number], [long, half, high]: num
       }
       if (vRim > 0.5 && mixed > 0.5) {
         float finish = fract(vSeed * 91.7);
-        diffuseColor.rgb *= finish < 0.45 ? 1.0 : finish < 0.68 ? 0.45 : finish < 0.82 ? 0.13 : 1.2;
+        diffuseColor.rgb *= finish < 0.45 ? 1.0 : finish < 0.68 ? 0.6 : finish < 0.82 ? 0.3 : 1.2;
         use.x *= finish < 0.82 ? 1.0 : 0.55;
       }
       ${BROKEN}
+      ${READABLE}
       roughnessFactor *= use.x;
       float used = `)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= use.y * (1.0 - dirt);')
@@ -106,6 +135,7 @@ export function pane([long, half, high]: number[]) {
   const girth = sized(long, half, high)
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, metalness: 0, transparent: true })
   return settle(glass, 'car glass', (shader) => {
+    melting(shader)
     shader.uniforms.girth = girth
     varied(shader, NAMES, `${SEED}\nif (mark.y > 0.0) dented(transformed, bruise);`, `attribute vec2 mark;\n${BENT}`)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 bruise = objectNormal;')
@@ -125,13 +155,14 @@ export function pane([long, half, high]: number[]) {
 }
 
 export function distant(coat: THREE.Texture | null) {
-  const all = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, map: coat })
+  const all = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, map: coat, envMapIntensity: 1.6 })
   return settle(all, 'car far', (shader) => {
+    melting(shader, true)
     varied(shader, `${NAMES}\nvarying vec2 vUse;\nvarying float vTint;`, `${SEED}\nvUse = uv;\nvTint = tint;`, 'attribute vec2 mark;\nattribute float tint;')
     shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(color.rgb, vColor.rgb, tint);')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vTint > 0.5) diffuseColor *= texture2D(map, vMapUv);\n#endif')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nvec2 use = mix(vUse, vec2(0.24, 0.15), vTint);\nroughnessFactor *= use.x;')
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vTint > 0.5) diffuseColor *= texture2D(map, vMapUv) * 1.12;\n#endif')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nvec2 use = mix(vUse, vec2(0.14, 0.18), vTint);\nroughnessFactor *= use.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= use.y;')
     soiled(shader, 0.6)
   })
@@ -160,4 +191,8 @@ export function shade(long: number, half: number) {
   return geometry
 }
 
-export const shadow = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, side: THREE.DoubleSide })
+export function shadow() {
+  const soft = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, side: THREE.DoubleSide })
+  soft.onBeforeCompile = (shader) => melting(shader)
+  return soft
+}

@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { Herd, marked, shaded } from './herd'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { distant, fittings, lacquer, pane as window, shade, shadow } from './garage/coats'
+import { distant, eye, fittings, GEARED, lacquer, MELT, melting, pane as window, shade, shadow } from './garage/coats'
 import { markOf } from './garage/plates'
-import type { Rider } from './garage/riders'
+import { leaning, type Rider } from './garage/riders'
 import { casting } from './garage/forge'
 import { whole, type Cast, type Level } from './garage/forging'
 import type { Ground, Point } from './town'
@@ -20,6 +20,7 @@ export interface Parked {
   half: number
   points: Point[]
   hide?: () => void
+  harm?: (stage: number) => void
 }
 
 interface Spot {
@@ -30,6 +31,8 @@ interface Spot {
 }
 
 export const PAINTS = ['#e4e4e0', '#dcdcd8', '#c4c6c6', '#a9adb0', '#8e9396', '#70767a', '#4b5054', '#2b2d30', '#17181a', '#141517', '#101113', '#6e1a1d', '#7c1f1f', '#1d3050', '#2f4257', '#22384a', '#7d7563', '#34413a', '#a39c8b', '#3c5a6e']
+const PALE = 1.3
+const [PACE, BLEND] = [1.5, 6.2]
 const RING = 11
 const STEP = 0.06
 const ROUGH = 0.24
@@ -60,7 +63,7 @@ const UNDER = 0.06
 
 interface Design {
   share: number
-  lamps: [across: number, nose: number, tail: number]
+  lamps: Record<'nose' | 'tail', [across: number, high: number, along: number]>
   half: number
   keys: Key[]
   pillars: number[]
@@ -73,7 +76,7 @@ interface Design {
 const DESIGNS: Design[] = [
   {
     share: 0.18,
-    lamps: [0.66, 0.7, 0.82],
+    lamps: { nose: [0.672, 0.708, 2.17], tail: [0.651, 0.816, -2.19] },
     half: 0.91,
     keys: [[-2.38, 0.62, 0.5, 0.82, 0.82], [-2.3, 0.84, 0.34, 0.95, 0.95], [-1.7, 0.9, 0.22, 1.0, 1.0], [-1.45, 0.9, 0.2, 1.0, 1.02], [-0.75, 0.91, 0.2, 0.98, 1.42], [-0.1, 0.91, 0.2, 0.96, 1.46], [0.45, 0.91, 0.2, 0.95, 1.42], [1.15, 0.9, 0.2, 0.93, 0.95], [1.9, 0.88, 0.22, 0.86, 0.86], [2.3, 0.82, 0.32, 0.78, 0.78], [2.4, 0.6, 0.46, 0.66, 0.66]],
     pillars: [-1.02, -0.12, 0.62],
@@ -83,7 +86,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.23,
-    lamps: [0.67, 0.9, 0.91],
+    lamps: { nose: [0.704, 0.9, 2.22], tail: [0.756, 0.916, -2.2] },
     half: 0.94,
     keys: [[-2.32, 0.7, 0.56, 1.0, 1.0], [-2.26, 0.88, 0.4, 1.1, 1.1], [-2.18, 0.92, 0.3, 1.1, 1.34], [-1.9, 0.94, 0.28, 1.08, 1.66], [-0.4, 0.94, 0.28, 1.06, 1.7], [0.4, 0.94, 0.28, 1.05, 1.66], [1.1, 0.93, 0.28, 1.04, 1.07], [1.8, 0.91, 0.3, 1.0, 1.0], [2.24, 0.85, 0.38, 0.94, 0.94], [2.34, 0.64, 0.52, 0.8, 0.8]],
     pillars: [-1.66, -0.9, -0.05, 0.6],
@@ -93,7 +96,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.16,
-    lamps: [0.78, 0.89, 0.94],
+    lamps: { nose: [0.775, 0.892, 2.64], tail: [0.868, 0.984, -2.71] },
     half: 0.98,
     keys: [[-2.82, 0.88, 0.6, 1.12, 1.12], [-2.74, 0.97, 0.46, 1.16, 1.16], [-0.72, 0.97, 0.4, 1.16, 1.16], [-0.66, 0.97, 0.4, 1.14, 1.74], [-0.1, 0.97, 0.4, 1.13, 1.82], [0.6, 0.97, 0.4, 1.12, 1.78], [1.25, 0.96, 0.4, 1.12, 1.16], [2.1, 0.95, 0.42, 1.1, 1.1], [2.68, 0.9, 0.48, 1.04, 1.04], [2.8, 0.72, 0.6, 0.9, 0.9]],
     pillars: [-0.6, 0.0, 0.72],
@@ -104,7 +107,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.14,
-    lamps: [0.66, 0.75, 0.85],
+    lamps: { nose: [0.636, 0.738, 1.84], tail: [0.655, 0.839, -1.84] },
     half: 0.87,
     keys: [[-2.02, 0.64, 0.5, 0.9, 0.9], [-1.96, 0.82, 0.34, 1.0, 1.0], [-1.9, 0.86, 0.24, 1.0, 1.2], [-1.55, 0.87, 0.22, 0.99, 1.46], [-0.3, 0.87, 0.2, 0.97, 1.5], [0.4, 0.87, 0.2, 0.96, 1.46], [1.05, 0.86, 0.2, 0.94, 0.97], [1.62, 0.84, 0.22, 0.88, 0.88], [1.98, 0.78, 0.32, 0.8, 0.8], [2.06, 0.58, 0.46, 0.68, 0.68]],
     pillars: [-1.4, -0.2, 0.55],
@@ -114,7 +117,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.09,
-    lamps: [0.68, 0.75, 0.86],
+    lamps: { nose: [0.67, 0.75, 2.35], tail: [0.85, 0.935, -2.42] },
     half: 0.98,
     keys: [[-2.52, 0.74, 0.5, 1.02, 1.02], [-2.46, 0.92, 0.36, 1.08, 1.12], [-2.38, 0.96, 0.26, 1.08, 1.5], [-2.2, 0.98, 0.24, 1.07, 1.74], [-0.6, 0.98, 0.24, 1.04, 1.79], [0.5, 0.98, 0.24, 1.03, 1.72], [1.55, 0.96, 0.24, 1.02, 1.05], [2.05, 0.93, 0.26, 0.94, 0.94], [2.42, 0.86, 0.34, 0.84, 0.84], [2.52, 0.64, 0.48, 0.72, 0.72]],
     pillars: [-2.02, -1.1, 0.02, 0.92],
@@ -124,7 +127,7 @@ const DESIGNS: Design[] = [
   },
   {
     share: 0.09,
-    lamps: [0.69, 0.888, 0.92],
+    lamps: { nose: [0.69, 0.887, 2.02], tail: [0.775, 0.955, -2.06] },
     half: 0.93,
     keys: [[-2.16, 0.86, 0.6, 1.14, 1.14], [-2.12, 0.91, 0.46, 1.16, 1.3], [-2.08, 0.93, 0.4, 1.16, 1.78], [-1.9, 0.93, 0.38, 1.15, 1.84], [-0.2, 0.93, 0.38, 1.14, 1.86], [0.5, 0.93, 0.38, 1.14, 1.84], [0.86, 0.93, 0.38, 1.13, 1.17], [1.5, 0.92, 0.4, 1.12, 1.12], [2.06, 0.9, 0.46, 1.08, 1.08], [2.14, 0.8, 0.58, 1.0, 1.0]],
     pillars: [-1.88, -1.0, -0.08, 0.62],
@@ -134,10 +137,10 @@ const DESIGNS: Design[] = [
   },
 ]
 
-export const POLICE = DESIGNS.push({ ...DESIGNS[1], share: 0, lamps: [0.71, 0.905, 0.91] }) - 1
+export const POLICE = DESIGNS.push({ ...DESIGNS[1], share: 0, lamps: { nose: [0.73, 0.909, 2.24], tail: [0.756, 0.916, -2.2] } }) - 1
 DESIGNS.push({
   share: 0.11,
-  lamps: [0.62, 0.68, 0.74],
+  lamps: { nose: [0.624, 0.681, 2.32], tail: [0.597, 0.74, -2.34] },
   half: 0.9,
   keys: [[-2.46, 0.78, 0.4, 0.94, 0.94], [-2.4, 0.87, 0.3, 0.98, 0.98], [-1.75, 0.89, 0.24, 1.0, 1.0], [-1.6, 0.9, 0.22, 0.99, 1.02], [-1.15, 0.9, 0.22, 0.98, 1.37], [-0.4, 0.9, 0.22, 0.97, 1.41], [0.4, 0.9, 0.22, 0.965, 1.39], [1.16, 0.9, 0.22, 0.96, 0.97], [1.9, 0.89, 0.24, 0.94, 0.94], [2.38, 0.86, 0.3, 0.9, 0.9], [2.46, 0.78, 0.4, 0.84, 0.84]],
   pillars: [-1.08, -0.08, 0.66],
@@ -147,7 +150,7 @@ DESIGNS.push({
 })
 const LETTERS = ['1110111010001110111011100', '1010101010000100100010000', '1110101010000100100011000', '1000101010000100100010000', '1000111011101110111011100']
 
-export const DESIGNED = DESIGNS.map(({ keys, half, lamps }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, across: lamps[0], tail: lamps[2], nose: lamps[1], bar: Math.max(...keys.map((key) => key[4])) + 0.13 }))
+export const DESIGNED = DESIGNS.map(({ keys, half, lamps }) => ({ long: keys[keys.length - 1][0] - keys[0][0], half, ...lamps, bar: Math.max(...keys.map((key) => key[4])) + 0.13 }))
 
 function stations(design: Design, step: number) {
   const keys = design.keys.map((key) => [...key] as Key)
@@ -480,6 +483,11 @@ function dot({ keys, half, wheel, axles, bed }: Design) {
   return { paint: solid(body, '#ffffff'), trim: mergeGeometries(trim) }
 }
 
+function coated(color: string, into = new THREE.Color()) {
+  into.set(color)
+  return into.multiplyScalar(1 / (1 + PALE * (into.r * 0.2126 + into.g * 0.7152 + into.b * 0.0722)))
+}
+
 function pane() {
   const glass = new THREE.MeshStandardMaterial({ color: GLASS, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, transparent: true, opacity: 0.5 })
   glass.onBeforeCompile = (shader) => {
@@ -543,7 +551,7 @@ function forged(design: Design, { levels, whole: shape, hull, carved, coat, hub,
     stages: STAGES,
     paint: lacquer(carved, coat, size),
     glass: window(size),
-    trim: fittings(hub, size, design !== DESIGNS[POLICE]),
+    trim: fittings(hub, size, helm, design !== DESIGNS[POLICE]),
     under: shade(long, half),
     far: { shape, cast: hull, material: distant(coat) },
     helm: new THREE.Vector3(...helm),
@@ -573,7 +581,7 @@ export function carBody(design: number, color: string, mark = 0) {
     if (part === 'trim') geometry.setAttribute('spun', spun)
     const mesh = new THREE.InstancedMesh(geometry, model[part], 1)
     mesh.setMatrixAt(0, new THREE.Matrix4())
-    if (part === 'paint') mesh.setColorAt(0, new THREE.Color(color))
+    if (part === 'paint') mesh.setColorAt(0, coated(color))
     mesh.castShadow = !model.far
     mesh.receiveShadow = true
     body.add(mesh)
@@ -585,16 +593,17 @@ export function carBody(design: number, color: string, mark = 0) {
     hold(1)
     body.add(mesh)
   }
+  let driver: THREE.Mesh | null = null
   body.roll = (far, turn) => {
     spun.setXY(0, (far / shape.wheel) % (Math.PI * 2), turn)
     spun.needsUpdate = true
+    if (driver?.morphTargetInfluences) leaning(turn * GEARED).forEach((share, i) => (driver!.morphTargetInfluences![i] = share))
   }
   body.hurt = (stage) => {
     if (marks.getY(0) === stage) return
     marks.setY(0, stage)
     marks.needsUpdate = true
   }
-  let driver: THREE.Mesh | null = null
   body.seat = (rider) => {
     if (driver) body.remove(driver)
     driver = rider && new THREE.Mesh(rider.geometry, rider.materials)
@@ -613,6 +622,7 @@ export interface Rolling {
   away: number
   far: number
   who: number
+  hurt: number
 }
 
 function rolling(geometry: THREE.BufferGeometry, design: Design, rolls: number) {
@@ -642,9 +652,16 @@ function seat(design: Design) {
   return new THREE.Vector3(design.half * 0.4, Math.min(middle[3] + 0.02, middle[4] - 0.42), design.pillars[design.pillars.length - 1] - 0.12)
 }
 
+function melted(material: THREE.Material) {
+  const own = material.clone()
+  own.onBeforeCompile = (shader) => melting(shader)
+  own.customProgramCacheKey = () => 'rider'
+  return own
+}
+
 function crew(scene: THREE.Scene, riders: Rider[]) {
   const all = riders.map(({ geometry, materials }) => {
-    const mesh = new THREE.InstancedMesh(geometry, materials, ABOARD)
+    const mesh = new THREE.InstancedMesh(geometry, materials.map(melted), ABOARD)
     mesh.receiveShadow = true
     mesh.frustumCulled = mesh.visible = false
     scene.add(mesh)
@@ -681,13 +698,14 @@ export function addConvoy(scene: THREE.Scene, riders: { civil: Rider[]; police: 
       if (under) meshes.push(add(under, (dark ??= shadow()), false, false))
       return { meshes, from: stages[i - 1] ?? 0, to: stages[i] ?? Infinity }
     })
-    if (far) ranked.push({ meshes: [add(far.shape, far.material, true)], from: stages[levels.length - 1], to: Infinity })
+    if (far) ranked.push({ meshes: [add(far.shape, far.material, true)], from: MELT[0], to: Infinity })
     const cast = far && shaded(far.cast, room)
     if (cast) scene.add(cast.mesh)
     return { ranked, cast }
   })
   const helms = DESIGNS.map((design) => new THREE.Matrix4().setPosition(modelled(design).helm))
-  return (rolling: Rolling[]) => {
+  return (rolling: Rolling[], x: number, z: number) => {
+    eye.value.set(x, z)
     const seated = rolling.filter(({ away }) => away < STAGES[1]).map(({ design, matrix, who }) => ({ who, police: design === POLICE, at: matrix.clone().multiply(helms[design]) }))
     civil(seated.filter((one) => !one.police))
     police(seated.filter((one) => one.police))
@@ -708,8 +726,8 @@ export function addConvoy(scene: THREE.Scene, riders: { civil: Rider[]; police: 
           mine.forEach((car, i) => {
             mesh.setMatrixAt(i, car.matrix)
             spun?.setXY(i, (car.far / DESIGNS[design].wheel) % (Math.PI * 2), 0)
-            marks!.setXY(i, markOf(car.who), 0)
-            if (mesh.instanceColor) mesh.setColorAt(i, color.set(car.color))
+            marks!.setXY(i, markOf(car.who), car.hurt)
+            if (mesh.instanceColor) mesh.setColorAt(i, coated(car.color, color))
           })
           mesh.instanceMatrix.needsUpdate = marks!.needsUpdate = true
           if (spun) spun.needsUpdate = true
@@ -753,7 +771,7 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
       dummy.updateMatrix()
       dummy.matrix.toArray(matrices, i * 16)
       const coat = PAINTS[Math.floor(pick * 997) % PAINTS.length]
-      color.set(coat).toArray(colors, i * 3)
+      coated(coat, color).toArray(colors, i * 3)
       places.set([x, z], i * 2)
       const mark = (pick * 6131.7) % 1
       marks[i * 2] = mark
@@ -761,7 +779,10 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
         x + (Math.sin(angle) * s * long) / 2 + Math.cos(angle) * t * design.half,
         z + (Math.cos(angle) * s * long) / 2 - Math.sin(angle) * t * design.half,
       ]
-      cars.push({ x, z, angle, design: DESIGNS.indexOf(design), color: coat, mark, long, half: design.half, points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)], hide: () => herd.hide(i) })
+      cars.push({ x, z, angle, design: DESIGNS.indexOf(design), color: coat, mark, long, half: design.half, points: [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)], hide: () => herd.hide(i), harm: (stage) => {
+        marks[i * 2 + 1] = stage
+        herd.refresh()
+      } })
     })
     const herd = solid
       ? new Herd(
@@ -778,6 +799,8 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
           CLEAR,
           FINE,
           solid.cast,
+          PACE,
+          BLEND,
         )
       : new Herd(
           scene,
@@ -795,6 +818,7 @@ export function addCars(scene: THREE.Object3D, spots: Spot[], ground: Ground) {
     herds.push(herd)
   }
   const update = (x: number, z: number) => {
+    eye.value.set(x, z)
     for (const herd of herds) herd.update(x, z)
   }
   return { cars, update }

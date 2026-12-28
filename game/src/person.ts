@@ -8,7 +8,7 @@ import { bounded } from './bounded'
 import { swivel, type Eye } from './elbow'
 import { armsOnly, enliven, supple } from './flesh'
 import { breathe } from './breath'
-import { fabric, folded, sewn, sleeved, tailor, without } from './jacket'
+import { fabric, folded, reached, sewn, sleeved, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
 import { wardrobe } from './wardrobe'
 import { bending, hidden, rigged } from './worn'
@@ -415,7 +415,7 @@ export class Person {
     if (!pair) return false
     try {
       const cloth = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, side: THREE.DoubleSide, roughness: 0.85 })
-      const sleeves = new THREE.SkinnedMesh(sleeved(pair.geometry), cloth)
+      const sleeves = new THREE.SkinnedMesh(reached(sleeved(pair.geometry), mesh.skeleton), cloth)
       sleeves.name = 'sleeves'
       sleeves.castShadow = sleeves.receiveShadow = true
       sleeves.frustumCulled = false
@@ -439,7 +439,7 @@ export class Person {
     const pair = (await wardrobe()).get('hands')
     if (!pair) return false
     try {
-      const hands = new THREE.SkinnedMesh(pair.geometry, supple(pair.material))
+      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, supple(pair.material))
       hands.name = 'hands'
       hands.castShadow = hands.receiveShadow = true
       hands.frustumCulled = false
@@ -601,6 +601,7 @@ export class Person {
 
   private fingers = new Map<THREE.Object3D, THREE.Quaternion>()
   private settled = new Map<THREE.Object3D, THREE.Quaternion>()
+  private gripped = new Map<THREE.Object3D, THREE.Quaternion>()
 
   private stood: { at: THREE.Vector3; arms: [THREE.Object3D, THREE.Quaternion][] } | null = null
 
@@ -651,15 +652,25 @@ export class Person {
     }
   }
 
-  settle(most: number) {
+  settle(most: number, held?: THREE.Object3D) {
+    const grip = held?.getWorldQuaternion(new THREE.Quaternion())
     for (const side of ['L', 'R']) {
       const hand = this.bone(`${side}Hand`)
       const joints = [0, 1, 2, 3, 4].flatMap((finger) => ['', '1', '2'].map((joint) => this.bone(`${side}Finger${finger}${joint}`)))
-      for (const bone of [hand, ...joints]) {
+      const fore = hand.parent!.getWorldQuaternion(new THREE.Quaternion())
+      const kept = grip && this.gripped.get(hand)
+      if (kept) {
+        const wanted = grip.clone().invert().multiply(hand.getWorldQuaternion(new THREE.Quaternion()))
+        hand.quaternion.copy(fore.clone().invert().multiply(grip).multiply(kept.rotateTowards(wanted, most)))
+        this.settled.set(hand, hand.quaternion.clone())
+      }
+      for (const bone of kept ? joints : [hand, ...joints]) {
         const last = this.settled.get(bone)
         if (last) bone.quaternion.copy(last.rotateTowards(bone.quaternion, most))
         else this.settled.set(bone, bone.quaternion.clone())
       }
+      if (grip) this.gripped.set(hand, grip.clone().invert().multiply(fore).multiply(hand.quaternion))
+      else this.gripped.delete(hand)
       hand.updateWorldMatrix(false, true)
     }
   }
@@ -682,7 +693,9 @@ export class Person {
     }
   }
 
-  sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number) {
+  sit(hips: THREE.Vector3, helm: THREE.Vector3, wide: number, steer = 0) {
+    const axle = new THREE.Vector3(0, 0.408, 0.913)
+    const round = (from: THREE.Vector3, share = 1) => from.applyAxisAngle(axle, -steer * share)
     this.update(0, 'idle')
     this.body.updateWorldMatrix(true, true)
     const now = this.bone('Pelvis').getWorldPosition(new THREE.Vector3())
@@ -695,9 +708,9 @@ export class Person {
       this.lean(`${side}Thigh`, `${side}Calf`, goal.set(sign * 0.16, 0.12, 1).normalize())
       this.body.updateWorldMatrix(false, true)
       this.lean(`${side}Calf`, `${side}Foot`, goal.set(0, -0.8, 0.6).normalize())
-      const grip = helm.clone().add(new THREE.Vector3(sign * wide, 0.03, 0.01))
-      this.grasp(side, grip.clone().add(new THREE.Vector3(sign * 0.035, -0.03, -0.085)), new THREE.Vector3(sign * 0.7, -1, -0.1))
-      this.orient(side, new THREE.Vector3(-sign * 0.15, 0.35, 1), new THREE.Vector3(-sign * 0.35, 1, -0.3))
+      const grip = helm.clone().add(round(new THREE.Vector3(sign * wide, 0.03, 0.01)))
+      this.grasp(side, grip.clone().add(round(new THREE.Vector3(sign * 0.035, -0.03, -0.085))), new THREE.Vector3(sign * 0.7, -1, -0.1))
+      this.orient(side, round(new THREE.Vector3(-sign * 0.15, 0.35, 1), 0.8), round(new THREE.Vector3(-sign * 0.35, 1, -0.3), 0.8))
       this.curl(side, 1.15)
     }
     this.body.updateWorldMatrix(false, true)

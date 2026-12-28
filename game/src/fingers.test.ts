@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
-import { apart, wrap } from './fingers.ts'
+import { apart, handle, seated, wrap } from './fingers.ts'
 
 const stock = { y: 0.02, wide: 0.02, tall: 0.03 }
 
@@ -36,4 +36,16 @@ const pointing = (side: number, thumb: number) => {
 
 test('the trigger finger reaches the same way whichever side the thumb lies', () => {
   for (const side of [1, -1]) assert.deepEqual(pointing(side, 0.03), pointing(side, -0.03))
+})
+
+test('a straight stock is held low from behind, with the trigger in reach', () => {
+  const [wrist, receiver] = [new THREE.BoxGeometry(0.034, 0.045, 0.24, 4, 4, 30).translate(0, 0, -0.12).rotateX(-0.35).translate(0, 0.012, 0), new THREE.BoxGeometry(0.036, 0.06, 0.2, 4, 4, 30).translate(0, 0.022, 0.09)]
+  const body = new THREE.Group().add(...[wrist, receiver].map((shape) => Object.assign(new THREE.Mesh(shape), { castShadow: true })))
+  const trigger = new THREE.Vector3(-0.001, -0.012, 0.026)
+  const held = seated(handle(body, 'R', -0.036, -0.014, trigger), 'R')
+  assert.ok('hand' in held)
+  const [heel, knuckle] = [new THREE.Vector3(), new THREE.Vector3(0.0944, -0.002, 0.0224)].map((at) => at.applyMatrix4(held.hand))
+  assert.ok(heel.y < 0.02, `${heel.y}`)
+  assert.ok(held.along.y > -0.5, `${held.along.y}`)
+  assert.ok(knuckle.distanceTo(trigger) < 0.072, `${knuckle.distanceTo(trigger)}`)
 })

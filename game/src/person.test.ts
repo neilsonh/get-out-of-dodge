@@ -32,6 +32,15 @@ const stander = () => {
       last.add(bone)
       last = bone
     }
+    for (const finger of [0, 1, 2, 3, 4]) {
+      let root = last
+      for (const joint of ['', '1', '2']) {
+        const bone = new THREE.Bone()
+        bone.name = `Bip01 ${side} Finger${finger}${joint}`
+        root.add(bone)
+        root = bone
+      }
+    }
   }
   const body = new THREE.Group().add(chest)
   new THREE.Group().add(body).updateMatrixWorld(true)
@@ -69,4 +78,21 @@ test('an arm keeps clear of the eyes in first person whichever way its elbow is 
   }))
   assert.ok(least(false) < 0.1, `${least(false)}`)
   assert.ok(least(true) > 0.165, `${least(true)}`)
+})
+
+test('a hand stays on the gun when the forearm rolls under it', () => {
+  const person = stander()
+  const gun = new THREE.Group()
+  const [fore, hand] = [person.bone('LForearm'), person.bone('LHand')]
+  const still = new THREE.Quaternion()
+  const pose = (roll: number) => {
+    fore.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), roll)
+    fore.updateWorldMatrix(true, true)
+    hand.quaternion.copy(fore.getWorldQuaternion(new THREE.Quaternion()).invert())
+    hand.updateWorldMatrix(false, true)
+    person.settle(0.1, gun)
+    return hand.getWorldQuaternion(new THREE.Quaternion()).angleTo(still)
+  }
+  pose(0)
+  assert.ok(pose(0.5) < 1e-6, `${pose(0.5)}`)
 })
