@@ -194,7 +194,7 @@ def laminate(name, light=(0.235, 0.078, 0.025), dark=(0.088, 0.024, 0.0095), ply
     return paint.finish(color, gloss, 0.0, height, 0.05, 0.9)
 
 
-def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.42, 0.41, 0.4), marks=(), ridge=2.2, soft=0.5):
+def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.36, 0.35, 0.34), marks=(), ridge=2.2, soft=0.5):
     paint = Paint(name)
     patchy = paint.noise(paint.scaled(1, 1, 1), 170, 5, 0.65)
     broad = paint.noise(paint.scaled(1, 1, 1), 26, 4)
@@ -202,7 +202,7 @@ def enamel(name, tone=(0.021, 0.022, 0.024), rough=0.4, wear=1.0, under=(0.42, 0
     scored = paint.noise(paint.scaled(38, 1400, 1400, (0.0, 0.2, 0.05)), 1, 2, 0.4)
     slashed = paint.noise(paint.scaled(60, 1300, 1300, (0.0, -0.7, 0.1)), 1, 2, 0.4)
     scratch = paint.times(paint.add(paint.between(scored, 0.67, 0.74), paint.between(slashed, 0.71, 0.77)), paint.between(broad, 0.46, 0.62))
-    worn = scuffed(paint, patchy, ridge, wear)
+    worn = paint.times(scuffed(paint, patchy, ridge, wear), paint.between(paint.noise(paint.scaled(1, 1, 1), 15, 3), 0.4, 0.58, 0.3, 1.0))
     crevice = paint.between(paint.shut(5), 0.3, 0.85, 1.0, 0.0)
     color = paint.mix(paint.between(broad, 0.3, 0.75), tone, tuple(value * 1.45 for value in tone))
     color = paint.mix(paint.times(scratch, 0.35 * wear), color, tuple(value * 4 for value in tone))
