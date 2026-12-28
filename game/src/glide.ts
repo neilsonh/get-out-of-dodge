@@ -13,6 +13,7 @@ export class Glide {
 
   forget() {
     this.last = null
+    this.since = Infinity
   }
 
   to(mode: unknown, wanted: number[], delta: number) {

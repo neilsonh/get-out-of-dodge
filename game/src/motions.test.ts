@@ -106,3 +106,12 @@ test('a drawn limb bends back without stretching', () => {
     assert.equal(spots[0].length(), 0)
   }
 })
+
+test('changing weapons in the middle of a blend starts the new hold clean', () => {
+  const glide = new Glide()
+  glide.to('swing', [0, 0], 1 / 60)
+  glide.to('guard', [1, 1], 1 / 60)
+  glide.forget()
+  assert.deepEqual(glide.to('crossbow', [2, 3, 4], 1 / 60), [2, 3, 4])
+  assert.deepEqual(glide.to('crossbow', [2, 3, 4], 1 / 60), [2, 3, 4])
+})
