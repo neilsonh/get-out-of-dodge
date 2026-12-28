@@ -133,6 +133,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 #offer h3 { margin: 0; padding: 0 16px; font-size: 15px; font-weight: 700; min-height: 1.4em; }
 #offer canvas { display: block; width: 100%; margin: 10px 0 12px; }
 #offer canvas[hidden] { display: none; }
+#offer aside > .shot { display: block; width: calc(100% - 32px); height: auto; margin: 46px 16px 48px; }
 #offer .slots { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 0 16px; margin-bottom: 10px; }
 #offer .slots span { display: flex; align-items: center; justify-content: center; gap: 6px; width: 90px; height: 44px; border-radius: 6px; background: #2b323a; }
 #offer .slots img { min-width: 0; max-width: 78px; height: auto; }

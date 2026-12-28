@@ -151,23 +151,25 @@ export class Hud {
       keys.append(hint)
     }
     this.offer.dataset.bench = String(bench !== null)
-    this.offer.replaceChildren(name, trade, list, keys, ...(bench ? [this.bench(bench)] : []))
+    this.offer.replaceChildren(name, trade, list, keys, ...(bench?.name ? [this.bench(bench)] : []))
   }
 
   private shown(good?: Good) {
     const { pockets, armory } = this.game
     const gun = good?.on ?? good?.sold ?? good?.gun ?? pockets.held
-    if (!gun || isOdd(gun)) return { gun: null, name: '', parts: [], part: null, gold: false }
+    if (!gun) return { gun: null, still: null, name: '', parts: [], part: null, gold: false }
     const mine = pockets.guns.includes(gun)
-    return { gun: mine || armory.fitted.includes(gun) ? gun : null, name: mine ? pockets.name(gun) : SHOTS[gun].label, parts: (mine && pockets.parts[gun]) || [], part: good?.part ?? null, gold: mine && pockets.tuned.has(gun) }
+    const ready = !isOdd(gun) && (mine || armory.fitted.includes(gun))
+    return { gun: ready ? gun : null, still: ready ? null : gun, name: mine ? pockets.name(gun) : SHOTS[gun].label, parts: (mine && pockets.parts[gun]) || [], part: good?.part ?? null, gold: mine && pockets.tuned.has(gun) }
   }
 
-  private bench({ gun, name, parts, part, gold }: ReturnType<Hud['shown']>) {
+  private bench({ gun, still, name, parts, part, gold }: ReturnType<Hud['shown']>) {
     const card = document.createElement('aside')
     const { canvas } = this.showcase
     canvas.style.aspectRatio = `${WIDE} / ${TALL}`
     canvas.hidden = !gun
     card.append(Object.assign(document.createElement('h3'), { textContent: name }), canvas)
+    if (still) card.append(profile(still, [288, 96]))
     if (!gun) return card
     void this.showcase.show(gun, parts, part, gold)
     const row = document.createElement('div')
