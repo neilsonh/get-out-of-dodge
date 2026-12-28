@@ -1581,6 +1581,7 @@ export class Game {
     runner.slash = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.swept : path(1 - this.swing / SWING).across) : 0
     runner.hips = this.swing > 0 ? (isHeavy(this.pockets.melee) ? this.sweep(LEAD) : path(Math.min(1, 1 - this.swing / SWING + LEAD)).across) : 0
     runner.lunge = this.swing > 0 ? Math.sin(Math.PI * (1 - this.swing / this.long)) : 0
+    runner.pain = this.hurt
     this.pose(person)
     this.fade(delta)
   }

@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
 import { apart, jointed, swivel, type Bend, type Eye } from './elbow'
+import { Visage, type Feeling } from './face'
 import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
@@ -366,6 +367,12 @@ export class Person {
   private details!: Record<'body' | 'head', THREE.Texture>
   private worn = -1
 
+  private face: Visage | null = null
+
+  feel(delta: number, feeling: Feeling, toward: THREE.Vector3) {
+    this.face?.show(delta, feeling, toward)
+  }
+
   veil(on: boolean) {
     for (const material of [this.head, this.hair]) if (material) material.colorWrite = material.depthWrite = !on
     for (const extra of this.extras) extra.visible = !on
@@ -439,6 +446,7 @@ export class Person {
     jacket.scale.copy(mesh.scale)
     jacket.bind(frame ?? mesh.skeleton, new THREE.Matrix4())
     this.bare = mesh.geometry
+    this.face = this.bone('LEye') ? new Visage((name) => this.bone(name), mesh.skeleton, this.clips[0]) : null
     await breathe()
     mesh.geometry = without(mesh.geometry, covered)
     if (pair) mesh.geometry = snug(mesh.geometry, mesh.bindMatrix)

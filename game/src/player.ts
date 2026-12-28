@@ -118,6 +118,8 @@ export class Walls {
   }
 }
 
+const looked = new THREE.Vector3()
+
 export class Player {
   readonly body = new THREE.Group()
   private person: Person
@@ -153,6 +155,7 @@ export class Player {
   slash = 0
   hips = 0
   lunge = 0
+  pain = 0
   shake = 0
   loose = false
   private asked = -Infinity
@@ -379,6 +382,7 @@ export class Player {
       lean,
       breath: breathing.lift,
     })
+    if (this.eyes < 0.4) this.person.feel(delta, { effort: this.lunge, pain: this.pain, strain: this.feel.pace > 6.5 ? 0.35 + 0.65 * (1 - this.stamina) : 0.6 * (1 - this.stamina) }, looked.set(-Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)))
   }
 
   private follow(delta: number) {
