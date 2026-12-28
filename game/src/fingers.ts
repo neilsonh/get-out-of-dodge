@@ -256,6 +256,8 @@ function between(at: THREE.Vector3, list: Bead[] | undefined) {
 const SPOTS = [[1.5, 2.0, 0.2, 0.4], [3.4, 2.78, -2.6, 0.7], [3.4, 2.6, 2.8, 0.7], [3.6, 1.78, 0.2, 0.15], [5.4, 1.8, -2.4, 0.5], [5.6, 1.78, 0.4, 0.4], [5.6, 2.46, 3, 0.8], [7.4, 1.4, -2.4, 0.8], [7.4, 1.8, 0, 0.8], [7.4, 2.08, 2.4, 0.8], [7, 2.16, 4, 0.6], [9.6, 1.22, -2.2, 0.7], [9.8, 1.42, 0.1, 0.7], [9.4, 1.88, 2.3, 0.7], [6.4, 0.9, -3.4, 0.9]] as const
 const CORE = [[2, 0.4, 0], [4.5, 0.3, -1.6], [4.5, 0.4, 1.6], [7, 0.3, -1.6], [7, 0.4, 1], [6.6, 1, 3], [2.7, 0.6, -3]] as const
 const CROSS = [[3.2, 1.7, -3.4], [4, 2.5, -3.6]] as const
+const LOWER = [[8.9, 0.5, 2.1], [8.02, 1.2, 3.97], [10.4, 1.5, 2.1], [9.4, 2, 3.97]] as const
+const STARTS = [[0, 0, 0], [0, 0, 0.014], [0, -0.01, 0.014], [0.006, -0.01, 0], [0.006, 0, 0.02]]
 const THROUGH = 0.012
 const ROOTS = [[9.44, -0.2, -2.24], [9.56, -0.19, 0.15], [8.02, 1.2, 3.97]] as const
 const HEEL = 0.08
@@ -282,7 +284,7 @@ export function seated(held: Hold, side: 'L' | 'R') {
   const [first, middle, last] = ROOTS.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip))
   const back = basis(middle.clone().normalize(), first.clone().sub(last).normalize()).invert()
   const spots = SPOTS.map(([x, y, z, weight]) => ({ at: new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01), weight }))
-  const core = CORE.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01))
+  const core = [...CORE, ...(held.over ? LOWER : [])].map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01))
   const cross = held.trigger && held.thumb.x * flip < 0 ? CROSS.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).multiplyScalar(0.01)) : []
   const reach = held.trigger && held.thumb.x * flip > 0 ? held.trigger.clone().add(new THREE.Vector3(INDEX[0] * flip, INDEX[1], INDEX[2])) : null
   const start = basis(held.along.clone(), held.across.clone().addScaledVector(held.along, -held.across.dot(held.along)).normalize())
@@ -314,12 +316,13 @@ export function seated(held: Hold, side: 'L' | 'R') {
     if (reach) sum += Math.max(0, -along.y - FLAT) * LEVEL
     if (reach) sum += Math.max(0, at.copy(first).multiplyScalar(0.01).applyMatrix4(hand).add(wrist).distanceTo(reach) - NEAR) * PULL
     const up = x * held.across.x + y * held.across.y + z * held.across.z
-    return sum + Math.hypot(x, y, z) * 0.25 + Math.abs(up) * 1.6 + (a * a + b * b + c * c) * 0.06
+    return sum + Math.hypot(x, y, z) * 0.25 + Math.abs(up) * 1.6 + (a * a + b * b + c * c) * (held.over ? 0.16 : 0.06)
   }
   let best = [0, 0, 0, 0, 0, 0]
   let least = cost(best)
-  for (const drop of cross.length ? [0, -0.014, -0.028] : [0]) {
-    let here = [held.across.x * drop, held.across.y * drop, held.across.z * drop, 0, 0, 0]
+  const starts = held.over ? STARTS : (cross.length ? [0, -0.014, -0.028] : [0]).map((drop) => held.across.toArray().map((value) => value * drop))
+  for (const start of starts) {
+    let here = [...start, 0, 0, 0]
     let low = cost(here)
     for (let size = 1; size > 0.05; size *= 0.6) for (let round = 0; round < 3; round++) for (let axis = 0; axis < 6; axis++) for (const way of [-1, 1]) {
       const next = [...here]
@@ -362,15 +365,23 @@ function other(key: object) {
   return bent.get(key)!
 }
 
+const even = (value: number, grain: number) => Math.round(value / grain) * grain
+
+const sized = (hand: THREE.Object3D) => {
+  const { x, y, z } = hand.getWorldScale(new THREE.Vector3())
+  return new THREE.Vector3(...[x, y, z].map((value) => even(value, 1e-4)))
+}
+
 export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], body: { matrixWorld: THREE.Matrix4 }, held: Hold, whole: boolean, squeeze = 1) {
   const { frame: turned, section, thumb: rest, trigger } = held
   const solid = held.solid?.()
   const under = held.over && beads.get(held.over)
   const fit = fits.get(held)
   const early = Boolean(held.over && !fit)
-  const unit = 1 / hand.getWorldScale(spot).x
+  const size = sized(hand)
+  const unit = 1 / size.x
   const live = frames[0].multiplyMatrices(body.matrixWorld, turned).invert().multiply(hand.matrixWorld).clone()
-  const fitted = fit && turned.clone().invert().multiply(fit.hand).scale(hand.getWorldScale(spot))
+  const fitted = fit && turned.clone().invert().multiply(fit.hand).scale(size)
   const strain = Boolean(fitted && strained(rest, live, fitted, unit))
   const settled = whole && (!fitted || strain)
   const start = fitted && !strain ? fitted : live
@@ -508,19 +519,19 @@ export function wrap(hand: THREE.Object3D, fingers: Link[][], thumb: Link[], bod
   }
   hand.updateWorldMatrix(false, true)
   if (solid && trigger && whole && fit && !strain && !beads.has(held)) {
-    const back = fit.hand.clone().scale(hand.getWorldScale(new THREE.Vector3())).multiply(hand.matrixWorld.clone().invert())
+    const back = fit.hand.clone().scale(size).multiply(hand.matrixWorld.clone().invert())
     const list: Bead[] = []
     ;[thumb, ...fingers.slice(1)].forEach((chain, i) => chain.forEach(({ bone }, joint) => {
       const digit = i ? i + 1 : 0
       const long = chain[joint + 1]?.bone.position.x ?? end(digit)
       for (const share of [0, 0.25, 0.5, 0.75, 1]) {
         spot.set(long * share, 0, 0).applyMatrix4(bone.matrixWorld).applyMatrix4(back)
-        list.push([spot.x, spot.y, spot.z, FLESH[digit][joint]])
+        list.push([...spot.toArray().map((value) => even(value, 2e-4)) as [number, number, number], FLESH[digit][joint]])
       }
     }))
     for (const [x, y, z] of ROOTS) for (const share of [0.1, 0.4, 0.7, 1]) {
       spot.set(x * share, y * share + 0.4, z * side * (0.5 + share * 0.5)).applyMatrix4(hand.matrixWorld).applyMatrix4(back)
-      list.push([spot.x, spot.y, spot.z, KNUCKLE])
+      list.push([...spot.toArray().map((value) => even(value, 2e-4)) as [number, number, number], KNUCKLE])
     }
     beads.set(held, list)
   }
