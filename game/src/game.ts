@@ -152,8 +152,8 @@ function flare() {
 const CUT = [
   { at: 0, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
   { at: 0.2, out: -0.25, across: -0.55, high: 0.75, lean: -1.8, elbow: 0.8 },
-  { at: 0.42, out: 1, across: 0.3, high: 0.1, lean: 0.1, elbow: 1.3 },
-  { at: 0.6, out: 0.65, across: 1, high: -0.45, lean: 4.5, elbow: 1.1 },
+  { at: 0.42, out: 1, across: 0.3, high: 0.1, lean: 0.9, elbow: 1.3 },
+  { at: 0.6, out: 0.65, across: 1, high: -0.45, lean: 3.2, elbow: 1.1 },
   { at: 1, out: 0, across: 0, high: 0, lean: 0, elbow: 0 },
 ]
 const [STRIKE, FOLLOW] = [2, 3]
