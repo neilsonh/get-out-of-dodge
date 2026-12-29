@@ -61,6 +61,8 @@ import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
+import { nearest, startOf } from './borders'
+import { COUNTRIES, townsFor } from './run'
 import type { Pack } from './trip'
 import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
@@ -281,6 +283,13 @@ element('go').addEventListener('click', () => {
   element('hud').hidden = !still
 })
 element('start-name').textContent = label
+const first = startOf(pack, place)
+if (first && place) {
+  const { crossing, miles } = nearest(first, place)
+  const facts = [[COUNTRIES[crossing.country], `${crossing.name} ${Math.round(miles)} mi`], ...(pack ? [] : [['Towns', String(townsFor(miles))]])]
+  element('start-goal').hidden = false
+  element('start-goal').replaceChildren(...facts.flatMap(([term, fact]) => [Object.assign(document.createElement('dt'), { textContent: term }), Object.assign(document.createElement('dd'), { textContent: fact })]))
+}
 const FEW = ['Move', 'Sprint', 'Attack', 'Aim', 'Use', 'Pack, hold', 'Town map', 'Start round']
 const listKeys = () => {
   const keys = document.body.dataset.pad ? PAD_KEYS() : KEYS
@@ -398,7 +407,7 @@ function setLight() {
 setLight()
 
 game.onAway = (carried) => {
-  sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, leaving: true }))
+  sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, start: first && { label: first.label, lon: first.lon, lat: first.lat }, driven: pack?.driven ?? 0, leaving: true }))
   location.assign('/')
 }
 

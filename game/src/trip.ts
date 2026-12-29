@@ -42,6 +42,8 @@ export interface Pack {
   first: boolean
   night: boolean
   from?: Spot | null
+  start?: Spot
+  driven?: number
   leaving?: boolean
   seed?: number
   promise?: Headline | null

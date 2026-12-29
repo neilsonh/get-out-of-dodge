@@ -2,6 +2,7 @@ import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type EaseToOptio
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
+import { CROSSINGS, isOpen, nearest, startOf, toward } from './borders'
 import { showCredits } from './credits'
 import { SHOTS, TRADES, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
@@ -11,6 +12,7 @@ import { badge, icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
 import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
+import { CLOSED, COUNTRIES, covered as share, townsFor } from './run'
 import { warmed, type Pack } from './trip'
 import { squared, tally, WARES, within, type Listing } from './wares'
 
@@ -24,6 +26,7 @@ const REACH = 150
 const [DOT, LETTER, TALL] = [9, 8.5, 20]
 const [FINE, TIP] = [2, 7]
 const SAME = 350
+const GOAL = '#7fd08a'
 const POLL = 1000
 const SHOWN: Trade[] = ['outdoors', 'guns', 'mart', 'pawn', 'gas']
 const ALWAYS: Trade[] = ['army', 'surplus']
@@ -44,8 +47,11 @@ const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 const remember = () => pack && sessionStorage.setItem('pack', JSON.stringify(pack))
 if (pack) pack.seed ??= fresh()
-remember()
 const from = pack?.from ?? null
+const start = startOf(pack)
+if (pack && start) pack.start = start
+remember()
+const onWay = (spot: { lon: number; lat: number }) => Boolean(start && from && toward(start, from, spot))
 const ring = pack && from ? circle(from, pack.gas) : null
 const reach = (spot: { lon: number; lat: number }) => (pack ? drive(pack, spot) : { miles: 0, open: true })
 let stores: Store[] = []
@@ -91,7 +97,7 @@ function play({ id, label, lon, lat }: Place) {
   if (pack) {
     const moved = !from || !same(from, { lon, lat })
     const trail = moved ? { heat: warmed(pack.heat, pack.stayed), stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
-    sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
+    sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
   location.assign(`/?town=${encodeURIComponent(id)}`)
 }
@@ -155,16 +161,44 @@ map.on('load', () => {
   map.addLayer({ id: 'structures', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: { 'fill-opacity': 0 } })
   if (pack && from && ring) {
     const area = (rings: [number, number][][]) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: rings } })
-    map.addSource('range', { type: 'geojson', data: area([ring]) })
+    map.addSource('range', { type: 'geojson', data: rim(ring) })
     map.addSource('beyond', { type: 'geojson', data: area([WORLD, ring]) })
     map.addLayer({ id: 'beyond', type: 'fill', source: 'beyond', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
     map.addSource('left', { type: 'geojson', data: area([circle(from, LEAST)]) })
     map.addLayer({ id: 'left', type: 'fill', source: 'left', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
-    map.addLayer({ id: 'range', type: 'line', source: 'range', paint: { 'line-color': '#f3efe6', 'line-width': 2.5 } })
+    map.addLayer({ id: 'range', type: 'line', source: 'range', paint: { 'line-color': ['case', ['get', 'toward'], GOAL, '#f3efe6'], 'line-width': ['case', ['get', 'toward'], 5, 2] } })
     void flag().then(() => stock(from, pack.gas))
   }
+  border()
+  if (start) enclose(start)
   map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 2 } })
 })
+
+function rim(ring: [number, number][]) {
+  const pieces = ring.slice(1).map((end, i) => ({ line: [ring[i], end], toward: onWay({ lon: (ring[i][0] + end[0]) / 2, lat: (ring[i][1] + end[1]) / 2 }) }))
+  return { type: 'FeatureCollection' as const, features: pieces.map(({ line, toward }) => ({ type: 'Feature' as const, properties: { toward }, geometry: { type: 'LineString' as const, coordinates: line } })) }
+}
+
+function border() {
+  const empty = { type: 'FeatureCollection' as const, features: [] }
+  for (const [name, shape, rim] of [['open', 'way', GOAL], ['closed', 'lock', '#8b939b']] as const) {
+    const picture = badge(shape, rim, 9)
+    map.addImage(name, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
+  }
+  map.addSource('closed', { type: 'geojson', data: empty })
+  map.addSource('crossings', { type: 'geojson', data: empty })
+  map.addLayer({ id: 'closed', type: 'line', source: 'closed', paint: { 'line-color': '#f0806f', 'line-width': 2, 'line-dasharray': [3, 2.5] } })
+  map.addLayer({
+    id: 'crossings', type: 'symbol', source: 'crossings',
+    layout: { 'icon-image': ['case', ['get', 'open'], 'open', 'closed'], 'icon-size': ['case', ['get', 'open'], 0.8, 0.6], 'icon-allow-overlap': true, 'symbol-sort-key': ['case', ['get', 'open'], 0, 1], 'text-field': ['step', ['zoom'], '', 5, ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-optional': true },
+    paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.75], 'text-color': '#f3efe6', 'text-halo-color': '#14181d', 'text-halo-width': 1.4 },
+  })
+}
+
+function enclose(start: { lon: number; lat: number } | null) {
+  map.getSource<GeoJSONSource>('closed')?.setData({ type: 'FeatureCollection', features: start ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: circle(start, CLOSED) } }] : [] })
+  map.getSource<GeoJSONSource>('crossings')?.setData({ type: 'FeatureCollection', features: start ? CROSSINGS.map((crossing) => ({ type: 'Feature', properties: { name: crossing.name, open: isOpen(start, crossing) }, geometry: { type: 'Point', coordinates: [crossing.lon, crossing.lat] } })) : [] })
+}
 
 const get = <T>(path: string, signal?: AbortSignal): Promise<T | null> => fetch(path, { signal }).then((reply) => (reply.ok ? reply.json() : null)).catch(() => null)
 
@@ -182,7 +216,7 @@ function plot(covered: Set<string> | null) {
     type: 'FeatureCollection' as const,
     features: stores.filter(({ trade }) => SHOWN.includes(trade)).map((store) => ({
       type: 'Feature' as const,
-      properties: { trade: store.trade, open: seen(store), order: SHOWN.indexOf(store.trade) + (seen(store) ? 0 : 10) },
+      properties: { trade: store.trade, badge: onWay(store) ? `${store.trade}-way` : store.trade, open: seen(store), order: SHOWN.indexOf(store.trade) + (seen(store) ? 0 : 10) },
       geometry: { type: 'Point' as const, coordinates: [store.lon, store.lat] },
     })),
   }
@@ -209,17 +243,16 @@ async function stock(center: { lon: number; lat: number }, miles: number) {
 
 function shelveMap() {
   for (const trade of SHOWN) {
-    const picture = badge(trade)
-    map.addImage(trade, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
+    for (const [name, picture] of [[trade, badge(trade)], [`${trade}-way`, badge(trade, GOAL, 11)]] as const) map.addImage(name, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
   }
   map.addSource('stores', { type: 'geojson', data: plot(null) })
-  const layout = { 'icon-image': ['get', 'trade'], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.65, 11, 0.95] } as const
+  const layout = { 'icon-image': ['get', 'badge'], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.65, 11, 0.95] } as const
   map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'trade'], 'gas'], layout: layout as never })
   map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'trade'], 'gas'], layout: layout as never, paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.35] } })
   if (map.getLayer('headlines')) for (const id of ['pumps', 'stores']) map.moveLayer(id, 'heads')
 }
 
-function plaque(shape: HTMLImageElement, label: string) {
+function plaque(shape: HTMLImageElement, label: string, way: boolean) {
   const canvas = document.createElement('canvas')
   const pen = canvas.getContext('2d')!
   const font = '700 14px ui-sans-serif, system-ui, sans-serif'
@@ -236,6 +269,11 @@ function plaque(shape: HTMLImageElement, label: string) {
   pen.lineTo(wide / 2 + TIP, tall - 1)
   pen.fillStyle = '#1b2026'
   pen.fill()
+  if (way) {
+    pen.lineWidth = 2
+    pen.strokeStyle = GOAL
+    pen.stroke()
+  }
   pen.drawImage(shape, (wide - shape.width) / 2, 7, shape.width, shape.height)
   pen.font = font
   pen.textAlign = 'center'
@@ -251,11 +289,12 @@ async function flag() {
     if (map.hasImage(gun)) continue
     const shape = profile(gun)
     await shape.decode()
-    map.addImage(gun, plaque(shape, SHOTS[gun].label), { pixelRatio: FINE })
+    map.addImage(gun, plaque(shape, SHOTS[gun].label, false), { pixelRatio: FINE })
+    map.addImage(`${gun}-way`, plaque(shape, SHOTS[gun].label, true), { pixelRatio: FINE })
   }
   const data = {
     type: 'FeatureCollection' as const,
-    features: ahead.map(({ gun, lon, lat }) => ({ type: 'Feature' as const, properties: { gun, order: -SHOTS[gun].price }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
+    features: ahead.map(({ gun, lon, lat }) => ({ type: 'Feature' as const, properties: { gun: onWay({ lon, lat }) ? `${gun}-way` : gun, order: -SHOTS[gun].price }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
   }
   if (map.getSource('headlines')) map.getSource<GeoJSONSource>('headlines')!.setData(data)
   else {
@@ -284,12 +323,26 @@ function retry(act: () => void) {
   return button
 }
 
+function aim(start: { lon: number; lat: number }, here: { lon: number; lat: number }) {
+  const { crossing, miles } = nearest(start, here)
+  const block = Object.assign(document.createElement('div'), { className: 'goal' })
+  const row = document.createElement('strong')
+  row.append(icon('way'), `${crossing.name} ${Math.round(miles)} mi`)
+  const track = Object.assign(document.createElement('div'), { className: 'track' })
+  const done = document.createElement('i')
+  done.style.transform = `scaleX(${share(miles, nearest(start, start).miles)})`
+  track.append(done)
+  block.append(row, track)
+  return block
+}
+
 function tank() {
   if (!pack || !from) return
   const fuel = document.createElement('strong')
   fuel.append(icon('gas'), `${pack.gas} mi`)
   const cash = document.createElement('strong')
   cash.append(icon('cash'), `$${pack.money.toLocaleString('en-US')}`)
+  const goal = start ? [aim(start, from)] : []
   const kinds = SHOWN.map((trade) => {
     const row = document.createElement('span')
     row.title = TRADES[trade].label
@@ -301,7 +354,7 @@ function tank() {
   danger.className = 'danger'
   danger.append(icon('heat'), `+${heat}`)
   const again = retry(() => from && void stock(from, pack.gas))
-  element('tank').replaceChildren(fuel, cash, ...(heat ? [danger] : []), ...kinds, again)
+  element('tank').replaceChildren(...goal, fuel, cash, ...(heat ? [danger] : []), ...kinds, again)
   element('tank').hidden = false
   if (pack.gas >= 1) element('tank').dataset.state = 'loading'
   element('legend').hidden = true
@@ -369,7 +422,23 @@ function measure(spot: { lon: number; lat: number }) {
   element('far').textContent = `${trip.miles} mi`
   element('far').dataset.ok = String(trip.open)
   pledge(spot)
+  gauge(spot)
   return trip
+}
+
+function gauge(spot: { lon: number; lat: number }) {
+  const { crossing, miles } = nearest(start ?? spot, spot)
+  element('end-label').textContent = COUNTRIES[crossing.country]
+  element('end').textContent = `${crossing.name} ${Math.round(miles)} mi`
+  if (!start || !from) {
+    element('trend-label').textContent = 'Towns'
+    element('trend').textContent = String(townsFor(miles))
+    return enclose(spot)
+  }
+  const gained = Math.round(nearest(start, from).miles - miles)
+  element('trend-label').textContent = gained < 0 ? 'Farther' : 'Closer'
+  element('trend').textContent = `${Math.abs(gained)} mi`
+  element('trend').dataset.ok = String(gained >= 0)
 }
 
 let asking = new AbortController()
@@ -460,7 +529,7 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
 
 map.on('click', (event: MapMouseEvent) => {
   if (busy || !map.getSource('box')) return
-  const [store] = map.queryRenderedFeatures(event.point, { layers: ['headlines', 'heads', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
+  const [store] = map.queryRenderedFeatures(event.point, { layers: ['headlines', 'heads', 'crossings', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
   if (store?.geometry.type === 'Point') return void choose({ lng: store.geometry.coordinates[0], lat: store.geometry.coordinates[1] })
   if (map.getZoom() < REGION - 1) map.easeTo({ center: event.lngLat, zoom: REGION, duration: still ? 0 : 700 })
   else void choose(event.lngLat)

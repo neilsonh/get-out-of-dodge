@@ -20,3 +20,4 @@ UTAH_SURFACES = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/servi
 UTAH_TILES = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Lidar/FeatureServer/0"
 SCAN_TILES = "https://tnmaccess.nationalmap.gov/api/v1/products"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
+BORDER_PORTS = "https://data.bts.gov/resource/keg4-3bc2.json"

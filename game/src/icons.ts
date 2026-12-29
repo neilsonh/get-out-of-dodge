@@ -163,7 +163,7 @@ export function fill(target: HTMLElement, label: string, parts: { key?: string; 
   )
 }
 
-export function badge(name: Icon) {
+export function badge(name: Icon, rim = '#f3efe6', wide = 5) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128
   const pen = canvas.getContext('2d')!
@@ -171,9 +171,10 @@ export function badge(name: Icon) {
   pen.arc(64, 64, 60, 0, Math.PI * 2)
   pen.fillStyle = '#14181d'
   pen.fill()
-  pen.lineWidth = 5
-  pen.strokeStyle = '#f3efe6'
+  pen.lineWidth = wide
+  pen.strokeStyle = rim
   pen.stroke()
+  pen.strokeStyle = '#f3efe6'
   pen.translate(28, 28)
   pen.scale(3, 3)
   pen.lineWidth = 2

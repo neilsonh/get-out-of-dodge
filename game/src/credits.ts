@@ -20,6 +20,7 @@ export const CREDITS: Record<string, Credit[]> = {
     ['© OpenMapTiles', 'Map tiles', 'CC BY 4.0', 'https://openmaptiles.org'],
     ['OpenFreeMap', 'Map tiles', 'MIT', 'https://openfreemap.org'],
     ['Photon by komoot', 'Search', 'Apache 2.0', 'https://photon.komoot.io'],
+    ['Bureau of Transportation Statistics', 'Border crossings', 'Public domain', 'https://data.bts.gov/d/keg4-3bc2'],
     ['US Census Bureau', 'Address search', 'Public domain', 'https://geocoding.geo.census.gov'],
   ],
   Ground: [
