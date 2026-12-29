@@ -38,7 +38,11 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
   const rounds = mag.getObjectByName('rounds')
   const spare = mag.getObjectByName('spare')
   const well = root.getObjectByName('well')?.clone()
-  if (well || SIDEWAYS.includes(gun)) return { mag, rounds, spare, well, turn, poses: own.poses, clasp: own.clasp }
+  const worn = (poses: Model['poses'], clasp: Clasp | null): Magazine => {
+    const authored = taken(gun, name, poses)
+    return { mag, rounds, spare, well, turn, poses: { ...poses, ...authored?.poses }, clasp: authored?.clasp ?? clasp }
+  }
+  if (well || SIDEWAYS.includes(gun)) return worn(own.poses, own.clasp)
   const box = new THREE.Box3().setFromObject(mag)
   const old = new THREE.Box3().setFromObject(new THREE.Group().add(...own.mag!.children.map((node) => node.clone())))
   const inside = turn ? turn.y * 2 - old.min.y + THUMB : 0
@@ -53,9 +57,7 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
   const down = turn ? box.max.y - inside + 0.012 : Math.min(0.17, size.y * 0.95)
   const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
-  const authored = taken(gun, name, poses)
-  if (authored) return { mag, rounds, spare, turn, poses: { ...poses, ...authored.poses }, clasp: authored.clasp }
-  return { mag, rounds, spare, turn, poses, clasp: hold && { side: 'L', hold, off: at.clone().negate() } }
+  return worn(poses, hold && { side: 'L', hold, off: at.clone().negate() })
 }
 
 export async function fingered({ clasp }: Magazine, own: Clasp | null, pause: () => Promise<void>) {
