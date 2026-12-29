@@ -4,7 +4,7 @@ import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import { serving } from './pantry.ts'
-import { isRare, rarity } from './rare.ts'
+import { isRare, rarity, type Prize } from './rare.ts'
 import type { Feed } from './reload'
 import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK, STORE_TOP } from './run.ts'
 
@@ -815,6 +815,7 @@ export class Pockets {
   revive = false
   boards = 1
   disguise = 0
+  uniform = false
   can: number | null = null
   room = ROOM
   bag: Good[] = []
@@ -1020,15 +1021,15 @@ export class Pockets {
     return true
   }
 
-  prize(luck: number): Gun {
-    const { rare, rest } = rarity(luck, (name) => this.guns.includes(name))
+  prize(luck: number): Prize {
+    const { rare, rest } = rarity(luck, (name) => (name === 'uniform' ? this.uniform : this.guns.includes(name)))
     if (rare) return rare
     const fresh = GUNS.filter((gun) => !isRare(gun) && !this.guns.includes(gun))
     let left = rest * fresh.reduce((sum, gun) => sum + odds(gun), 0)
     return fresh.find((gun) => (left -= odds(gun)) < 0) ?? 'thompson'
   }
 
-  mystery(luck = Math.random()): Gun | null {
+  mystery(luck = Math.random()): Prize | null {
     if (this.money < BOX) return null
     this.money -= BOX
     return this.prize(luck)

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Field } from './field'
 import { GUNS, type Gun } from './goods'
 import { modelGun } from './guns'
-import { isRare } from './rare'
+import { isRare, type Prize } from './rare'
 import { nooks } from './hiding'
 import { lazily } from './lazily'
 import type { Walls } from './player'
@@ -18,6 +18,7 @@ const NEARBY = 60
 const STREET = 11
 const [WIDE, DEEP] = [1.5, 0.7]
 const HAND = 8
+const HUNG = { size: 0.6, high: 0.2, turns: 0.9 }
 
 function dealt() {
   const deck = GUNS.filter((gun) => !isRare(gun))
@@ -96,11 +97,12 @@ function halo() {
 export class MysteryBox {
   at: Point = [0, 0]
   state: 'shut' | 'spin' | 'offer' = 'shut'
-  prize: Gun = 'thompson'
+  prize: Prize = 'thompson'
   luck = Math.random()
   clue: Point | null = null
   found = false
   added: (copy: THREE.Object3D) => void = () => undefined
+  outfit: () => THREE.Object3D = () => new THREE.Group()
   readonly body: THREE.Group
   private aura = halo()
   private time = 0
@@ -108,12 +110,12 @@ export class MysteryBox {
   private left = 0
   private open = 0
   private tick = 0
-  private shown: Gun = 'thompson'
+  private shown: Prize = 'thompson'
   readonly hand = dealt()
   private uses = 0
-  private copies = lazily(GUNS, (gun) => {
-    const copy = modelGun(gun).body.clone()
-    copy.scale.setScalar(1.25)
+  private copies = lazily<Prize, THREE.Object3D>([...GUNS, 'uniform'], (prize) => {
+    const copy = prize === 'uniform' ? this.outfit() : modelGun(prize).body.clone()
+    copy.scale.setScalar(prize === 'uniform' ? HUNG.size : 1.25)
     this.body.add(copy)
     this.added(copy)
     return copy
@@ -232,7 +234,8 @@ export class MysteryBox {
     return this.body.visible && Math.hypot(this.at[0] - x, this.at[1] - z) < REACH
   }
 
-  spin(prize: Gun) {
+  spin(prize: Prize) {
+    this.copies.made.uniform.visible = false
     this.prize = prize
     this.luck = Math.random()
     this.state = 'spin'
@@ -257,7 +260,7 @@ export class MysteryBox {
     const near = this.sense(...from)
     const pulse = 0.75 + Math.sin(this.time * 2.6) * 0.25
     this.light.intensity = Math.max(this.open * 9, near > 0 ? 2.5 * pulse : 0)
-    this.aura.visible = near > 0
+    this.aura.visible = near > 0 && (this.state === 'shut' || this.shown !== 'uniform')
     this.aura.material.opacity = Math.min(1, near * 2.5) * pulse * 0.5
     let event: 'tick' | 'offer' | null = null
     this.left -= delta
@@ -270,8 +273,8 @@ export class MysteryBox {
         event = 'offer'
       } else if (this.tick <= 0) {
         this.tick = 0.07 + (1 - this.left / SPIN) ** 3 * 0.45
-        const ready = GUNS.filter((gun) => gun !== this.shown && this.ready(gun))
-        const from = ready.length ? ready : this.hand.filter((gun) => gun !== this.shown)
+        const ready = GUNS.filter((gun) => this.ready(gun))
+        const from = [...(ready.length ? ready : this.hand), 'uniform' as const].filter((one) => one !== this.shown)
         this.shown = from[Math.floor(Math.random() * from.length)]
         event = 'tick'
       }
@@ -281,10 +284,11 @@ export class MysteryBox {
     const rise = this.state === 'spin' ? 1 - (this.left / SPIN) ** 2 : this.state === 'offer' ? Math.min(1, this.left / HOLD + 0.25) : 0
     for (const gun of Object.values(this.copies.made)) gun.visible = false
     if (this.state !== 'shut') {
-      const gun = this.copies.made[this.shown]
-      gun.visible = true
-      gun.position.set(-0.22, 0.45 + rise * 0.55, 0)
-      gun.rotation.set(0, Math.PI / 2, 0)
+      const copy = this.copies.made[this.shown]
+      const hung = this.shown === 'uniform'
+      copy.visible = true
+      copy.position.set(hung ? 0 : -0.22, 0.45 + rise * (hung ? HUNG.high : 0.55), 0)
+      copy.rotation.set(0, hung ? Math.sin(this.time * HUNG.turns) * 0.4 : Math.PI / 2, 0)
     }
     return event
   }

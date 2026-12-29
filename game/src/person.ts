@@ -27,6 +27,7 @@ import { articulate, flex } from './joints'
 import { staggered } from './weight'
 import { smooth } from './smooth'
 import type { Swing } from './swing'
+import { CUFF, type Uniform } from './uniform'
 
 export const FOLDER = '/shared/people'
 const SHARP = 2048
@@ -381,8 +382,10 @@ export class Person {
 
   veil(on: boolean) {
     for (const material of [this.head, this.hair]) if (material) material.colorWrite = material.depthWrite = !on
-    for (const extra of this.extras) extra.visible = !on
+    for (const extra of this.extras) extra.visible = !on && !this.kit.length
     if (this.tresses) this.tresses.visible = !on
+    for (const piece of this.kit) piece.visible = !on
+    if (this.sleeves) this.sleeves.visible = on || !this.kit.length
     armsOnly.value = Number(on)
   }
 
@@ -409,6 +412,18 @@ export class Person {
       else this.wear(pair, 'MNose', new THREE.Vector3(0, 0.032, -0.012))
       this.extras.push(pair)
     }
+  }
+
+  private kit: THREE.SkinnedMesh[] = []
+
+  suit(dress: Uniform['dress'] | null) {
+    for (const piece of this.kit) piece.removeFromParent()
+    this.kit = dress ? dress(this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh) : []
+    for (const own of [this.cloth, this.jacket, this.sleeves, this.belt?.mesh.material as THREE.Material | undefined]) if (own) own.visible = !dress
+    for (const extra of this.extras) extra.visible = !dress
+    const outfit = OUTFITS[this.worn] ?? USUAL
+    for (const cloth of [this.jacket, this.sleeves]) cloth?.color.set(dress ? CUFF : outfit.jacket)
+    cap(Boolean(dress || outfit.cap), !dress && Boolean(this.hat))
   }
 
   private crown(item: THREE.Object3D) {

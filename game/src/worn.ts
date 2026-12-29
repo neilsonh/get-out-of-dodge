@@ -119,9 +119,10 @@ export function hidden({ geometry, skeleton }: THREE.SkinnedMesh) {
   const skin = skeleton.bones.map(({ name }) => COVERED.test(tidy(name)))
   const [bones, weights] = ['skinIndex', 'skinWeight'].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute)
   const held = Array.from({ length: bones.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (skin[bones.getComponent(i, k)] ? weights.getComponent(i, k) : 0), 0) > 0.5)
-  const index = geometry.index!
+  const { index } = geometry
+  const at = (i: number) => index?.getX(i) ?? i
   const gone = new Set<number>()
-  for (let i = 0; i < index.count; i += 3) if ([0, 1, 2].every((k) => held[index.getX(i + k)])) gone.add(i)
+  for (let i = 0; i < (index ?? bones).count; i += 3) if ([0, 1, 2].every((k) => held[at(i + k)])) gone.add(i)
   return gone
 }
 

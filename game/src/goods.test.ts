@@ -179,7 +179,7 @@ test('army guns are a long shot from the mystery box', () => {
   const prizes = Array.from({ length: 1000 }, (_, i) => new Pockets().mystery(i / 1000))
   assert.equal(prizes[0], null)
   const drawn = Array.from({ length: 1000 }, (_, i) => Object.assign(new Pockets(), { money: 950 }).mystery(i / 1000)!)
-  const heavy = drawn.filter((gun) => ['Launchers', 'Machine guns'].includes(SHOTS[gun].rack)).length
+  const heavy = drawn.filter((gun) => gun !== 'uniform' && ['Launchers', 'Machine guns'].includes(SHOTS[gun].rack)).length
   assert.ok(heavy > 20 && heavy < 80)
 })
 
@@ -196,6 +196,15 @@ test('the space heater comes only from the mystery box, about three spins in a h
   assert.ok(owner.worth('heater') < 5000)
   owner.tuned.clear()
   assert.ok(owner.worth('heater') < BOX)
+})
+
+test('the police uniform comes from the mystery box, about five spins in a hundred, and never twice at once', () => {
+  const drawn = (pockets: Pockets) => Array.from({ length: 1000 }, (_, i) => pockets.prize(i / 1000)).filter((prize) => prize === 'uniform').length
+  const pockets = new Pockets()
+  assert.equal(drawn(pockets), RARE.uniform * 1000)
+  pockets.uniform = true
+  assert.equal(drawn(pockets), 0)
+  for (const trade of EVERY) for (const luck of LUCK) assert.ok(!town(trade).some(({ goods }) => goods.some(({ label }) => /uniform/i.test(label))), trade + luck())
 })
 
 test('nothing refills the space heater', () => {
@@ -404,7 +413,7 @@ test('a pawn shop buys carried guns for a share, and more once punched', () => {
 test('mystery box guns are not worth pawning for profit', () => {
   const pockets = new Pockets()
   const prizes = Array.from({ length: 1000 }, (_, i) => Object.assign(new Pockets(), { money: BOX }).mystery(i / 1000)!)
-  assert.ok(prizes.reduce((sum, gun) => sum + pockets.worth(gun), 0) / prizes.length < BOX)
+  assert.ok(prizes.reduce((sum, prize) => sum + (prize === 'uniform' ? 0 : pockets.worth(prize)), 0) / prizes.length < BOX)
   for (const gun of GUNS) assert.ok(pockets.worth(gun) < SHOTS[gun].price)
 })
 

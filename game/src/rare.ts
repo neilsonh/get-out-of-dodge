@@ -1,6 +1,9 @@
-export const RARE = { heater: 0.03 } as const
+import type { Gun } from './goods'
+
+export const RARE = { heater: 0.03, uniform: 0.05 } as const
 
 export type Rare = keyof typeof RARE
+export type Prize = Gun | 'uniform'
 
 export const isRare = (name: string): name is Rare => Object.hasOwn(RARE, name)
 

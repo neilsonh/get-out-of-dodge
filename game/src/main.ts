@@ -122,7 +122,7 @@ const extras = Promise.all([
 const { data, ground } = await loadTown(name)
 fill(0.06)
 counting(0.06, 0.42)
-const [fronts, shapes, objects, materials, person, { locals, police }, photo] = await Promise.all([
+const [fronts, shapes, objects, materials, person, { locals, police, uniform }, photo] = await Promise.all([
   !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
   loadList<Shape>(name, 'shapes'),
   loadList<StreetObject>(name, 'objects'),
@@ -263,6 +263,12 @@ game.unracked = (body) => (look.closeup.casters = look.closeup.casters.filter((o
 await photoWalls.spread()
 game.onOutfit = () => {
   person.change()
+  seated.geometry.dispose()
+  seated = riding(person, undefined, true)
+}
+game.box.outfit = uniform.hung
+game.onUniform = (on) => {
+  person.suit(on ? uniform.dress : null)
   seated.geometry.dispose()
   seated = riding(person, undefined, true)
 }

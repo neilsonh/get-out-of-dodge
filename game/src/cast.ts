@@ -4,6 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { bounded } from './bounded'
 import { print } from './darkroom'
 import { articulate } from './joints'
+import { hung, tailored, type Uniform } from './uniform'
 import { FOLDER, handsfree, paces, Person, quietly, still } from './person'
 
 type Layer = 'body' | 'head' | 'helmet' | 'equipment' | 'pistol' | 'opacity'
@@ -179,6 +180,7 @@ function attach(mesh: THREE.SkinnedMesh, from: Actor, geometry: THREE.BufferGeom
   extra.scale.copy(from.mesh.scale)
   mesh.parent!.add(extra)
   extra.bind(new THREE.Skeleton(bones, from.mesh.skeleton.boneInverses), from.mesh.bindMatrix)
+  return extra
 }
 
 function recast(uniform: Actor, from: Actor, tone?: [number, number, number], hat?: { from: Actor; geometry: THREE.BufferGeometry }) {
@@ -196,7 +198,7 @@ function recast(uniform: Actor, from: Actor, tone?: [number, number, number], ha
   return body
 }
 
-export async function loadCast(patrol: number, riot: number, swat: number): Promise<{ locals: Person[]; police: Police }> {
+export async function loadCast(patrol: number, riot: number, swat: number): Promise<{ locals: Person[]; police: Police; uniform: Uniform }> {
   const [men, women, locals, officers] = await Promise.all([
     moving(['idle', 'walk', 'run']),
     moving(['cast/f_idle', 'cast/f_walk', 'cast/f_run']),
@@ -225,5 +227,8 @@ export async function loadCast(patrol: number, riot: number, swat: number): Prom
     riot: squad(riot, [{ uniform: 'm157', tall: 1.03 }, { uniform: 'm157', tall: 0.98 }]),
     swat: squad(swat, [{ uniform: 'm158', tall: 1.04 }, { uniform: 'm158', tall: 1 }]),
   }
-  return { locals: LOCALS.map(([code, tall], i) => person(locals[i].body, code.startsWith('f') ? women : men, tall)), police }
+  const worn = tailored(hatter.mesh, hatter.parts)
+  const dress = (mesh: THREE.SkinnedMesh) => [attach(mesh, hatter, worn.geometry, worn.materials), attach(mesh, hatter, hat.geometry, (hatter.mesh.material as THREE.Material[])[hatter.parts.indexOf('head')])]
+  const uniform = { dress, hung: () => hung(person(clone(hatter.body), steady, 1), dress) }
+  return { uniform, locals: LOCALS.map(([code, tall], i) => person(locals[i].body, code.startsWith('f') ? women : men, tall)), police }
 }

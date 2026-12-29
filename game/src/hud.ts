@@ -344,6 +344,7 @@ export class Hud {
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.unshift([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)), kind: 'timed' }])
+    if (pockets.uniform) active.unshift([{ icon: 'cops' }])
     if (this.game.border) active.push([{ icon: 'way', text: `${Math.min(NEEDED, rounds.stayed)} / ${NEEDED}`, kind: rounds.stayed >= NEEDED ? 'open' : undefined }])
     if (rounds.bonus > 1) active.push([{ icon: 'cash', text: `×${rounds.bonus}` }])
     if (pockets.revive) active.push([{ icon: 'revive' }])

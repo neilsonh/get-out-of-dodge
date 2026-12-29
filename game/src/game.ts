@@ -412,6 +412,7 @@ export class Game {
   readonly effects: Effects
   private throws: Throws
   onOutfit: () => void = () => undefined
+  onUniform: (on: boolean) => void = () => undefined
   private burst = new THREE.Sprite(new THREE.SpriteMaterial({ map: flare(), blending: THREE.AdditiveBlending, depthWrite: false, color: '#ffd9a0' }))
   private street: Point[]
   private tracers: { line: THREE.Line; left: number }[] = []
@@ -658,7 +659,7 @@ export class Game {
     if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
     if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
-    if (this.boxed && this.box.state === 'offer') return { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
+    if (this.boxed && this.box.state === 'offer') return this.box.prize === 'uniform' ? { key: 'E', icons: ['cops'], note: 'Police uniform', label: 'Take uniform' } : { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
     if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
     if (this.jackable) return { key: 'E', icons: ['car', 'cops'], label: 'Take car' }
     const car = this.fleet.near(x, z)
@@ -672,7 +673,7 @@ export class Game {
     if (this.stopped || this.driving || this.throwing > 0 || this.meal || !pockets.thrown[kind]) return
     if (kind === 'claymore') return this.plant()
     pockets.thrown[kind]--
-    pockets.disguise = 0
+    this.unmask()
     this.primed = null
     this.throwing = THROW
     this.gripped = kind
@@ -683,7 +684,7 @@ export class Game {
 
   private plant() {
     if (this.browsing || this.forcing || this.filling || !this.claymores.start(this.world.player, this.flinger)) return sounds.empty()
-    this.pockets.disguise = 0
+    this.unmask()
     this.throwing = PLANT.long
     this.stow()
     this.world.player.face()
@@ -955,7 +956,7 @@ export class Game {
       for (const cop of this.cops) {
         if (!cop.standing || !fleet.runs(cop.position.x, cop.position.z) || cop.tumble) continue
         const fast = Math.abs(fleet.speed)
-        this.pockets.disguise = 0
+        this.unmask()
         sounds.thud()
         const heavy = cop.kind !== 'patrol'
         const fate = fateOf(fast)
@@ -969,7 +970,7 @@ export class Game {
       }
       for (const local of this.world.bustle.locals.people) {
         if (!local.standing || !fleet.runs(local.position.x, local.position.z)) continue
-        this.pockets.disguise = 0
+        this.unmask()
         sounds.thud()
         const fast = Math.abs(fleet.speed)
         const fate = fateOf(fast)
@@ -1122,13 +1123,16 @@ export class Game {
     if (this.near) return this.browse(true)
     if (this.boxed) {
       if (this.box.state === 'offer') {
-        this.pockets.take(this.box.take())
+        const prize = this.box.take()
+        if (prize === 'uniform') this.enroll()
+        else this.pockets.take(prize)
         this.stow()
       this.queue = 0
         sounds.buy()
       } else if (this.box.state === 'shut') {
         const prize = this.pockets.mystery(this.box.luck)
         if (!prize) return sounds.empty()
+        this.unmask()
         this.box.spin(prize)
         sounds.rise()
       }
@@ -1143,6 +1147,7 @@ export class Game {
     }
     if (this.nailing > 0) return
     this.nailing = NAIL
+    this.undress()
     this.barriers.mend(barrier)
     if (this.rebuilt++ < PAID) this.gain(REWARD.hit)
     sounds.thud()
@@ -1164,6 +1169,7 @@ export class Game {
 
   private fuel(target: { car: Car | null } | null) {
     if (!target || this.pockets.money < this.mile) return sounds.empty()
+    this.undress()
     this.filling = target
     this.poured = this.lured = 0
     sounds.clang()
@@ -1259,6 +1265,7 @@ export class Game {
     const { good } = this
     const { health } = this.pockets
     if (!good || !this.pockets.buy(good)) return sounds.empty()
+    if (!good.sold) this.undress()
     if (good.sold) this.gains.push(good.price)
     if ((good.heal && !good.stops) || good.perk === 'tough') this.sales = sell(this.sales, this.world.town, this.places.get(this.near!)!, good.label)
     if (this.pockets.health > health) this.mended(good, this.pockets.health - health)
@@ -1271,6 +1278,7 @@ export class Game {
       this.sales = sell(this.sales, this.world.town, WARDROBE, good.label)
       this.rounds.rest()
       this.vanish()
+      this.onOutfit()
     }
     if (good.tune) {
       this.raise = 0
@@ -1308,7 +1316,23 @@ export class Game {
   private vanish() {
     this.unseen = FORGET
     for (const cop of this.cops) cop.forget()
-    this.onOutfit()
+  }
+
+  private enroll() {
+    this.pockets.uniform = true
+    this.vanish()
+    this.onUniform(true)
+  }
+
+  private undress() {
+    if (!this.pockets.uniform) return
+    this.pockets.uniform = false
+    this.onUniform(false)
+  }
+
+  private unmask() {
+    this.pockets.disguise = 0
+    this.undress()
   }
 
   build() {
@@ -1316,6 +1340,7 @@ export class Game {
     if (this.driving || this.stopped) return
     if (!this.pockets.boards || !this.barriers.place(player.position.x, player.position.z, player.yaw)) return
     this.pockets.boards--
+    this.undress()
     this.think = 0
     sounds.thud()
   }
@@ -1455,6 +1480,7 @@ export class Game {
 
   private gather(kind: Loot) {
     const { pockets, powers } = this
+    if (kind === 'cash' || kind === 'clear') this.undress()
     if (kind === 'cash') this.earn(100)
     if (kind === 'boards') this.pockets.boards++
     if (kind === 'ammo') for (const gun of pockets.guns) if (!isRare(gun)) pockets.spare[gun] = Math.min(pockets.full(gun), pockets.spare[gun] + Math.max(6, pockets.clip(gun) * 2))
@@ -1566,7 +1592,7 @@ export class Game {
     if (event === 'survived') this.rest()
 
     this.think -= delta
-    const unknown = this.pockets.disguise > 0
+    const unknown = this.pockets.disguise > 0 || this.pockets.uniform
     const plain = this.pockets.perks.has('plain')
     if (unknown) this.unseen = FORGET
     const target: Target = { position: player.position, sight: unknown ? 0 : sight(player.low, plain), cover: cover(plain), low: player.low, noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
@@ -1825,7 +1851,7 @@ export class Game {
     this.queue = 0
     this.lowered = this.shown
     this.swing = this.long = SWING
-    this.pockets.disguise = 0
+    this.unmask()
     player.face()
     if (isHeavy(melee)) return this.heave(melee)
     sounds.swing()
@@ -1873,7 +1899,7 @@ export class Game {
     this.wait = Math.max(this.wait, -0.02) + (this.queue > 0 ? shot.gap ?? 0.055 : shot.wait) * (pockets.perks.has('rapid') ? 0.67 : 1)
     pockets.loaded[gun]--
     if (isOdd(gun)) return this.shed(gun as Dart)
-    pockets.disguise = 0
+    this.unmask()
     const quiet = pockets.fitted(gun, 'suppressor')
     sounds.shot(gun, quiet)
     if (quiet) this.hush()
@@ -2022,7 +2048,7 @@ export class Game {
 
   private din(range: number) {
     const { player, bustle } = this.world
-    this.pockets.disguise = 0
+    this.unmask()
     this.unseen = Math.min(this.unseen, 1)
     this.known = [player.position.x, player.position.z]
     this.rouse(player.position, range)
@@ -2050,6 +2076,7 @@ export class Game {
   }
 
   private shed(gun: Dart, draw = 1) {
+    this.undress()
     const { camera, player, person } = this.world
     const { pockets } = this
     const { speed } = FLIGHT[gun]
@@ -2416,15 +2443,16 @@ export class Game {
 
   private get prize() {
     const { box, pockets } = this
-    return box.state === 'shut' ? pockets.prize(box.luck) : box.prize
+    const prize = box.state === 'shut' ? pockets.prize(box.luck) : box.prize
+    return prize === 'uniform' ? [] : [prize]
   }
 
   needs() {
     const { box, pockets, world: { player, shops } } = this
     const { x, z } = player.position
     const { near, far } = around(shops, [x, z])
-    const close = box.close(x, z) ? [this.prize, ...box.hand] : []
-    return { near: [...pockets.guns, ...near, ...close], far: [this.prize, ...box.hand, ...far] }
+    const close = box.close(x, z) ? [...this.prize, ...box.hand] : []
+    return { near: [...pockets.guns, ...near, ...close], far: [...this.prize, ...box.hand, ...far] }
   }
 
   retire(gun: Gun) {
@@ -2447,7 +2475,7 @@ export class Game {
     const wanted = new Set<Arm>([...pockets.guns, ...this.darts.out])
     if (isHeavy(pockets.melee)) wanted.add(pockets.melee)
     const { x, z } = this.world.player.position
-    if (box.close(x, z)) wanted.add(this.prize)
+    if (box.close(x, z)) for (const gun of this.prize) wanted.add(gun)
     for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
     for (const { on, part, thrown } of this.shelf) {
       if (on && part) this.smith.fetch(on, [part])

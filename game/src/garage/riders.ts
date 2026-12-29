@@ -36,11 +36,11 @@ interface Piece {
   weights?: Float32Array
 }
 
-function cut(mesh: THREE.Mesh): Piece[] {
+function cut(mesh: THREE.Mesh, whole: boolean): Piece[] {
   const { geometry } = mesh
   const total = geometry.getAttribute('position').count
   const [bones, weights] = ['skinIndex', 'skinWeight'].map((name) => geometry.getAttribute(name))
-  const low = mesh instanceof THREE.SkinnedMesh ? mesh.skeleton.bones.map(({ name }) => HIDDEN.test(name)) : null
+  const low = mesh instanceof THREE.SkinnedMesh ? mesh.skeleton.bones.map(({ name }) => !whole && HIDDEN.test(name)) : null
   const hidden = (i: number) => Boolean(low && [0, 1, 2, 3].reduce((sum, k) => sum + (low[bones.getComponent(i, k)] ? weights.getComponent(i, k) : 0), 0) > 0.6)
   const looks = [mesh.material].flat()
   const count = geometry.index?.count ?? total
@@ -67,10 +67,10 @@ function cut(mesh: THREE.Mesh): Piece[] {
 
 const held = (node: THREE.Object3D): boolean => Boolean(node.parent && (GRIP.test(node.parent.name) || held(node.parent)))
 
-export function pieced(person: Pick<Person, 'body'>) {
+export function pieced(person: Pick<Person, 'body'>, whole = false) {
   const found: Piece[] = []
   person.body.traverseVisible((node) => {
-    if (node instanceof THREE.Mesh && !held(node)) found.push(...cut(node))
+    if (node instanceof THREE.Mesh && !held(node)) found.push(...cut(node, whole))
   })
   const materials = [...new Set(found.map(({ material }) => material))]
   return { materials, pieces: materials.map((material) => found.filter((piece) => piece.material === material)) }
@@ -125,6 +125,31 @@ export function placed(person: Pick<Person, 'body'>, pieces: Piece[]) {
   return { points, ways }
 }
 
+export function merged(pieces: Piece[][], { points, ways }: { points: Float32Array; ways: Float32Array }) {
+  const flat = pieces.flat()
+  const geometry = new THREE.BufferGeometry()
+  const read = (name: string, size: number, spare: number) => flat.flatMap(({ mesh, kept, colored }) => {
+    const from = name !== 'color' || colored ? mesh.geometry.getAttribute(name) : undefined
+    return kept.flatMap((i) => Array.from({ length: size }, (_, k) => from?.getComponent(i, k) ?? spare))
+  })
+  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(ways, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(read('uv', 2, 0), 2))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(read('color', 3, 1), 3))
+  const index: number[] = []
+  let base = 0
+  pieces.forEach((own, i) => {
+    const start = index.length
+    for (const { kept, corners } of own) {
+      for (const corner of corners) index.push(base + corner)
+      base += kept.length
+    }
+    geometry.addGroup(start, index.length - start, i)
+  })
+  geometry.setIndex(index)
+  return geometry
+}
+
 export function riding(person: Person, room = LOW, steers = false): Rider {
   const { body } = person
   const { parent, visible } = body
@@ -153,30 +178,11 @@ export function riding(person: Person, room = LOW, steers = false): Rider {
   body.rotation.copy(turn)
   body.visible = visible
   parent?.add(body)
-  const geometry = new THREE.BufferGeometry()
-  const read = (name: string, size: number, spare: number) => flat.flatMap(({ mesh, kept, colored }) => {
-    const from = name !== 'color' || colored ? mesh.geometry.getAttribute(name) : undefined
-    return kept.flatMap((i) => Array.from({ length: size }, (_, k) => from?.getComponent(i, k) ?? spare))
-  })
-  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(ways, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(read('uv', 2, 0), 2))
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(read('color', 3, 1), 3))
+  const geometry = merged(pieces, { points, ways })
   if (steers) {
     geometry.morphAttributes.position = turned.map((one) => new THREE.BufferAttribute(one.points, 3))
     geometry.morphAttributes.normal = turned.map((one) => new THREE.BufferAttribute(one.ways, 3))
   }
-  const index: number[] = []
-  let base = 0
-  pieces.forEach((own, i) => {
-    const start = index.length
-    for (const { kept, corners } of own) {
-      for (const corner of corners) index.push(base + corner)
-      base += kept.length
-    }
-    geometry.addGroup(start, index.length - start, i)
-  })
-  geometry.setIndex(index)
   return { geometry, materials }
 }
 
