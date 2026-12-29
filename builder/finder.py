@@ -3,9 +3,9 @@ import os
 import numpy as np
 
 from home import MODELS, weights
-from machine import chip
+from machine import chip, plain
 
-MODEL = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"
+MODEL = f"nvidia/segformer-{'b0' if plain() else 'b2'}-finetuned-cityscapes-1024-1024"
 TALL, BROAD = 384, 512
 BUILDING = 2
 GREEN = 8

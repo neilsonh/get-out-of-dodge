@@ -1,6 +1,7 @@
 import multiprocessing
 import os
 import shutil
+import sys
 import tempfile
 import time
 import traceback
@@ -12,7 +13,7 @@ from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
 
-from machine import plain, plenty
+from machine import plain, plenty, threads
 from safely import swap
 from system import WINDOWS, end_quietly, limited, step_aside
 
@@ -76,6 +77,11 @@ def greet(post, guests, bell):
             time.sleep(SOON)
 
 
+def share(most):
+    if torch := sys.modules.get("torch"):
+        torch.set_num_threads(most)
+
+
 def think(start, quiet, patience, turn):
     end_quietly()
     minds, over = limited(LOADING, start), multiprocessing.parent_process().sentinel
@@ -83,6 +89,8 @@ def think(start, quiet, patience, turn):
         return
     if quiet:
         step_aside()
+    if plain():
+        share(threads(quiet))
     door = Path(turn.recv())
     with Listener(None if WINDOWS else f"{door}.{os.getpid()}", backlog=WAITING) as post:
         guests, (heard, bell) = SimpleQueue(), multiprocessing.Pipe(False)
@@ -115,7 +123,7 @@ class Crew:
         self.idle, self.busy, self.people, self.lives = {}, {}, [], LIVES
         self.folder = tempfile.mkdtemp()
         self.minds = minds, quiet, UNHURRIED if quiet else PATIENCE
-        self.lean, self.spare, self.leads = quiet or not plenty(), None, {}
+        self.lean, self.spare, self.leads = quiet or plain() or not plenty(), None, {}
         doors = [str(Path(self.folder) / f"door{number}") for number in range(1 if self.lean else MINDS)]
         turns = cycle(doors)
         before = {name: os.environ.get(name) for name in SINGLE}

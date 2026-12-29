@@ -10,8 +10,8 @@ EXTENSIONS = os.environ.get("DODGE_EXTENSIONS")
 
 
 def weights(name):
-    folder = MODELS / name.split("/")[-1]
-    return str(folder) if folder.exists() else name
+    folders = (place / name.split("/")[-1] for place in (Path(__file__).parent, MODELS))
+    return next((str(folder) for folder in folders if folder.exists()), name)
 
 
 def quoted(path):

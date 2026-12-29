@@ -1,6 +1,5 @@
 import argparse
 import json
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import rasterio
@@ -8,7 +7,7 @@ from pyproj import Transformer
 
 from endpoints import MAP_FEATURES
 from home import ROOT
-from photos import list_square, read_token
+from photos import LISTING, list_squares, read_token
 from shelf import read, replace
 
 TILE = 200
@@ -35,15 +34,12 @@ def thin(items):
 
 
 def asked(crs, box):
-    token = read_token()
     to_world = Transformer.from_crs(crs, 4326, always_xy=True)
     across = range(int(box.left), int(box.right), TILE)
     up = range(int(box.bottom), int(box.top), TILE)
     tiles = [to_world.transform_bounds(x, y, x + TILE, y + TILE) for x in across for y in up]
     wanted = {"fields": "id,object_value,geometry", "object_values": ",".join(KINDS)}
-    with ThreadPoolExecutor(8) as pool:
-        batches = pool.map(lambda tile: list_square(MAP_FEATURES, wanted, tile, token), tiles)
-        return {item["id"]: item for batch in batches for item in batch if item.get("geometry")}
+    return {item["id"]: item for item in list_squares(MAP_FEATURES, wanted, tiles, read_token(), LISTING) if item.get("geometry")}
 
 
 def main():

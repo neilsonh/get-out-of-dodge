@@ -98,3 +98,13 @@ test('time spent in another tab does not count', () => {
   for (let i = 0; i < 200; i++) pace.update(1000)
   assert.equal(pace.scale, 1)
 })
+
+test('a computer that is still slow with the smallest picture gets lighter shadows, and keeps them', () => {
+  const pace = new Pace()
+  run(pace, 33, 1.1)
+  assert.equal(pace.lean, false)
+  run(pace, 33, 5)
+  assert.equal(pace.lean, true)
+  run(pace, 16.7, 60)
+  assert.equal(pace.lean, true)
+})

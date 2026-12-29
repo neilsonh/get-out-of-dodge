@@ -38,6 +38,10 @@ def plain():
     return os.environ.get("DODGE_CHIP") == "cpu" or sys.platform != "darwin"
 
 
+def threads(quiet=False):
+    return max(1, (os.cpu_count() or 1) * (2 if quiet else 4) // 7)
+
+
 def chip():
     import torch
 

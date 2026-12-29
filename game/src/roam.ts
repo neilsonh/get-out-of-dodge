@@ -6,7 +6,7 @@ export interface Whereabouts {
   town: string
   x: number
   z: number
-  room: 0 | 1 | 2
+  room: 0 | 1 | 2 | 3
 }
 
 export interface News {

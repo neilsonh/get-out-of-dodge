@@ -24,7 +24,7 @@ from system import calm, together
 
 TEAMS = {"fetch": (1, 8), "hang": (team(4, 0.2 + KEPT * 0.018, 4), 1)}
 CALM = 10
-ROOM = 1, 2, 4
+ROOM = (0, 0), (1, 2), (2, 8), (4, 8)
 AHEAD, FURTHEST = 10, 120
 AROUND = 450
 PAUSE, SAVE = 0.5, 5
@@ -84,7 +84,7 @@ def main():
     sweep.hire(True)
     saved, fresh = time.monotonic(), False
     while not (player.gone or sweep.finished):
-        sweep.most = ROOM[player.room]
+        sweep.most, sweep.hands = ROOM[player.room]
         told = sweep.step(player.look())
         for news in told or ():
             print(json.dumps(news, separators=(",", ":")), flush=True)

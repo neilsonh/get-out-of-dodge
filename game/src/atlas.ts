@@ -700,9 +700,13 @@ addFinder(({ lon, lat, kind, box }) => {
   if (kind === 'spot' && map.getSource('box')) map.once('moveend', () => void choose({ lng: lon, lat }))
 })
 
+let furthest = 0
+
 function show(build: Build) {
+  const now = progress(build.done, (Date.now() - build.started) / 1000, build.count)
+  const { label } = now
+  const share = (furthest = shown?.id === build.id && shown.stage === 'building' ? Math.max(furthest, now.share) : now.share)
   shown = build
-  const { share, label } = progress(build.done, (Date.now() - build.started) / 1000)
   element('making-name').textContent = build.label
   element('making-step').textContent = build.stage === 'failed' ? 'Could not build this spot' : build.stage === 'ready' ? 'Ready' : label
   element('making-share').textContent = build.stage === 'failed' ? '' : `${Math.round((build.stage === 'ready' ? 1 : share) * 100)}%`

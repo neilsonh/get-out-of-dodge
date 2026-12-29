@@ -264,7 +264,7 @@ def main():
     if args.near:
         x, y, reach = args.near
         jobs = [job for job in jobs if abs(job[2] - x) < reach and abs(job[3] - y) < reach]
-    with ProcessPoolExecutor(team(6, 1.2, 1.5)) as pool:
+    with ProcessPoolExecutor(team(10, 1.2, 1.5)) as pool:
         tiles = list(pool.map(read_tile, jobs))
     found = [wall for batch, _ in tiles for wall in batch]
     poles = [pole for _, batch in tiles for pole in batch]

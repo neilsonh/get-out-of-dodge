@@ -12,7 +12,7 @@ from clean import larger, voted
 from crew import Crew
 from drift import Drift
 from home import ROOT
-from machine import plenty, team
+from machine import plain, plenty, team
 from painter import KEPT, minds, start
 from photos import REACH, surveyed
 from shelf import Shelf, read, replace
@@ -20,14 +20,14 @@ from skyline import SCAN
 from walls import MOST_FAR
 
 NEAR = 150
-VIEWS, FAR_VIEWS = 5, 2
+VIEWS, FAR_VIEWS = 3 if plain() else 5, 2
 CLOSE_ENOUGH = 0.5
 SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
 BLOCK = 40
 SHARP, LATER, READY, TRIES = 75, 60, 2, 20
 LONGEST = 150
-TEAMS = {"fetch": (3 if plenty() else 1, 8), "hang": (team(8, 0.2 + KEPT * 0.018, 3.5), 1)}
+TEAMS = {"fetch": (3 if plenty() and not plain() else 1, 8), "hang": (team(3 if plain() else 8, 0.2 + KEPT * 0.018, 3.5), 1)}
 KEYS = ("id", "east", "north", "up", "kind", "around", "lens", "compass", "rotation", "trip", "credit", "size")
 
 
@@ -179,6 +179,9 @@ class Sweep:
     def finished(self):
         return not (self.left or self.fetching or self.settling or self.hanging or self.blurry or self.unreached or self.crew.busy)
 
+    def working(self, team):
+        return sum(order[0] == team for order in self.crew.busy.values())
+
     def step(self, rank):
         spot = lambda cell: rank((np.array(cell) + 0.5) * BLOCK)
         nearest = lambda key: min((spot(cell) for cell in self.cells[key]), default=np.inf)
@@ -190,16 +193,16 @@ class Sweep:
             self.open(cell)
         soft = {key: min(rank(middle(wall)) for wall, _ in pairs) for key, pairs in self.blurry.items()}
         for key in sorted((key for key, away in soft.items() if away < self.sharp and key not in self.honing), key=soft.get)[: max(0, self.hands // 2 - len(self.honing))]:
-            if not self.crew.idle["fetch"]:
+            if not self.crew.idle["fetch"] or self.working("fetch") >= self.hands:
                 break
             photo = {**self.record.photos[key], "url": self.photos.get(key, {}).get("url")}
             self.honing[key] = photo, self.blurry.pop(key)
             self.crew.give("fetch", "enlarge", (photo,), key)
-        for key in within(self.fetching)[: len(self.crew.idle["fetch"])]:
+        for key in within(self.fetching)[: max(0, min(len(self.crew.idle["fetch"]), self.hands - self.working("fetch")))]:
             self.fetching.remove(key)
             self.crew.give("fetch", "fetch", (self.photos[key], self.faces[key]), key)
         ready = {key: min(rank(middle(wall)) for wall, _ in self.honing[key][1]) for key in self.enlarged}
-        spare = lambda: self.crew.idle["hang"] and sum(order[0] == "hang" for order in self.crew.busy.values()) < self.most
+        spare = lambda: self.crew.idle["hang"] and self.working("hang") < self.most
         for key in within(self.settling):
             if not spare():
                 break
@@ -309,22 +312,31 @@ def main():
         Thread(target=lambda: sys.stdin.read() or alone.set(), daemon=True).start()
     began = time.time()
     lap = lambda what: print(f"{time.time() - began:5.1f}s {what}", flush=True)
-    far = (max(args.radius, args.reach) if args.seconds else args.radius) + 2 * BLOCK
+    further = args.seconds and args.reach > args.radius
+    far = (args.reach if further else args.radius) + 2 * BLOCK
     walls, photos, crowded = surveyed(args.name, np.inf if args.start else far + 2 * MOST_FAR)
     lap(f"{len(photos)} photos")
     x, z = walls.town.get("start", (0, 0))
     start_at = args.start or (x, -z)
-    everyone = walls.near(*start_at, REACH if args.seconds and not crowded else far)
+    everyone = walls.near(*start_at, REACH if further and not crowded else far)
     away = lambda spot: float(np.hypot(*(spot - start_at)))
     jobs = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
+    if args.seconds and not further:
+        jobs = [job for job in jobs if away((np.array(cell_of(job["wall"])) + 0.5) * BLOCK) < args.radius]
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")
     record = Record(folder)
     drift = Drift(record.folder / "drift.npz")
     sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(labels), drift, sharp=args.sharp)
     sweep.crew = crew
+    close = [cell for cell in (cell_of(job["wall"]) for job in jobs) if away((np.array(cell) + 0.5) * BLOCK) < args.radius]
+    counted = -1
     saved = began
     due = lambda far: wanted(far, time.time() - began, args.radius, args.reach, args.seconds, args.wait and not alone.is_set())
     while sweep.step(lambda spot: away(spot) if due(away(spot)) else np.inf) is not None:
+        painted = sum(cell in record.done for cell in close)
+        if painted > counted:
+            counted = painted
+            print(f"done {painted} of {len(close)}", flush=True)
         if time.time() - saved > 5:
             saved = time.time()
             record.save()

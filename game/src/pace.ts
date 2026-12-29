@@ -12,6 +12,7 @@ export const sharpness = (wide: number, tall: number, ratio: number) => Math.min
 export class Pace {
   scale = 1
   easy = false
+  lean = false
   private gaps: number[] = []
   private steady = 0
   private patience = PATIENCE
@@ -47,6 +48,10 @@ export class Pace {
     }
     if (late > OFTEN) {
       if (this.scale === 1 && this.resting) return
+      if (this.scale === LEAST && !this.lean) {
+        this.lean = true
+        return
+      }
       if (this.scale === LEAST && !this.resting) this.stuck.push(usual)
       if (this.stuck.length === STUCK) {
         this.usual = this.stuck.reduce((sum, one) => sum + one, 0) / STUCK

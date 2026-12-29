@@ -1,4 +1,5 @@
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -9,6 +10,7 @@ from queue import SimpleQueue
 from threading import Thread, Timer
 
 from home import ROOT
+from machine import plain
 from pull import IMAGES, LAYERS
 from safely import clear
 from scan import STORE
@@ -16,6 +18,8 @@ from system import together
 
 HERE = Path(__file__).parent
 PAINTING, PAINTED = 100, 300
+STREET = 70
+COUNTED = re.compile(r"done (\d+ of \d+)")
 LOOKING, HANGING = 120, 240
 BEYOND = "far", "outskirts"
 OPTIONAL = "pull far", "pull outskirts", "sweep", "features", "objects", "street", "lots", "horizon", "distant", "landmarks"
@@ -28,6 +32,7 @@ class Step:
     after: tuple = ()
     held: tuple = ()
     most: float = 0
+    counts: bool = False
 
 
 def planned(name, lon, lat):
@@ -42,7 +47,7 @@ def planned(name, lon, lat):
         "build": Step("build", (name,), (*near, "scan")),
         "steeples": Step("steeples", (name,), ("build",)),
         "depth": Step("depth", (name,), ("steeples",)),
-        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("scan",), ("depth", "photos"), HANGING),
+        "sweep": Step("sweep", (name, *(("--radius", STREET, "--reach", 0) if plain() else ("--reach", PAINTED)), "--seconds", PAINTING, "--wait"), ("scan",), ("depth", "photos"), HANGING, True),
         "landmarks": Step("landmarks", (name,), ("steeples",), most=LOOKING),
         "horizon": Step("horizon", (name,), ("build", *(f"pull {part}" for part in BEYOND))),
         "objects": Step("objects", (name,), ("depth", "features")),
@@ -59,16 +64,24 @@ class Steps:
 
     def start(self, label, step):
         command = [sys.executable, "-W", "ignore", str(HERE / f"{step.script}.py"), *map(str, step.options)]
-        job = subprocess.Popen(command, stdin=subprocess.PIPE if step.held else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        job = subprocess.Popen(command, stdin=subprocess.PIPE if step.held else subprocess.DEVNULL, stdout=subprocess.PIPE if step.counts else subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.running.add(label)
+        counter = Thread(target=self.count, args=(label, job.stdout or ()), daemon=True)
+        counter.start()
         if step.held:
             self.waiting[label] = job, set(step.held), step.most
         else:
             self.limit(label, job, step.most)
-        Thread(target=self.follow, args=(label, job), daemon=True).start()
+        Thread(target=self.follow, args=(label, job, counter), daemon=True).start()
 
-    def follow(self, label, job):
+    def count(self, label, lines):
+        for line in lines:
+            if told := COUNTED.fullmatch(line.strip()):
+                print(f"{time.time() - self.started:4.0f}s {label} {told[1]}", flush=True)
+
+    def follow(self, label, job, counter):
         problem = job.stderr.read()
+        counter.join()
         self.ended.put((label, job.wait(), problem))
 
     def limit(self, label, job, most):

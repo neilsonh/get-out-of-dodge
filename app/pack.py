@@ -32,6 +32,7 @@ MODELS = {
     "segformer-b2-finetuned-cityscapes-1024-1024": "models--nvidia--segformer-b2-finetuned-cityscapes-1024-1024",
     "Depth-Anything-V2-Small-hf": "models--depth-anything--Depth-Anything-V2-Small-hf",
 }
+SMALL = "segformer-b0-finetuned-cityscapes-1024-1024"
 MODEL_FILES = "config.json", "preprocessor_config.json", "model.safetensors"
 HALVED = {"Depth-Anything-V2-Small-hf"}
 MODEL_CODE = {"auto", "depth_anything", "dinov2", "dpt", "encoder_decoder", "segformer"}
@@ -151,7 +152,8 @@ def lay_python(program):
 def try_models(program):
     with tempfile.TemporaryDirectory() as empty:
         settings = {"HOME": empty, "HF_HOME": empty, "HF_HUB_OFFLINE": "1", "DODGE_DATA": empty, "DODGE_MODELS": str(program / "models"), "PYTHONPATH": str(program / "builder")}
-        run(program / "python" / "bin" / "python3", "-B", "-W", "ignore", "-c", TRY, env=settings, cwd=empty)
+        for chosen in ({}, {"DODGE_CHIP": "cpu"}):
+            run(program / "python" / "bin" / "python3", "-B", "-W", "ignore", "-c", TRY, env=settings | chosen, cwd=empty)
 
 
 def build_game():
@@ -168,6 +170,9 @@ def lay_program(program):
         for file in MODEL_FILES:
             lay = halve if name in HALVED and file.endswith(".safetensors") else copy
             lay(next((kept / "hub" / folder / "snapshots").glob(f"*/{file}")), program / "models" / name / file)
+    for file in MODEL_FILES:
+        lay = halve if file.endswith(".safetensors") else copy
+        lay(kept / SMALL / file, program / "builder" / SMALL / file)
     halve_layers(kept / "lama" / "big-lama.pt", program / "models" / "lama" / "big-lama.pt")
 
 

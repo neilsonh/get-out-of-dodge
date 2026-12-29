@@ -20,6 +20,8 @@ if "--wait" in rest:
     sys.stdin.read()
 if "slow" in rest:
     time.sleep(0.4)
+if "counting" in rest:
+    print("0.4s 12 walls\\ndone 3 of 9\\ndone 9 of 9", flush=True)
 if "stuck" in rest:
     time.sleep(30)
 if "bad" in rest:
@@ -84,3 +86,14 @@ def test_the_loading_bar_knows_every_step_and_what_it_waits_for():
     rows = re.findall(r"^  '?([\w ]+)'?: \[\d+, '[^']+'((?:, '[^']+')*)\],$", source, re.MULTILINE)
     known = {step: set(re.findall(r"'([^']+)'", needs)) for step, needs in rows}
     assert known == {step: {*wanted.after, *wanted.held} for step, wanted in planned("x", -100, 40).items()}
+
+
+def test_the_storefronts_done_so_far_are_told(ran, capsys):
+    ran({"sweep": (("counting",), (), (), 0, True)})
+    assert [line.split("s ")[1] for line in capsys.readouterr().out.splitlines()] == ["sweep 3 of 9", "sweep 9 of 9", "sweep"]
+
+
+def test_a_computer_without_a_fast_chip_paints_the_first_street_only(monkeypatch):
+    for chip, options in (("cpu", ("--radius", make.STREET)), ("", ("--reach", make.PAINTED))):
+        monkeypatch.setattr(make, "plain", lambda: chip == "cpu")
+        assert planned("x", -100, 40)["sweep"].options[1:3] == options

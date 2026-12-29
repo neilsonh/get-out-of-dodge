@@ -32,6 +32,7 @@ ATTEMPTS = 4
 FULL, NEARLY = 2000, 0.9
 CROWDED = 5000
 DEEPEST = 2
+HANDS, LISTING = 12, 60
 CAMERA_HEIGHT = 2.2
 DENSITY = 20
 MARGIN = 1.5
@@ -57,7 +58,7 @@ def read_token():
     sys.exit("MAPILLARY_TOKEN is missing from .env")
 
 
-def fetch(url, token=None):
+def fetch(url, token=None, patient=True):
     headers = {"Authorization": f"OAuth {token}"} if token else {}
     for attempt in range(ATTEMPTS):
         try:
@@ -65,32 +66,55 @@ def fetch(url, token=None):
             with urllib.request.urlopen(request, timeout=60) as reply:
                 return reply.read()
         except urllib.error.HTTPError as error:
-            if error.code < 500 and error.code != 429:
+            if error.code != 429 and (error.code < 500 or not patient):
                 raise
             problem = error
         except OSError as error:
+            if not patient:
+                raise
             problem = error
         time.sleep(2**attempt)
     raise problem
 
 
-def list_square(service, wanted, bounds, token, depth=0):
+def ask_square(service, wanted, bounds, token, last):
     query = urllib.parse.urlencode({**wanted, "bbox": ",".join(f"{v:.6f}" for v in bounds), "limit": FULL})
     try:
-        found = json.loads(fetch(f"{service}?{query}", token))["data"]
+        return json.loads(fetch(f"{service}?{query}", token, last))["data"]
     except urllib.error.HTTPError as problem:
         if problem.code < 500:
             sys.exit(f"Mapillary refused ({problem.code}): {problem.read()[:300]}")
-        if depth >= DEEPEST:
+        if last:
             print(f"skipped a map square the photo service would not list ({problem.code})")
             return []
-        found = None
-    if found is not None and (len(found) < FULL * NEARLY or depth >= DEEPEST):
-        return found
+    except OSError:
+        if last:
+            raise
+    return None
+
+
+def quarters(bounds):
     west, south, east, north = bounds
     across, up = (west + east) / 2, (south + north) / 2
-    quarters = [(west, south, across, up), (across, south, east, up), (west, up, across, north), (across, up, east, north)]
-    return [item for quarter in quarters for item in list_square(service, wanted, quarter, token, depth + 1)]
+    return [(west, south, across, up), (across, south, east, up), (west, up, across, north), (across, up, east, north)]
+
+
+def list_squares(service, wanted, squares, token, seconds=np.inf):
+    until, found = time.monotonic() + seconds, []
+
+    def look(bounds, depth, needed):
+        if not needed and time.monotonic() > until:
+            return None
+        return ask_square(service, wanted, bounds, token, depth >= DEEPEST)
+
+    with ThreadPoolExecutor(HANDS) as pool:
+        asked = [(bounds, True) for bounds in squares]
+        for depth in range(DEEPEST + 1):
+            answers = list(pool.map(lambda ask: look(ask[0], depth, ask[1]), asked))
+            found += [item for answer in answers for item in answer or ()]
+            crowded = [(bounds, answer is None and needed) for (bounds, needed), answer in zip(asked, answers) if answer is None or len(answer) >= FULL * NEARLY]
+            asked = [(quarter, needed) for bounds, needed in crowded for quarter in quarters(bounds)]
+    return found
 
 
 def lean_of(crs, lon, lat):
@@ -183,11 +207,9 @@ def listed(name, crs, center, middles):
     step = 2 * reach / count
     corners = -reach + step * np.arange(count)
     squares = [(west, south) for west in corners for south in corners if (np.abs(middles - (west + step / 2, south + step / 2)) < step / 2 + SIGHT).all(axis=1).any()]
+    squares.sort(key=lambda square: math.hypot(square[0] + step / 2, square[1] + step / 2))
     tiles = [to_world.transform_bounds(center[0] + west, center[1] + south, center[0] + west + step, center[1] + south + step) for west, south in squares]
-    token = read_token()
-    with ThreadPoolExecutor(12) as pool:
-        found = pool.map(lambda tile: list_square(PHOTOS, {"fields": FIELDS}, tile, token), tiles)
-        raw = {item["id"]: item for batch in found for item in batch}
+    raw = {item["id"]: item for item in list_squares(PHOTOS, {"fields": FIELDS}, tiles, read_token(), LISTING)}
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps({"photos": raw}))
     return raw

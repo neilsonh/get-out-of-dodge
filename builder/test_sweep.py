@@ -103,6 +103,19 @@ def test_a_busy_game_gets_one_block_at_a_time(tmp_path):
     assert max(most[:2]) <= 1 and max(most[2:]) > 1
 
 
+def test_nothing_is_painted_while_driving(tmp_path):
+    sweep = Sweep([job(number, number * 100, [f"photo {number}"]) for number in range(4)], False, Record(tmp_path), Shelf(tmp_path / "seen"), Drift(), {"fetch": (1, 2), "hang": (4, 1)})
+    sweep.crew = Crew({0, 1, 2, 3})
+    sweep.most = sweep.hands = 0
+    for _ in range(3):
+        assert sweep.step(lambda spot: float(np.hypot(*spot))) is None
+    assert not sweep.crew.orders and not sweep.finished
+    sweep.most, sweep.hands = 1, 1
+    while sweep.step(lambda spot: float(np.hypot(*spot))) is not None:
+        assert sweep.working("fetch") <= 1
+    assert len(sweep.record.walls) == 4
+
+
 def test_a_photo_that_is_gone_does_not_hold_a_block_up(tmp_path):
     sweep, _ = swept(tmp_path, [job(1, 0, ["gone", "here"])], {1})
     assert sweep.record.walls[1, 0]["photo"] == "here"

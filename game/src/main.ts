@@ -558,6 +558,7 @@ const tick = (now: number) => {
   pace.update(passed * 1000)
   look.scale = pace.scale
   look.easy = pace.easy
+  look.lean = pace.lean
   look.render(player.position)
   frames++
   if (now - since > 400) report(now)
@@ -609,7 +610,7 @@ if (!eye && !bench) menu.showModal()
 ready = true
 performance.mark('ready')
 if (!eye && !road && !drawn && (!bench || query.has('paint'))) {
-  roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
+  roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.driving ? 0 : game.stopped ? 3 : pace.easy ? 1 : 2 }), ({ walls, tones }) => {
     for (const [building, { color }] of Object.entries(tones)) {
       const known = wallColor(data.buildings[Number(building)], color)
       if (known) recolor(Number(building), known)

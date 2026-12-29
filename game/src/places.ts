@@ -9,6 +9,7 @@ export interface Build extends Place {
   done: Record<string, number>
   stage: 'building' | 'ready' | 'failed'
   started: number
+  count?: [painted: number, all: number]
 }
 
 export const SIZE = 1600
@@ -82,7 +83,7 @@ function remaining(usual: number, spent: number) {
   return spent < usual * STEADY ? usual - spent : slow ** 2 / (spent - usual * STEADY + slow)
 }
 
-export function progress(done: Record<string, number>, seconds: number) {
+export function progress(done: Record<string, number>, seconds: number, count?: Build['count']) {
   const size = busy(done)
   const ahead: Record<string, { left: number; label: string }> = {}
   let last = { left: 0, label: 'Ready' }
@@ -92,7 +93,9 @@ export function progress(done: Record<string, number>, seconds: number) {
     const waits = after.filter((need) => need in ahead).map((need) => ahead[need])
     const wait = waits.reduce((a, b) => (b.left > a.left ? b : a), { left: 0, label })
     const ready = Math.max(0, ...after.map((need) => done[need] ?? 0))
-    ahead[step] = { left: wait.left + (waits.length ? usual : remaining(usual, Math.max(0, seconds - ready))), label: wait.label }
+    const spent = Math.max(0, seconds - ready)
+    const counted = step === 'sweep' && count?.[0] ? (spent / count[0]) * (count[1] - count[0]) : null
+    ahead[step] = { left: wait.left + (waits.length ? usual : counted ?? remaining(usual, spent)), label: step === 'sweep' && !waits.length && count ? `${label} ${count[0]} of ${count[1]}` : wait.label }
     if (ahead[step].left > last.left) last = ahead[step]
   }
   return { share: last.left ? seconds / (seconds + last.left) : 1, label: last.label }

@@ -47,6 +47,16 @@ export class Look {
     this.finish.scale = share
   }
 
+  set lean(on: boolean) {
+    const { shadow } = this.sun
+    const side = on ? 2048 : 4096
+    if (shadow.mapSize.x === side) return
+    shadow.mapSize.set(side, side)
+    shadow.map?.dispose()
+    shadow.map = null
+    this.finish.smooth = on ? 2 : 4
+  }
+
   set(night: boolean) {
     this.surroundings.stale()
     this.offset.set(-150, night ? 170 : 124, night ? -70 : 108)

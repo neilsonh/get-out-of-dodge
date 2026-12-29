@@ -150,7 +150,9 @@ export function openDesk(home: Home, tell: (news: News) => void, renewal?: Retur
       for (const line of lines) {
         const step = line.trim().replace(/^\d+s /, '')
         if (home.app) note('builder', `${id} ${line.trim()}`)
-        if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
+        const count = /^sweep (\d+) of (\d+)$/.exec(step)
+        if (count) build.count = [Number(count[1]), Number(count[2])]
+        else if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
         else {
           writeFileSync(join(home.towns, id, 'place.json'), JSON.stringify(place))
           build.stage = 'ready'

@@ -59,6 +59,14 @@ test('the step shown is the one the rest is waiting for', () => {
   assert.equal(progress(Object.fromEntries(Object.keys(STEPS).map((step) => [step, 50])), 50).label, 'Ready')
 })
 
+test('the storefronts are counted, and the bar goes by the count', () => {
+  const done = Object.fromEntries(Object.keys(STEPS).filter((step) => !['sweep', 'distant'].includes(step)).map((step) => [step, 100]))
+  assert.equal(progress(done, 130).label, 'Storefronts')
+  assert.equal(progress(done, 130, [0, 58]).label, 'Storefronts 0 of 58')
+  assert.equal(progress(done, 130, [34, 58]).label, 'Storefronts 34 of 58')
+  assert.ok(progress(done, 130, [5, 58]).share < progress(done, 130, [50, 58]).share)
+})
+
 test('a place with few street photos is expected to be ready sooner', () => {
   const pulled = { 'pull elevation': 2, 'pull building': 2 }
   assert.ok(progress({ ...pulled, photos: 7 }, 10).share > progress(pulled, 10).share)

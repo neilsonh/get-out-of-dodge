@@ -144,6 +144,12 @@ export class Finish {
     uniforms.depthy.value = depthy
   }
 
+  set smooth(samples: number) {
+    if (this.frame.samples === samples) return
+    this.frame.samples = samples
+    this.frame.dispose()
+  }
+
   private resize(renderer: THREE.WebGLRenderer) {
     const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(this.scale).round()
     if (x === this.size.x && y === this.size.y) return

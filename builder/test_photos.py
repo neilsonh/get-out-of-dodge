@@ -3,11 +3,12 @@ import urllib.error
 import urllib.parse
 
 import numpy as np
+import pytest
 from pyproj import Transformer
 from scipy.spatial.transform import Rotation
 
 from camera import level_rotation, upright
-from photos import FULL, around, disagrees, guesswork, lean_of, list_square, projection, trusted, turned
+from photos import FULL, around, disagrees, fetch, guesswork, lean_of, list_squares, projection, trusted, turned
 
 
 def test_a_roof_that_cannot_be_read_is_not_a_mismatch():
@@ -62,22 +63,67 @@ def test_only_photos_around_a_spot_are_kept():
 def test_a_square_with_too_many_photos_is_asked_again_in_quarters(monkeypatch):
     asked = []
 
-    def fetch(url, token):
+    def fetch(url, token, patient):
         west, south, east, north = map(float, urllib.parse.parse_qs(url.split("?")[1])["bbox"][0].split(","))
         asked.append(east - west)
         return json.dumps({"data": [{"id": f"{west}{south}"}] * (FULL if east - west > 1 else 3)})
 
     monkeypatch.setattr("photos.fetch", fetch)
-    assert len(list_square("https://x/", {"fields": "id"}, (0, 0, 2, 2), "")) == 12
+    assert len(list_squares("https://x/", {"fields": "id"}, [(0, 0, 2, 2)], "")) == FULL + 12
     assert asked == [2, 1, 1, 1, 1]
 
 
 def test_a_square_the_service_fails_on_is_asked_again_in_quarters(monkeypatch):
-    def fetch(url, token):
+    def fetch(url, token, patient):
         west, _, east, _ = map(float, urllib.parse.parse_qs(url.split("?")[1])["bbox"][0].split(","))
         if east - west > 1 or west:
             raise urllib.error.HTTPError(url, 500, "busy", {}, None)
         return json.dumps({"data": [{"id": "a"}]})
 
     monkeypatch.setattr("photos.fetch", fetch)
-    assert len(list_square("https://x/", {}, (0, 0, 2, 2), "")) == 2
+    assert len(list_squares("https://x/", {}, [(0, 0, 2, 2)], "")) == 2
+
+
+def answering(monkeypatch, answer):
+    asked = []
+
+    def fetch(url, token, patient):
+        west, _, east, _ = map(float, urllib.parse.parse_qs(url.split("?")[1])["bbox"][0].split(","))
+        asked.append((east - west, patient))
+        return json.dumps({"data": answer(url, east - west)})
+
+    monkeypatch.setattr("photos.fetch", fetch)
+    return asked
+
+
+def test_out_of_time_every_square_is_still_asked_once_but_a_full_one_is_not_split(monkeypatch):
+    asked = answering(monkeypatch, lambda url, size: [{"id": "a"}] * FULL)
+    found = list_squares("https://x/", {}, [(0, 0, 2, 2), (2, 0, 4, 2), (4, 0, 6, 2)], "", 0)
+    assert len(found) == 3 * FULL and [size for size, _ in asked] == [2, 2, 2]
+
+
+def test_out_of_time_a_square_that_failed_is_still_split(monkeypatch):
+    def answer(url, size):
+        if size > 1:
+            raise urllib.error.HTTPError(url, 500, "too many", {}, None)
+        return [{"id": "a"}]
+
+    asked = answering(monkeypatch, answer)
+    assert len(list_squares("https://x/", {}, [(0, 0, 2, 2)], "", 0)) == 4
+    assert [patient for _, patient in asked] == [False] * 5
+
+
+def test_a_square_too_big_for_the_service_is_not_asked_again_as_it_is(monkeypatch):
+    calls = []
+
+    def refuse(request, timeout):
+        calls.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 500, "too many", {}, None)
+
+    monkeypatch.setattr("photos.urllib.request.urlopen", refuse)
+    monkeypatch.setattr("photos.time.sleep", lambda seconds: None)
+    for patient, times in ((False, 1), (True, 4)):
+        calls.clear()
+        with pytest.raises(urllib.error.HTTPError):
+            fetch("https://x/", patient=patient)
+        assert len(calls) == times
