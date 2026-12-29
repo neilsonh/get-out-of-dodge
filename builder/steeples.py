@@ -7,6 +7,7 @@ import rasterio
 import shapely
 from scipy import ndimage
 
+from middles import middles
 from sections import guessed, shape, shaped
 
 
@@ -54,7 +55,7 @@ PLAIN = {"house", "apartments", "residential", "detached", "garage", "roof", "sh
 
 def solid(patch):
     known = np.where(np.isfinite(patch) & (patch > 1), patch, np.nan)
-    filled = ndimage.generic_filter(known, lambda near: np.nan if np.isnan(near).sum() > 6 else np.nanmedian(near), size=3, mode="nearest")
+    filled = middles(known, 3)
     return np.nan_to_num(np.where(np.isnan(known), filled, known))
 
 
