@@ -16,6 +16,7 @@ import { furnished, gripped, prop } from './mounts'
 import { clasped, drawn, grip, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
+import { gaited } from './feeding'
 import { mannered } from './handling'
 import type { Spot } from './reload'
 
@@ -102,7 +103,7 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
     placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
   }
   if (placed.mag) placed.tapped = { ...placed.mag, at: [placed.mag.at[0], placed.mag.at[1] - 45, placed.mag.at[2]] }
-  const all = { ...placed, ...mannered(gun)?.spots, ...poses }
+  const all = { ...placed, ...mannered(gun)?.spots, ...poses, ...gaited(gun)?.spots }
   if (tilt && tilt > 0 && all.mag) all.pulled = { ...all.mag, at: [all.mag.at[0] + 8, all.mag.at[1] - 24, all.mag.at[2] + 250] }
   return Object.fromEntries(Object.entries(all).map(([spot, value]) => [spot, pose(value)]))
 }
@@ -114,11 +115,6 @@ const cupped = (hold: Hold): Hold => {
   const { section: { tall } } = hold
   const middle = new THREE.Vector3().setFromMatrixPosition(hold.frame)
   return { ...hold, palm: middle.add(new THREE.Vector3(0, -tall - 0.021, -0.016)), along: new THREE.Vector3(-0.25, 0.12, 0.96).normalize(), across: new THREE.Vector3(0.96, 0, 0.25).normalize(), thumb: new THREE.Vector3(0, -0.01, -0.028) }
-}
-const pinched = (hold: Hold): Hold => {
-  const { section: { wide, tall } } = hold
-  const middle = new THREE.Vector3().setFromMatrixPosition(hold.frame)
-  return { ...hold, palm: middle.add(new THREE.Vector3(-wide - 0.022, 0.03, -0.014)), along: new THREE.Vector3(0.12, -0.84, 0.5).normalize(), across: new THREE.Vector3(0, -0.5, -0.84).normalize(), thumb: new THREE.Vector3(-0.012, tall + 0.011, 0) }
 }
 const stripper = () => [box(13, 46, 4, [0, 0, -44], STEEL, 0.8), ...[0, 1, 2, 3, 4].flatMap((i) => cartridge(0, -20 + i * 10, 8, 5, 50))]
 
@@ -317,8 +313,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     seat(hold, { mag: [0, 0, 0], pulled: build.drawn ?? [50, -70, -10] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
-    const taken = claw(round, 'L', feed === 'shell' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
-    const hold = feed === 'gate' ? pinched(taken) : taken
+    const hold = claw(round, 'L', feed === 'shell' || feed === 'cylinder' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
     if (feed === 'break') seat(hold, { pulled: [16, port[1] + 14, -70], breech: [0, port[1] - 3, 10] }, 'action')
     if (feed === 'cylinder') seat(hold, { breech: [18, 20, 4], pressed: [18, 20, 34] })
     if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })

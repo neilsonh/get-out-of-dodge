@@ -130,11 +130,10 @@ export class Handling {
   private past = 0
 
   step(delta: number, handled: Handled | null, clock: number, long: number) {
-    const at = handled ? clock / long : 0
-    if (at < this.past) this.past = 0
-    for (const [when, ...peaks] of handled?.kicks ?? []) if (when > this.past && when <= at) peaks.forEach((peak, i) => this.springs[i].push(peak))
-    this.past = at
-    const goal = handled ? swayed(handled.moves, at) : null
+    if (!handled || clock < this.past) this.past = 0
+    for (const [when, ...peaks] of handled?.kicks ?? []) if (when * long > this.past && when * long <= clock) peaks.forEach((peak, i) => this.springs[i].push(peak))
+    this.past = handled ? clock : 0
+    const goal = handled ? swayed(handled.moves, clock / long) : null
     this.springs.forEach((spring, i) => spring.step(delta, goal?.[i] ?? 0))
     const [side, lift, push, pitch, yaw, roll] = this.springs.map(({ value }) => value)
     return { side, lift, push, pitch, yaw, roll }

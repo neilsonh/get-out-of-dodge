@@ -12,12 +12,12 @@ const DROPS = {
   slide: [[0.2, 0], [0.32, 1]],
 } as const
 const PULLS = {
-  left: [[0.03, 'home'], [0.19, 'mag'], [0.24, 'mag'], [0.4, 'pulled'], [0.49, 'pouch'], [0.51, 'pouch'], [0.67, 'pulled'], [0.77, 'pulled'], [0.95, 'mag']],
-  beats: [[0.23, 'out'], [0.39, 'drop'], [0.5, 'fresh'], [1, 'in']],
+  left: [[0.03, 'home'], [0.19, 'mag'], [0.24, 'mag'], [0.37, 'pulled'], [0.5, 'pouch'], [0.65, 'pulled'], [0.75, 'pulled'], [0.95, 'mag']],
+  beats: [[0.23, 'out'], [0.37, 'drop'], [0.49, 'fresh'], [1, 'in']],
 } as const
 const ROCKS = (lean: number) => ({
-  left: [[0.03, 'home'], [0.15, 'mag'], [0.19, 'mag'], [0.3, 'mag'], [0.39, 'pulled'], [0.48, 'pouch'], [0.505, 'pouch'], [0.68, 'pulled'], [0.74, 'pulled'], [0.86, 'mag']],
-  beats: [[0.19, 'out'], [0.38, 'drop'], [0.5, 'fresh'], [1, 'in']],
+  left: [[0.03, 'home'], [0.15, 'mag'], [0.19, 'mag'], [0.3, 'mag'], [0.38, 'pulled'], [0.49, 'pouch'], [0.64, 'pulled'], [0.73, 'pulled'], [0.86, 'mag']],
+  beats: [[0.19, 'out'], [0.38, 'drop'], [0.48, 'fresh'], [1, 'in']],
   lean: [[0.19, 0], [0.3, lean], [0.88, lean], [0.98, 0]],
 } as const)
 
