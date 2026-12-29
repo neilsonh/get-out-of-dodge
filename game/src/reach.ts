@@ -6,6 +6,7 @@ import { leather } from './leather'
 import type { Away } from './hold'
 import type { Model } from './guns'
 import { opened, type Page } from './page'
+import { turn } from './turns'
 import type { Person } from './person'
 
 const FILES = import.meta.glob('./reach/*.bin', { query: '?url', import: 'default', eager: true }) as Record<string, string>
@@ -94,7 +95,14 @@ function clothed({ head, part }: Page, side: Side) {
   return geometry
 }
 
+function emptied(shape: THREE.BufferGeometry) {
+  for (const name of Object.keys(shape.attributes)) shape.deleteAttribute(name)
+  shape.setIndex(null)
+  shape.dispose()
+}
+
 interface Arm {
+  base: THREE.BufferGeometry
   hand: THREE.SkinnedMesh
   sleeve: THREE.SkinnedMesh
   limb: Forelimb
@@ -138,34 +146,42 @@ export class Reach {
       const hand = drawn(handed(page, side), skin, head[side].names.length)
       const sleeve = drawn(clothed(page, side), cloth, 5)
       this.group.add(hand, sleeve)
-      return [side, { hand, sleeve, limb: new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore }), stance: null }]
+      return [side, { base: hand.geometry, hand, sleeve, limb: new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore }), stance: null }]
     })) as unknown as Record<Side, Arm>
+    for (const side of SIDES) {
+      const { hand } = this.arms[side]
+      hand.geometry = this.shaped(side, null)
+      hand.updateMorphTargets()
+    }
     this.hidden = ['hands', 'sleeves'].flatMap((name) => body.getObjectByName(name) ?? [])
   }
 
+  private shaped(side: Side, own: Page | null) {
+    const page = this.page!
+    const base = this.arms![side].base
+    const shape = new THREE.BufferGeometry()
+    for (const [name, value] of Object.entries(base.attributes)) shape.setAttribute(name, value)
+    shape.setIndex(base.index)
+    shape.morphTargetsRelative = true
+    const none = new Float32Array(base.getAttribute('position').count * 3)
+    const read = (kind: 'moved' | 'turned') => SLOTS.map((slot) => new THREE.BufferAttribute(slot === 'relaxed' ? scaled(page.part(`${side}${kind}`), page.head.units[kind]) : own?.head.slots[side].includes(slot) ? scaled(own.part(`${side}${slot}${kind}`), own.head.units[kind]) : none, 3))
+    shape.morphAttributes.position = read('moved')
+    shape.morphAttributes.normal = read('turned')
+    return shape
+  }
+
   async prepare(gun: string) {
-    if (!this.page || !this.arms || this.shapes.has(gun) || !reachable(gun)) return
+    if (!this.arms || this.shapes.has(gun) || !reachable(gun)) return
     const own = await fetched(gun).catch(() => null)
     if (!own) return
-    const page = this.page
-    const { units, slots } = own.head
-    this.shapes.set(gun, Object.fromEntries(SIDES.map((side) => {
-      const geometry = this.arms![side].hand.geometry
-      const shape = new THREE.BufferGeometry()
-      for (const [name, value] of Object.entries(geometry.attributes)) shape.setAttribute(name, value)
-      shape.setIndex(geometry.index)
-      shape.morphTargetsRelative = true
-      const none = new Float32Array(geometry.getAttribute('position').count * 3)
-      const read = (kind: 'moved' | 'turned') => SLOTS.map((slot) => new THREE.BufferAttribute(slot === 'relaxed' ? scaled(page.part(`${side}${kind}`), page.head.units[kind]) : slots[side].includes(slot) ? scaled(own.part(`${side}${slot}${kind}`), units[kind]) : none, 3))
-      shape.morphAttributes.position = read('moved')
-      shape.morphAttributes.normal = read('turned')
-      return [side, shape]
-    })) as Record<Side, THREE.BufferGeometry>)
+    const L = this.shaped('L', own)
+    await turn()
+    this.shapes.set(gun, { L, R: this.shaped('R', own) })
   }
 
   free(gun: string) {
-    if (this.gun === gun) return
-    for (const shape of Object.values(this.shapes.get(gun) ?? {})) shape.dispose()
+    if (this.gun === gun) this.gun = null
+    for (const shape of Object.values(this.shapes.get(gun) ?? {})) emptied(shape)
     this.shapes.delete(gun)
   }
 
@@ -190,6 +206,7 @@ export class Reach {
       this.gun = gun
       for (const side of SIDES) {
         const { hand, limb } = this.arms![side]
+        if (![...this.shapes.values()].some((shapes) => shapes[side] === hand.geometry)) emptied(hand.geometry)
         hand.geometry = this.shapes.get(gun)![side]
         hand.updateMorphTargets()
         limb.rested(model.holds[side].grip!)
