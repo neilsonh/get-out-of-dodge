@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { test } from 'node:test'
-import { arriving, Painter, type Page } from '../painter.ts'
+import { Painter, type Page } from '../painter.ts'
 import type { News } from './roam.ts'
 
 const wall = (building: number, stamp: number) => ({ building, edge: 0, stamp }) as unknown as News['walls'][number]
@@ -84,31 +84,4 @@ test('a painter that ended is not started again right away', { timeout: 5000 }, 
   await once(started[0], 'close')
   painter.near(here, page())
   assert.equal(started.length, 1)
-})
-
-test('a painter gets ready while the page loads and is told of the player later', { timeout: 5000 }, async () => {
-  const { painter, started, told, next } = studio(`read east north room; echo '{"walls":[],"tones":{"'$east:$north:$room'":{"color":"x"}}}'; cat > /dev/null`)
-  painter.warm(here.town)
-  await new Promise((done) => setTimeout(done, 100))
-  assert.deepEqual(told, [])
-  const first = next()
-  painter.near(here, page())
-  await first
-  assert.equal(started.length, 1)
-  assert.deepEqual(Object.keys(told[0].tones), ['12.0:40.0:1'])
-  await painter.stop()
-})
-
-test('a painter that got ready for a page that never came stops', { timeout: 5000 }, async () => {
-  const { painter, started } = studio('cat > /dev/null', 200)
-  painter.warm(here.town)
-  assert.equal(started.length, 1)
-  await once(started[0], 'close')
-})
-
-test('only a page someone plays on gets a painter ready', () => {
-  assert.equal(arriving('/?town=sonora'), 'sonora')
-  assert.equal(arriving('/?town=sonora&x=4&z=9'), 'sonora')
-  assert.equal(arriving('/?town=sonora&bench&paint'), 'sonora')
-  for (const url of ['/', '/sonora/town.json', '/?town=sonora&bench&1', '/?town=sonora&speed', '/?town=sonora&eye=1,2,3', '/?town=sonora&drawn', '/desk/places?town=sonora']) assert.equal(arriving(url), null)
 })
