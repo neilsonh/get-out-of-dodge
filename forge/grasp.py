@@ -210,6 +210,14 @@ class Hand:
         self.pads['ball'] = np.nonzero(palmar & (x > 0.8) & (x < 5.0) & (z < -1.2))[0]
         self.pads['web'] = np.nonzero(self.skin & (x > 4.6) & (x < 7.6) & (z < -2.6) & (self.facing[:, 2] * self.flip < -0.3))[0]
 
+        for k in range(6):
+            joint, half = divmod(k, 2)
+            name = f'Finger0{JOINTS[joint]}'
+            local = spots @ self.into[name].numpy().T
+            share = self.weight[:, self.names.index(name)] + self.weight[:, self.names.index(name + 'Mid')]
+            long = TIPS[0] if joint == 2 else float(self.at[joint + 1][0])
+            self.pads[f'thumb{k}'] = np.nonzero((share > 0.5) & (local[:, 0] > long * half / 2) & (local[:, 0] < long * (half + 1) / 2))[0]
+
     def digits(self, angles):
         bend, spread, roll = angles[..., 0], angles[..., 1], angles[..., 2]
         return times(times(times(self.rest.expand(*angles.shape[:-1], 4), turned(2, bend)), turned(1, spread)), turned(0, roll))
@@ -275,7 +283,8 @@ def rodrigues(way):
     return torch.eye(3) + torch.sin(angle) * cross + (1 - torch.cos(angle)) * cross @ cross
 
 
-PADS = {'mounts': 1.0, 'middle': 0.5, 'heel': 0.6, 'ball': 0.6, 'web': 0.0}
+STRIPS = [f'thumb{k}' for k in range(6)]
+PADS = {'mounts': 1.0, 'middle': 0.5, 'heel': 0.6, 'ball': 0.6, 'web': 0.0, **dict.fromkeys(STRIPS, 0.0)}
 SPREAD = {0: (0.0, 0.5, 1.2), 1: (0.5, 0.8, 1.3), 2: (0.5, 0.8, 1.3), 3: (0.5, 0.8, 1.3), 4: (0.4, 0.7, 1.2)}
 
 
@@ -351,6 +360,9 @@ class Fit:
             if not weight:
                 continue
             gap = torch.relu(far[:, row] - 0.0004)
+            if key in STRIPS:
+                total = total + weight * gap.topk(4, 1, False).values.mean(1) * 100
+                continue
             close = gap.topk(max(3, len(row) // 3), 1, False).values.mean(1)
             total = total + weight * (gap.mean(1) * 28 + close * 90)
         beads = self.beads(bones)
