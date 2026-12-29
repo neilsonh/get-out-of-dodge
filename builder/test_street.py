@@ -1,7 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import shapely
 
-from street import cover, crossings, curbside, local_grid, pavable, shore, walks
+from street import cover, crossings, curbside, footprint, local_grid, pavable, shore, walks
 
 GRID_SIDE = 400
 
@@ -47,7 +49,8 @@ def test_no_sidewalk_or_path_covers_the_road():
         "buildings": [],
     }
     green = np.zeros((GRID_SIDE, GRID_SIDE), bool)
-    paved, *_ = walks(town, green, local_grid(200), pavement(False))
+    with ThreadPoolExecutor(4) as pool:
+        paved, *_ = walks(town, green, local_grid(200), pavement(False), [footprint(building) for building in town["buildings"]], pool)
     for name in ("walks", "paths"):
         points = np.array(paved[name]["points"]).reshape(-1, 2)
         assert len(points)
