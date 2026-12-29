@@ -20,7 +20,6 @@ export interface Frame {
   into: number[][]
 }
 
-export const FORE = 0.265
 const BENT = 1.1
 const RISES = new THREE.Vector3(0.15, 1, -0.25)
 export const SHOULDER = new THREE.Vector3(0.19, -0.24, -0.06)
