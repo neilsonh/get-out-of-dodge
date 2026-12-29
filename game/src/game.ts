@@ -19,7 +19,7 @@ import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
-import { between, level, raised, Reload, type Beat, type Spot } from './reload'
+import { between, level, raised, Reload, STRIP, type Beat, type Spot } from './reload'
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
@@ -1343,7 +1343,7 @@ export class Game {
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
     this.drawn = gun
     this.cleared = Math.min(this.cleared, clip - pockets.loaded[gun])
-    this.loading = new Reload({ feed: strip && count === clip ? 'strip' : usual, time: pockets.slow(gun), racks, count, flip: pockets.flips(gun), empty: !pockets.loaded[gun], spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
+    this.loading = new Reload({ feed: strip && count > 0 && count % STRIP.holds === 0 ? 'strip' : usual, time: pockets.slow(gun), racks, count, flip: pockets.flips(gun), empty: !pockets.loaded[gun], spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
   }
 
   private stow() {
@@ -1370,8 +1370,8 @@ export class Game {
     const { player } = this.world
     const { body, mag, port } = this.guns[gun]
     const { clip, feed } = SHOTS[gun]
-    if (beat === 'in') this.pockets.reload(gun)
-    if (beat === 'load') this.pockets.reload(gun, 1)
+    if (beat === 'in') this.pockets.reload(gun, this.loading?.job.feed === 'strip' ? STRIP.holds : undefined)
+    if (beat === 'load') this.pockets.reload(gun, this.loading?.job.each)
     if (feed === 'gate') this.cleared += Number(beat === 'eject') - Number(beat === 'load')
     if (beat === 'start') this.saw.start()
     if (beat === 'stop') this.saw.stop()
