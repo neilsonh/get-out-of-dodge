@@ -5,6 +5,7 @@ import { edge } from './flank'
 import { pierced, rammed, SPARED, stage } from './garage/dents'
 import { markOf } from './garage/plates'
 import type { Rider } from './garage/riders'
+import { CRUISE, FAST, handle, still, type Motion } from './drift'
 import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
@@ -15,7 +16,6 @@ import { BURN, exits, gasIn, LEAVE, LOCKED, Roads } from './trip'
 
 const TOUCH = 1.3
 const CELL = 8
-const [FAST, BACK] = [23, 7]
 const PARKED = 2.5
 const EDGE = 9
 const [NEAR, FAR] = [4, 70]
@@ -65,6 +65,7 @@ export class Fleet {
   private roll = 0
   private trail = new Trail()
   slip = 0
+  private motion: Motion = still()
   met: (x: number, z: number) => number = () => 0
   private bound = 0
   private lift = 0
@@ -213,6 +214,7 @@ export class Fleet {
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
     this.speed = this.roll = 0
+    this.motion = still()
     this.settle(1)
     this.trail.begin()
     this.gates.visible = true
@@ -250,6 +252,7 @@ export class Fleet {
     const spot = this.beside(car)
     if (!spot) return null
     this.speed = this.roll = 0
+    this.motion = still()
     this.settle(1)
     this.driving = null
     car.body!.seat(null)
@@ -323,33 +326,29 @@ export class Fleet {
     return (ahead + behind) / 2 + 0.11
   }
 
-  drive(delta: number, { throttle: pressed, steer: turned, brake }: Controls, [push, bend]: [number, number] = [0, 0]) {
+  drive(delta: number, controls: Controls, pad: [number, number] = [0, 0]) {
     const car = this.driving!
-    const throttle = car.gas > 0 && car.health > 0 && !brake ? Math.min(1, Math.max(-1, pressed + push)) : 0
-    const steer = Math.min(1, Math.max(-1, turned + bend))
-    const braking = throttle * this.speed < 0
-    this.speed += (brake ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (this.fast * 1.35))) * delta)
-    this.speed *= Math.exp(-delta * (throttle ? 0.05 : 0.7))
-    this.speed = Math.min(this.fast, Math.max(-BACK, this.speed))
-    if (throttle && !this.tour) car.gas = Math.max(0, car.gas - (Math.abs(this.speed) * delta) / BURN)
-    const grip = Math.min(1, Math.abs(this.speed) / 6) * Math.sign(this.speed) * (1 - (0.45 * Math.min(FAST, Math.abs(this.speed))) / FAST) * Math.min(1, FAST / (Math.abs(this.speed) || 1))
-    this.turn += steer * grip * 1.9 * delta
-    this.roll += (steer * grip * Math.abs(this.speed) * 0.0028 - this.roll) * Math.min(1, delta * 6)
+    const alive = car.gas > 0 && car.health > 0
+    const { turned, skid, ...motion } = handle({ ...this.motion, speed: this.speed }, controls, pad, alive, this.fast, this.tour ? this.fast : FAST * CRUISE, delta)
+    this.motion = motion
+    this.speed = motion.speed
+    this.turn += turned
+    if (motion.gas && !this.tour) car.gas = Math.max(0, car.gas - (Math.abs(this.speed) * delta) / BURN)
+    this.roll += ((delta ? turned / delta : 0) * Math.abs(this.speed) * 0.0015 - this.roll) * Math.min(1, delta * 6)
     const fast = Math.abs(this.speed)
-    const skid = Math.max(brake || braking ? (fast - 5) / 8 : 0, (Math.abs(steer * grip) * fast - 6) / 5, throttle && !braking && fast < 4 && fast > 0.5 ? 0.45 : 0)
-    this.slip += (Math.min(1, Math.max(0, skid)) - this.slip) * Math.min(1, delta * 14)
+    this.slip += (skid - this.slip) * Math.min(1, delta * 14)
     this.far += this.speed * delta
-    this.aimed += (steer * AIM * (1 - (0.6 * Math.min(FAST, fast)) / FAST) - this.aimed) * Math.min(1, delta * 9)
+    this.aimed += (motion.wheel * AIM * (1 - (0.6 * Math.min(FAST, fast)) / FAST) - this.aimed) * Math.min(1, delta * 9)
     car.body!.roll(this.far, this.aimed)
     this.show(car)
     const reach = car.long / 2 - car.half
     const wide = car.half + 0.04
-    const steps = Math.max(1, Math.ceil((Math.abs(this.speed) * delta) / 0.2))
-    let [struck, carried] = [0, 0]
+    const steps = Math.max(1, Math.ceil((Math.hypot(this.speed, this.motion.side) * delta) / 0.2))
+    let [struck, carried, slid] = [0, 0, 0]
     for (let i = 0; i < steps; i++) {
       const [fx, fz] = [Math.sin(this.turn), Math.cos(this.turn)]
-      this.at.x += (fx * this.speed * delta) / steps
-      this.at.z += (fz * this.speed * delta) / steps
+      this.at.x += ((fx * this.speed + fz * this.motion.side) * delta) / steps
+      this.at.z += ((fz * this.speed - fx * this.motion.side) * delta) / steps
       for (const along of [reach, -reach, 0]) {
         const spot = new THREE.Vector3(this.at.x + fx * along, 0, this.at.z + fz * along)
         const [x, z] = [spot.x, spot.z]
@@ -360,12 +359,17 @@ export class Fleet {
         this.at.x += px
         this.at.z += pz
         this.turn += ((px * fz - pz * fx) * Math.sign(along) * 0.35) / reach
+        const into = (-(px * fz - pz * fx) * this.motion.side) / shove
+        if (into > 0) {
+          slid = Math.max(slid, into)
+          this.motion.side *= 0.3
+        }
         struck = Math.max(struck, Math.max(0, (-(px * fx + pz * fz) * Math.sign(this.speed)) / shove))
         carried = this.met(x + fx * Math.sign(along) * (car.half + 0.6), z + fz * Math.sign(along) * (car.half + 0.6))
       }
     }
     const closing = Math.sign(this.speed) * Math.max(0, (this.speed - carried) * Math.sign(this.speed))
-    const crash = struck > 0.35 ? Math.abs(closing) * struck : 0
+    const crash = Math.max(struck > 0.35 ? Math.abs(closing) * struck : 0, slid)
     this.wait -= delta
     if (crash > CRASH && this.wait <= 0) this.ram(car, crash)
     if (struck > 0) this.speed -= closing * Math.min(1, struck * Math.min(1, delta * 22))
