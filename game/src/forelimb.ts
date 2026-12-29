@@ -85,6 +85,7 @@ export class Forelimb {
   private slim: THREE.Matrix4
   private lift: THREE.Vector3
   private fore: number
+  private long: number
   private home: { arm: THREE.Vector3; side: THREE.Vector3 } | null = null
   private root = new THREE.Matrix4()
   private spare = new THREE.Matrix4()
@@ -94,7 +95,7 @@ export class Forelimb {
   private small = new THREE.Vector3(0.01, 0.01, 0.01)
   private swing = new THREE.Matrix4()
 
-  constructor(side: Side, frame: Frame, { slim, thin, upper, fore }: { slim: number; thin: number; upper: number[]; fore: number }) {
+  constructor(side: Side, frame: Frame, { slim, thin, upper, fore, long }: { slim: number; thin: number; upper: number[]; fore: number; long: number }) {
     this.frame = frame
     this.rest = frame.rest.map(quat)
     this.bound = frame.bound.map(quat)
@@ -105,6 +106,7 @@ export class Forelimb {
     this.slim = new THREE.Matrix4().makeScale(slim, thin, thin)
     this.lift = new THREE.Vector3(upper[0], upper[1], side === 'L' ? upper[2] : -upper[2])
     this.fore = fore
+    this.long = long
   }
 
   rested(grip: Grip) {
@@ -149,8 +151,12 @@ export class Forelimb {
     const place = new THREE.Matrix4().makeTranslation(wrist.x, wrist.y, wrist.z).multiply(base).multiply(size)
     for (let i = 0; i < 4; i++) this.sleeve[i].copy(place).multiply(this.spare.makeRotationX(twist * (1 - i / 3)))
     const elbow = wrist.clone().addScaledVector(along, this.fore / 100)
-    const up = shoulder.clone().sub(elbow).normalize().transformDirection(base.clone().invert())
+    const above = shoulder.clone().sub(elbow)
+    const stretch = Math.max(1, (above.length() * 100) / this.long)
+    const up = above.normalize().transformDirection(base.clone().invert())
+    const level = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(this.lift, HEADING))
+    const stretched = level.clone().invert().multiply(new THREE.Matrix4().makeScale(stretch, 1, 1)).multiply(level)
     const lifted = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(this.lift, up))
-    this.sleeve[4].copy(place).multiply(this.spare.makeTranslation(this.fore, 0, 0)).multiply(lifted).multiply(this.spare.makeTranslation(-this.fore, 0, 0))
+    this.sleeve[4].copy(place).multiply(this.spare.makeTranslation(this.fore, 0, 0)).multiply(lifted).multiply(stretched).multiply(this.spare.makeTranslation(-this.fore, 0, 0))
   }
 }

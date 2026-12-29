@@ -71,7 +71,7 @@ function clothed({ head, part }: Page, side: Side) {
       const far = run[row]
       uv.set([far * 0.056, (k / (wide - 1)) * 2], at * 2)
       color.fill(shade[at] / units.shade, at * 3, at * 3 + 3)
-      const bend = THREE.MathUtils.smoothstep(far, fore - 4.5, fore + 4.5)
+      const bend = THREE.MathUtils.smoothstep(far, fore - 9, fore + 9)
       const past = Math.max(0, TWISTS.filter((stop) => far >= stop).length - 1)
       const share = past < 3 ? THREE.MathUtils.clamp((far - TWISTS[past]) / (TWISTS[past + 1] - TWISTS[past]), 0, 1) : 0
       bones.set([past, Math.min(3, past + 1), 4, 0], at * 4)
@@ -149,7 +149,7 @@ export class Reach {
       const hand = drawn(handed(page, side), skin, head[side].names.length)
       const sleeve = drawn(clothed(page, side), cloth, 5)
       this.group.add(hand, sleeve)
-      return [side, { base: hand.geometry, hand, sleeve, limb: new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore }), stance: null }]
+      return [side, { base: hand.geometry, hand, sleeve, limb: new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore, long: Math.max(...page.part('run')) - head.sleeve.fore }), stance: null }]
     })) as unknown as Record<Side, Arm>
     for (const side of SIDES) {
       const { hand } = this.arms[side]
