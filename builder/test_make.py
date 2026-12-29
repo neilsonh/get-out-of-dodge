@@ -12,6 +12,8 @@ if "--wait" in rest:
     log.open("a").write(f"{name} warm\\n")
     if not sys.stdin.readline():
         sys.exit()
+    log.open("a").write(f"{name} go\\n")
+    sys.stdin.read()
 if "slow" in rest:
     time.sleep(0.4)
 if "bad" in rest:
@@ -45,10 +47,10 @@ def test_a_town_stops_when_a_step_it_needs_fails(ran):
         ran({"build": (("bad",), (), ()), "street": ((), ("build",), ())})
 
 
-def test_a_held_step_warms_up_early_and_goes_on_when_its_needs_are_done(ran):
+def test_a_held_step_warms_up_early_and_works_until_it_is_the_last_one(ran):
     done = []
-    order = ran({"depth": (("slow",), (), ()), "sweep": (("--wait",), (), ("depth",))}, {"depth": lambda: done.append("depth")})
-    assert order == ["sweep warm", "depth", "sweep"] and done == ["depth"]
+    order = ran({"depth": (("slow",), (), ()), "sweep": (("--wait",), (), ("depth",)), "street": (("slow",), ("depth",), ()), "distant": ((), ("sweep",), ())}, {"depth": lambda: done.append("depth")})
+    assert order == ["sweep warm", "depth", "sweep go", "street", "sweep", "distant"] and done == ["depth"]
 
 
 def test_a_held_step_that_broke_early_does_not_stop_the_town(ran):

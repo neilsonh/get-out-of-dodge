@@ -31,6 +31,7 @@ FIELDS = (
 )
 ATTEMPTS = 4
 FULL, NEARLY = 2000, 0.9
+CROWDED = 5000
 DEEPEST = 2
 CAMERA_HEIGHT = 2.2
 DENSITY = 20
@@ -200,7 +201,7 @@ def around(items, to_world, spot, reach):
     return [item for item, (lon, lat) in zip(items, spots) if west <= lon <= east and south <= lat <= north]
 
 
-def survey(name, reach=None):
+def surveyed(name, reach=np.inf):
     town = ROOT / "towns" / name
     file = town / "shapes.json"
     walls = Walls(town, json.loads(file.read_text()) if file.exists() else ())
@@ -210,10 +211,15 @@ def survey(name, reach=None):
     lean = lean_of(crs, *to_world.transform(*center))
     middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(0, 0, REACH)]).reshape(-1, 2)
     items = [item for item in listed(name, crs, center, middles).values() if item.get("computed_geometry") or item.get("geometry")]
-    if reach:
+    crowded = len(items) > CROWDED and reach < REACH
+    if crowded:
         x, z = walls.town.get("start", (0, 0))
         items = around(items, to_world, (center[0] + x, center[1] - z), reach)
-    return walls, [describe(item, project, walls, lean) for item in items]
+    return walls, [describe(item, project, walls, lean) for item in items], crowded
+
+
+def survey(name):
+    return surveyed(name)[:2]
 
 
 def main():

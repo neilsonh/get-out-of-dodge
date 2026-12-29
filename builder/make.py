@@ -51,11 +51,13 @@ def planned(name, lon, lat):
 
 class Steps:
     def __init__(self):
-        self.started, self.ended, self.done, self.waiting = time.time(), SimpleQueue(), set(), {}
+        self.started, self.ended, self.done = time.time(), SimpleQueue(), set()
+        self.running, self.waiting, self.lines = set(), {}, []
 
     def start(self, label, step):
         command = [sys.executable, "-W", "ignore", str(HERE / f"{step.script}.py"), *map(str, step.options)]
         job = subprocess.Popen(command, stdin=subprocess.PIPE if step.held else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        self.running.add(label)
         if step.held:
             self.waiting[label] = job.stdin, set(step.held)
         Thread(target=self.follow, args=(label, job), daemon=True).start()
@@ -68,8 +70,15 @@ class Steps:
         for label, (line, held) in list(self.waiting.items()):
             if held <= self.done:
                 del self.waiting[label]
-                with suppress(OSError), line:
+                self.lines.append((label, line))
+                with suppress(OSError):
                     line.write("go\n")
+                    line.flush()
+        if self.lines and self.running <= {label for label, _ in self.lines}:
+            for _, line in self.lines:
+                with suppress(OSError):
+                    line.close()
+            self.lines.clear()
 
     def finish(self, label, code, problem):
         if code:
@@ -77,6 +86,7 @@ class Steps:
             if label not in OPTIONAL:
                 sys.exit(trouble)
             print(trouble, file=sys.stderr, flush=True)
+        self.running.discard(label)
         self.done.add(label)
         print(f"{time.time() - self.started:4.0f}s {label}", flush=True)
 

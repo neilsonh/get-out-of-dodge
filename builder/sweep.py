@@ -3,6 +3,7 @@ import sys
 import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
+from threading import Event, Thread
 
 import numpy as np
 
@@ -11,7 +12,7 @@ from clean import larger, voted
 from crew import Crew
 from drift import Drift
 from painter import minds, start
-from photos import REACH, survey
+from photos import REACH, surveyed
 from shelf import Shelf, read, replace
 from skyline import SCAN
 from walls import MOST_FAR
@@ -292,17 +293,20 @@ def main():
     args = parser.parse_args()
     folder, labels = ROOT / "towns" / args.name / args.folder, ROOT / "raw" / args.name / args.labels
     crew = hired(folder, labels)
-    if args.wait and not sys.stdin.readline():
-        crew.dismiss()
-        return
+    alone = Event()
+    if args.wait:
+        if not sys.stdin.readline():
+            crew.dismiss()
+            return
+        Thread(target=lambda: sys.stdin.read() or alone.set(), daemon=True).start()
     began = time.time()
     lap = lambda what: print(f"{time.time() - began:5.1f}s {what}", flush=True)
     far = (max(args.radius, args.reach) if args.seconds else args.radius) + 2 * BLOCK
-    walls, photos = survey(args.name, None if args.start else far + 2 * MOST_FAR)
+    walls, photos, crowded = surveyed(args.name, np.inf if args.start else far + 2 * MOST_FAR)
     lap(f"{len(photos)} photos")
     x, z = walls.town.get("start", (0, 0))
     start_at = args.start or (x, -z)
-    everyone = walls.near(*start_at, far)
+    everyone = walls.near(*start_at, REACH if args.seconds and not crowded else far)
     away = lambda spot: float(np.hypot(*(spot - start_at)))
     jobs = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")
@@ -311,7 +315,7 @@ def main():
     sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(labels), drift, sharp=args.sharp)
     sweep.crew = crew
     saved = began
-    wanted = lambda far: far < args.radius or far < args.reach and time.time() - began < args.seconds
+    wanted = lambda far: far < args.radius or time.time() - began < args.seconds and (far < args.reach or args.wait and not alone.is_set())
     while sweep.step(lambda spot: away(spot) if wanted(away(spot)) else np.inf) is not None:
         if time.time() - saved > 5:
             saved = time.time()
