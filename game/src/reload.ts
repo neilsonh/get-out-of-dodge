@@ -1,9 +1,11 @@
+import { taped } from './families.ts'
 import { FLIP, FRESH } from './flip.ts'
 import { gated } from './gate.ts'
+import { mannered, type Handled, type Manner } from './handling.ts'
 import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
 export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
-export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
+export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised' | 'poised' | 'slap' | 'tapped'
 export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop' | 'turn'
 type Track<T> = [at: number, value: T][]
 
@@ -14,8 +16,15 @@ export interface Plan {
   travel: Track<number>
   lid: Track<number>
   turn?: Track<number>
+  slide?: Track<number>
+  lean?: Track<number>
+  handled?: Handled
+  manner?: Manner
   beats: Track<Beat>
 }
+
+const FREED = 0.8
+export const STRIP = { time: 0.6, holds: 5, next: 1.3 }
 
 export interface Job {
   feed: Feed
@@ -26,9 +35,11 @@ export interface Job {
   spent?: number
   live?: number
   flip?: boolean
+  each?: number
+  way?: string
 }
 
-export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip }: Job): Plan {
+export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip, each = 1, way }: Job): Plan {
   if (isOddFeed(feed)) return reloading(feed, time)
   if (feed === 'gate') return gated(time, count, spent, live)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
@@ -41,6 +52,20 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
     travel.push([from + 0.3, travel[travel.length - 1][1]], [from + 0.42, 1], [from + 0.47, 1], [from + 0.53, 0])
     beats.push([from + 0.4, 'open'], [from + 0.52, 'close'])
     return from + 0.82
+  }
+
+  const manner = feed === 'mag' && way ? mannered(way) : undefined
+  if (manner) {
+    const { seated, end } = flip ? FLIP : FRESH
+    plan.long = empty && racks ? time * seated + 0.82 : time * (flip && empty ? FREED : end)
+    const usual = empty ? manner.none : manner.some
+    const handled = flip ? taped(usual, (time * FLIP.beats[2][0]) / plan.long) : usual
+    const timed = <T>(keys: readonly (readonly [number, T])[] = []) => keys.map(([at, value]): [number, T] => [at * plan.long, value])
+    left.push(...timed(handled.left))
+    right.push(...timed(handled.right))
+    beats.push(...timed(handled.beats))
+    if (handled.travel) plan.travel = timed(handled.travel)
+    return { ...plan, manner, handled, slide: [[0, 0], ...timed(handled.slide)], lean: [[0, 0], ...timed(handled.lean)] }
   }
 
   if (feed === 'mag') {
@@ -73,7 +98,7 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
       beats.push([0.34, 'open'])
       at = 0.42
     }
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < Math.ceil(count / each); i++) {
       hand.push([at + time * 0.32, 'pouch'], [at + time * 0.4, 'pouch'], [at + time * 0.78, near], [at + time * 0.92, deep])
       beats.push([at + time * 0.4, 'round'], [at + time * 0.9, 'load'])
       at += time
@@ -123,10 +148,19 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
   }
 
   if (feed === 'strip') {
-    right.push([0.2, 'pull'], [0.38, 'back'], [0.42, 'back'], [0.82, 'pouch'], [0.92, 'pouch'], [1.3, 'port'], [1.55, 'pressed'], [1.64, 'pressed'], [1.88, 'back'], [2.04, 'pull'], [2.26, 'home'])
-    travel.push([0.22, 0], [0.38, 1], [1.88, 1], [2.04, 0])
-    beats.push([0.34, 'open'], [0.87, 'round'], [1.54, 'in'], [2.02, 'close'])
-    plan.long = 2.28
+    const pace = time / STRIP.time
+    const step = STRIP.next * pace
+    const last = (Math.max(1, Math.ceil(count / STRIP.holds)) - 1) * step
+    right.push([0.2 * pace, 'pull'], [0.38 * pace, 'back'])
+    travel.push([0.22 * pace, 0], [0.38 * pace, 1], [last + 1.88 * pace, 1], [last + 2.04 * pace, 0])
+    beats.push([0.34 * pace, 'open'])
+    for (let at = 0; at <= last + 1e-6; at += step) {
+      right.push([at + 0.42 * pace, at ? 'pressed' : 'back'], [at + 0.82 * pace, 'pouch'], [at + 0.92 * pace, 'pouch'], [at + 1.3 * pace, 'port'], [at + 1.55 * pace, 'pressed'], [at + 1.64 * pace, 'pressed'])
+      beats.push([at + 0.87 * pace, 'round'], [at + 1.54 * pace, 'in'])
+    }
+    right.push([last + 1.88 * pace, 'back'], [last + 2.04 * pace, 'pull'], [last + 2.26 * pace, 'home'])
+    beats.push([last + 2.02 * pace, 'close'])
+    plan.long = last + 2.28 * pace
   }
 
   if (feed === 'front' || feed === 'rear') {
@@ -192,6 +226,7 @@ export class Reload {
   }
 
   get bare() {
+    if (this.plan.manner) return 0
     const when = (beat: Beat) => this.plan.beats.find(([, name]) => name === beat)?.[0]
     const [out, back] = [when('out'), when('in')]
     if (out === undefined || back === undefined) return 0
@@ -208,7 +243,8 @@ export class Reload {
 
   finish() {
     if (!this.stoppable) return
-    const count = Math.min(this.job.count, this.loaded + Number(this.carrying === 'round'))
+    const { each = 1 } = this.job
+    const count = Math.min(this.job.count, (this.loaded + Number(this.carrying === 'round')) * each)
     if (count === this.job.count) return
     const since = this.clock
     this.job = { ...this.job, count }
@@ -221,7 +257,7 @@ export class Reload {
     const passed: Beat[] = []
     while (this.heard < this.plan.beats.length && this.plan.beats[this.heard][0] <= this.clock) {
       const beat = this.plan.beats[this.heard++][1]
-      if (beat === 'out' || beat === 'fresh') this.carrying = 'mag'
+      if (beat === 'fresh' || (beat === 'out' && !this.plan.handled?.slide)) this.carrying = 'mag'
       if (beat === 'drop') this.carrying = 'nothing'
       if (beat === 'round') this.carrying = 'round'
       if (beat === 'in' || beat === 'load') this.carrying = null

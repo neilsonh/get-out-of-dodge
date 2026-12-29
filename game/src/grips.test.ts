@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import * as THREE from 'three'
+import { GRIPS } from './arsenal/grips.ts'
+import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
+import { clasped, clutch, folded, grip, POISED } from './grips.ts'
+import { opened } from './page.ts'
+
+type Spot = [number, number, number]
+const WORN: Record<string, string> = { extended: 'long', taped: 'taped' }
+const NEAR = 0.0015
+const REACH = 0.02
+
+function triangles(file: string, left: string[] = []) {
+  const data = readFileSync(new URL(`./arsenal/forged/${file}.glb`, import.meta.url))
+  const long = data.readUInt32LE(12)
+  const sheet = JSON.parse(data.subarray(20, 20 + long).toString())
+  const blob = data.subarray(28 + long)
+  const column = (number: number) => {
+    const { bufferView, byteOffset = 0, componentType, count, type } = sheet.accessors[number]
+    const { byteOffset: from = 0, byteStride } = sheet.bufferViews[bufferView]
+    const wide = type === 'VEC3' ? 3 : 1
+    const [size, read] = componentType === 5126 ? [4, (at: number) => blob.readFloatLE(at)] : componentType === 5125 ? [4, (at: number) => blob.readUInt32LE(at)] : [2, (at: number) => blob.readUInt16LE(at)]
+    return Array.from({ length: count * wide }, (_, i) => read(from + byteOffset + Math.floor(i / wide) * (byteStride ?? size * wide) + (i % wide) * size))
+  }
+  const found: THREE.Triangle[] = []
+  for (const { name, mesh, translation = [0, 0, 0] } of sheet.nodes) {
+    if (mesh === undefined || left.includes(name)) continue
+    for (const { attributes, indices } of sheet.meshes[mesh].primitives) {
+      const spots = column(attributes.POSITION)
+      const corner = (i: number) => new THREE.Vector3(...spots.slice(i * 3, i * 3 + 3)).add(new THREE.Vector3(...translation))
+      const order = column(indices)
+      for (let i = 0; i < order.length; i += 3) found.push(new THREE.Triangle(corner(order[i]), corner(order[i + 1]), corner(order[i + 2])))
+    }
+  }
+  return found
+}
+
+const page = (name: string) => {
+  const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./reach/${name}.bin`, import.meta.url))
+  return opened(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer)
+}
+const arms = page('arms')
+
+function gloved(gun: string, side: Side, slot: string) {
+  const held = grip(gun, slot)!
+  const { head, part } = arms
+  const own = page(gun)
+  const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore })
+  limb.pose({ wrist: held.wrist, turn: held.turn, arm: held.arm, rows: folded(held, slot === 'R' ? POISED : 1), shares: {} }, new THREE.Vector3(0, -0.2, -0.3))
+  const [spots, moved, skin, weight] = [part(`${side}spots`), own.part(`${side}${slot}moved`), part(`${side}skin`), part(`${side}weight`)]
+  const digits = new Map<string, THREE.Vector3[]>()
+  for (let i = 0; i < spots.length / 3; i++) {
+    const from = new THREE.Vector3(...[0, 1, 2].map((k) => spots[i * 3 + k] / head.units.spots + moved[i * 3 + k] / own.head.units.moved) as Spot)
+    const spot = new THREE.Vector3()
+    for (let k = 0; k < 4; k++) spot.addScaledVector(from.clone().applyMatrix4(limb.bones[skin[i * 4 + k]]), weight[i * 4 + k] / 255)
+    const name = /^Finger\d/.exec(head[side].names[skin[i * 4]])?.[0] ?? 'Hand'
+    digits.set(name, [...(digits.get(name) ?? []), spot])
+  }
+  return digits
+}
+
+function gap(spots: THREE.Vector3[], faces: THREE.Triangle[]) {
+  const around = new THREE.Box3().setFromPoints(spots).expandByScalar(REACH)
+  const spot = new THREE.Vector3()
+  let least = REACH
+  for (const face of faces) if (around.intersectsTriangle(face)) for (const pad of spots) least = Math.min(least, face.closestPointToPoint(pad, spot).distanceTo(pad))
+  return least
+}
+
+for (const gun of Object.keys(GRIPS)) {
+  test(`every gloved finger on the ${gun} touches it`, () => {
+    const { slots } = page(gun).head
+    for (const side of ['L', 'R'] as const) for (const slot of slots[side]) {
+      if (side === 'R' && slot !== 'R') continue
+      const faces = WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
+      const digits = gloved(gun, side, slot)
+      for (const name of slot === 'pull' ? ['Finger0', 'Finger1', 'Finger2'] : [...digits.keys()]) {
+        const off = gap(digits.get(name)!, faces)
+        assert.ok(off < NEAR, `${slot} ${name} ${off}`)
+      }
+    }
+  })
+}
+
+test('a palm put somewhere stays there', () => {
+  for (const side of ['L', 'R'] as const) {
+    const at = new THREE.Vector3(0.1, 0.2, 0.3)
+    const { wrist, turn } = wristed(side, at, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
+    assert.ok(palmed(side, wrist, turn).distanceTo(at) < 1e-6)
+  }
+})
+
+test('a wrist never bends further than it can', () => {
+  const turn = new THREE.Quaternion()
+  assert.ok(wristing(turn, new THREE.Vector3(-0.2, 1, 0).normalize()).angleTo(new THREE.Vector3(1, 0, 0)) < 0.81)
+  const near = new THREE.Vector3(1, 0.2, 0).normalize()
+  assert.equal(wristing(turn, near), near)
+})
+
+test('the palm sits ahead of the wrist and the axes are square', () => {
+  for (const gun of Object.keys(GRIPS)) for (const side of ['L', 'R'] as const) {
+    const held = grip(gun, side)
+    if (!held) continue
+    const { palm, along, across } = clasped(held, side)
+    assert.ok(Math.abs(palm.distanceTo(held.wrist) - 0.08) < 1e-6)
+    assert.ok(Math.abs(along.dot(across)) < 1e-6)
+  }
+})
+
+test('the trigger finger moves smoothly from the frame to the trigger', () => {
+  for (const gun of Object.keys(GRIPS)) {
+    const held = grip(gun, 'R')
+    if (!held?.index) continue
+    let last = folded(held, 0)
+    for (let squeeze = 0.02; squeeze <= 1; squeeze += 0.02) {
+      const now = folded(held, squeeze)
+      now.forEach((row, i) => row.forEach((value, k) => assert.ok(Math.abs(value - last[i][k]) < 0.12)))
+      last = now
+    }
+  }
+})
+
+test('a hand closes on what it reaches and opens as it leaves', () => {
+  const hold = clasped(grip('mp5', 'mag')!, 'L')
+  const mag = { at: hold.palm, along: hold.along, across: hold.across, grip: hold.grip }
+  assert.equal(clutch({ mag }, 'mag', 'mag', 0.3, false)!.tight, 1)
+  assert.equal(clutch({ mag }, 'pouch', 'pouch', 0.5, true)!.tight, 1)
+  assert.equal(clutch({ mag }, 'home', 'pouch', 0.3, false), null)
+  assert.ok(clutch({ mag }, 'home', 'mag', 1, false)!.tight > 0.99)
+})
