@@ -2,7 +2,7 @@ import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type EaseToOptio
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
-import { CROSSINGS, isOpen, nearest, startOf, toward } from './borders'
+import { borderTown, CROSSINGS, isOpen, nearest, startOf, toward } from './borders'
 import { showCredits } from './credits'
 import { SHOTS, TRADES, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
@@ -12,7 +12,7 @@ import { badge, icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
 import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
-import { CLOSED, COUNTRIES, covered as share, townsFor } from './run'
+import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
 import { warmed, type Pack } from './trip'
 import { squared, tally, WARES, within, type Listing } from './wares'
 
@@ -37,6 +37,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const panel = element('spot')
 const go = element<HTMLButtonElement>('drop')
 const making = element('making')
+const gate = element('gate')
 
 setWorkerUrl(worker)
 document.body.classList.add('choosing')
@@ -493,11 +494,60 @@ async function judge(spot: { lon: number; lat: number }) {
   if (mine === turn && sold?.some((trade) => ALWAYS.includes(trade))) go.disabled = !fits
 }
 
+const leaves = start && from ? borderTown(start, from) : null
+const out = leaves && reach(leaves).miles
+
+function offer() {
+  if (!pack || !leaves || out === null) return
+  gate.hidden = false
+  element('gate-name').textContent = `${leaves.name}, ${COUNTRIES[leaves.country]}`
+  element('gate-far').textContent = `${out} mi`
+  element('gate-far').dataset.ok = String(out <= pack.gas)
+  element('gate-rounds').textContent = `${Math.min(NEEDED, pack.stayed)} / ${NEEDED}`
+  element('gate-rounds').dataset.ok = String(pack.stayed >= NEEDED)
+  element<HTMLButtonElement>('cross').disabled = !(ready(pack.stayed, out) && out <= pack.gas)
+}
+
+function leave() {
+  turn++
+  chosen = null
+  panel.hidden = true
+  handle.remove()
+  draw(null)
+  offer()
+}
+
+function win() {
+  const passed = CROSSINGS.find(({ name }) => name === pack?.crossed)
+  if (!pack || !passed) return
+  busy = true
+  gate.hidden = panel.hidden = true
+  const facts = { country: COUNTRIES[passed.country], crossing: passed.name, start: start?.label ?? '', towns: pack.towns, miles: (pack.driven ?? 0).toLocaleString('en-US'), rounds: pack.round, downed: pack.downed, money: `$${pack.money.toLocaleString('en-US')}` }
+  for (const [name, fact] of Object.entries(facts)) element(`won-${name}`).textContent = String(fact)
+  element<HTMLDialogElement>('won').showModal()
+}
+
+element('won').addEventListener('cancel', (event) => event.preventDefault())
+element('won').addEventListener('keydown', (event) => event.stopPropagation())
+element('restart').addEventListener('click', () => {
+  sessionStorage.removeItem('pack')
+  location.assign('/')
+})
+element('cross').addEventListener('click', () => {
+  if (!pack || !leaves || out === null || busy) return
+  Object.assign(pack, { crossed: leaves.name, driven: (pack.driven ?? 0) + out, gas: pack.gas - out })
+  remember()
+  win()
+})
+if (pack?.crossed) win()
+else offer()
+
 async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = false) {
   const mine = ++turn
   const spot = { lon, lat }
   chosen = null
   delete panel.dataset.back
+  gate.hidden = true
   panel.hidden = !moved
   if (moved) waiting()
   draw(spot)
@@ -529,6 +579,8 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
 
 map.on('click', (event: MapMouseEvent) => {
   if (busy || !map.getSource('box')) return
+  const [passage] = map.queryRenderedFeatures(event.point, { layers: ['crossings'] })
+  if (leaves && passage?.properties.name === leaves.name) return leave()
   const [store] = map.queryRenderedFeatures(event.point, { layers: ['headlines', 'heads', 'crossings', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
   if (store?.geometry.type === 'Point') return void choose({ lng: store.geometry.coordinates[0], lat: store.geometry.coordinates[1] })
   if (map.getZoom() < REGION - 1) map.easeTo({ center: event.lngLat, zoom: REGION, duration: still ? 0 : 700 })
@@ -576,7 +628,7 @@ async function follow(first: Build, answer: Promise<Build | null>) {
   const mine = ++trip
   let now = first
   busy = true
-  panel.hidden = true
+  panel.hidden = gate.hidden = true
   handle.remove()
   making.hidden = false
   frameUp(now)

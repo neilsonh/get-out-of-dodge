@@ -278,6 +278,7 @@ export class Game {
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
+  border = false
   seed = fresh()
   filling: { car: Car | null } | null = null
   forcing: { car: Car; left: number } | null = null

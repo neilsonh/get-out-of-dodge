@@ -43,6 +43,19 @@
       </dl>
       <div class="choices"><button id="again">Play again</button><button id="elsewhere" class="quiet">Map</button></div>
     </dialog>
+    <dialog id="won" aria-labelledby="won-name">
+      <h1 id="won-name">Escaped</h1>
+      <dl>
+        <dt id="won-country"></dt><dd id="won-crossing"></dd>
+        <dt>Start</dt><dd id="won-start"></dd>
+        <dt>Towns</dt><dd id="won-towns"></dd>
+        <dt>Miles</dt><dd id="won-miles"></dd>
+        <dt>Rounds</dt><dd id="won-rounds"></dd>
+        <dt>Cops down</dt><dd id="won-downed"></dd>
+        <dt>Money</dt><dd id="won-money"></dd>
+      </dl>
+      <div class="choices"><button id="restart">Play again</button></div>
+    </dialog>
     <dialog id="start">
       <h1 id="start-name"></h1>
       <dl id="start-goal" hidden></dl>
@@ -116,6 +129,14 @@
         <div id="promise" hidden></div>
         <div id="has-stores" hidden></div>
         <button id="drop">Drop in</button>
+      </section>
+      <section id="gate" class="card" hidden>
+        <h2 id="gate-name"></h2>
+        <dl>
+          <dt>Drive</dt><dd id="gate-far"></dd>
+          <dt>Rounds survived</dt><dd id="gate-rounds"></dd>
+        </dl>
+        <button id="cross">Cross</button>
       </section>
       <section id="making" class="card" hidden>
         <h2 id="making-name"></h2>

@@ -44,6 +44,7 @@ export interface Pack {
   from?: Spot | null
   start?: Spot
   driven?: number
+  crossed?: string
   leaving?: boolean
   seed?: number
   promise?: Headline | null

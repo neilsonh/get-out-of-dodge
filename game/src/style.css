@@ -108,6 +108,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 #round[data-next='true'] { opacity: 0.45; }
 #notice { --icon: 54px; top: 24%; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 800; color: #e5a93b; white-space: nowrap; }
 #perks { left: 24px; top: 62px; font-weight: 700; font-size: 18px; align-items: center; }
+#perks [data-kind='open'] { color: #7fd08a; }
 #perks [data-kind='timed'] { --icon: 28px; color: #9ee0a8; font-size: 26px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 #offer { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(540px, 92vw); padding: 20px 22px; border-radius: 6px; background: #1b2026f2; box-shadow: 0 20px 60px #000a; }
 #offer footer { display: flex; gap: 24px; margin-top: 16px; }
@@ -189,8 +190,8 @@ dialog .keys { grid-template-columns: max-content 1fr max-content 1fr; gap: 5px 
 dialog button:active:not(:disabled) { transform: scale(0.97); }
 body[data-pad]:not([data-pad='']) dialog button:focus, dialog button:focus-visible { outline: 2px solid #f3efe6; outline-offset: 2px; }
 dialog button:disabled { background: #2b323a; color: #a9afb6; cursor: default; }
-#over dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 20px 0; font-size: 18px; font-variant-numeric: tabular-nums; }
-#over dd { margin: 0; font-weight: 700; }
+:is(#over, #won) dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 20px 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+:is(#over, #won) dd { margin: 0; font-weight: 700; }
 #key dl { gap: 6px 20px; margin: 16px 0 18px; }
 #key input { display: block; width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 600 16px/1 ui-monospace, monospace; user-select: text; }
 #key input::placeholder { color: #a9afb6; }
@@ -216,7 +217,7 @@ dialog button:disabled { background: #2b323a; color: #a9afb6; cursor: default; }
 #credits li .terms { color: #f3efe6; }
 @media (max-width: 560px) { #credits li { grid-template-columns: 1fr; gap: 0; } }
 @media (prefers-reduced-motion: reduce) { dialog button, #start label { transition: none; } @keyframes gain { to { opacity: 0; } } }
-#over dt { color: #b9bdc2; }
+:is(#over, #won) dt { color: #b9bdc2; }
 body:has(#hud[hidden]) :is(#street, #stats) { visibility: hidden; }
 body:has(#map:not([hidden])) :is(#street, #body, #kit, #aim, #round, #prompt, #hits) { visibility: hidden; }
 body:has(#map:not([hidden])) #top { padding: 8px 16px; border-radius: 6px; background: #12161be6; }

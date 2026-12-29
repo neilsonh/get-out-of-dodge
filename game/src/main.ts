@@ -61,8 +61,8 @@ import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
-import { nearest, startOf } from './borders'
-import { COUNTRIES, townsFor } from './run'
+import { borderTown, nearest, startOf } from './borders'
+import { COUNTRIES, NEEDED, townsFor } from './run'
 import type { Pack } from './trip'
 import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
@@ -286,7 +286,8 @@ element('start-name').textContent = label
 const first = startOf(pack, place)
 if (first && place) {
   const { crossing, miles } = nearest(first, place)
-  const facts = [[COUNTRIES[crossing.country], `${crossing.name} ${Math.round(miles)} mi`], ...(pack ? [] : [['Towns', String(townsFor(miles))]])]
+  game.border = Boolean(borderTown(first, place))
+  const facts = [[COUNTRIES[crossing.country], `${crossing.name} ${Math.round(miles)} mi`], ...(pack ? [] : [['Towns', String(townsFor(miles))]]), ...(game.border ? [['Rounds to cross', String(NEEDED)]] : [])]
   element('start-goal').hidden = false
   element('start-goal').replaceChildren(...facts.flatMap(([term, fact]) => [Object.assign(document.createElement('dt'), { textContent: term }), Object.assign(document.createElement('dd'), { textContent: fact })]))
 }
