@@ -66,7 +66,7 @@ const roaming = ease(map, still)
 map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 const extras = Object.assign(document.createElement('div'), { className: 'maplibregl-ctrl maplibregl-ctrl-group' })
 for (const [name, label, act] of [
-  ['whole', 'Whole map', () => void map.fitBounds(frame, { ...framing, duration: still ? 0 : 900 })],
+  ['seen', 'Whole map', () => void map.fitBounds(frame, { ...framing, duration: still ? 0 : 900 })],
   ['key', 'Mapillary key', () => void askKey(false).then((saved) => saved && location.reload())],
   ['credits', 'Credits', () => void showCredits()],
 ] as const) {

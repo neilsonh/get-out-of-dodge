@@ -12,7 +12,7 @@ interface World {
   player: Player
   held: () => boolean
   pause: () => void
-  map: () => void
+  map: { open: boolean; show: (open: boolean) => void; center: () => void; slide: (right: number, down: number, levels: number, delta: number) => void }
 }
 
 let kind: Kind = null
@@ -103,7 +103,16 @@ export class Pad {
     if (this.world.held() || game.stopped) return this.let()
     this.feel(pad)
     if (presses.fresh.has('options')) return this.world.pause()
-    if (presses.fresh.has('touchpad') || presses.fresh.has('share')) this.world.map()
+    if (presses.fresh.has('touchpad') || presses.fresh.has('share')) this.world.map.show(!this.world.map.open)
+    const { map } = this.world
+    if (map.open) {
+      if (presses.fresh.has('circle')) map.show(false)
+      if (presses.fresh.has('r3')) map.center()
+      map.slide(look[0], look[1], Number(presses.has('up')) - Number(presses.has('down')), delta)
+      player.stick = game.driving ? [0, 0] : [move[0], -move[1]]
+      game.pedal = game.driving ? [(pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0), -move[0]] : [0, 0]
+      return
+    }
     if (game.driving) {
       player.stick = [0, 0]
       game.pedal = [(pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0), -move[0]]

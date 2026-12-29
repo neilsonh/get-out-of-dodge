@@ -5,8 +5,6 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; background: #1418
 #street, #stats, #top, #seen, #prompt, #low, #body, #kit, #offer, #notice, #round, #perks { position: fixed; pointer-events: none; text-shadow: 0 1px 3px #000c; }
 #street { left: 112px; bottom: 90px; font-size: 26px; font-weight: 700; }
 #stats { right: 24px; top: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-#map { position: fixed; inset: 0; margin: auto; width: min(92vmin, 1000px); height: min(92vmin, 1000px); border-radius: 6px; box-shadow: 0 20px 60px #000a; }
-#map[hidden] { display: none; }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: #14181d; }
 #loading strong { font-size: 34px; line-height: 1.1; min-height: 1.1em; }
 #loading .track { width: min(280px, 60vw); height: 6px; border-radius: 3px; background: #2b323a; overflow: hidden; }

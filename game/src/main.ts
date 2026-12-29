@@ -15,7 +15,7 @@ import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
 import { addTrees } from './trees'
-import { drawMap } from './map'
+import { TownMap } from './map'
 import { Lamplight } from './lamplight'
 import { Look } from './look'
 import { Player, Walls } from './player'
@@ -350,7 +350,7 @@ let locked = false
 document.addEventListener('pointerlockchange', () => {
   const had = locked
   locked = Boolean(document.pointerLockElement)
-  if (!had || locked || held() || game.stopped) return
+  if (!had || locked || held() || map.open || game.stopped) return
   if (!document.hasFocus()) return
   grab()
   setTimeout(() => {
@@ -370,7 +370,8 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('keydown', (event) => {
   if (event.code !== 'Escape' || held()) return
   event.preventDefault()
-  hold()
+  if (map.open) map.show(false)
+  else hold()
 })
 pause.addEventListener('close', grab)
 element('resume').addEventListener('click', () => {
@@ -387,7 +388,7 @@ const leaving = (now: boolean) => {
 }
 leave.addEventListener('click', () => (sure ? location.assign('/') : leaving(true)))
 element('look').addEventListener('click', () => {
-  map.hidden = false
+  map.show(true)
   pause.close()
 })
 const slide = (name: 'sound' | 'mouse', apply: (value: number) => void) => {
@@ -418,18 +419,18 @@ game.onAway = (carried) => {
   location.assign('/')
 }
 
-const map = element<HTMLCanvasElement>('map')
-const mark = drawMap(map, data, shops.filter(({ shut }) => !shut), storefronts.found, pumps.spots, keeper)
-const toggleMap = () => {
-  map.hidden = !map.hidden
+const map: TownMap = new TownMap(element('map'), data, shops.filter(({ shut }) => !shut), storefronts.found, pumps.spots, keeper, still, (open) => {
   if (game.driving) game.pedals.release()
-}
+  player.read(open)
+  if (open) rest()
+  else if (!held() && !game.stopped) grab()
+})
 addEventListener('keydown', ({ code, repeat }) => game.pedals.press(code, repeat))
 addEventListener('keyup', ({ code }) => game.pedals.lift(code))
-const pad = new Pad({ game, player, held, pause: hold, map: toggleMap })
+const pad = new Pad({ game, player, held, pause: hold, map })
 addEventListener('keydown', (event) => {
   if (game.stopped) return
-  if (event.code === 'KeyM' && !event.repeat) toggleMap()
+  if (event.code === 'KeyM' && !event.repeat) map.show(!map.open)
   if (event.code === 'KeyN' && !event.repeat) {
     night = !night
     setLight()
@@ -513,7 +514,7 @@ const tick = (now: number) => {
     }
     hud.update()
     storefronts.shrink(player.position.x, player.position.z)
-    if (!map.hidden) mark(player.position.x, player.position.z, player.yaw, game.loot.pieces, game.box, game.fleet)
+    if (map.open) map.draw({ x: player.position.x, z: player.position.z, yaw: player.yaw, loot: game.loot.pieces, box: game.box, trip: game.fleet })
   }
   camera.getWorldDirection(ahead)
   sounds.field(camera.position, ahead, open)
@@ -583,7 +584,7 @@ if (!eye && !drawn && (!bench || query.has('paint'))) {
   })
 }
 if (query.has('bench')) {
-  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, heavy, field, shops, mark } })
+  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, heavy, field, shops, map } })
   const context = renderer.getContext()
   const pixels = new Uint8Array(4)
   const draw = () => {

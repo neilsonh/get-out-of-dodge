@@ -160,6 +160,7 @@ export class Player {
   pain = 0
   shake = 0
   loose = false
+  private reading = false
   private asked = -Infinity
   private readonly sliding = new Slide()
   readonly gait = new Gait()
@@ -208,7 +209,8 @@ export class Player {
     document.addEventListener('pointerlockerror', () => this.refused())
     document.addEventListener('pointerlockchange', () => {
       this.asked = -Infinity
-      if (document.pointerLockElement) this.free(false)
+      if (this.reading) document.exitPointerLock()
+      else if (document.pointerLockElement) this.free(false)
     })
     document.documentElement.addEventListener('mouseleave', (event) => {
       if (this.cursor !== null) this.cursor = event.clientX < innerWidth / 2 ? 0 : innerWidth
@@ -239,7 +241,16 @@ export class Player {
     return this.sliding.turning
   }
 
-  free(loose: boolean) {
+  read(reading: boolean) {
+    this.reading = reading
+    if (!reading) return
+    this.free(false)
+    for (const code of this.keys) if (code.startsWith('Arrow')) this.keys.delete(code)
+    document.exitPointerLock()
+  }
+
+  free(wanted: boolean) {
+    const loose = wanted && !this.reading
     if (this.loose === loose) return
     this.loose = loose
     this.cursor = null
@@ -253,7 +264,7 @@ export class Player {
 
   lock(canvas: HTMLCanvasElement) {
     const now = performance.now()
-    if (document.pointerLockElement || now - this.asked < 500) return
+    if (this.reading || document.pointerLockElement || now - this.asked < 500) return
     this.asked = now
     Promise.resolve(canvas.requestPointerLock()).catch(() => this.refused())
   }
