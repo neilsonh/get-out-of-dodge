@@ -5,7 +5,7 @@ import { shifted, type Grip } from './grips'
 import { leather } from './leather'
 import type { Away } from './hold'
 import type { Model } from './guns'
-import { opened, type Page } from './page'
+import { posed, unpacked, type Page } from './page'
 import { turn } from './turns'
 import type { Person } from './person'
 
@@ -18,7 +18,7 @@ const RISEN = 0.7
 
 const fetched = async (name: string) => {
   const url = FILES[`./reach/${name}.bin`]
-  return url ? opened(await (await fetch(url)).arrayBuffer()) : null
+  return url ? unpacked(await (await fetch(url)).arrayBuffer()) : null
 }
 
 export const reachable = (gun: string) => `./reach/${gun}.bin` in FILES
@@ -169,7 +169,7 @@ export class Reach {
     shape.setIndex(base.index)
     shape.morphTargetsRelative = true
     const none = new Float32Array(base.getAttribute('position').count * 3)
-    const read = (kind: 'moved' | 'turned') => SLOTS.map((slot) => new THREE.BufferAttribute(slot === 'relaxed' ? scaled(page.part(`${side}${kind}`), page.head.units[kind]) : own?.head.slots[side].includes(slot) ? scaled(own.part(`${side}${slot}${kind}`), own.head.units[kind]) : none, 3))
+    const read = (kind: 'moved' | 'turned') => SLOTS.map((slot) => new THREE.BufferAttribute(slot === 'relaxed' ? scaled(page.part(`${side}${kind}`), page.head.units[kind]) : own?.head.slots[side].includes(slot) ? posed(page, own, side, slot, kind) : none, 3))
     shape.morphAttributes.position = read('moved')
     shape.morphAttributes.normal = read('turned')
     return shape

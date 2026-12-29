@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { GRIPS } from './arsenal/grips.ts'
 import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
 import { clasped, clutch, folded, grip, POISED } from './grips.ts'
-import { opened } from './page.ts'
+import { posed, unpacked } from './page.ts'
 
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
@@ -53,22 +53,23 @@ const loose = (gun: string) => ROUNDS[gun].flatMap(([from, to, wide, aside = 0])
   return Array.from({ length: rod.count / 3 }, (_, i) => new THREE.Triangle(...([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(rod, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])))
 })
 
-const page = (name: string) => {
+const page = async (name: string) => {
   const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./reach/${name}.bin`, import.meta.url))
-  return opened(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer)
+  return unpacked(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer)
 }
-const arms = page('arms')
+const arms = await page('arms')
+const pages = Object.fromEntries(await Promise.all(Object.keys(GRIPS).map(async (gun) => [gun, await page(gun)] as const)))
 
 function gloved(gun: string, side: Side, slot: string) {
   const held = grip(gun, slot)!
   const { head, part } = arms
-  const own = page(gun)
+  const own = pages[gun]
   const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore, long: 28 })
   limb.pose({ wrist: held.wrist, turn: held.turn, arm: held.arm, rows: folded(held, slot === 'R' ? POISED : 1), shares: {} }, new THREE.Vector3(0, -0.2, -0.3))
-  const [spots, moved, skin, weight] = [part(`${side}spots`), own.part(`${side}${slot}moved`), part(`${side}skin`), part(`${side}weight`)]
+  const [spots, moved, skin, weight] = [part(`${side}spots`), posed(arms, own, side, slot, 'moved'), part(`${side}skin`), part(`${side}weight`)]
   const digits = new Map<string, THREE.Vector3[]>()
   for (let i = 0; i < spots.length / 3; i++) {
-    const from = new THREE.Vector3(...[0, 1, 2].map((k) => spots[i * 3 + k] / head.units.spots + moved[i * 3 + k] / own.head.units.moved) as Spot)
+    const from = new THREE.Vector3(...[0, 1, 2].map((k) => spots[i * 3 + k] / head.units.spots + moved[i * 3 + k]) as Spot)
     const spot = new THREE.Vector3()
     for (let k = 0; k < 4; k++) spot.addScaledVector(from.clone().applyMatrix4(limb.bones[skin[i * 4 + k]]), weight[i * 4 + k] / 255)
     const name = /^Finger\d/.exec(head[side].names[skin[i * 4]])?.[0] ?? 'Hand'
@@ -89,7 +90,7 @@ const nearest = (spots: THREE.Vector3[], others: THREE.Vector3[]) => Math.sqrt(M
 
 for (const gun of Object.keys(GRIPS)) {
   test(`every gloved finger on the ${gun} touches it`, () => {
-    const { slots } = page(gun).head
+    const { slots } = pages[gun].head
     for (const side of ['L', 'R'] as const) for (const slot of slots[side]) {
       const faces = slot === 'round' ? loose(gun) : WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
       const digits = gloved(gun, side, slot)

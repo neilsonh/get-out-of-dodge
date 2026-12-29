@@ -90,6 +90,12 @@ def breeched(piece, palm, goals):
     return {**dropped(piece, palm, goals), 'along': [-0.42, 0.42, 0.8], 'across': [-0.25, 0.82, -0.5], 'arm': [-0.35, 0.62, 0.7]}
 
 
+def cradled(wide, bottom, z):
+    up = bottom + 38
+    return {**around([16, bottom - 14, z], along=[-0.72, -0.12, 0.68], across=[0.6, 0.3, 0.74]), 'digits': WIDE, 'arm': [-0.3, 0.67, 0.68], 'count': 32,
+            'goals': [(0, [wide + 1, up - 6, z + 22], 30), (1, [-wide - 1, up, z + 34], 25), (2, [-wide - 1, up + 4, z + 14], 20), (3, [-wide - 1, up, z - 6], 10)]}
+
+
 def lidded(middle, top, z=-50):
     return {**racking(top, z), 'palm': [middle, top + 22, z], 'arm': [-0.5, 0.6, 0.62], 'gripped': False}
 
@@ -181,12 +187,12 @@ GUNS = {
     'thompson': {
         'L': under(226, 34, thumb=(21, 50), far=(-21, 36)), 'R': behind(), 'off': [-20, 20, 60], 'trigger': [3, -3, 46],
         'mag': around([26, -98, 84]),
-        'extended': around([92, -97, 86], along=[-0.4, 0.05, 0.91], goals=[(0, [68, -76, 62], 30), (2, [58, -100, 136], 20)]),
+        'extended': around([93, -88, 92], along=[-0.2, 0.05, 0.98], digits=WIDE, count=32, goals=[(0, [66, -70, 64], 30), (1, [54, -78, 135], 25), (2, [56, -98, 135], 20), (3, [58, -117, 135], 15)]),
         'taped': around([49, -112, 86], **TWINNED),
         'pull': knob(-44, 61, 72),
     },
     'mp40': {
-        'L': under(204, 52, thumb=(20, 66), far=(-20, 52)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, -1, 44],
+        'L': under(226, 40, thumb=(16, 56), far=(-16, 44), count=32), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, -1, 44],
         'mag': around([28, -112, 128]),
         'extended': around([29, -135, 128]),
         'taped': around([53, -112, 128], **TWINNED),
@@ -256,12 +262,12 @@ GUNS = {
     },
     'luger': {
         'R': behind((-28, -28, -48), thumb=(18, 4, -2)), 'off': [-18, 24, 56], 'trigger': [3, 2, 38],
-        'L': propped((17, 16, 40)), 'mag': heeled(-110, -65), 'extended': around([72, -150, -72]), 'quick': heeled(-122, -65),
+        'L': {**propped((17, 14, 36)), 'palm': [46, -40, 0], 'along': [-0.7, -0.3, 0.65], 'count': 32}, 'mag': heeled(-110, -65), 'extended': around([72, -150, -72]), 'quick': heeled(-122, -65),
         'pull': racking(64, -30),
     },
     'p38': {
         'R': behind((-28, -26, -22), thumb=(18, 6, 14)), 'off': [-18, 30, 62], 'trigger': [3, 8, 42],
-        'L': propped((17, 16, 46)), 'mag': heeled(-70, -20), 'extended': around([26, -112, -36]), 'quick': heeled(-86, -22),
+        'L': {**propped((17, 16, 50)), 'palm': [44, -34, 14], 'along': [-0.75, -0.35, 0.55], 'goals': [(0, [17, 16, 50], 40), (2, [-34, -34, 4], 15)], 'count': 32}, 'mag': heeled(-70, -20), 'extended': around([26, -112, -36]), 'quick': heeled(-86, -22),
         'pull': racking(61),
     },
     'eagle': {
@@ -289,7 +295,7 @@ GUNS = {
     },
     'aa12': {
         'L': under(268, 29, thumb=(26, 44), far=(-26, 30)), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [3, -1, 43],
-        'mag': under(118, -100, thumb=(32, -84), far=(-31, -94)),
+        'mag': cradled(36, -128, 112),
         'pull': topped(100, 141),
     },
     'barrett': {
@@ -328,12 +334,12 @@ GUNS = {
     },
     'rpg7': {
         'L': around([30, -28, 146], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-19, 22, 56], 'trigger': [3, 0, 37],
-        'mag': {**around([42, 64, 442], along=[-0.3, 0.35, 0.89], across=[0, 0.93, -0.37]), 'arm': [-0.4, 0.45, 0.8]},
+        'mag': {**around([33, 40, 486], along=[-0.75, -0.3, 0.58], across=[0.5, 0.35, 0.79]), 'digits': WIDE, 'arm': [-0.4, 0.45, 0.8], 'count': 32, 'goals': [(0, [38, 100, 506], 30), (1, [-38, 70, 520], 25), (2, [-37, 64, 500], 20)]},
     },
 }
-GUNS['ppsh'] |= {'extended': {**around([47, -72, 110], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]}, 'quick': GUNS['ppsh']['mag']}
+GUNS['ppsh'] |= {'extended': cradled(27, -151, 102), 'quick': GUNS['ppsh']['mag']}
 GUNS['rpk'] |= {'extended': {**around([48, -102, 126], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]}, 'quick': GUNS['rpk']['mag']}
-GUNS['aa12'] |= {'extended': under(118, -134, thumb=(36, -118), far=(-35, -128)), 'quick': heeled(-172, 118)}
+GUNS['aa12'] |= {'extended': cradled(40, -162, 112), 'quick': heeled(-172, 118)}
 GUNS['barrett'] |= {'extended': GUNS['barrett']['mag'], 'quick': GUNS['barrett']['mag']}
 GUNS['p90'] |= {'extended': GUNS['p90']['mag'], 'quick': GUNS['p90']['mag']}
 GUNS['remington']['round'] = GUNS['kar98']['round']

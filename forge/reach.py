@@ -1,5 +1,6 @@
 import json
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,12 @@ SHOULDER = np.array([28.6, -5.7, -26.0])
 FORE = 26.5
 AROUND = 304
 UNITS = {'spots': 1000, 'normals': 32000, 'moved': 4000, 'turned': 16000, 'sleeve': 500, 'sleeveNormals': 32000, 'shade': 200}
+SLIGHT = {'moved': 100, 'turned': 128}
+
+
+def planed(rows):
+    halves = np.frombuffer(rows.reshape(-1, 3).T.astype('<i2').tobytes(), np.uint8)
+    return np.concatenate([halves[::2], halves[1::2]])
 
 
 def packed(path, header, arrays):
@@ -32,7 +39,8 @@ def packed(path, header, arrays):
     for name, rows in arrays.items():
         rows = np.ascontiguousarray(rows)
         spot += -spot % 4
-        header['parts'][name] = [rows.dtype.str[1:], spot, rows.size]
+        header['parts'][name] = ['p2' if rows.dtype == np.int16 else rows.dtype.str[1:], spot, rows.size]
+        rows = planed(rows) if rows.dtype == np.int16 else rows
         blobs.append((spot, rows.tobytes()))
         spot += rows.nbytes
     head = json.dumps(header, separators=(',', ':')).encode()
@@ -41,7 +49,7 @@ def packed(path, header, arrays):
     for at, blob in blobs:
         body[at:at + len(blob)] = blob
     path.parent.mkdir(exist_ok=True)
-    path.write_bytes(len(head).to_bytes(4, 'little') + head + bytes(body))
+    path.write_bytes(zlib.compress(len(head).to_bytes(4, 'little') + head + bytes(body), 9))
     print(path.name, path.stat().st_size, flush=True)
 
 
@@ -178,6 +186,11 @@ def limited(hand):
     return hand
 
 
+def eased(hands, rest):
+    relaxed = {'at': np.zeros(3), 'turn': np.eye(3), 'digits': np.array(RELAXED), 'arm': np.array([1.0, 0, 0])}
+    return {side: finished(hand, relaxed, rest, None) for side, hand in hands.items()}
+
+
 def main():
     torch.set_num_threads(5)
     rig = holds.rig()
@@ -185,17 +198,17 @@ def main():
     rest = slimmed(rig['rest'])
     known = json.loads(holds.MADE.read_text())
     guns = [name for name in sys.argv[1:] if name != 'arms']
+    loose = eased(hands, rest)
     if 'arms' in sys.argv[1:]:
         header, arrays = {'units': UNITS, 'slim': grasp.SLIM[0], 'thin': grasp.SLIM[1], 'relaxed': np.array(RELAXED).ravel().tolist()}, {}
         for side, hand in hands.items():
             header[side], own = handed(hand)
-            relaxed = {'at': np.zeros(3), 'turn': np.eye(3), 'digits': np.array(RELAXED), 'arm': np.array([1.0, 0, 0])}
-            moved, turned = finished(hand, relaxed, rest, None)
+            moved, turned = loose[side]
             arrays.update({**own, f'{side}moved': small(moved, UNITS['moved']), f'{side}turned': small(turned, UNITS['turned'])})
         header['sleeve'], own = sleeve(holds.unpacked(known['mp5']['L']))
         packed(OUT / 'arms.bin', header, {**arrays, **own})
     for gun in guns:
-        header, arrays = {'units': UNITS, 'slots': {}}, {}
+        header, arrays = {'units': SLIGHT, 'slots': {}}, {}
         sided = lambda slot: 'R' if slot == 'R' else holds.GUNS[gun][slot].get('side', 'L')
         for side, hand in hands.items():
             header['slots'][side] = [slot for slot in SLOTS[side] if slot in known[gun] and sided(slot) == side]
@@ -204,7 +217,7 @@ def main():
                 print(gun, side, slot, flush=True)
                 middle = pose['at'] * 1000 + pose['turn'] @ np.array([60.0, 10, 0])
                 moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None, loose=holds.GUNS[gun][slot].get('loose piece'), seated=holds.GUNS[gun][slot].get('seated')))
-                arrays.update({f'{side}{slot}moved': small(moved, UNITS['moved']), f'{side}{slot}turned': small(turned, UNITS['turned'])})
+                arrays.update({f'{side}{slot}moved': small(moved - loose[side][0], SLIGHT['moved']), f'{side}{slot}turned': small(turned - loose[side][1], SLIGHT['turned'])})
         packed(OUT / f'{gun}.bin', header, arrays)
 
 
