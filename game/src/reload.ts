@@ -1,3 +1,4 @@
+import { FLIP, FRESH } from './flip.ts'
 import { gated } from './gate.ts'
 import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
@@ -24,9 +25,10 @@ export interface Job {
   racks: 'L' | 'R' | null
   spent?: number
   live?: number
+  flip?: boolean
 }
 
-export function planned({ feed, time, count, empty, racks, spent = count, live = 0 }: Job): Plan {
+export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip }: Job): Plan {
   if (isOddFeed(feed)) return reloading(feed, time)
   if (feed === 'gate') return gated(time, count, spent, live)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
@@ -42,12 +44,14 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
   }
 
   if (feed === 'mag') {
-    left.push([time * 0.15, 'mag'], [time * 0.19, 'mag'], [time * 0.3, 'pulled'], [time * 0.47, 'pouch'], [time * 0.53, 'pouch'], [time * 0.7, 'pulled'], [time * 0.79, 'mag'], [time * 0.83, 'mag'])
-    beats.push([time * 0.19, 'out'], [time * 0.31, 'drop'], [time * 0.5, 'fresh'], [time * 0.785, 'in'])
-    if (empty && racks) plan.long = rack(time * 0.83)
+    const swap = flip ? FLIP : FRESH
+    left.push(...swap.left.map(([at, spot]): [number, Spot] => [time * at, spot]))
+    beats.push(...swap.beats.map(([at, beat]): [number, Beat] => [time * at, beat]))
+    if (empty && racks) plan.long = rack(time * swap.seated)
     else {
-      left.push([time, 'home'])
-      if (empty) beats.push([time * 0.93, 'close'])
+      plan.long = time * swap.end
+      left.push([plan.long, 'home'])
+      if (empty) beats.push([plan.long - time * 0.07, 'close'])
     }
   }
 

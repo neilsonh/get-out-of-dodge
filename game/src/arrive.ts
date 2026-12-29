@@ -16,6 +16,7 @@ export const KEYS = [
   ['E', 'Use'],
   ['G', 'Grenade'],
   ['T', 'Flashbang'],
+  ['B', 'Claymore'],
   ['Tab', 'Pack, hold'],
   ['F', 'Barricade'],
   ['H', 'Heal'],

@@ -2,7 +2,7 @@ import { FITTINGS, type Part } from './fittings.ts'
 import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
-import { fit, lay, PART, SOFTER, type Parts } from './parts.ts'
+import { fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -86,7 +86,7 @@ export const SHOTS: Record<Gun, Shot> = {
   barrett: { label: 'Barrett M82', price: 9000, rack: 'Snipers', voice: 'cannon', damage: 1500, reach: 280, wait: 0.6, pellets: 1, spread: 0.03, clip: 10, spare: 50, reload: 3.0, feed: 'mag', racks: 'R', auto: false, kick: 0.088, pierce: 5, scope: 9 },
   bar1918: { label: 'BAR M1918', price: 5500, rack: 'Machine guns', voice: 'rifle', damage: 225, reach: 130, wait: 0.12, pellets: 1, spread: 0.024, clip: 20, spare: 200, reload: 2.3, feed: 'mag', racks: 'L', auto: true, kick: 0.015 },
   rpk: { label: 'RPK', price: 6700, rack: 'Machine guns', voice: 'rifle', damage: 165, reach: 135, wait: 0.1, pellets: 1, spread: 0.02, clip: 75, spare: 375, reload: 3, feed: 'mag', racks: 'R', auto: true, kick: 0.009 },
-  mg42: { label: 'MG 42', price: 7500, rack: 'Machine guns', voice: 'rifle', damage: 150, reach: 120, wait: 0.05, pellets: 1, spread: 0.03, clip: 100, spare: 400, reload: 4.4, feed: 'belt', racks: 'R', auto: true, kick: 0.0095 },
+  mg42: { label: 'MG 42', price: 7500, rack: 'Machine guns', voice: 'rifle', damage: 150, reach: 120, wait: 0.05, pellets: 1, spread: 0.03, clip: 50, spare: 400, reload: 4.4, feed: 'belt', racks: 'R', auto: true, kick: 0.0095 },
   m60: { label: 'M60', price: 8200, rack: 'Machine guns', voice: 'rifle', damage: 210, reach: 130, wait: 0.109, pellets: 1, spread: 0.03, clip: 100, spare: 400, reload: 5.4, feed: 'belt', racks: 'R', auto: true, kick: 0.012 },
   m79: { label: 'M79 Thumper', price: 6500, rack: 'Launchers', voice: 'thump', damage: 900, reach: 0, wait: 0.3, pellets: 1, spread: 0.012, clip: 1, spare: 18, reload: 2.0, feed: 'break', racks: null, auto: false, kick: 0.06, launch: { speed: 46, drop: 9.8, reach: 6.5 } },
   bazooka: { label: 'M1A1 Bazooka', price: 8600, rack: 'Launchers', voice: 'rocket', damage: 1700, reach: 0, wait: 0.5, pellets: 1, spread: 0.012, clip: 1, spare: 8, reload: 3.3, feed: 'rear', racks: null, auto: false, kick: 0.05, launch: { speed: 62, drop: 3, reach: 9 } },
@@ -101,9 +101,9 @@ export const BLOWS: Record<Melee, { label: string; damage: number; reach: number
   ...HEAVY_BLOWS,
 }
 
-export type Thrown = 'frag' | 'flash' | 'strike' | 'nuke'
-export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', strike: 'Air strike', nuke: 'Nuke' }
-export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, strike: 2, nuke: 1 }
+export type Thrown = 'frag' | 'flash' | 'claymore' | 'strike' | 'nuke'
+export const THROWN: Record<Thrown, string> = { frag: 'Grenade', flash: 'Flashbang', claymore: 'Claymore', strike: 'Air strike', nuke: 'Nuke' }
+export const CARRY: Record<Thrown, number> = { frag: 4, flash: 4, claymore: 3, strike: 2, nuke: 1 }
 export const PUNCHED: Record<Gun, string> = {
   m1911: 'Judge Colt', p38: 'Cold Warrior', glock: 'Glockenspiel', luger: 'Toggle Boggle', colt: 'Snake Oil', beretta: 'Bella Donna', python: 'Pit Viper', eagle: 'Bald Eagle',
   sten: 'Plumber\'s Friend', mac10: 'Big Mac', uzi: 'Fuzzy Uzi', mp40: 'Paperhanger', thompson: 'Chicago Overcoat', mp5: 'Hush Money', ppsh: 'Baba Yaga', p90: 'Fish Tank',
@@ -155,6 +155,7 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
 export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].unit ? `${SHOTS[gun].spare} ${SHOTS[gun].unit}` : `${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
+const CLAYMORE: Good = { label: 'Claymore', price: 600, detail: 'Blast, 8 m ahead', thrown: 'claymore' }
 const STRIKE: Good = { label: 'Air strike', price: 4500, detail: 'Bombs a street', thrown: 'strike' }
 const NUKE: Good = { label: 'Nuke', price: 15000, detail: 'Every cop in town', thrown: 'nuke' }
 const TUNE: Good = { label: 'Pack-a-Punch', price: 5000, detail: 'Double damage, more ammo', tune: true }
@@ -173,8 +174,8 @@ const SOLD: Record<Trade, Good[]> = {
   guns: [{ label: 'Light trigger', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, { label: 'Speed loader', price: 3000, detail: PERKS.quick, perk: 'quick' }, TUNE],
   outdoors: [SHOES, BIG],
   mart: [LUMBER, PLAIN],
-  army: [FRAG, FLASH, STRIKE, NUKE, ARMOR],
-  surplus: [FRAG, FLASH, STRIKE, ARMOR],
+  army: [FRAG, FLASH, CLAYMORE, STRIKE, NUKE, ARMOR],
+  surplus: [FRAG, FLASH, CLAYMORE, STRIKE, ARMOR],
   gas: [JERRY],
   used: [BAT, { ...LUMBER, label: 'Old door' }],
   sport: [SHOES, BIG],
@@ -762,7 +763,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
     const menu = menuOf(shop.trade, shop.what, shop.name)
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
@@ -790,6 +791,7 @@ export const TANK = 200
 export const CAN = 25
 export const MILE = 10
 export const REFILL = 1200
+const MINED = 0.4
 const RESALE = 0.25
 
 export class Pockets {
@@ -798,11 +800,12 @@ export class Pockets {
   guns: Gun[] = []
   held: Gun | null = null
   melee: Melee = 'knife'
-  thrown: Record<Thrown, number> = { frag: 0, flash: 0, strike: 0, nuke: 0 }
+  thrown: Record<Thrown, number> = { frag: 0, flash: 0, claymore: 0, strike: 0, nuke: 0 }
   loaded = zero()
   spare = zero()
   tuned = new Set<Gun>()
   parts: Parts = {}
+  turned = new Set<Gun>()
   perks = new Set<Perk>()
   revive = false
   boards = 1
@@ -826,7 +829,7 @@ export class Pockets {
 
   clip(gun: Gun) {
     const { clip, feed } = SHOTS[gun]
-    return this.tuned.has(gun) && feed === 'mag' ? Math.ceil(clip * 1.5) : clip
+    return held(gun, this.parts[gun] ?? [], clip, this.tuned.has(gun) && feed === 'mag')
   }
 
   full(gun: Gun) {
@@ -836,6 +839,14 @@ export class Pockets {
 
   force(gun: Gun) {
     return SHOTS[gun].damage * (this.tuned.has(gun) ? 2 : 1) * (this.fitted(gun, 'suppressor') ? SOFTER : 1)
+  }
+
+  slow(gun: Gun) {
+    return SHOTS[gun].reload * wait(this.parts[gun] ?? [])
+  }
+
+  flips(gun: Gun) {
+    return this.fitted(gun, 'taped') && !this.turned.has(gun)
   }
 
   fitted(gun: Gun, part: Part) {
@@ -865,6 +876,7 @@ export class Pockets {
   }
 
   private fill(gun: Gun) {
+    this.turned.delete(gun)
     this.loaded[gun] = this.clip(gun)
     this.spare[gun] = this.full(gun)
   }
@@ -971,7 +983,7 @@ export class Pockets {
     const { price, blocked } = this.offer(good)
     if (blocked) return false
     this.money -= price
-    if (good.part && good.on) this.parts[good.on] = fit(this.parts[good.on] ?? [], good.part)
+    if (good.part && good.on) this.mount(good.on, good.part)
     if (good.gun && this.guns.includes(good.gun)) this.spare[good.gun] = this.full(good.gun)
     else if (good.gun) this.take(good.gun)
     if (good.thrown) this.thrown[good.thrown]++
@@ -1004,7 +1016,17 @@ export class Pockets {
     return this.prize(luck)
   }
 
+  private mount(gun: Gun, part: Part) {
+    this.parts[gun] = fit(this.parts[gun] ?? [], part)
+    this.turned.delete(gun)
+    const over = Math.max(0, this.loaded[gun] - this.clip(gun))
+    this.loaded[gun] -= over
+    this.spare[gun] += over
+  }
+
   reload(gun: Gun, most = Infinity) {
+    if (this.flips(gun)) this.turned.add(gun)
+    else this.turned.delete(gun)
     const moved = Math.min(most, this.clip(gun) - this.loaded[gun], this.spare[gun])
     this.loaded[gun] += moved
     this.spare[gun] -= moved

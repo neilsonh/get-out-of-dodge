@@ -58,8 +58,8 @@ test('every model file is small and has the parts and spots a gun needs', () => 
       assert.ok(names.includes('body'), file)
       continue
     }
-    if ((PIECES as readonly string[]).includes(file.replace('.glb', ''))) {
-      assert.ok(names.includes('body') && size < 1.2e6, file)
+    if (file === 'claymore.glb' || (PIECES as readonly string[]).includes(file.replace('.glb', ''))) {
+      assert.ok((names.includes('body') || names.includes('mag')) && size < 1.2e6, file)
       continue
     }
     const style = nodes.find(({ name }) => name === 'gun')?.extras?.style

@@ -10,6 +10,8 @@ SIZE = 480, 160
 EDGE = 8
 TURN, DROP = math.radians(13), math.radians(9)
 LAID = {'bow': math.radians(-90)}
+LEANT = math.radians(14)
+FACED = {'sten-long': math.radians(72), 'claymore': math.radians(58)}
 COPIES = {'glass': {'ring': (-32, 38)}}
 LAMPS = [((-0.55, 0.35, 0.95), 0.75, 6.2), ((-0.9, -0.75, 0.15), 0.35, 1.9), ((0.35, 0.2, 1), 0.35, 4.6), ((-0.5, 0.9, -0.35), 0.4, 1.0)]
 
@@ -46,6 +48,12 @@ def world(scene):
     links.new(light.outputs[0], end.inputs[0])
 
 
+def leaning(spots):
+    flat = spots[:, :2] - spots[:, :2].mean(axis=0)
+    size, ways = np.linalg.eigh(flat.T @ flat)
+    return 0 if size[1] < size[0] * 2.5 else math.atan2(ways[1, 1], ways[0, 1]) % math.pi - LEANT - math.pi
+
+
 def shoot(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(path))
@@ -60,7 +68,10 @@ def shoot(path):
     world(scene)
     bpy.context.view_layer.update()
     items = [item for item in scene.objects if item.type == 'MESH']
-    turn = Matrix.Rotation(-math.pi / 2 + TURN, 3, 'Z') @ Matrix.Rotation(math.pi / 2 - DROP, 3, 'X') @ Matrix.Rotation(LAID.get(path.stem, 0), 3, 'Z')
+    held = path.stem.endswith(('-long', '-taped')) and path.stem not in FACED
+    turn = Matrix.Rotation(-math.pi / 2 + TURN + FACED.get(path.stem, 0), 3, 'Z') @ Matrix.Rotation(math.pi / 2 - DROP, 3, 'X') @ Matrix.Rotation(LAID.get(path.stem, 0), 3, 'Z')
+    if held:
+        turn = turn @ Matrix.Rotation(leaning(np.array([turn.transposed() @ (item.matrix_world @ vert.co) for item in items for vert in item.data.vertices])), 3, 'Z')
     spots = np.array([turn.transposed() @ (item.matrix_world @ vert.co) for item in items for vert in item.data.vertices])
     low, high = spots.min(axis=0), spots.max(axis=0)
     wide, tall = SIZE

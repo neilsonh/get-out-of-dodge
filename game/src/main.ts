@@ -21,7 +21,8 @@ import { Look } from './look'
 import { Player, Walls } from './player'
 import { addCars, carBody, DESIGNED, PAINTS } from './cars'
 import { stock } from './garage/forge'
-import { addLamps, parkingSpots, RoadIndex } from './streets'
+import { addLamps, parkingSpots, RoadIndex, STREETS } from './streets'
+import { tread } from './tread'
 import { coats } from './coats'
 import { matchPlaces, Signs } from './signs'
 import { loadMaterials, setPaint } from './materials'
@@ -41,6 +42,7 @@ import { listen, sounds } from './sound'
 import { addRim } from './rim'
 import { GUNS, shelve, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
+import { CLAYMORE } from './claymores'
 import { isPiece } from './gunsmith'
 import { Showcase } from './showcase'
 import { shipping } from './ship'
@@ -207,6 +209,8 @@ player.body.rotation.y = player.yaw + Math.PI
 await loaded(0.61)
 performance.mark('shops')
 const under = surfaces({ size: data.size, side: cover?.image.width ?? 0, pixels: cover && pixelsOf(cover.image), paved: laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => false, lawn: pavement([laid?.lawns], data.size), road: (x, z) => roads.covers(x, z, 0) })
+const walked = new RoadIndex(laid ? [] : data.roads.filter(({ kind }) => STREETS.has(kind)))
+const top = tread({ raised: laid ? ground.raised : null, road: (x, z, margin) => roads.covers(x, z, margin), path: laid ? pavement([laid.paths, laid.corners, laid.trails], data.size) : () => false, street: (x, z, margin) => walked.covers(x, z, margin) })
 const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
@@ -225,8 +229,8 @@ if (eye) {
   player.position.set(x, ground.at(x, z), z)
 }
 
-await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name))
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under })
+await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name) || name === CLAYMORE)
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
