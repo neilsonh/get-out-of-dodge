@@ -30,7 +30,7 @@ const VAULT = { pace: 4.5, high: 1.05, after: 1.2 }
 const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
-const [LED, LEADS, BRACED] = [9, 1.4, 1.6]
+const [LED, LEADS, BRACED, WARY] = [9, 1.4, 1.6, 0.35]
 const HURRY = { pace: 6.5, from: 16, spread: 20 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
@@ -760,7 +760,7 @@ export class Cop {
         if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls, delta) : this.swerve(goal, direct, away, field)
         if (!goal && direct) this.turn(facing, delta)
       }
-      if (order?.hold) {
+      if (order?.hold && !this.sees) {
         goal = null
         this.turn(facing, delta)
       }
@@ -771,7 +771,7 @@ export class Cop {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
           if (this.wait <= 0) this.swing(board)
         } else {
-          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (this.flinch > 0 ? FLINCH.pace : 1)
+          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
           this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
           walking = true
         }

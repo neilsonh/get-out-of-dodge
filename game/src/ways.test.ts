@@ -56,7 +56,7 @@ test('cops only turn from the middle rounds on, towards the emptier way, and not
   assert.equal(choose([40, 280], [3, 0], 0, MIDDLE), 0)
 })
 
-const trooper = (x: number, z: number, plated = false): Trooper => ({ standing: true, post: null, plated, sees: false, order: null, position: { x, z } })
+const trooper = (x: number, z: number, plated = false): Trooper => ({ standing: true, post: null, plated, order: null, position: { x, z } })
 const settle = (tactics: Tactics, cops: Trooper[], barriers: Point[] = [], level = MIDDLE) => {
   for (let i = 0; i < 330; i++) tactics.update(1 / 60, level, [0, 18], [0, 18], cops, barriers)
 }

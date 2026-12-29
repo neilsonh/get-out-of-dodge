@@ -29,7 +29,6 @@ export interface Trooper {
   standing: boolean
   post: Point | null
   plated: boolean
-  sees: boolean
   order: Order | null
   position: { x: number; z: number }
 }
@@ -141,7 +140,7 @@ export class Tactics {
       if (order.stale > STALE) order.turned = order.lead = false
       order.hold = false
       if (order.lead) continue
-      if (this.surge > 0 || cop.sees || !wary.has(order.way) || order.held > PATIENCE || Math.hypot(cop.position.x - player[0], cop.position.z - player[1]) < CLOSE) continue
+      if (this.surge > 0 || !wary.has(order.way) || order.held > PATIENCE || Math.hypot(cop.position.x - player[0], cop.position.z - player[1]) < CLOSE) continue
       const ahead = leaders.filter((leader) => leader.order!.way === order.way).map(left).sort((a, b) => a - b)[0]
       const gap = ahead - way
       order.hold = gap > -BEHIND && gap < TRAILING && ahead > 2
