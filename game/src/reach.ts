@@ -115,10 +115,11 @@ export interface Reaching {
   squeeze: number
   busy: number
   camera: THREE.Camera
-  slip: number
+  slip?: Partial<Record<Side, THREE.Vector3>>
 }
 
-const slid = (held: Grip, slip: number): Grip => ({ ...held, wrist: held.wrist.clone().setZ(held.wrist.z + slip) })
+const slid = (held: Grip, slip?: THREE.Vector3): Grip => (slip ? { ...held, wrist: held.wrist.clone().add(slip) } : held)
+const framed = (at: THREE.Vector3, turn: THREE.Quaternion) => new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1))
 
 export class Reach {
   readonly group = new THREE.Group()
@@ -204,6 +205,13 @@ export class Reach {
     return palmed(side, wrist, turn).applyMatrix4(this.group.matrix)
   }
 
+  holding(side: Side, { wrist, turn }: Grip) {
+    const stance = this.arms![side].stance!
+    const [at, spin] = [new THREE.Vector3(), new THREE.Quaternion()]
+    framed(stance.wrist, stance.turn).multiply(framed(wrist, turn).invert()).decompose(at, spin, new THREE.Vector3())
+    return { at, turn: spin }
+  }
+
   pose(gun: string, { model, away, squeeze, busy, camera, slip }: Reaching) {
     const { group } = this
     if (this.gun !== gun) {
@@ -226,7 +234,7 @@ export class Reach {
       const arm = this.arms![side]
       const out = side === 'L' ? 1 : -1
       const shoulder = new THREE.Vector3(-out * SHOULDER.x, SHOULDER.y, -SHOULDER.z).applyMatrix4(view)
-      const stance = this.stand(side, side === 'L' && slip ? slid(model.holds.L.grip!, slip) : model.holds[side].grip!, away[side], into, raised(side).transformDirection(view), squeeze, busy)
+      const stance = this.stand(side, slid(model.holds[side].grip!, slip?.[side]), away[side], into, raised(side).transformDirection(view), squeeze, busy)
       arm.stance = stance
       arm.limb.pose(stance, shoulder)
       arm.limb.bones.forEach((bone, i) => arm.hand.skeleton.bones[i].matrixWorld.copy(bone))

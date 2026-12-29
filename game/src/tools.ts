@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import type { Hold } from './fingers'
-import { eased } from './hold'
-import type { Stop, Way } from './motions'
-import { gripped, type Named, type Part, type Prop } from './mounts'
+import { clasped, grip, type Grip } from './grips'
+import { eased, type Away } from './hold'
+import type { Stop, Tool, Way } from './motions'
+import type { Part, Prop } from './mounts'
 import type { Person } from './person'
+import type { Reach as Arms, Reaching } from './reach'
 
 const [PALM, REACH, WRIST, BOW, CATCH, LET] = [0.08, 0.97, 0.75, 0.05, 0.25, 3.2]
 const LOOSE = 0.5
@@ -12,21 +14,21 @@ type Side = 'L' | 'R'
 
 interface Place {
   thing: Part
-  grip: Named
+  slot: string
   by?: Way
   turn?: number
   loose?: boolean
 }
 
 const PLACES: Partial<Record<Stop, Place>> = {
-  tool: { thing: 'tool', grip: 'toolGrip' },
-  bolt: { thing: 'load', grip: 'boltGrip' },
-  over: { thing: 'load', grip: 'boltGrip', by: [-0.02, 0.09, -0.05], loose: true },
-  cord: { thing: 'cord', grip: 'cordGrip' },
-  pour: { thing: 'round', grip: 'canGrip' },
-  mouth: { thing: 'round', grip: 'canGrip', by: [-0.05, 0.09, -0.03], turn: 0.55, loose: true },
-  strip: { thing: 'load', grip: 'stripGrip' },
-  slid: { thing: 'load', grip: 'stripGrip', by: [0.02, -0.12, -0.09], loose: true },
+  tool: { thing: 'tool', slot: 'pull' },
+  bolt: { thing: 'load', slot: 'round' },
+  over: { thing: 'load', slot: 'round', by: [-0.02, 0.09, -0.05], loose: true },
+  cord: { thing: 'cord', slot: 'pull' },
+  pour: { thing: 'round', slot: 'mag' },
+  mouth: { thing: 'round', slot: 'mag', by: [-0.05, 0.09, -0.03], turn: 0.55, loose: true },
+  strip: { thing: 'load', slot: 'mag' },
+  slid: { thing: 'load', slot: 'mag', by: [0.02, -0.12, -0.09], loose: true },
 }
 
 export interface Reach {
@@ -50,8 +52,16 @@ interface Goal {
   turn: THREE.Quaternion
 }
 
-const holds = new WeakMap<THREE.Object3D, Hold>()
-const held = (node: THREE.Object3D, side: Side) => holds.get(node) ?? holds.set(node, gripped(node, side)).get(node)!
+type Gripped = Hold & { grip: Grip }
+
+const holds = new Map<string, Gripped>()
+
+function held(kind: Tool, slot: string, side: Side) {
+  const key = `${kind} ${slot}`
+  if (!holds.has(key)) holds.set(key, clasped(grip(kind, slot)!, side) as Gripped)
+  return holds.get(key)!
+}
+
 const smooth = (share: number) => share * share * (3 - 2 * share)
 const within = (share: number) => Math.max(0, Math.min(1, share))
 
@@ -78,7 +88,7 @@ export function carried({ from, to, share }: Reach) {
 
 export const thingOf = ({ from, to }: Reach) => (from === 'home' || to === 'home' ? null : (PLACES[from] ?? PLACES[to])?.thing ?? null)
 
-export function handle(person: Person, { body, spot, part }: Prop, { at, blade, edge, chest, steady, hands, pouch }: Handling) {
+function set(kind: Tool, { body, part }: Prop, { at, blade, edge, chest, hands, pouch }: Handling) {
   const front = blade.clone().normalize()
   const up = edge.clone().addScaledVector(front, -edge.dot(front)).normalize()
   body.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(front), up, front))
@@ -89,17 +99,17 @@ export function handle(person: Person, { body, spot, part }: Prop, { at, blade, 
     if (node) rests.set(thing, { at: node.position.clone(), turn: node.quaternion.clone() })
   }
   const stop = (side: Side, name: Stop, other: Stop): Goal => {
-    if (name === 'home') return goal(held(spot(side === 'L' ? 'leftGrip' : 'rightGrip'), side), body.matrixWorld)
+    if (name === 'home') return goal(held(kind, side, side), body.matrixWorld)
     if (name === 'pouch') {
       const out = side === 'L' ? 1 : -1
       const lead = chest.ahead.clone().multiplyScalar(0.6).addScaledVector(chest.left, out * -0.25).setY(-0.75).normalize()
       const next = PLACES[other] ? stop(side, other, name).turn : facing(lead, chest.left.clone().multiplyScalar(-out).addScaledVector(chest.ahead, 0.4))
       return { at: pouch[side].clone(), turn: facing(lead, chest.left.clone().multiplyScalar(-out).addScaledVector(chest.ahead, 0.4)).slerp(next, 0.5) }
     }
-    const { thing, grip, by = [0, 0, 0], turn = 0 } = PLACES[name]!
+    const { thing, slot, by = [0, 0, 0], turn = 0 } = PLACES[name]!
     const rest = rests.get(thing)!
     const frame = new THREE.Matrix4().compose(rest.at.clone().add(new THREE.Vector3(...by)), rest.turn.clone().slerp(new THREE.Quaternion(), turn), new THREE.Vector3(1, 1, 1))
-    return goal(held(spot(grip), side), frame.premultiply(body.matrixWorld))
+    return goal(held(kind, slot, side), frame.premultiply(body.matrixWorld))
   }
   const target = (side: Side): Goal => {
     const { from, to, share } = hands[side]
@@ -109,6 +119,50 @@ export function handle(person: Person, { body, spot, part }: Prop, { at, blade, 
     return { at: a.at.lerp(b.at, share).addScaledVector(chest.left, side === 'L' ? swing : -swing), turn: a.turn.slerp(b.turn, share) }
   }
   body.updateMatrixWorld(true)
+  return { rests, stop, target }
+}
+
+const placing = ({ from, to, share }: Reach) => (PLACES[from] && (share < 0.5 || to === 'pouch' || !PLACES[to]) ? PLACES[from]! : PLACES[to] ?? PLACES[from])
+
+function leaving({ from, to, share }: Reach) {
+  const gone = from === 'home' ? 1 - share : share
+  return Math.max(0, 1 - gone * LET)
+}
+
+export function reached(arms: Arms, kind: Tool, prop: Prop, handling: Handling, { away, ...rest }: Pick<Reaching, 'model' | 'away' | 'squeeze' | 'busy' | 'camera'>) {
+  const { rests, stop, target } = set(kind, prop, handling)
+  const going = (side: Side): Away | null => {
+    const reach = handling.hands[side]
+    const { from, to, share } = reach
+    if (from === 'home' && to === 'home') return null
+    const homing = from === 'home' || to === 'home'
+    const { at, turn } = from === 'home' ? stop(side, to, from) : to === 'home' ? stop(side, from, to) : target(side)
+    const place = placing(reach)
+    const own = place && held(kind, place.slot, side).grip
+    return {
+      at, along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn),
+      share: from === 'home' ? share : to === 'home' ? 1 - share : 1,
+      fist: own ? { from: own, to: own, share: 0, tight: homing ? leaving(reach) : closing(reach) } : null,
+    }
+  }
+  arms.pose(kind, { ...rest, away: { L: away.L ?? going('L'), R: away.R ?? going('R') } })
+  for (const side of ['L', 'R'] as const) {
+    const reach = handling.hands[side]
+    const thing = thingOf(reach)
+    const share = thing ? carried(reach) : 0
+    if (!thing || !share) continue
+    const [node, from] = [prop.part(thing)!, rests.get(thing)!]
+    const { at, turn } = arms.holding(side, held(kind, placing(reach)!.slot, side).grip)
+    node.position.copy(from.at).lerp(at, share)
+    node.quaternion.copy(from.turn).slerp(turn, share)
+    node.updateMatrixWorld(true)
+  }
+}
+
+export function handle(person: Person, kind: Tool, prop: Prop, handling: Handling) {
+  const { body, part } = prop
+  const { chest, steady, hands } = handling
+  const { rests, target } = set(kind, prop, handling)
   if (steady) person.nudge(chest.ahead.clone().multiplyScalar(-0.06).setY(-0.12))
   const sides = ['R', 'L'] as const
   for (let i = 0; i < 4; i++) for (const side of sides) {
@@ -137,13 +191,13 @@ export function handle(person: Person, { body, spot, part }: Prop, { at, blade, 
     person.grasp(side, palm.clone().addScaledVector(lead, -PALM), elbow)
     const flat = across.clone().addScaledVector(lead, -across.dot(lead)).normalize()
     person.orient(side, lead, flat)
-    const place = PLACES[reach.from] && (reach.share < 0.5 || reach.to === 'pouch' || !PLACES[reach.to]) ? PLACES[reach.from]! : PLACES[reach.to] ?? PLACES[reach.from]
+    const place = placing(reach)
     const near = reach.share < 0.5 ? reach.from : reach.to
     const thing = thingOf(reach)
     const share = thing ? carried(reach) : 0
     if (thing && share) {
       const node = part(thing)!
-      const grip = held(spot(place!.grip), side)
+      const grip = held(kind, place!.slot, side)
       const own = facing(grip.along, grip.across)
       const hand = facing(lead, flat)
       const spin = hand.multiply(own.invert())
@@ -156,8 +210,8 @@ export function handle(person: Person, { body, spot, part }: Prop, { at, blade, 
     const closed = closing(reach)
     const taking = place && (thing || near !== 'home')
     if (closed > 0 && (taking || near === 'home')) {
-      if (taking) person.wrap(side, part(place.thing)!, held(spot(place.grip), side), closed === 1)
-      else person.wrap(side, body, held(spot(side === 'L' ? 'leftGrip' : 'rightGrip'), side), closed === 1)
+      if (taking) person.wrap(side, part(place.thing)!, held(kind, place.slot, side), closed === 1)
+      else person.wrap(side, body, held(kind, side, side), closed === 1)
       if (closed < 1) person.open(side, 1 - closed, LOOSE)
     } else person.curl(side, LOOSE)
   }

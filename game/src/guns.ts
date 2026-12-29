@@ -12,7 +12,7 @@ import { isOdd, type Odd } from './oddments'
 import { fused } from './batches'
 import { finish } from './lazily'
 import { send, shapes, ship } from './ship'
-import { furnished, gripped, prop } from './mounts'
+import { furnished, prop } from './mounts'
 import { loosened, clasped, drawn, grip, riding, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
@@ -132,7 +132,7 @@ const models = new Map<Gun, Model>()
 function modelOdd(gun: Odd, made = prop(gun)): Model {
   const { body, spot } = made
   const model: Model = {
-    body, holds: { R: gripped(spot('rightGrip'), 'R'), L: gripped(spot('leftGrip'), 'L') }, clasp: null, fore: spot('leftGrip').position.clone(), muzzle: spot('muzzle').position.clone(), port: new THREE.Vector3(),
+    body, holds: { R: clasped(grip(gun, 'R')!, 'R'), L: clasped(grip(gun, 'L')!, 'L') }, clasp: null, fore: grip(gun, 'L')!.wrist.clone(), muzzle: spot('muzzle').position.clone(), port: new THREE.Vector3(),
     long: gun !== 'nailgun', sight: spot('sights').position.y, butt: 0.1, tilt: 0, eye: 0, upright: false, style: 'tube', action: null, bolt: null, drum: null, trigger: null, hammer: null, mag: null, lid: null, round: null, strip: null,
     poses: {}, stroke: 0, rig: rigged(gun, made),
   }

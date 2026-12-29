@@ -26,7 +26,7 @@ import { between, level, raised, Reload, STRIP, type Beat, type Spot } from './r
 import { MysteryBox } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
-import { draw as archery, pluck as plucked } from './archer'
+import { draw as archery, pluck as plucked, strung } from './archer'
 import { Darts, type Dart } from './darts'
 import { heft } from './burden'
 import { Spring } from './feel'
@@ -40,7 +40,7 @@ import { BLOW, FLIGHT, HEAVY, IDLING, isHeavy, isOdd, looses, NOISE, power, pull
 import { line, Raids } from './raid'
 import { casting } from './arsenal/forge'
 import { knee } from './toggle'
-import { handle, thingOf } from './tools'
+import { handle, reached, thingOf } from './tools'
 import { Claymores } from './claymores'
 import { BURST, faces, PLANT } from './mines'
 import { Tactics } from './tactics'
@@ -2297,11 +2297,23 @@ export class Game {
     for (const name of ['tool', 'round'] as const) model.part(name)?.traverse((piece) => (piece.visible = things.includes(name)))
     const load = model.part('load')
     if (load) load.visible = things.includes('load') || (held === 'nailgun' ? hands.L.from !== 'pouch' || hands.L.to !== 'pouch' : pockets.loaded[held] > 0)
-    handle(person, model, { at, blade, edge, chest: person.chest(), steady: eyes > 0.5, hands, pouch: { L: pouch('L'), R: pouch('R') } })
-    if (this.throwing > 0) this.fling(person, 'L', ahead, left)
-    person.settle(SETTLE * 1.6 * this.lapse)
-    this.pass(person, held, ahead, left, model.body)
+    const handling = { at, blade, edge, chest: person.chest(), steady: eyes > 0.5, hands, pouch: { L: pouch('L'), R: pouch('R') } }
+    const reaching = eyes > NEAR && this.arms.has(held, this.guns[held])
+    if (reaching) {
+      const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : null, R: null }
+      reached(this.arms, held, model, handling, { model: this.guns[held], away, squeeze: this.squeezed(person, this.firing || since < 0.12, READY * player.zoom), busy: smooth(Math.min(1, 8 * share, 8 * (1 - share))), camera })
+    } else {
+      handle(person, held, model, handling)
+      if (this.throwing > 0) this.fling(person, 'L', ahead, left)
+      person.settle(SETTLE * 1.6 * this.lapse)
+      this.pass(person, held, ahead, left, model.body)
+    }
     this.clutch(person)
+  }
+
+  private squeezed(person: Person, pulled: boolean | number, rest: number) {
+    person.squeeze += (Math.max(Number(pulled), rest) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
+    return person.squeeze
   }
 
   private get pulled() {
@@ -2350,11 +2362,22 @@ export class Game {
     this.viewed = view
     const [ax, lx, ux, off] = this.stringing.to(start ?? (empty ? 'loose' : 'string'), [flat.dot(ahead), flat.dot(left), flat.y, gone], this.lapse)
     const hand = off < 0.001 ? string : ahead.clone().multiplyScalar(ax).addScaledVector(left, lx).addScaledVector(up, ux).add(from)
-    plucked(person, model, hand, Math.max(0, Math.min(1, off)))
-    if (this.throwing > 0) this.fling(person, 'R', ahead, left)
     const carrying = loading?.carrying === 'round'
     load.visible = !empty || carrying
     load.rotation.set(0, 0, 0)
+    if (view && this.arms.has('bow', model)) {
+      stood(model.body, at, toward, cant)
+      const away = { L: null, R: this.throwing > 0 ? this.lob(person, ahead, left, 'R') : null }
+      const carried = strung(this.arms, { model, away, squeeze: 0, camera }, hand, Math.max(0, Math.min(1, off)), carrying)
+      if (carrying) {
+        load.position.copy(carried.at)
+        load.quaternion.copy(carried.turn)
+      }
+      this.clutch(person)
+      return
+    }
+    plucked(person, model, hand, Math.max(0, Math.min(1, off)))
+    if (this.throwing > 0) this.fling(person, 'R', ahead, left)
     if (carrying) {
       load.position.copy(model.body.worldToLocal(person.palm('R')))
       load.rotation.set(-0.9 * off, 0.35 * off, 0)
@@ -2874,7 +2897,7 @@ export class Game {
     toward.addScaledVector(over, swayed.pitch * eyes).addScaledVector(right, swayed.yaw * eyes).normalize()
     model.body.updateMatrixWorld(true)
     const pulled = Number(this.firing || this.since < 0.28) * (1 - busy)
-    person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
+    this.squeezed(person, pulled, READY * player.zoom * (1 - busy))
     person.lapse = this.lapse
     const roll = (this.loading?.job.feed === 'gate' ? GATED : model.tips ? TOPPED.roll : flat ? 0.12 : -0.35 + shown * 0.85) * busy * (1 - cocking) + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * (0.25 + (RUN.roll - 0.25) * eyes) + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55 + swayed.roll * eyes
     const reaching = eyes > NEAR && this.arms.has(held, model)
@@ -2883,7 +2906,7 @@ export class Game {
     if (!reaching || this.throwing > 0) hold(person, model, { at, toward, roll, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     if (reaching) {
       stood(model.body, at, toward, roll)
-      this.arms.pose(held, { model, away, squeeze: person.squeeze, busy, camera, slip: style === 'pump' ? -travel * 0.065 : 0 })
+      this.arms.pose(held, { model, away, squeeze: person.squeeze, busy, camera, slip: { L: style === 'pump' ? new THREE.Vector3(0, 0, -travel * 0.065) : undefined } })
     } else person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     if (!reaching) this.pass(person, held, ahead, left, model.body)

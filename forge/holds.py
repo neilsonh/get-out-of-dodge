@@ -25,6 +25,7 @@ KEYS = {
 }
 CLOSED = [[0, 0, 0], [0.2, 0, 0], [0.2, 0, 0]] + [[0.7, 0, 0], [0.8, 0, 0], [0.4, 0, 0]] * 4
 OPEN = [[0, 0, 0], [0.1, 0, 0], [0.1, 0, 0]] + [[0.12, 0, 0], [0.18, 0, 0], [0.1, 0, 0]] * 4
+WIDE = CLOSED[:3] + [[0.3, 0, 0], [0.45, 0, 0], [0.25, 0, 0]] * 4
 POINTED = CLOSED[:3] + [[0.1, 0, 0], [0, 0, 0], [0, 0, 0]] + CLOSED[6:]
 
 
@@ -336,6 +337,27 @@ GUNS['aa12'] |= {'extended': under(118, -134, thumb=(36, -118), far=(-35, -128))
 GUNS['barrett'] |= {'extended': GUNS['barrett']['mag'], 'quick': GUNS['barrett']['mag']}
 GUNS['p90'] |= {'extended': GUNS['p90']['mag'], 'quick': GUNS['p90']['mag']}
 GUNS['remington']['round'] = GUNS['kar98']['round']
+GUNS |= {
+    'bow': {
+        'L': {**around([28, -8, -14], along=[0.4, -0.12, 0.9], across=[0, 1, 0.1]), 'arm': [0.1, -0.05, 0.99], 'pads': {'web': 1.0, 'ball': 0.6}},
+        'R': {**hooked([-26, -10, -62], [0.3, 0, 0.95], [0.05, 1, 0], [(1, [5, 10, -5], 40), (2, [5, -11, -5], 40), (3, [5, -29, -5], 40)], arm=(0.1, 0.05, 0.99)), 'loose piece': 'string', 'fingers': {4: (0, 0, 0)}},
+    },
+    'crossbow': {
+        'L': under(196, 32, thumb=(22, 34), far=(-22, 26)), 'R': stocked((-26, -8, -92), (15, 24, -62)), 'off': [-20, -2, 22], 'trigger': [3, -26, 4],
+        'pull': {**around([-32, 222, -8], along=[0.3, 0, 0.95]), 'side': 'R', 'loose piece': 'tool', 'arm': [-0.1, 0.35, 0.93]},
+        'round': {**around([-44, 50, -32], along=[0.72, -0.42, 0.55], across=[-0.5, 0.1, -0.86]), 'kind': 'pinch', 'side': 'R', 'loose piece': 'load', 'seated': True, 'arm': [0.35, 0.5, 0.79], 'goals': [(0, [-7, 4, -36], 40), (1, [7, 4, -12], 40)], 'fingers': {2: (0, 0, 0), 3: (0, 0, 0), 4: (0, 0, 0)}, 'pads': NO_PALM},
+    },
+    'nailgun': {
+        'L': under(76, 40, thumb=(26, 48), far=(-26, 40)), 'R': behind((-29, -30, -22), thumb=(19, -8, 6)), 'off': [-22, 24, 52], 'trigger': [3, -4, 47],
+        'mag': {**around([28, -112, -40], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'loose piece': 'load', 'goals': [(0, [5, -92, -36], 40), (1, [-5, -88, -14], 40), (2, [-5, -106, -22], 20)], 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': NO_PALM},
+    },
+    'chainsaw': {
+        'L': {**around([8, 140, 122], along=[0, -0.2, 0.98], across=[-1, 0, 0]), 'arm': [0.1, -0.35, 0.93]},
+        'R': behind((-28, 18, -46), thumb=(18, 34, -14), along=[-0.35, -0.6, 0.72], across=[0, 0.77, 0.64], arm=[0.1, -0.3, 0.95], fingers={1: (0, 0, 0), 4: (0, 0.3, 0.5)}, count=32), 'off': [-19, 16, 14], 'trigger': [3, 2, 18],
+        'pull': {**around([0, 28, -14], along=[0, -0.45, 0.89], across=[1, 0, 0]), 'side': 'R', 'loose piece': 'cord', 'arm': [0, 0.1, 0.99]},
+        'mag': {**around([-57, -8, -14], along=[0.1, 0, 0.99]), 'side': 'R', 'loose piece': 'round', 'arm': [0.1, 0.35, 0.93], 'digits': WIDE, 'goals': [(0, [-8, 14, -38], 30), (1, [14, 16, 37], 25), (2, [16, -4, 36], 25)]},
+    },
+}
 
 
 def rig():
@@ -369,14 +391,21 @@ def rod(low, high, wide, at=(0, 0), sides=20):
 
 ROUNDS = {'shell': [(-30, 34, 10.2)], 'pair': [(-30, 34, 10.2, (11.5, 0)), (-30, 34, 10.2, (-11.5, 0))], 'grenade': [(-26, 34, 20), (34, 54, 13)], 'cartridge': [(-46, 4, 5.4), (4, 23, 3.4)], 'stub': [(-21, 11, 6), (11, 24, 4.4)], 'loader': [(-22, -8, 10), (-8, -2, 17), (-2, 46, 17)]}
 
+APART = {'bow': ['load'], 'crossbow': ['tool'], 'chainsaw': ['round', 'cord']}
 
-def solid(gun, worn, middle, reach, squeezed=0, held=None, loose=None):
+
+def solid(gun, worn, middle, reach, squeezed=0, held=None, loose=None, seated=False):
     if loose:
         if loose == 'mag':
             return grasp.Solid(grasp.parts(gun)[0]['mag'], (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000)
         low, high = (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000
+        if loose not in ROUNDS:
+            pieces, marks = grasp.parts(gun)
+            faces = [pieces['load'], rod(-120, 120, 1.7)[..., [0, 2, 1]]] if loose == 'string' else [pieces[loose] - marks[loose], *([pieces['body'] - marks[loose]] if seated else [])]
+            return grasp.Solid(np.concatenate(faces), low, high)
         return grasp.Solid(np.concatenate([rod(*one) for one in ROUNDS[loose]]), low, high)
     pieces, marks = grasp.parts(gun)
+    pieces = {key: rows for key, rows in pieces.items() if key not in APART.get(gun, ())}
     if worn:
         pieces = {**{key: rows for key, rows in pieces.items() if key not in ('mag', 'rounds')}, **{f'worn {key}': rows for key, rows in grasp.parts(f'{gun}-{worn}')[0].items()}}
     if squeezed and 'trigger' in pieces:
@@ -470,15 +499,15 @@ def made(gun, only=(), known=None):
         side = one.get('side', 'R' if spot == 'R' else 'L')
         print(gun, spot, flush=True)
         held = filled(hands['R'], poses['R'][1] if 'R' in poses else unpacked(known['R'])) if one.get('gripped') else None
-        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135), held=held, loose=one.get('loose piece'))
-        pose = fitted(hands[side], body, one, KEYS[one['kind']])
+        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135), held=held, loose=one.get('loose piece'), seated=one.get('seated'))
+        pose = fitted(hands[side], body, one, KEYS[one['kind']], one.get('count', 24))
         poses[spot] = (side, pose, one['arm'])
         rows[spot] = whole(pose, one['arm'])
-        if spot == 'R':
+        if spot == 'R' and 'trigger' in spec:
             off = pointed(hands[side], body, pose, spec['off'], (0.3, 0.6, 1))
             on = pointed(hands[side], body, off, spec['trigger'], (0, 0, 0.5))
             tight = solid(gun, None, one['palm'], (115, 125, 135), SQUEEZED)
-            goal = np.array(spec['trigger']) + [0, 1, -5]
+            goal = np.array(spec['trigger']) + ([0, 1, -5] if 'trigger' in grasp.parts(gun)[0] else [0, 0, -2])
             pulled = pointed(hands[side], tight, on, goal.tolist(), (0, 0, 0.5))
             poses[spot], poses['on'], poses['squeezed'] = (side, off, one['arm']), (side, on, one['arm']), (side, pulled, one['arm'])
             rows[spot], rows['on'], rows['squeezed'] = whole(off, one['arm']), indexed(on['digits']), indexed(pulled['digits'])

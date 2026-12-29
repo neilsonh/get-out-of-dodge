@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import type { Model } from './guns'
-import { eased } from './hold'
+import { palmed } from './forelimb'
+import { eased, stood } from './hold'
 import type { Person } from './person'
+import type { Reach, Reaching } from './reach'
 
 const PALM = 0.08
 const HOOK = 0.088
@@ -29,13 +31,7 @@ function settle(person: Person, side: 'L' | 'R', palm: THREE.Vector3, along: THR
 
 export function draw(person: Person, model: Model, { at, toward, cant, steady }: Aim, nock: THREE.Vector3) {
   const { body, holds } = model
-  const place = () => {
-    body.up.set(0, 1, 0)
-    body.position.copy(at)
-    body.lookAt(at.clone().add(toward))
-    body.rotateZ(cant)
-    body.updateMatrixWorld(true)
-  }
+  const place = () => stood(body, at, toward, cant)
   place()
   for (let i = 0; i < 4; i++) {
     for (const side of ['L', 'R'] as const) {
@@ -53,6 +49,20 @@ export function draw(person: Person, model: Model, { at, toward, cant, steady }:
   settle(person, 'L', body.localToWorld(holds.L.palm.clone()), facing(model, holds.L.along), facing(model, holds.L.across), left.addScaledVector(DOWN, 0.8), 0.9)
   person.wrap('L', body, holds.L, true)
   return body.localToWorld(nock.clone())
+}
+
+export function strung(arms: Reach, { away, ...rest }: Omit<Reaching, 'slip' | 'busy'>, hand: THREE.Vector3, off: number, carrying: boolean) {
+  const { body, holds } = rest.model
+  const own = holds.R.grip!
+  const slip = body.worldToLocal(hand.clone())
+  const [up, ahead] = [1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(body.matrixWorld, axis))
+  const along = ahead.clone().addScaledVector(up, off * 0.8).normalize()
+  const gone = off > 0 ? {
+    at: body.localToWorld(palmed('R', own.wrist.clone().add(slip), own.turn)), along, across: up.addScaledVector(along, -up.dot(along)).normalize(), share: off,
+    fist: carrying ? { from: own, to: own, share: 0, tight: 1 } : null,
+  } : null
+  arms.pose('bow', { ...rest, away: { L: away.L, R: away.R ?? gone }, busy: 0, slip: { R: slip } })
+  return arms.holding('R', own)
 }
 
 export function pluck(person: Person, model: Model, at: THREE.Vector3, share: number) {

@@ -203,7 +203,7 @@ def main():
                 pose = holds.unpacked(known[gun][slot])
                 print(gun, side, slot, flush=True)
                 middle = pose['at'] * 1000 + pose['turn'] @ np.array([60.0, 10, 0])
-                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None, loose=holds.GUNS[gun][slot].get('loose piece')))
+                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None, loose=holds.GUNS[gun][slot].get('loose piece'), seated=holds.GUNS[gun][slot].get('seated')))
                 arrays.update({f'{side}{slot}moved': small(moved, UNITS['moved']), f'{side}{slot}turned': small(turned, UNITS['turned'])})
         packed(OUT / f'{gun}.bin', header, arrays)
 
