@@ -4,6 +4,7 @@ export const NEAR = 10
 export const NEEDED = 1
 export const [CALLED, CALLS] = [2, 3]
 export const [CHEW, JOLT] = [2.5, 20]
+export const STORE_TOP = 4300
 export const [OUTFIT, OUTFIT_BREAK, OUTFIT_ROUNDS] = [400, 45, 1]
 export const [KITCHENS, DISHES] = [6, 2]
 export const STAGES = 5

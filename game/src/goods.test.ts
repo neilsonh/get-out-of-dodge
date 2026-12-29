@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
-import { arm, ARMED, BEST, BOX, CAN, GUNS, HEAVY, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
+import { arm, ARMED, BOX, CAN, GUNS, HEAVY, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
 import { isOdd } from './oddments.ts'
+import { STORE_TOP } from './run.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
 
@@ -308,15 +309,16 @@ test('secondhand things are never better than the real store', () => {
   assert.equal(old.find(({ can }) => can)!.price, real.find(({ can }) => can)!.price)
 })
 
-test('gun stores have personalities, and the best gun is rare', () => {
+test('gun stores have personalities, and stop short of the best guns', () => {
   const rolls = Array.from({ length: 1500 }, () => arm('guns', LUCK[7]))
   const only = (rack: string) => rolls.filter((goods) => goods.every(({ gun }) => SHOTS[gun!].rack === rack)).length
   const share = (goods: Good[], racks: string[]) => goods.filter(({ gun }) => racks.includes(SHOTS[gun!].rack)).length / goods.length
   assert.ok(only('Pistols') > 200)
   assert.ok(rolls.filter((goods) => share(goods, ['Rifles', 'Snipers']) > 0.6).length > 200)
   assert.ok(rolls.filter((goods) => new Set(goods.map(({ gun }) => SHOTS[gun!].rack)).size > 3).length > 200)
-  const best = rolls.filter((goods) => goods.includes(BEST)).length
-  assert.ok(best > 15 && best < 150, String(best))
+  const top = (trade: Trade) => Math.max(...Array.from({ length: 300 }, () => arm(trade, LUCK[6])).flatMap((goods) => goods.map(({ price }) => price)))
+  assert.deepEqual([top('guns'), top('outdoors')], [STORE_TOP, STORE_TOP])
+  assert.ok(top('army') > STORE_TOP && top('surplus') > STORE_TOP)
   for (const trade of Object.keys(ARMED) as Trade[]) for (let i = 0; i < 40; i++) {
     const goods = arm(trade, LUCK[8])
     assert.ok(goods.length && new Set(goods).size === goods.length)

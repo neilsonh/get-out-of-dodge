@@ -5,7 +5,7 @@ import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Hea
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import { serving } from './pantry.ts'
 import type { Feed } from './reload'
-import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK } from './run.ts'
+import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK, STORE_TOP } from './run.ts'
 
 export const GUNS = [
   'm1911', 'p38', 'glock', 'luger', 'colt', 'beretta', 'python', 'eagle',
@@ -54,11 +54,11 @@ export interface Shot {
 
 export const SHOTS: Record<Gun, Shot> = {
   m1911: { label: 'Colt M1911', price: 250, rack: 'Pistols', voice: 'heavy', damage: 110, reach: 70, wait: 0.16, pellets: 1, spread: 0.014, clip: 7, spare: 84, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.028 },
-  p38: { label: 'Walther P38', price: 520, rack: 'Pistols', voice: 'pistol', damage: 90, reach: 70, wait: 0.14, pellets: 1, spread: 0.012, clip: 8, spare: 96, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.02 },
+  p38: { label: 'Walther P38', price: 520, rack: 'Pistols', voice: 'pistol', damage: 115, reach: 70, wait: 0.14, pellets: 1, spread: 0.012, clip: 8, spare: 96, reload: 1.5, feed: 'mag', racks: null, auto: false, kick: 0.02 },
   glock: { label: 'Glock 17', price: 550, rack: 'Pistols', voice: 'pistol', damage: 70, reach: 70, wait: 0.13, pellets: 1, spread: 0.013, clip: 17, spare: 170, reload: 1.45, feed: 'mag', racks: null, auto: false, kick: 0.016 },
-  luger: { label: 'Luger P08', price: 650, rack: 'Pistols', voice: 'pistol', damage: 98, reach: 75, wait: 0.13, pellets: 1, spread: 0.009, clip: 8, spare: 96, reload: 1.6, feed: 'mag', racks: 'L', auto: false, kick: 0.019 },
+  luger: { label: 'Luger P08', price: 650, rack: 'Pistols', voice: 'pistol', damage: 125, reach: 75, wait: 0.13, pellets: 1, spread: 0.009, clip: 8, spare: 96, reload: 1.6, feed: 'mag', racks: 'L', auto: false, kick: 0.019 },
   colt: { label: 'Colt Single Action Army', price: 750, rack: 'Pistols', voice: 'magnum', damage: 240, reach: 85, wait: 0.46, pellets: 1, spread: 0.012, clip: 6, spare: 60, reload: 0.5, feed: 'gate', racks: null, auto: false, kick: 0.046 },
-  beretta: { label: 'Beretta 93R', price: 800, rack: 'Pistols', voice: 'pistol', damage: 50, reach: 70, wait: 0.34, pellets: 1, spread: 0.016, clip: 20, spare: 160, reload: 1.55, feed: 'mag', racks: null, auto: false, kick: 0.011, burst: 3 },
+  beretta: { label: 'Beretta 93R', price: 800, rack: 'Pistols', voice: 'pistol', damage: 75, reach: 70, wait: 0.34, pellets: 1, spread: 0.016, clip: 20, spare: 160, reload: 1.55, feed: 'mag', racks: null, auto: false, kick: 0.011, burst: 3 },
   python: { label: 'Colt Python .357', price: 1000, rack: 'Pistols', voice: 'magnum', damage: 300, reach: 90, wait: 0.42, pellets: 1, spread: 0.01, clip: 6, spare: 60, reload: 2.8, feed: 'cylinder', racks: null, auto: false, kick: 0.05 },
   eagle: { label: 'Desert Eagle .50', price: 1500, rack: 'Pistols', voice: 'magnum', damage: 260, reach: 90, wait: 0.32, pellets: 1, spread: 0.016, clip: 7, spare: 63, reload: 1.7, feed: 'mag', racks: null, auto: false, kick: 0.06, pierce: 2 },
   sten: { label: 'Sten Mk II', price: 1300, rack: 'Submachine guns', voice: 'pistol', damage: 72, reach: 60, wait: 0.11, pellets: 1, spread: 0.028, clip: 32, spare: 256, reload: 2.1, feed: 'mag', racks: 'R', auto: true, kick: 0.0075 },
@@ -81,7 +81,7 @@ export const SHOTS: Record<Gun, Shot> = {
   ak47: { label: 'AK-47', price: 4300, rack: 'Rifles', voice: 'rifle', damage: 145, reach: 110, wait: 0.1, pellets: 1, spread: 0.026, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: 'R', auto: true, kick: 0.0125 },
   m4: { label: 'M4A1', price: 4700, rack: 'Rifles', voice: 'sharp', damage: 112, reach: 115, wait: 0.075, pellets: 1, spread: 0.02, clip: 30, spare: 240, reload: 2.2, feed: 'mag', racks: null, auto: true, kick: 0.0072 },
   m16: { label: 'M16A2', price: 5000, rack: 'Rifles', voice: 'sharp', damage: 190, reach: 160, wait: 0.3, pellets: 1, spread: 0.008, clip: 30, spare: 240, reload: 2.25, feed: 'mag', racks: null, auto: false, kick: 0.0105, burst: 3, gap: 0.066 },
-  famas: { label: 'FAMAS F1', price: 5400, rack: 'Rifles', voice: 'sharp', damage: 128, reach: 110, wait: 0.2, pellets: 1, spread: 0.015, clip: 25, spare: 225, reload: 2.3, feed: 'mag', racks: 'L', auto: false, kick: 0.0082, burst: 3, gap: 0.045 },
+  famas: { label: 'FAMAS F1', price: 5400, rack: 'Rifles', voice: 'sharp', damage: 165, reach: 110, wait: 0.2, pellets: 1, spread: 0.015, clip: 25, spare: 225, reload: 2.3, feed: 'mag', racks: 'L', auto: false, kick: 0.0082, burst: 3, gap: 0.045 },
   aug: { label: 'Steyr AUG', price: 6000, rack: 'Rifles', voice: 'sharp', damage: 158, reach: 125, wait: 0.086, pellets: 1, spread: 0.016, clip: 30, spare: 270, reload: 2.4, feed: 'mag', racks: 'L', auto: true, kick: 0.0075 },
   remington: { label: 'Remington 700', price: 3000, rack: 'Snipers', voice: 'rifle', damage: 800, reach: 240, wait: 1.25, pellets: 1, spread: 0.024, clip: 5, spare: 50, reload: 0.6, feed: 'top', racks: 'R', auto: false, kick: 0.056, pierce: 2, scope: 14 },
   dragunov: { label: 'Dragunov SVD', price: 5800, rack: 'Snipers', voice: 'rifle', damage: 480, reach: 260, wait: 0.36, pellets: 1, spread: 0.022, clip: 10, spare: 70, reload: 2.4, feed: 'mag', racks: 'R', auto: false, kick: 0.044, pierce: 2, scope: 17, glass: 'chevron' },
@@ -681,26 +681,22 @@ type Rack = Shot['rack']
 interface Style {
   odds: number
   racks: [Rack[], number][]
-  best?: boolean
 }
 export const HEAVY: Rack[] = ['Machine guns', 'Launchers']
 const LIGHT: Rack[] = ['Pistols', 'Submachine guns', 'Shotguns', 'Rifles', 'Snipers']
-export const BEST = RACK.filter(({ gun }) => LIGHT.includes(SHOTS[gun!].rack)).reduce((a, b) => (b.price > a.price ? b : a))
 
 export const ARMED: Partial<Record<Trade, { from?: number; to?: number; styles: Style[] }>> = {
-  guns: { to: 6000, styles: [
+  guns: { to: STORE_TOP, styles: [
     { odds: 5, racks: [[['Pistols'], 5]] },
     { odds: 5, racks: [[['Submachine guns'], 4], [['Pistols'], 2]] },
     { odds: 5, racks: [[['Rifles', 'Snipers'], 5], [['Shotguns'], 2]] },
     { odds: 9, racks: [[LIGHT, 7]] },
-    { odds: 1, racks: [[LIGHT, 6]], best: true },
   ] },
-  outdoors: { to: 6000, styles: [
+  outdoors: { to: STORE_TOP, styles: [
     { odds: 10, racks: [[['Rifles', 'Snipers'], 5], [['Shotguns'], 1]] },
     { odds: 5, racks: [[['Shotguns'], 3], [['Rifles'], 2]] },
     { odds: 3, racks: [[['Pistols'], 5]] },
     { odds: 6, racks: [[['Pistols', 'Shotguns', 'Rifles', 'Snipers'], 6]] },
-    { odds: 1, racks: [[['Rifles', 'Snipers'], 4]], best: true },
   ] },
   mart: { to: 2300, styles: [{ odds: 2, racks: [[['Shotguns'], 2]] }, { odds: 2, racks: [[['Rifles'], 2]] }, { odds: 3, racks: [[['Pistols', 'Shotguns', 'Rifles'], 3]] }] },
   pawn: { from: 500, to: 2500, styles: [{ odds: 1, racks: [[LIGHT, 1]] }] },
@@ -750,14 +746,13 @@ export function arm(trade: Trade, luck: () => number): Good[] {
   let left = luck() * styles.reduce((sum, { odds }) => sum + odds, 0)
   const style = styles.find(({ odds }) => (left -= odds) < 0)
   if (!style) return []
-  const picked = style.racks.flatMap(([racks, count]) => shuffled(RACK.filter(({ gun, price }) => racks.includes(SHOTS[gun!].rack) && price >= from && price <= to), luck).slice(0, count))
-  return style.best ? [...picked, BEST] : picked
+  return style.racks.flatMap(([racks, count]) => shuffled(RACK.filter(({ gun, price }) => racks.includes(SHOTS[gun!].rack) && price >= from && price <= to), luck).slice(0, count))
 }
 
 export function boast(trade: Trade, luck: () => number): Gun | null {
   const guns = arm(trade, luck).sort((a, b) => b.price - a.price)
   if (!guns.length) return null
-  return (guns[0] === BEST ? BEST : guns[Math.floor(luck() * Math.ceil(guns.length / 2))]).gun!
+  return guns[Math.floor(luck() * Math.ceil(guns.length / 2))].gun!
 }
 
 export function shelve<T extends Stocked>(shops: T[], from: [number, number], reached: (door: [number, number]) => boolean = () => true, luck: () => number = Math.random, promise: Headline | null = null, cook: (shop: T) => () => number = () => luck): T | null {
