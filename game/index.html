@@ -31,6 +31,7 @@
       </div>
       <div id="perks"></div>
       <div id="talk" hidden></div>
+      <div id="door" role="status" hidden></div>
       <div id="kit"><span id="boards"></span><span id="other"></span><span id="arm"></span><div id="ammo"><strong id="loaded"></strong><span id="spare"></span></div><i id="pips"></i><div><strong id="money"></strong></div></div>
     </div>
     <div id="hurt"></div>
@@ -111,6 +112,8 @@
     </dialog>
     <dialog id="meet" aria-labelledby="meet-name">
       <h1 id="meet-name">Multiplayer</h1>
+      <label for="meet-player">Name</label>
+      <input id="meet-player" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
       <button id="meet-host">Host a game</button>
       <form id="meet-form">
         <label for="meet-code">Code</label>
@@ -135,6 +138,7 @@
         <p class="code"><strong id="lobby-code"></strong><button id="lobby-copy">Copy</button></p>
         <ul id="lobby-players"></ul>
         <p id="lobby-state" role="status"></p>
+        <ul id="lobby-door" role="status"></ul>
         <div id="lobby-talk"></div>
         <button id="lobby-leave">Leave game</button>
       </section>

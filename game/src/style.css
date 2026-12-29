@@ -236,3 +236,5 @@ body[data-tour] :is(#top, #round, #body, #perks, #kit, #low) { display: none; }
 .mic[data-mic='blocked'] { color: #f0806f; opacity: 1; }
 .talking { display: flex; gap: 6px; }
 .talking img { width: 36px; height: 48px; border-radius: 6px; object-fit: cover; outline: 2px solid #e5a93b; }
+#door { position: fixed; right: 24px; top: 112px; display: flex; align-items: center; gap: 8px; color: #e5a93b; font: 600 15px/1 ui-sans-serif, system-ui, sans-serif; pointer-events: none; text-shadow: 0 1px 3px #000c; zoom: var(--size, 1); }
+#door[hidden] { display: none; }

@@ -1,4 +1,5 @@
 import { known } from './characters.ts'
+import { ICE } from './net.ts'
 import type { Wire } from './wire.ts'
 
 const [HELLO, QUIET, MATES, LOUD, HOLD] = [1500, 6000, 3, 0.01, 700]
@@ -114,7 +115,7 @@ export class Voice {
 
   private open(id: string): Mate | null {
     if (this.mates.size >= MATES) return null
-    const mate: Mate = { line: new RTCPeerConnection(), sound: new Audio(), waiting: [], sender: null, who: 0, heard: performance.now(), spoke: -HOLD, turn: Promise.resolve() }
+    const mate: Mate = { line: new RTCPeerConnection(ICE), sound: new Audio(), waiting: [], sender: null, who: 0, heard: performance.now(), spoke: -HOLD, turn: Promise.resolve() }
     mate.line.addEventListener('icecandidate', ({ candidate }) => candidate && this.say({ kind: 'ice', ice: candidate.toJSON() }, id))
     mate.line.addEventListener('track', ({ track }) => {
       mate.sound.srcObject = new MediaStream([track])

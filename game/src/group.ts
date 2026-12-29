@@ -19,10 +19,11 @@ export interface Stand {
 export interface Member {
   id: string
   who: number
+  name: string
 }
 
 type Letter =
-  | { kind: 'hello'; who: number; edition: number }
+  | { kind: 'hello'; who: number; name: string; edition: number }
   | { kind: 'stand'; stand: Stand; members: Member[]; edition: number }
   | { kind: 'bye' }
   | Ask
@@ -32,11 +33,14 @@ export type State = 'seeking' | 'missing' | 'full' | 'edition' | 'lost' | 'in'
 
 export const [MISSING, LOST, AWAY] = [6000, 25000, 4000]
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-export const LONG = 5
+export const LONG = 8
+const TOWN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const plain = (name: unknown) => (typeof name === 'string' ? name.slice(0, 16) : '')
 const PLACES = ['map', 'building', 'town', 'crossed']
 
 export const coin = (dice: (most: number) => number) => Array.from({ length: LONG }, () => LETTERS[dice(LETTERS.length)]).join('')
 export const typed = (text: string) => [...text.toUpperCase()].filter((letter) => LETTERS.includes(letter)).join('').slice(0, LONG)
+export const spaced = (code: string) => (code.length > LONG / 2 ? `${code.slice(0, LONG / 2)}-${code.slice(LONG / 2)}` : code)
 
 export class Group {
   stand: Stand = { at: 'map' }
@@ -46,17 +50,19 @@ export class Group {
   readonly hosting: boolean
   private wire: Wire
   private who: () => number
+  private name: () => string
   private clock: () => number
   private began: number
   private heard: number | null = null
   private host: string | null = null
   private wrong = false
-  private guests = new Map<string, { who: number; heard: number }>()
+  private guests = new Map<string, { who: number; name: string; heard: number }>()
 
-  constructor(wire: Wire, hosting: boolean, who: () => number, clock: () => number = () => performance.now()) {
+  constructor(wire: Wire, hosting: boolean, who: () => number, name: () => string = () => '', clock: () => number = () => performance.now()) {
     this.wire = wire
     this.hosting = hosting
     this.who = who
+    this.name = name
     this.clock = clock
     this.began = clock()
     wire.hear((letter, from) => {
@@ -79,25 +85,25 @@ export class Group {
     if (letter.kind === 'want' && this.guests.has(from) && typeof letter.town === 'string') return this.onWant(letter.town, letter.part, from)
     if (letter.kind !== 'hello' || letter.edition !== EDITION) return
     if (!this.guests.has(from) && this.guests.size >= SEATS - 1) return
-    this.guests.set(from, { who: known(letter.who) ? letter.who : 0, heard: this.clock() })
+    this.guests.set(from, { who: known(letter.who) ? letter.who : 0, name: plain(letter.name), heard: this.clock() })
   }
 
   private follow(letter: Letter, from: string) {
     if (letter.kind === 'piece' && from === this.host) return this.onPiece(letter)
     if (letter.kind !== 'stand' || (this.host && from !== this.host)) return
     this.wrong = letter.edition !== EDITION
-    if (this.wrong || typeof letter.stand !== 'object' || letter.stand === null || !PLACES.includes(letter.stand.at) || !Array.isArray(letter.members)) return
+    if (this.wrong || typeof letter.stand !== 'object' || letter.stand === null || !PLACES.includes(letter.stand.at) || (letter.stand.town !== undefined && !(typeof letter.stand.town === 'string' && TOWN.test(letter.stand.town))) || !Array.isArray(letter.members)) return
     this.host = from
     this.heard = this.clock()
     this.stand = letter.stand
-    this.members = letter.members.slice(0, SEATS).filter((one) => typeof one?.id === 'string' && known(one.who))
+    this.members = letter.members.slice(0, SEATS).filter((one) => typeof one?.id === 'string' && known(one.who)).map(({ id, who, name }) => ({ id, who, name: plain(name) }))
   }
 
   beat() {
     const now = this.clock()
-    if (!this.hosting) return this.wire.say({ kind: 'hello', who: this.who(), edition: EDITION } satisfies Letter)
+    if (!this.hosting) return this.wire.say({ kind: 'hello', who: this.who(), name: this.name(), edition: EDITION } satisfies Letter)
     for (const [id, { heard }] of this.guests) if (now - heard > AWAY) this.guests.delete(id)
-    this.members = [{ id: this.wire.id, who: this.who() }, ...[...this.guests].map(([id, { who }]) => ({ id, who }))]
+    this.members = [{ id: this.wire.id, who: this.who(), name: this.name() }, ...[...this.guests].map(([id, { who, name }]) => ({ id, who, name }))]
     this.wire.say({ kind: 'stand', stand: this.stand, members: this.members, edition: EDITION } satisfies Letter)
   }
 

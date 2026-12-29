@@ -3,15 +3,15 @@ import { portrait } from './faces'
 import { steady } from './gather'
 import { icon, keycap } from './icons'
 import { keepMic, micKept } from './membership'
+import { wire } from './meeting'
 import { settings } from './settings'
 import { Voice } from './voice'
-import { windows } from './wire'
 
 const BEAT = 150
 const LABELS = { off: 'Mic off', on: 'Mic on', blocked: 'Mic blocked' }
 
 export function openTalk(room: string, place: HTMLElement, key: string | null) {
-  const voice = new Voice(windows(`voice:${room}`), () => settings.who)
+  const voice = new Voice(wire('voice', room), () => settings.who)
   const button = document.createElement('button')
   const faces = document.createElement('span')
   const says = document.createElement('span')

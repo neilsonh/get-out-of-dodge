@@ -35,6 +35,7 @@ export class Party {
   readonly tracks = new Map<number, Track>()
   readonly selves = new Map<number, unknown>()
   onDeed: (deed: unknown, seat: number) => void = () => undefined
+  check: (deed: unknown) => unknown = (deed) => deed
   onNews: (news: unknown, sent: number, now: number) => void = () => undefined
   private guests = new Map<number, Guest>()
   private host: string | null = null
@@ -124,7 +125,9 @@ export class Party {
     if (letter.news !== undefined) this.onNews(letter.news, letter.sent, this.clock())
   }
 
-  private pass(deed: unknown, to: number, by: number) {
+  private pass(given: unknown, to: number, by: number) {
+    const deed = this.check(given)
+    if (deed === null) return
     if (to <= 0) this.onDeed(deed, by)
     if (to === EVERYONE) for (const seat of this.guests.keys()) if (seat !== by) this.relay(deed, seat, by)
     if (to > 0) this.relay(deed, to, by)

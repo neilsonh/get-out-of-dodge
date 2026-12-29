@@ -1,6 +1,6 @@
 import { Party } from './party'
 import type { Pose } from './pose'
-import { windows } from './wire'
+import { wire } from './meeting'
 
 const [BEAT, LOOK, PATIENCE] = [50, 100, 30000]
 
@@ -12,7 +12,7 @@ export function steady(every: number, run: () => void) {
 }
 
 export async function gather(room: string, hosting: boolean, town: string, seed: number, own: () => [pose: Pose | null, self?: unknown, news?: () => unknown]) {
-  const party = new Party(windows(room), hosting, town, seed)
+  const party = new Party(wire('party', room), hosting, town, seed)
   steady(BEAT, () => party.beat(...own()))
   addEventListener('pagehide', () => party.leave())
   const until = performance.now() + PATIENCE

@@ -17,7 +17,7 @@ import { deliver, stamp } from './delivery'
 import { Group } from './group'
 import { membership, quit } from './membership'
 import { SEATS } from './party'
-import { windows } from './wire'
+import { answer, meeting, wire } from './meeting'
 import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
@@ -48,7 +48,7 @@ import { findShops, stationSpots } from './doors'
 import { openness } from './echo'
 import { Field, WALL } from './field'
 import { wallColor } from './cladding'
-import { icon } from './icons'
+import { icon, keycap } from './icons'
 import { keep, settings } from './settings'
 import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
@@ -139,7 +139,7 @@ if (room && !party) {
   await new Promise(() => undefined)
 }
 const trip = guest ? (mine.trip ?? null) : pack
-const group = mine?.hosting ? new Group(windows(`lobby:${mine.code}`, mine.id), true, () => settings.who) : null
+const group = mine?.hosting ? new Group(wire('lobby', mine.code, mine.id), true, () => settings.who, () => settings.name) : null
 if (group) {
   deliver(group, name)
   const sealed = await stamp(name)
@@ -558,7 +558,17 @@ addEventListener('keydown', (event) => {
 
 if (room && party) {
   const { flip } = openTalk(room, element('talk'), 'Y')
+  const door = element('door')
+  setInterval(() => {
+    const [knock] = meeting()?.knocks ?? []
+    if (door.dataset.name === (knock?.id ?? '')) return
+    door.dataset.name = knock?.id ?? ''
+    door.hidden = !knock
+    if (knock) door.replaceChildren(keycap('J'), `Let in ${knock.name}`)
+  }, 300)
   addEventListener('keydown', (event) => {
+    const [knock] = meeting()?.knocks ?? []
+    if (event.code === 'KeyJ' && !event.repeat && knock) answer(knock, true)
     if (event.code === 'KeyY' && !event.repeat && !(event.target instanceof HTMLInputElement)) void flip()
   })
 }
@@ -636,9 +646,10 @@ if (party) {
   })
   game.partner({ hosting: party.hosting, seat: party.seat!, mates, tell: (deed, seat) => party.tell(deed, seat) })
   party.onNews = (news, sent, now) => game.hear(news as ReturnType<typeof game.news>, sent, now)
+  party.check = readDeed
   party.onDeed = (given, seat) => {
-    const deed = party.hosting ? readDeed(given) : (given as Deed)
-    if (deed) party.hosting ? game.asked(deed, seat) : game.told(deed, seat)
+    const deed = given as Deed
+    party.hosting ? game.asked(deed, seat) : game.told(deed, seat)
   }
   Math.random = chance
   if (bench) Object.assign(window, { party, friends })
