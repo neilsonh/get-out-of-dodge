@@ -67,7 +67,7 @@ import { isRare } from './rare'
 import { Rounds } from './rounds'
 import { lifePrice } from './wards'
 import { Sentries, SQUAD } from './sentries'
-import type { Bustle } from './bustle'
+import type { Bustle, StreetNews } from './bustle'
 import type { Police } from './cast'
 import type { Local } from './locals'
 import { Mouths } from './mouth'
@@ -294,6 +294,7 @@ interface News {
   rounds: Pick<Rounds, 'phase' | 'round' | 'left' | 'waiting' | 'stage' | 'arrived' | 'eased' | 'players'>
   cops: [number, Seen][]
   loot: Told[]
+  street: StreetNews
 }
 
 const three = ({ x, y, z }: THREE.Vector3): Spot3 => [x, y, z]
@@ -618,6 +619,7 @@ export class Game {
   partner(link: Link) {
     this.link = link
     if (link.hosting) return
+    this.world.bustle.follow((act) => link.tell({ do: 'street', act }))
     for (const [cop, one] of this.cops.entries()) {
       one.leave()
       one.far = (act) => link.tell({ do: 'cop', cop, life: one.life, act })
@@ -654,6 +656,7 @@ export class Game {
       rounds: { phase, round, left, waiting, stage, arrived, eased, players },
       cops: this.cops.flatMap((cop, i): [number, Seen][] => (cop.active ? [[i, cop.told()]] : [])),
       loot: this.loot.told(),
+      street: this.world.bustle.told(),
     }
   }
 
@@ -667,6 +670,7 @@ export class Game {
       else if (cop.standing) cop.leave()
     }
     this.loot.mirror(news.loot)
+    this.world.bustle.mirror(news.street, sent, now)
     if (phase === this.rounds.phase) return
     if (this.rounds.phase === 'round') this.start()
     if (this.rounds.phase === 'prep') this.rest()
@@ -686,6 +690,7 @@ export class Game {
     if (!link.hosting) return
     if (deed.do === 'begin') this.begin()
     if (deed.do === 'call') this.rounds.call()
+    if (deed.do === 'street') this.world.bustle.asked(deed.act)
     if (deed.do === 'nuke') link.tell({ do: 'earn', much: this.flatten(new THREE.Vector3(...deed.from)) }, seat)
     if (deed.do === 'grab') {
       const loot = this.loot.take(deed.piece)
@@ -1152,7 +1157,7 @@ export class Game {
     const { fleet } = this
     const { x, z } = player.position
     const cops = this.cops.filter(({ standing }) => standing).map(({ position }): Point => [position.x, position.z])
-    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera })
+    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera, mates: this.link?.mates().map((mate): Point => [mate.x, mate.z]) })
     if (this.driving || !delta) return
     const struck = bustle.shove(player.position)
     if (!struck || this.dented > 0) return
@@ -2305,7 +2310,7 @@ export class Game {
         end = away
         const at = camera.position.clone().addScaledVector(this.ray, away)
         if (wall) this.effects.impact(at.addScaledVector(this.ray, -0.12))
-        if (!k) this.fleet.shot(camera.position, this.ray, away, pockets.force(gun), this.world.bustle.traffic.movers)
+        if (!k) this.fleet.shot(camera.position, this.ray, away, pockets.force(gun), this.world.bustle)
         if (local) {
           this.effects.hit(at)
           this.strike(local, this.ray)

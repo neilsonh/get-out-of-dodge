@@ -1,5 +1,6 @@
 import type { Harm } from './harm'
 import type { Loot } from './loot'
+import type { StreetAct } from './bustle'
 import type { Fate } from './tumble'
 import type { Point } from './town'
 
@@ -24,10 +25,11 @@ export type Deed =
   | { do: 'grab'; piece: number }
   | { do: 'got'; loot: Loot }
   | { do: 'up' }
+  | { do: 'street'; act: StreetAct }
   | { do: 'bang'; gun: string; quiet: boolean; from: Spot3; to: Spot3 }
 
 export const MOST = 1e9
-const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang'])
+const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang', 'street'])
 
 const fine = (value: unknown): boolean => {
   if (typeof value === 'number') return Math.abs(value) <= MOST
@@ -47,6 +49,17 @@ const acts: Record<Act['act'], (act: Record<string, unknown>) => boolean> = {
   dodge: ({ way }) => long(way, 2),
 }
 
+const streets: Record<StreetAct['act'], (act: Record<string, unknown>) => boolean> = {
+  scare: ({ x, z, reach }) => [x, z, reach].every(number),
+  harm: ({ mover, much }) => number(mover) && number(much) && (much as number) >= 0,
+  slow: ({ mover, speed }) => number(mover) && number(speed),
+  local: ({ who, life, fall }) => {
+    if (!number(who) || !number(life) || typeof fall !== 'object' || fall === null) return false
+    const { act, push, fate, fast, way } = fall as Record<string, unknown>
+    return act === 'drop' ? long(push, 2) : act === 'bowl' && acts.bowl({ fate, fast, way })
+  },
+}
+
 const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
   cop: ({ cop, life, act }) => {
     const given = act as { act: Act['act'] } & Record<string, unknown>
@@ -55,6 +68,10 @@ const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
   hit: ({ cop, life, damage, reward, push, spot }) => number(cop) && number(life) && number(damage) && (damage as number) >= 0 && number(reward) && [push, spot].every((one) => one === undefined || long(one, 3)),
   nuke: ({ from }) => long(from, 3),
   bang: ({ gun, from, to }) => typeof gun === 'string' && long(from, 3) && long(to, 3),
+  street: ({ act }) => {
+    const given = act as { act: StreetAct['act'] } & Record<string, unknown>
+    return typeof act === 'object' && act !== null && Object.hasOwn(streets, given.act) && streets[given.act](given)
+  },
   grab: ({ piece }) => number(piece),
 }
 

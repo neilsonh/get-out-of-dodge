@@ -1,6 +1,6 @@
-import type * as THREE from 'three'
 import { CAR, WALL, type Field } from './field'
 import type { Person } from './person'
+import { Track } from './pose.ts'
 import { onward, type Stop } from './strolls.ts'
 import type { Ground, Point } from './town'
 import type { Walls } from './player'
@@ -18,6 +18,10 @@ interface Doorway {
   door: Point
 }
 
+export type LocalAct = { act: 'drop'; push: Point } | { act: 'bowl'; fate: Fate; fast: number; way: Point }
+export type LocalSight = [who: number, life: number, x: number, z: number, yaw: number, pace: number, scared: number, falls: number, fell: LocalAct | null]
+const neat = (value: number) => Math.round(value * 100) / 100
+
 export class Local {
   active = false
   hurt = false
@@ -34,6 +38,11 @@ export class Local {
   private still = 0
   private mark: Point = [0, 0]
   tumble: Tumble | null = null
+  life = 0
+  falls = 0
+  fell: LocalAct | null = null
+  far: ((act: LocalAct) => void) | null = null
+  private track = new Track()
 
   constructor(readonly person: Person) {
     person.body.visible = false
@@ -48,17 +57,56 @@ export class Local {
     return this.active && !this.hurt
   }
 
+  told(who: number): LocalSight {
+    const pace = this.hurt || (this.rest > 0 && !this.scared) ? 0 : this.scared ? SCARED : this.pace
+    return [who, this.life, neat(this.position.x), neat(this.position.z), neat(this.person.body.rotation.y), neat(pace), neat(this.scared), this.falls, this.fell]
+  }
+
+  mirror([, life, x, z, facing, speed, scared, falls, fell]: LocalSight, sent: number, now: number, ground: Ground) {
+    if (!this.active || life !== this.life) {
+      if (fell && falls) return
+      this.appear()
+      this.life = life
+      this.falls = falls
+      this.track = new Track()
+      this.person.body.rotation.set(0, facing, 0, 'YXZ')
+      this.position.set(x, ground.floor(x, z), z)
+    }
+    this.scared = scared
+    this.track.add(sent, { x, y: 0, z, facing, speed }, now)
+    if (falls !== this.falls && fell && !this.hurt) this.topple(fell)
+    this.falls = falls
+  }
+
+  shadow(delta: number, now: number, ground: Ground) {
+    if (this.tumble) return
+    if (this.hurt) return this.collapse(delta)
+    const pose = this.track.at(now)
+    if (!pose) return
+    this.position.set(pose.x, ground.floor(pose.x, pose.z), pose.z)
+    this.person.body.rotation.y = pose.facing
+    this.person.update(delta, pose.speed > SCARED * 0.7 ? 'run' : pose.speed > 0.3 ? 'walk' : 'idle', pose.speed || undefined)
+  }
+
+  private appear() {
+    this.life++
+    this.active = true
+    this.hurt = false
+    this.tumble = null
+    this.fell = null
+    this.falls = 0
+    this.lying = this.rest = 0
+    this.person.body.visible = true
+  }
+
   arrive(stops: Stop[], at: number, ground: Ground) {
     const { x, z } = stops[at]
     this.at = this.from = at
     this.goal = onward(stops, at, -1, Math.random())
     this.pace = STROLL * (0.82 + Math.random() * 0.36)
-    this.active = true
-    this.hurt = false
-    this.tumble = null
-    this.scared = this.lying = this.rest = 0
+    this.appear()
+    this.scared = 0
     this.side = (Math.random() - 0.5) * 1.1
-    this.person.body.visible = true
     this.person.body.rotation.set(0, Math.atan2(stops[this.goal].x - x, stops[this.goal].z - z), 0, 'YXZ')
     this.position.set(x, ground.floor(x, z), z)
   }
@@ -85,13 +133,9 @@ export class Local {
   }
 
   flee(x: number, z: number, ground: Ground, stops: Stop[], field: Field) {
-    this.active = true
-    this.hurt = false
-    this.tumble = null
-    this.lying = this.rest = 0
+    this.appear()
     this.scared = 30
     this.pace = STROLL
-    this.person.body.visible = true
     this.person.body.rotation.set(0, 0, 0, 'YXZ')
     this.position.set(x, ground.floor(x, z), z)
     this.still = 0
@@ -105,17 +149,39 @@ export class Local {
     this.person.body.visible = false
   }
 
-  drop(push: THREE.Vector3) {
+  drop({ x, z }: { x: number; z: number }) {
     if (this.hurt) return
-    this.hurt = true
-    this.lying = 0
-    const { y } = this.person.body.rotation
-    this.forward = Math.sin(y) * push.x + Math.cos(y) * push.z > 0
-    const goal = Math.atan2(push.x, push.z) + (this.forward ? 0 : Math.PI)
-    this.spin = Math.atan2(Math.sin(goal - y), Math.cos(goal - y))
+    this.act({ act: 'drop', push: [x, z] })
   }
 
   bowl(fate: Fate, fast: number, way: Point) {
+    this.act({ act: 'bowl', fate, fast, way })
+  }
+
+  act(act: LocalAct) {
+    this.far?.(act)
+    if (!this.far) {
+      this.falls++
+      this.fell = act
+    }
+    this.topple(act)
+  }
+
+  private topple(act: LocalAct) {
+    if (act.act === 'drop') this.fallen(act.push)
+    else this.bowled(act.fate, act.fast, act.way)
+  }
+
+  private fallen([x, z]: Point) {
+    this.hurt = true
+    this.lying = 0
+    const { y } = this.person.body.rotation
+    this.forward = Math.sin(y) * x + Math.cos(y) * z > 0
+    const goal = Math.atan2(x, z) + (this.forward ? 0 : Math.PI)
+    this.spin = Math.atan2(Math.sin(goal - y), Math.cos(goal - y))
+  }
+
+  private bowled(fate: Fate, fast: number, way: Point) {
     this.hurt = true
     this.lying = 0
     this.tumble = new Tumble(fate, fast, way, this.person.body.rotation.y, this.position.x, this.position.z)
@@ -205,8 +271,31 @@ export class Locals {
     this.lively = Uint8Array.from(stops, ({ x, z }) => Number(shops.some(({ door }) => Math.abs(door[0] - x) < CLOSE && Math.abs(door[1] - z) < CLOSE && Math.hypot(door[0] - x, door[1] - z) < CLOSE)))
   }
 
+  others: Point[] = []
+
+  private away(at: { x: number; z: number }, x: number, z: number) {
+    return this.others.reduce((least, [ox, oz]) => Math.min(least, Math.hypot(at.x - ox, at.z - oz)), Math.hypot(at.x - x, at.z - z))
+  }
+
+  told() {
+    return this.people.flatMap((local, who) => (local.active ? [local.told(who)] : []))
+  }
+
+  mirror(seen: LocalSight[], sent: number, now: number) {
+    const here = new Map(seen.map((one) => [one[0], one]))
+    this.people.forEach((local, who) => {
+      const one = here.get(who)
+      if (one) local.mirror(one, sent, now, this.ground)
+      else if (local.active) local.leave()
+    })
+  }
+
+  shadow(delta: number, now: number) {
+    for (const local of this.people) if (local.active) local.shadow(delta, now, this.ground)
+  }
+
   private look(x: number, z: number) {
-    this.near = this.stops.flatMap((stop, i) => (stop.next.length && Math.hypot(stop.x - x, stop.z - z) < FAR ? [i] : []))
+    this.near = this.stops.flatMap((stop, i) => (stop.next.length && this.away(stop, x, z) < FAR ? [i] : []))
   }
 
   get wanted() {
@@ -224,7 +313,7 @@ export class Locals {
     const at = this.near[Math.floor(Math.random() * this.near.length)]
     if (!free || at === undefined || (!this.lively[at] && Math.random() < 0.75)) return
     const stop = this.stops[at]
-    if (Math.hypot(stop.x - x, stop.z - z) < least || !fits(stop.x, stop.z) || this.field.solid(stop.x, stop.z)) return
+    if (this.away(stop, x, z) < least || !fits(stop.x, stop.z) || this.field.solid(stop.x, stop.z)) return
     if (this.people.some(({ active, position }) => active && Math.hypot(position.x - stop.x, position.z - stop.z) < 2)) return
     free.arrive(this.stops, at, this.ground)
   }
@@ -262,7 +351,7 @@ export class Locals {
       for (const local of this.people) {
         if (!local.active) continue
         const { position } = local
-        const away = Math.hypot(position.x - x, position.z - z)
+        const away = this.away(position, x, z)
         const indoors = local.standing && local.scared > 0 && this.shops.some(({ door }) => Math.hypot(door[0] - position.x, door[1] - position.z) < DOORWAY)
         if (away > GONE || (away > (this.calm ? FAR - 15 : 18) && hidden(position.x, position.z)) || (indoors && away > 6)) local.leave()
         else if (!this.calm && local.standing) local.scared = Math.max(local.scared, 3)

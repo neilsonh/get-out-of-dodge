@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { carBody, DESIGNED, PAINTS, POLICE, type Parked, type Steered } from './cars'
+import type { Bustle } from './bustle'
 import { WALL, type Field } from './field'
 import { edge } from './flank'
 import { pierced, rammed, SPARED, stage } from './garage/dents'
@@ -164,8 +165,8 @@ export class Fleet {
     this.show(car)
   }
 
-  shot(from: THREE.Vector3, ray: THREE.Vector3, reach: number, force: number, movers: Mover[]) {
-    const [hit, passing] = [new Set<Car | Mover>(), movers.filter(({ x, z, long }) => Math.hypot(x - from.x, z - from.z) < reach + long)]
+  shot(from: THREE.Vector3, ray: THREE.Vector3, reach: number, force: number, bustle: Pick<Bustle, 'traffic' | 'harm'>) {
+    const [hit, passing] = [new Set<Car | Mover>(), bustle.traffic.movers.filter(({ x, z, long }) => Math.hypot(x - from.x, z - from.z) < reach + long)]
     for (let t = 0; t < reach + SHOT; t += SHOT) {
       const [x, y, z] = [from.x + ray.x * t, from.y + ray.y * t, from.z + ray.z * t]
       const high = y - this.ground.at(x, z)
@@ -174,7 +175,7 @@ export class Fleet {
       if (car && !hit.has(car)) this.harm(car, pierced(force))
       if (car) hit.add(car)
       const mover = passing.find((one) => apart(one, x, z) < SHOT)
-      if (mover && !hit.has(mover)) mover.harm = (mover.harm ?? 0) + pierced(force)
+      if (mover && !hit.has(mover)) bustle.harm(mover, pierced(force))
       if (mover) hit.add(mover)
     }
   }

@@ -1,4 +1,5 @@
 import { overlaps } from './crowd.ts'
+import { Track } from './pose.ts'
 import { goalNear, remaining, type Goal } from './pursuit.ts'
 import { along, crossing, shade, type Network, type Way } from './routes.ts'
 
@@ -61,9 +62,16 @@ export interface Bystander {
   wide: number
 }
 
+export type Sight = [id: number, design: number, color: string, x: number, z: number, angle: number, speed: number, braking: boolean, harm: number, crew: number]
+
+const neat = (value: number) => Math.round(value * 100) / 100
+const APART = 0.4
+
 export interface Scene {
   x: number
   z: number
+  others?: [number, number][]
+  rivals?: Box[]
   walkers: Bystander[]
   driven: { x: number; z: number; angle: number; long: number; half: number; speed?: number } | null
   blocked: (x: number, z: number) => boolean
@@ -81,6 +89,8 @@ export function apart({ x, z, angle, long, half }: Box, px: number, pz: number) 
   const [fx, fz] = [Math.sin(angle), Math.cos(angle)]
   return Math.hypot(Math.max(0, Math.abs(dx * fx + dz * fz) - long / 2), Math.max(0, Math.abs(dx * fz - dz * fx) - half))
 }
+
+const away = ({ x, z, others }: Pick<Scene, 'x' | 'z' | 'others'>, spot: { x: number; z: number }) => (others ?? []).reduce((least, [ox, oz]) => Math.min(least, Math.hypot(spot.x - ox, spot.z - oz)), Math.hypot(spot.x - x, spot.z - z))
 
 export class Traffic {
   movers: Mover[] = []
@@ -103,6 +113,7 @@ export class Traffic {
   private count = 0
   private wait = 0
   private crossed = new Map<string, boolean>()
+  private tracks = new Map<number, Track>()
 
   constructor(net: Network, designs: { long: number; half: number }[], paints: string[], chance: () => number = Math.random, reach: Reach = TOWN) {
     this.net = net
@@ -116,24 +127,60 @@ export class Traffic {
     })
   }
 
-  private look(x: number, z: number) {
-    this.near = this.spots.filter((spot) => Math.hypot(spot.x - x, spot.z - z) < this.reach.far)
+  private look(scene: Scene) {
+    this.near = this.spots.filter((spot) => away(scene, spot) < this.reach.far)
   }
+
+  told(): Sight[] {
+    return this.movers.map((mover) => [mover.id, mover.design, mover.color, neat(mover.x), neat(mover.z), neat(mover.angle), neat(mover.speed), mover.braking, neat(battered(mover)), mover.chase?.crew ?? -1])
+  }
+
+  mirror(seen: Sight[], time: number, sent: number, now: number) {
+    if (Math.abs(this.time - time) > APART) this.time = time
+    const known = new Map(this.movers.map((mover) => [mover.id, mover]))
+    this.movers = seen.map(([id, design, color, x, z, angle, speed, braking, harm, crew]) => {
+      const mover: Mover = known.get(id) ?? { id, design, color, x, z, angle, ...this.sizes(design), speed, braking, route: [], along: 0, hurry: 1, still: 0, honked: 0, bold: 0, far: 0 }
+      Object.assign(mover, { braking, harm })
+      if (crew >= 0) mover.chase ??= { crew, age: 0, slew: 0, stopping: false, hits: 0, aim: null }
+      if (!known.has(id) || !this.tracks.has(id)) this.tracks.set(id, new Track())
+      this.tracks.get(id)!.add(sent, { x, y: 0, z, facing: angle, speed }, now)
+      return mover
+    })
+    const here = new Set(this.movers.map(({ id }) => id))
+    for (const id of this.tracks.keys()) if (!here.has(id)) this.tracks.delete(id)
+  }
+
+  shadow(delta: number, now: number) {
+    this.time += delta
+    for (const mover of this.movers) {
+      const pose = this.tracks.get(mover.id)?.at(now)
+      if (!pose) continue
+      Object.assign(mover, { x: pose.x, z: pose.z, angle: pose.facing, speed: pose.speed })
+      mover.far += pose.speed * delta
+    }
+  }
+
+  clear() {
+    this.movers = []
+    this.tracks.clear()
+  }
+
+  sizes: (design: number) => { long: number; half: number } = (design) => this.designs[design] ?? this.designs[0]
 
   get wanted() {
     return this.calm ? Math.min(MOST, Math.round(this.near.length * this.reach.share)) : 0
   }
 
   fill(scene: Scene) {
-    this.look(scene.x, scene.z)
+    this.look(scene)
     for (let i = 0; i < 400 && this.movers.length < this.wanted; i++) this.add(scene, this.reach.first, () => true)
   }
 
   private add(scene: Scene, least: number, fits: (x: number, z: number) => boolean) {
     const spot = this.near[Math.floor(this.chance() * this.near.length)]
     if (!spot || this.chance() > 0.25 + spot.rank * 0.25) return
-    const away = Math.hypot(spot.x - scene.x, spot.z - scene.z)
-    if (away < least || (away < this.reach.seen && !fits(spot.x, spot.z)) || scene.blocked(spot.x, spot.z)) return
+    const far = away(scene, spot)
+    if (far < least || (far < this.reach.seen && !fits(spot.x, spot.z)) || scene.blocked(spot.x, spot.z)) return
     if (this.movers.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < this.reach.apart)) return
     const design = this.pick(this.designs)
     const way = this.net.ways[spot.way]
@@ -287,6 +334,7 @@ export class Traffic {
       else if (other.id < mover.id) return 0
     }
     if (scene.driven && !mover.chase) others.push(scene.driven)
+    if (scene.rivals && !mover.chase) others.push(...scene.rivals)
     const people = scene.walkers.filter(({ x, z }) => Math.hypot(x - mover.x, z - mover.z) < reach + nose + 3)
     for (let far = nose + 0.4; far < nose + reach; far += LOOK) {
       const spot = this.ahead(mover, far)
@@ -334,12 +382,12 @@ export class Traffic {
     }
     if (this.wait <= 0) {
       this.wait = 0.5
-      this.look(scene.x, scene.z)
+      this.look(scene)
       for (let i = 0; i < 12 && this.movers.length < this.wanted; i++) this.add(scene, this.reach.near, scene.hidden)
       this.movers = this.movers.filter((mover) => {
         if (mover.chase) return true
-        const away = Math.hypot(mover.x - scene.x, mover.z - scene.z)
-        return away < this.reach.gone && !((away > this.reach.far - 20 || mover.still > STUCK || (!this.calm && away > 35)) && scene.hidden(mover.x, mover.z))
+        const far = away(scene, mover)
+        return far < this.reach.gone && !((far > this.reach.far - 20 || mover.still > STUCK || (!this.calm && far > 35)) && scene.hidden(mover.x, mover.z))
       })
     }
     for (const mover of this.movers) if (!mover.loose) this.move(mover, delta, scene)

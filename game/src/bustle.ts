@@ -3,14 +3,14 @@ import { addConvoy, BAR, DESIGNED, PAINTS, POLICE } from './cars'
 import { CAR, WALL, type Field } from './field'
 import { toughness, type Car } from './fleet'
 import { rammed, stage } from './garage/dents'
-import { Locals, type Local } from './locals'
+import { Locals, type Local, type LocalAct, type LocalSight } from './locals'
 import { riding } from './garage/riders'
 import type { Person } from './person'
 import type { Walls } from './player'
 import type { Network } from './routes'
 import type { Stop } from './strolls'
 import type { Ground, Point } from './town'
-import { apart, battered, ROAD, Traffic, type Bystander, type Mover } from './traffic'
+import { apart, battered, ROAD, Traffic, type Bystander, type Mover, type Sight } from './traffic'
 
 const [BODY, HIT] = [0.45, 3.5]
 const SOLID = 60
@@ -32,6 +32,20 @@ export interface Setting {
   driven: { car: Car; x: number; z: number; angle: number; speed: number } | null
   cops: Point[]
   camera: THREE.Camera
+  mates?: Point[]
+  rivals?: Pick<Mover, 'x' | 'z' | 'angle' | 'long' | 'half'>[]
+}
+
+export type StreetAct =
+  | { act: 'local'; who: number; life: number; fall: LocalAct }
+  | { act: 'scare'; x: number; z: number; reach: number }
+  | { act: 'harm'; mover: number; much: number }
+  | { act: 'slow'; mover: number; speed: number }
+
+export interface StreetNews {
+  time: number
+  movers: Sight[]
+  locals: LocalSight[]
 }
 
 const NUDGE = 0.4
@@ -118,15 +132,58 @@ export class Bustle {
   private pace = 0
   private hit = 0
   onBail: (mover: Mover) => Car | null = () => null
+  private far: ((act: StreetAct) => void) | null = null
   onTow: (car: Car) => void = () => undefined
 
   constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], officers: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls, highway = false) {
     this.traffic = highway ? new Traffic(net, CIVIL, PAINTS, Math.random, ROAD) : new Traffic(net, CIVIL, PAINTS)
     this.locals = new Locals(people, stops, shops, ground, field, walls)
     for (const { body } of people) scene.add(body)
+    this.traffic.sizes = (design) => ({ long: (DESIGNED[design] ?? DESIGNED[0]).long, half: (DESIGNED[design] ?? DESIGNED[0]).half })
     this.convoy = addConvoy(this.scene, { civil: people.slice(0, RIDERS).map((person) => riding(person)), police: officers.slice(0, PARTNERS).map((person) => riding(person, TALL)) })
     this.lights = lamps(scene, 32)
     this.beams = beams(scene, 32)
+  }
+
+  follow(far: (act: StreetAct) => void) {
+    this.far = far
+    this.traffic.clear()
+    this.locals.people.forEach((local, who) => {
+      if (local.active) local.leave()
+      local.far = (fall) => far({ act: 'local', who, life: local.life, fall })
+    })
+  }
+
+  told(): StreetNews {
+    return { time: Math.round(this.traffic.time * 100) / 100, movers: this.traffic.told(), locals: this.locals.told() }
+  }
+
+  mirror({ time, movers, locals }: StreetNews, sent: number, now: number) {
+    this.traffic.mirror(movers, time, sent, now)
+    this.locals.mirror(locals, sent, now)
+  }
+
+  asked(act: StreetAct) {
+    if (act.act === 'scare') return void this.scare(act.x, act.z, act.reach)
+    if (act.act === 'local') {
+      const local = this.locals.people[act.who]
+      if (!local?.active || local.life !== act.life) return
+      return act.fall.act === 'drop' ? local.drop({ x: act.fall.push[0], z: act.fall.push[1] }) : local.act(act.fall)
+    }
+    const mover = this.traffic.movers.find(({ id }) => id === act.mover)
+    if (!mover) return
+    if (act.act === 'harm') mover.harm = (mover.harm ?? 0) + act.much
+    else mover.speed = Math.max(0, act.speed)
+  }
+
+  harm(mover: Mover, much: number) {
+    mover.harm = (mover.harm ?? 0) + much
+    this.far?.({ act: 'harm', mover: mover.id, much })
+  }
+
+  private slow(mover: Mover, speed: number) {
+    mover.speed = Math.max(0, speed)
+    this.far?.({ act: 'slow', mover: mover.id, speed: mover.speed })
   }
 
   dispatch(x: number, z: number, crew: number, toward: Point | null = null) {
@@ -165,10 +222,11 @@ export class Bustle {
 
   scare(x: number, z: number, reach: number) {
     this.alarm = Math.max(this.alarm, SETTLE)
+    this.far?.({ act: 'scare', x, z, reach })
     return this.locals.scare(x, z, reach)
   }
 
-  update(delta: number, { x, z, calm, driven, cops, camera }: Setting) {
+  update(delta: number, { x, z, calm, driven, cops, camera, mates = [], rivals = [] }: Setting) {
     if (!delta) return
     this.alarm = Math.max(0, this.alarm - delta)
     this.traffic.calm = calm && !this.alarm
@@ -178,14 +236,18 @@ export class Bustle {
     this.clock += delta
     this.pace = Math.abs(driven?.speed ?? 0)
     const hidden = (this.hidden = (px: number, pz: number) => {
+      if (mates.some(([mx, mz]) => this.field.clear(mx, mz, px, pz))) return false
       const [dx, dz] = [px - camera.position.x, pz - camera.position.z]
       return (dx * this.look.x + dz * this.look.z) / (flat * (Math.hypot(dx, dz) || 1)) < AROUND || !this.field.clear(camera.position.x, camera.position.z, px, pz)
     })
     const walkers: Bystander[] = this.locals.people.filter(({ standing }) => standing).map(({ position }) => ({ x: position.x, z: position.z, wide: 0.45 }))
     for (const [cx, cz] of cops) walkers.push({ x: cx, z: cz, wide: 0.5 })
     if (!driven) walkers.push({ x, z, wide: 0.7 })
-    this.traffic.update(delta, { x, z, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half, speed: driven.speed }, blocked: this.blocked, hidden })
-    if (!calm) {
+    for (const [mx, mz] of mates) walkers.push({ x: mx, z: mz, wide: 0.7 })
+    if (this.far) this.traffic.shadow(delta, performance.now())
+    else this.traffic.update(delta, { x, z, others: mates, rivals, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half, speed: driven.speed }, blocked: this.blocked, hidden })
+    if (this.far) this.locals.calm = calm
+    else if (!calm) {
       for (const mover of this.traffic.movers.filter(({ still, chase }) => still > BAIL && !chase)) {
         this.pull(mover)
         const car = this.onBail(mover)
@@ -194,12 +256,14 @@ export class Bustle {
     } else {
       for (const car of [...this.left]) if (Math.hypot(car.x - x, car.z - z) > TOWED && hidden(car.x, car.z)) this.clear(car)
     }
-    this.walls.moving = this.traffic.movers.filter((mover) => Math.hypot(mover.x - x, mover.z - z) < SOLID).map((mover) => ({ x: mover.x, z: mover.z, reach: mover.long / 2 + 1.5, points: this.corners(mover) }))
-    this.locals.update(delta, x, z, hidden)
+    this.walls.moving = [...this.traffic.movers, ...rivals].filter((mover) => Math.hypot(mover.x - x, mover.z - z) < SOLID).map((mover) => ({ x: mover.x, z: mover.z, reach: mover.long / 2 + 1.5, points: this.corners(mover) }))
+    this.locals.others = mates
+    if (this.far) this.locals.shadow(delta, performance.now())
+    else this.locals.update(delta, x, z, hidden)
     this.draw(x, z)
   }
 
-  private corners({ x, z, angle, long, half }: Mover): Point[] {
+  private corners({ x, z, angle, long, half }: Pick<Mover, 'x' | 'z' | 'angle' | 'long' | 'half'>): Point[] {
     const [fx, fz] = [Math.sin(angle), Math.cos(angle)]
     return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([s, t]): Point => [x + (fx * s * long) / 2 + fz * t * half, z + (fz * s * long) / 2 - fx * t * half])
   }
@@ -292,7 +356,7 @@ export class Bustle {
       if (this.field.solid(position.x + sx, position.z + sz, WALL)) continue
       position.x += sx
       position.z += sz
-      if (struck) mover.speed *= 0.3
+      if (struck) this.slow(mover, mover.speed * 0.3)
     }
     return struck
   }
@@ -300,19 +364,19 @@ export class Bustle {
   nudge(x: number, z: number, angle: number, hard: number) {
     const mover = this.traffic.nearest(x, z, 1.5)
     if (!mover) return
-    mover.speed = Math.max(0, mover.speed + hard * SHUNT * Math.cos(mover.angle - angle))
+    this.slow(mover, mover.speed + hard * SHUNT * Math.cos(mover.angle - angle))
     if (mover.chase || this.clock < this.hit) return
     this.hit = this.clock + AGAIN
-    mover.harm = (mover.harm ?? 0) + rammed(hard)
+    this.harm(mover, rammed(hard))
   }
 
   bump(x: number, z: number) {
     const mover = this.traffic.nearest(x, z, 1.5)
     if (!mover) return
-    mover.speed = 0
+    this.slow(mover, 0)
     if (mover.chase || this.clock < this.hit) return
     this.hit = this.clock + AGAIN
-    mover.harm = (mover.harm ?? 0) + rammed(this.pace)
+    this.harm(mover, rammed(this.pace))
   }
 
   stopped(x: number, z: number, reach: number) {
