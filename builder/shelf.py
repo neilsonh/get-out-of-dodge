@@ -8,12 +8,13 @@ from PIL import Image, UnidentifiedImageError
 
 from photos import fetch
 from finder import BROAD, TALL
+from safely import discard, swap
 
 
 def replace(file, data):
     fresh = file.with_suffix(".new")
     fresh.write_text(json.dumps(data, separators=(",", ":")))
-    os.replace(fresh, file)
+    swap(fresh, file)
 
 
 def lost(problem):
@@ -43,7 +44,7 @@ class Shelf:
             fresh, content = file.with_suffix(f".{os.getpid()}"), fetch(address)
             self.folder.mkdir(parents=True, exist_ok=True)
             fresh.write_bytes(content)
-            os.replace(fresh, file)
+            swap(fresh, file)
         return file
 
     def pixels(self, photo):
@@ -60,8 +61,8 @@ class Shelf:
         file = self.labels(photo["id"])
         fresh = file.with_suffix(".new.npz")
         np.savez_compressed(fresh, **{str(part): labels for part, labels in kinds.items()})
-        os.replace(fresh, file)
+        swap(fresh, file)
 
     def drop(self, key):
         for file in (self.picture(key), self.labels(key)):
-            file.unlink(missing_ok=True)
+            discard(file)

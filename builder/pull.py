@@ -7,7 +7,6 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -25,6 +24,7 @@ from endpoints import (
     ELEVATION_FILES,
 )
 from far import pull_far, squares
+from home import ROOT, quoted
 from overture import connect, files
 from settled import COARSE, settled
 from zoom import CRISP, zoomed
@@ -46,9 +46,9 @@ def pull_layer(area, layer, folder, saved=None):
             SELECT * FROM read_parquet({files(db, layer, area.degrees)})
             WHERE bbox.xmin <= {east} AND bbox.xmax >= {west}
               AND bbox.ymin <= {north} AND bbox.ymax >= {south}
-        ) TO '{target}' (FORMAT parquet, GEOPARQUET_VERSION 'V2')"""
+        ) TO {quoted(target)} (FORMAT parquet, GEOPARQUET_VERSION 'V2')"""
     )
-    return db.execute(f"SELECT count(*) FROM '{target}'").fetchone()[0]
+    return db.execute(f"SELECT count(*) FROM {quoted(target)}").fetchone()[0]
 
 
 def fetch(request, attempts=ATTEMPTS, patience=60):
@@ -222,7 +222,7 @@ def main():
     parser.add_argument("--only", choices=[*LAYERS, *IMAGES])
     args = parser.parse_args()
     area = Area(args.lon, args.lat, args.size)
-    folder = Path(__file__).parent.parent / "raw" / args.name
+    folder = ROOT / "raw" / args.name
     folder.mkdir(parents=True, exist_ok=True)
     if args.only:
         start = time.time()

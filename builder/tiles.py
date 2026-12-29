@@ -4,7 +4,6 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import laspy
 import numpy as np
@@ -12,9 +11,10 @@ import rasterio
 from pyproj import CRS, Transformer
 
 from endpoints import SCAN_TILES
+from home import ROOT
+from safely import swap
 from surface import FILLED, above, year
 
-ROOT = Path(__file__).parent.parent
 TILES = "tiles"
 NOISE = (7, 18)
 PATIENCE, REST, LONGEST = 40, 30, 240
@@ -61,7 +61,7 @@ def save(item, folder):
         except OSError:
             time.sleep(min(REST * (attempt + 1), LONGEST))
         if partial.exists() and partial.stat().st_size >= item["sizeInBytes"]:
-            partial.replace(file)
+            swap(partial, file)
     raise OSError(f"{file.name} never finished")
 
 

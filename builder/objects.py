@@ -1,17 +1,16 @@
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import rasterio
 from pyproj import Transformer
 
 from endpoints import MAP_FEATURES
+from home import ROOT
 from photos import list_square, read_token
 from shelf import read, replace
 
-ROOT = Path(__file__).parent.parent
 TILE = 200
 ASKED = "features.json"
 SEARCH = 4

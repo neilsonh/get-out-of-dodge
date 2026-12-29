@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -8,6 +7,7 @@ from scipy import ndimage
 from camera import offset, shift
 from facade import squared, stretched
 from finder import BUILDING, GREEN, SKY
+from home import MODELS
 from photos import DENSITY
 
 FINEST = 40
@@ -17,8 +17,7 @@ def sized(pixels, power=1):
     return max(1, round(pixels * (DENSITY / FINEST) ** power))
 
 
-ROOT = Path(__file__).parent.parent
-ERASER = ROOT / ".venv" / "models" / "lama" / "big-lama.pt"
+ERASER = MODELS / "lama" / "big-lama.pt"
 MOVING = (11, 12, 13, 14, 15, 16, 17, 18)
 SOLID = (2, 3)
 POSTS = (5, 6, 7)

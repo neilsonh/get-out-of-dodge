@@ -1,11 +1,27 @@
 import duckdb
 
 from endpoints import OVERTURE, OVERTURE_FILES, OVERTURE_RELEASE, OVERTURE_RELEASES
+from home import EXTENSIONS, quoted
+
+
+def opened(*extensions):
+    db = duckdb.connect()
+    if EXTENSIONS:
+        db.execute(f"SET extension_directory = {quoted(EXTENSIONS)}")
+    for extension in extensions:
+        db.execute(f"LOAD {extension}")
+    return db
+
+
+def local():
+    return opened("spatial")
 
 
 def connect():
-    db = duckdb.connect()
-    db.execute("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial; SET s3_region='us-west-2'")
+    db = opened()
+    if not EXTENSIONS:
+        db.execute("INSTALL httpfs; INSTALL spatial")
+    db.execute("LOAD httpfs; LOAD spatial; SET s3_region='us-west-2'")
     return db
 
 

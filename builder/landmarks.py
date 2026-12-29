@@ -6,7 +6,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 import numpy as np
 import shapely
@@ -17,10 +16,10 @@ from scipy import ndimage
 from clean import believable, bands, lifted, voted, wall_tone
 from endpoints import COMMONS
 from finder import BROAD, BUILDING, SKY, TALL
+from home import ROOT
 from photos import placed
 from shelf import read, replace
 
-ROOT = Path(__file__).parent.parent
 AGENT = {"User-Agent": "town-builder/1.0"}
 CENTERS, ROUND, LISTED, ASKED = (-530, 0, 530), 400, 500, 50
 NEAR = 350

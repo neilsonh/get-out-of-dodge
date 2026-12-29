@@ -15,7 +15,11 @@ def painter():
 
 
 def minds():
-    return {"twice": lambda number: 2 * number, "die": first(lambda: ctypes.string_at(0)), "stuck": first(spin)}
+    return {"twice": lambda number: 2 * number, "die": first(crash), "stuck": first(spin)}
+
+
+def crash():
+    os.abort() if os.name == "nt" else ctypes.string_at(0)
 
 
 def counted():

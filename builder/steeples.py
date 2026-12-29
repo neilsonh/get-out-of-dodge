@@ -2,18 +2,17 @@ import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
-from pathlib import Path
 
 import numpy as np
 import rasterio
 import shapely
 from scipy import ndimage
 
+from home import ROOT
 from middles import middles
 from sections import guessed, shape, shaped
 
 
-ROOT = Path(__file__).parent.parent
 CELL = 0.5
 TEAM = 6
 AROUND = 2.5

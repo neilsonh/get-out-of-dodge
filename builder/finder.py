@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 
 import numpy as np
 
+from home import MODELS, weights
+
 MODEL = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"
-MODELS = Path(__file__).parent.parent / ".venv" / "models"
 TALL, BROAD = 384, 512
 BUILDING = 2
 GREEN = 8
@@ -43,8 +43,8 @@ class Finder:
         self.torch = torch
         self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.number = torch.float16 if self.device == "mps" else torch.float32
-        self.ready = AutoImageProcessor.from_pretrained(MODEL)
-        self.model = SegformerForSemanticSegmentation.from_pretrained(MODEL).to(self.device).eval().to(self.number)
+        self.ready = AutoImageProcessor.from_pretrained(weights(MODEL))
+        self.model = SegformerForSemanticSegmentation.from_pretrained(weights(MODEL)).to(self.device).eval().to(self.number)
         with torch.no_grad():
             self.model.decode_head.forward = merged(self.model.decode_head)
         self.middle, self.spread = (torch.tensor(values, device=self.device, dtype=self.number).view(1, 3, 1, 1) for values in (self.ready.image_mean, self.ready.image_std))

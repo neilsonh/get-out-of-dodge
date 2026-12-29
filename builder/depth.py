@@ -2,7 +2,6 @@ import argparse
 import json
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -10,10 +9,10 @@ import shapely
 from pyproj import Transformer
 from scipy.ndimage import median_filter, uniform_filter
 
+from home import ROOT
 from scan import STORE, Scan
 from walls import Walls
 
-ROOT = Path(__file__).parent.parent
 TILE = 200
 REACH = 6
 STEP = 0.5

@@ -1,15 +1,14 @@
 import argparse
 import json
-import os
 from contextlib import contextmanager
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from home import ROOT
 from landmarks import fold
+from safely import swap
 
-ROOT = Path(__file__).parent.parent
 SIDE = 4096
 FINEST = 10
 RIM = 2
@@ -20,7 +19,7 @@ QUALITY = 82
 def fresh(file):
     beside = file.with_suffix(".new")
     yield beside
-    os.replace(beside, file)
+    swap(beside, file)
 
 
 def shelves(sizes, side=SIDE):
