@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Point } from './town.ts'
-import { exits, gasIn, Roads, rough, SEARCH, STAY, warmed } from './trip.ts'
+import { exits, gasIn, Roads, rough, SEARCH } from './trip.ts'
 
 test('parked cars hold anything from an empty tank to most of one', () => {
   const tanks = Array.from({ length: 200 }, (_, i) => gasIn(i / 200))
   assert.ok(tanks.filter((gas) => gas === 0).length > 10)
   assert.ok(tanks.every((gas) => gas === 0 || (gas >= 4 && gas <= 90)))
   assert.ok(tanks.filter((gas) => gas > 40).length < tanks.length / 2)
-})
-
-test('leaving early makes the next town harder, staying clears it', () => {
-  assert.deepEqual([warmed(0, 0), warmed(1, STAY - 1), warmed(3, STAY), warmed(5, 0)], [1, 2, 0, 5])
 })
 
 test('a car can only start where the road reaches the edge', () => {

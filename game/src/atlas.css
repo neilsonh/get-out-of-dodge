@@ -44,7 +44,6 @@
 #tank .goal { display: grid; gap: 6px; padding-bottom: 6px; }
 #tank .goal .track { height: 4px; border-radius: 2px; background: #2b323a; overflow: hidden; }
 #tank .goal .track i { display: block; height: 100%; background: #7fd08a; transform-origin: left; }
-#tank .danger { color: #ff8a7c; }
 #tank span { transition: opacity 200ms ease; }
 #tank:is([data-state='loading'], [data-state='failed']) span { opacity: 0.4; }
 #tank .icon, #has-stores .icon { width: 20px; height: 20px; }

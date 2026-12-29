@@ -326,7 +326,7 @@ export class Hud {
     const seconds = Math.ceil(rounds.left)
     const fighting = rounds.phase === 'round'
     fill(this.phase, fighting ? '' : 'Supply run', fighting ? [] : [[{ icon: 'supplies' }]])
-    this.clock.textContent = fighting ? '' : `0:${String(seconds).padStart(2, '0')}`
+    this.clock.textContent = fighting ? '' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
     fill(this.left, fighting ? 'Cops left' : 'Start round', [[fighting ? { icon: 'cops', text: String(standing + rounds.waiting) } : { key: keyLabel('Enter'), icon: 'play' }]])
     this.round.textContent = String(Math.max(1, rounds.round))
     this.round.dataset.next = String(!fighting)
@@ -345,8 +345,6 @@ export class Hud {
     const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.unshift([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)), kind: 'timed' }])
     if (this.game.border) active.push([{ icon: 'way', text: `${Math.min(NEEDED, rounds.stayed)} / ${NEEDED}`, kind: rounds.stayed >= NEEDED ? 'open' : undefined }])
-    if (rounds.bonus > 1) active.push([{ icon: 'cash', text: `×${rounds.bonus}` }])
-    if (rounds.heat) active.push([{ icon: 'heat', text: `+${rounds.heat}` }])
     if (pockets.revive) active.push([{ icon: 'revive' }])
     if (powers.instant > 0) active.push([{ icon: 'instant', text: String(Math.ceil(powers.instant)) }])
     if (powers.double > 0) active.push([{ icon: 'double', text: String(Math.ceil(powers.double)) }])

@@ -1,6 +1,6 @@
 import found from './borders.json' with { type: 'json' }
 import { milesApart } from './places.ts'
-import { NEAR, open, type Country } from './run.ts'
+import { NEAR, open, stageAt, type Country } from './run.ts'
 import type { Pack, Spot } from './trip.ts'
 
 type At = { lon: number; lat: number }
@@ -20,6 +20,8 @@ export function nearest(start: At, spot: At) {
 }
 
 export const left = (start: At, spot: At) => nearest(start, spot).miles
+
+export const stageOf = (start: At, spot: At) => stageAt(left(start, start), left(start, spot))
 
 export const toward = (start: At, from: At, spot: At) => left(start, spot) < left(start, from)
 

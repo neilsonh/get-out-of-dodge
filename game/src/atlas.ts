@@ -13,7 +13,7 @@ import { askKey } from './key'
 import * as orders from './orders'
 import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
-import { warmed, type Pack } from './trip'
+import type { Pack } from './trip'
 import { squared, tally, WARES, within, type Listing } from './wares'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
@@ -97,7 +97,7 @@ function play({ id, label, lon, lat }: Place) {
   const spot = chosen && apart(chosen, { lon, lat }) < SAME ? chosen : { lon, lat }
   if (pack) {
     const moved = !from || !same(from, { lon, lat })
-    const trail = moved ? { heat: warmed(pack.heat, pack.stayed), stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
+    const trail = moved ? { stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
     sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
   location.assign(`/?town=${encodeURIComponent(id)}`)
@@ -350,12 +350,8 @@ function tank() {
     row.append(icon(trade), Object.assign(document.createElement('em'), { textContent: TRADES[trade].label }))
     return row
   })
-  const heat = warmed(pack.heat, pack.stayed)
-  const danger = document.createElement('strong')
-  danger.className = 'danger'
-  danger.append(icon('heat'), `+${heat}`)
   const again = retry(() => from && void stock(from, pack.gas))
-  element('tank').replaceChildren(...goal, fuel, cash, ...(heat ? [danger] : []), ...kinds, again)
+  element('tank').replaceChildren(...goal, fuel, cash, ...kinds, again)
   element('tank').hidden = false
   if (pack.gas >= 1) element('tank').dataset.state = 'loading'
   element('legend').hidden = true

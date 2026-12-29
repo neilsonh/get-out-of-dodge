@@ -59,7 +59,7 @@ import { HALT, Pedals } from './pedals'
 import type { Player, Walls } from './player'
 import { LEVEL } from './trail'
 import { fresh } from './headlines'
-import { Rounds, wave } from './rounds'
+import { Rounds } from './rounds'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
 import type { Police } from './cast'
@@ -509,14 +509,12 @@ export class Game {
   pack(night: boolean): Pack {
     const { money, melee, guns, held, loaded, spare, tuned, parts, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), sales: this.sales, revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), sales: this.sales, revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, stage: this.rounds.stage, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, sales, revive, perks, gas, car, can, room, stayed, heat, towns, first, seed }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, sales, revive, perks, gas, car, can, room, stayed, towns, first, seed }: Pack) {
     const { pockets } = this
-    this.rounds.round = round
-    this.rounds.heat = heat
-    this.rounds.arrived = round - stayed
+    this.rounds.arrive(round, stayed)
     this.downed = downed
     this.towns = towns
     this.seed = seed ?? this.seed
@@ -1416,7 +1414,7 @@ export class Game {
   }
 
   private earn(amount: number) {
-    this.gain(Math.round(amount * this.rounds.bonus * (this.powers.double > 0 ? 2 : 1)))
+    this.gain(Math.round(amount * (this.powers.double > 0 ? 2 : 1)))
   }
 
   private gain(paid: number) {
@@ -1630,7 +1628,7 @@ export class Game {
         this.damage(5)
         sounds.smash(0.35)
       }
-      this.take(blow.harm, (this.driving ? 0.5 : 1) * wave(this.rounds.level).strike.share, blow.from)
+      this.take(blow.harm, (this.driving ? 0.5 : 1) * this.rounds.wave.strike.share, blow.from)
     }
     if (this.driving) {
       this.ride(delta)
@@ -1710,7 +1708,7 @@ export class Game {
   }
 
   private enlist() {
-    const { health, runners, walk, run, shield, swat, strike, tight } = wave(this.rounds.level)
+    const { health, runners, walk, run, shield, swat, strike, tight } = this.rounds.wave
     const { due } = this.tactics
     const luck = due ? swat : Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
@@ -1772,7 +1770,7 @@ export class Game {
 
   private take(harm: Harm, share = 1, from: THREE.Vector3 | null = null) {
     if (this.safe > 0) return
-    if (harm === 'baton') this.grace = wave(this.rounds.level).strike.grace
+    if (harm === 'baton') this.grace = this.rounds.wave.strike.grace
     this.calm = 0
     const lost = this.pockets.suffer(harm, share)
     if (lost >= JOLT) this.spit()

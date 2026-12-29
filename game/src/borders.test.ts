@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { borderTown, CROSSINGS, isOpen, left, nearest, startOf, toward } from './borders.ts'
+import { borderTown, CROSSINGS, isOpen, left, nearest, stageOf, startOf, toward } from './borders.ts'
 import { milesApart, readRequest } from './places.ts'
 import { CLOSED, covered, NEAR, NEEDED, ready, townsFor } from './run.ts'
 
@@ -38,6 +38,16 @@ test('the closed circle stays put while the run moves', () => {
   assert.equal(borderTown(start, end), end)
   assert.equal(nearest(start, end).crossing, end)
   assert.equal(borderTown(end, end), null)
+})
+
+test('the stage climbs from the first town to the border, and never from driving away', () => {
+  for (const start of Object.values(STARTS)) {
+    const { crossing } = nearest(start, start)
+    const between = { lon: (start.lon + crossing.lon) / 2, lat: (start.lat + crossing.lat) / 2 }
+    assert.deepEqual([stageOf(start, start), stageOf(start, crossing)], [1, 5])
+    assert.ok(stageOf(start, between) > 2 && stageOf(start, between) < 5)
+  }
+  assert.equal(stageOf(STARTS.sonora, { lon: -122.41, lat: 37.8 }), 1)
 })
 
 test('a spot nearer an open crossing is on the way', () => {

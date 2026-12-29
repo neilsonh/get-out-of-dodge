@@ -61,7 +61,7 @@ import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
-import { borderTown, nearest, startOf } from './borders'
+import { borderTown, nearest, stageOf, startOf } from './borders'
 import { COUNTRIES, NEEDED, townsFor } from './run'
 import { fresh, luckOf } from './headlines'
 import { places } from './pantry'
@@ -289,6 +289,7 @@ element('go').addEventListener('click', () => {
 })
 element('start-name').textContent = label
 const first = startOf(pack, place)
+if (first && place) game.rounds.stage = Math.max(pack?.stage ?? 1, stageOf(first, place))
 if (first && place) {
   const { crossing, miles } = nearest(first, place)
   game.border = Boolean(borderTown(first, place))

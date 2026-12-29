@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Rounds, wave } from './rounds.ts'
-import { CALLED, CALLS } from './run.ts'
+import { baton, breakFor, CALLED, CALLS, pressure, STAGES, toughness } from './run.ts'
 
 test('prep runs out, the whole wave is sent, and clearing it wins the round', () => {
   const rounds = new Rounds()
@@ -43,18 +43,51 @@ test('new kinds of cops arrive one at a time and stay a minority', () => {
   for (let round = 1; round < 40; round++) assert.ok(wave(round).shield + wave(round).swat < 0.5)
 })
 
-test('staying in one town pays more and gets harder, and moving on starts over', () => {
+const survive = (rounds: Rounds) => {
+  rounds.begin()
+  rounds.waiting = 0
+  rounds.update(0.1, 0)
+}
+
+test('the first town starts gently, turns at round five and hits a wall by round eight', () => {
   const rounds = new Rounds()
   const seen: number[][] = []
-  for (let i = 0; i < 12; i++) {
-    seen.push([rounds.bonus, rounds.level - rounds.round])
-    rounds.begin()
-    rounds.waiting = 0
-    rounds.update(0.1, 0)
+  for (let i = 0; i < 8; i++) {
+    seen.push([rounds.wave.count, rounds.wave.health, rounds.left])
+    survive(rounds)
   }
-  assert.deepEqual([seen[0], seen[4], seen[11]], [[1, 0], [2, 2], [3, 5]])
-  rounds.arrived = rounds.round
-  assert.deepEqual([rounds.bonus, rounds.level], [1, rounds.round])
+  assert.deepEqual(seen, [[6, 150, 120], [6, 150, 96], [8, 250, 77], [13, 250, 61], [24, 350, 49], [30, 350, 39], [56, 450, 31], [86, 450, 25]])
+})
+
+test('a new town is easier than the one left behind and harder than that one was on arrival', () => {
+  for (let stage = 1; stage < STAGES; stage++) {
+    const [before, now] = [new Rounds(), new Rounds()]
+    before.stage = stage
+    const opening = before.level
+    for (let i = 0; i < 6; i++) survive(before)
+    now.stage = stage + 1
+    now.arrive(before.round, 0)
+    assert.ok(now.level > opening && now.level < before.level, String(stage))
+    assert.equal(now.round, 6)
+    assert.equal(now.left, 90)
+  }
+})
+
+test('the same round is the same while it is prepared and while it is fought', () => {
+  const rounds = new Rounds()
+  for (let i = 0; i < 6; i++) survive(rounds)
+  const { level, wave: { health } } = rounds
+  rounds.begin()
+  assert.deepEqual([rounds.level, rounds.wave.health], [level, health])
+})
+
+test('levels stay whole numbers between stages, and batons and breaks stop at their limits', () => {
+  for (let stage = 1; stage <= STAGES; stage += 0.13) for (let round = 1; round < 30; round++) {
+    assert.ok(Number.isInteger(pressure(stage, round)) && Number.isInteger(toughness(stage, round)))
+    assert.ok(pressure(stage, round + 1) >= pressure(stage, round) && pressure(stage, round) <= 30)
+  }
+  assert.deepEqual([baton(1), baton(5), baton(30)], [1, 1, 2.5])
+  assert.equal(breakFor(false, 40), 15)
 })
 
 test('alarms bring only so many extra cops a round', () => {

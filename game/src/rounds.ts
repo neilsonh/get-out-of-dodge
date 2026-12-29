@@ -1,11 +1,8 @@
-import { CALLED, CALLS } from './run.ts'
+import { baton, breakFor, CALLED, CALLS, pressure, toughness } from './run.ts'
 
 export type Phase = 'prep' | 'round' | 'over'
 
-const FIRST_PREP = 45
-const PREP = 45
 const [MOST, HARDER] = [16, 7]
-const RICHEST = 3
 const COUNTS = [6, 8, 13, 18, 24]
 
 export const crowd = (round: number) => MOST + (round > HARDER ? 6 : 0)
@@ -34,23 +31,35 @@ export function wave(round: number) {
 export class Rounds {
   phase: Phase = 'prep'
   round = 0
-  left = FIRST_PREP
+  left = breakFor(true, 0)
   waiting = 0
-  heat = 0
+  stage = 1
   arrived = 0
   private gap = 0
   private calls = 0
 
   get level() {
-    return this.round + this.heat + Math.floor(this.stayed / 2)
+    return pressure(this.stage, this.stayed + 1)
   }
 
   get stayed() {
     return Math.max(0, this.round - this.arrived - Number(this.phase === 'round'))
   }
 
-  get bonus() {
-    return Math.min(RICHEST, 1 + this.stayed * 0.25)
+  get wave() {
+    const { level, stage, stayed } = this
+    const now = wave(level)
+    return { ...now, health: wave(toughness(stage, stayed + 1)).health, strike: { ...now.strike, share: now.strike.share * baton(level) } }
+  }
+
+  arrive(round: number, stayed: number) {
+    this.round = round
+    this.arrived = round - stayed
+    this.left = this.break
+  }
+
+  private get break() {
+    return breakFor(!this.arrived, this.stayed)
   }
 
   begin() {
@@ -59,7 +68,7 @@ export class Rounds {
     this.phase = 'round'
     this.calls = 0
     this.left = 0
-    this.waiting = wave(this.level).count
+    this.waiting = this.wave.count
     this.gap = 0
   }
 
@@ -84,12 +93,12 @@ export class Rounds {
     }
     if (!this.waiting && !standing) {
       this.phase = 'prep'
-      this.left = PREP
+      this.left = this.break
       return 'survived'
     }
     this.gap -= delta
     if (this.gap > 0 || !this.waiting || standing >= crowd(this.level)) return null
-    this.gap = wave(this.level).gap
+    this.gap = this.wave.gap
     this.waiting--
     return 'send'
   }

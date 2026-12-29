@@ -3,15 +3,11 @@ import type { Gun, Headline, Melee, Perk, Thrown } from './goods'
 import type { Sales } from './pantry'
 import type { Point } from './town'
 
-export const STAY = 3
 export const LOCKED = 0.45
 export const BURN = 300
 export const LEAVE = 2
-const HOTTEST = 5
 
 export const gasIn = (luck: number) => (luck < 0.15 ? 0 : Math.round(4 + ((luck - 0.15) / 0.85) ** 2 * 86))
-
-export const warmed = (heat: number, stayed: number) => (stayed < STAY ? Math.min(HOTTEST, heat + 1) : 0)
 
 export const SEARCH = 110
 
@@ -39,7 +35,7 @@ export interface Pack {
   can: number | null
   room: number
   stayed: number
-  heat: number
+  stage?: number
   towns: number
   first: boolean
   night: boolean
