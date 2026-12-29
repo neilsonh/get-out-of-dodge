@@ -10,10 +10,10 @@ import { opened } from './page.ts'
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
 const PINCHED = ['Finger0', 'Finger1']
-const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'aa12 quick': PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
 const NEAR = 0.0015
 const CLOSE = 0.0035
-const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle'])
+const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle', 'colt', 'python'])
 const REACH = 0.02
 
 function triangles(file: string, left: string[] = []) {
@@ -63,7 +63,7 @@ function gloved(gun: string, side: Side, slot: string) {
   const held = grip(gun, slot)!
   const { head, part } = arms
   const own = page(gun)
-  const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore })
+  const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore, long: 28 })
   limb.pose({ wrist: held.wrist, turn: held.turn, arm: held.arm, rows: folded(held, slot === 'R' ? POISED : 1), shares: {} }, new THREE.Vector3(0, -0.2, -0.3))
   const [spots, moved, skin, weight] = [part(`${side}spots`), own.part(`${side}${slot}moved`), part(`${side}skin`), part(`${side}weight`)]
   const digits = new Map<string, THREE.Vector3[]>()
@@ -147,4 +147,20 @@ test('a hand closes on what it reaches and opens as it leaves', () => {
   assert.equal(clutch({ mag }, 'pouch', 'pouch', 0.5, hold.grip)!.tight, 1)
   assert.equal(clutch({ mag }, 'home', 'pouch', 0.3, null), null)
   assert.ok(clutch({ mag }, 'home', 'mag', 1, null)!.tight > 0.99)
+})
+
+test('the sleeve reaches the shoulder however far away it is', () => {
+  const { head, part } = arms
+  const long = Math.max(...part('run')) - head.sleeve.fore
+  for (const side of ['L', 'R'] as const) for (const away of [0.2, 0.45, 0.8]) {
+    const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore, long })
+    const shoulder = new THREE.Vector3(0.1, -0.1, -away)
+    const { wrist, turn } = wristed(side, new THREE.Vector3(), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
+    limb.pose({ wrist, turn, arm: new THREE.Vector3(0, 0, 1), rows: folded(grip('mp5', side)!, 1), shares: {} }, shoulder)
+    const [x, y, z] = head.sleeve.upper
+    const end = new THREE.Vector3(x, y, side === 'L' ? z : -z).multiplyScalar(long).add(new THREE.Vector3(head.sleeve.fore, 0, 0)).applyMatrix4(limb.sleeve[4])
+    const elbow = new THREE.Vector3(head.sleeve.fore, 0, 0).applyMatrix4(limb.sleeve[4])
+    assert.ok(end.distanceTo(elbow) > shoulder.distanceTo(elbow) - 1e-4)
+    assert.ok(end.clone().sub(elbow).angleTo(shoulder.clone().sub(elbow)) < 1e-3)
+  }
 })

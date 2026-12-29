@@ -327,9 +327,14 @@ GUNS = {
     },
     'rpg7': {
         'L': around([30, -28, 146], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-19, 22, 56], 'trigger': [3, 0, 37],
-        'mag': {**around([46, 72, 470], along=[-0.3, 0.35, 0.89], across=[0, 0.93, -0.37]), 'arm': [-0.4, 0.45, 0.8]},
+        'mag': {**around([42, 64, 442], along=[-0.3, 0.35, 0.89], across=[0, 0.93, -0.37]), 'arm': [-0.4, 0.45, 0.8]},
     },
 }
+GUNS['ppsh'] |= {'extended': {**around([47, -72, 110], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]}, 'quick': GUNS['ppsh']['mag']}
+GUNS['rpk'] |= {'extended': {**around([48, -102, 126], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]}, 'quick': GUNS['rpk']['mag']}
+GUNS['aa12'] |= {'extended': under(118, -134, thumb=(36, -118), far=(-35, -128)), 'quick': heeled(-172, 118)}
+GUNS['barrett'] |= {'extended': GUNS['barrett']['mag'], 'quick': GUNS['barrett']['mag']}
+GUNS['p90'] |= {'extended': GUNS['p90']['mag'], 'quick': GUNS['p90']['mag']}
 GUNS['remington']['round'] = GUNS['kar98']['round']
 
 
