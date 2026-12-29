@@ -66,7 +66,7 @@ import { addVerge } from './verge'
 import { along } from './routes'
 import { spotsIn } from './stretch'
 import { borderTown, nearest, stageOf, startOf } from './borders'
-import { COUNTRIES, HIGHWAY, NEEDED, townsFor } from './run'
+import { COUNTRIES, HIGHWAY, NEEDED, pressure, townsFor } from './run'
 import { counter, hidden, holding } from './detours'
 import { stops } from './stops'
 import { fresh, luckOf } from './headlines'
@@ -253,7 +253,7 @@ if (eye) {
 }
 
 await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name) || name === CLAYMORE)
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top, tour: road && finish && { finish: [finish.x, finish.z], fast: HIGHWAY, ...bounds(road) } })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top, tour: road && finish && { finish: [finish.x, finish.z], fast: HIGHWAY, threat: pressure(pack?.stage ?? 1, Math.max(1, pack?.fled ?? 1)), ...bounds(road) } })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)

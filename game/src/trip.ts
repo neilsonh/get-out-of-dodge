@@ -36,6 +36,7 @@ export interface Pack {
   can: number | null
   room: number
   stayed: number
+  fled?: number
   stage?: number
   eased?: number
   towns: number

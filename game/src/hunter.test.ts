@@ -16,7 +16,7 @@ const run = (hunter: Hunter, prey: Placed, seconds: number, { others = [], each 
 
 test('he catches a car at full speed, comes alongside and slams it again and again', () => {
   const prey = { far: 200, off: 1.8, speed: 36 }
-  const hunter = new Hunter({ far: 60, off: 1.8, speed: 36 }, size, () => 0.3)
+  const hunter = new Hunter({ far: 60, off: 1.8, speed: 36 }, size, 1, () => 0.3)
   let [slams, last, touched] = [0, 'chase', 0]
   run(hunter, prey, 60, { each: () => {
     if (hunter.mood === 'slam' && last !== 'slam') slams++
@@ -34,21 +34,21 @@ test('he catches a car at full speed, comes alongside and slams it again and aga
 })
 
 test('he takes the side with room', () => {
-  const hunter = new Hunter({ far: 100, off: 0, speed: 30 }, size, () => 0.1)
+  const hunter = new Hunter({ far: 100, off: 0, speed: 30 }, size, 1, () => 0.1)
   run(hunter, { far: 180, off: -6.5, speed: 30 }, 4)
   assert.equal(hunter.side, 1)
 })
 
 test('he brakes when the car ahead stops, and does not slam a stopped car', () => {
   const prey = { far: 200, off: 1.8, speed: 0 }
-  const hunter = new Hunter({ far: 60, off: 1.8, speed: 36 }, size, () => 0.3)
+  const hunter = new Hunter({ far: 60, off: 1.8, speed: 36 }, size, 1, () => 0.3)
   run(hunter, prey, 25, { each: () => assert.notEqual(hunter.mood, 'slam') })
   assert.ok(Math.abs(hunter.far - prey.far) < 6 && hunter.speed < 1.5)
 })
 
 test('he goes round traffic', () => {
   const slow = { far: 130, off: 1.8, speed: 27 }
-  const hunter = new Hunter({ far: 60, off: 1.8, speed: 40 }, size, () => 0.3)
+  const hunter = new Hunter({ far: 60, off: 1.8, speed: 40 }, size, 1, () => 0.3)
   run(hunter, { far: 330, off: 1.8, speed: 36 }, 12, { others: [slow], each: () => assert.ok(Math.abs(hunter.far - slow.far) > 4.5 || Math.abs(hunter.off - slow.off) > 1.9) })
   assert.ok(hunter.far > slow.far)
 })

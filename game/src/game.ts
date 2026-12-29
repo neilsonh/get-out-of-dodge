@@ -14,7 +14,7 @@ import { flipping } from './flip'
 import { Handling } from './handling'
 import { Gunsmith } from './gunsmith'
 import { gone, places, sell, WARDROBE, type Sales } from './pantry'
-import { CHEW, gasFor, JOLT } from './run'
+import { chaseFor, CHEW, gasFor, JOLT } from './run'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
 import { firm, free, LIFT, made, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
@@ -1030,16 +1030,17 @@ export class Game {
     this.onAway(this.pack(false))
   }
 
-  private hunt({ path, room, hunted }: Tour, delta: number) {
+  private hunt({ path, room, start: from, threat }: Tour, delta: number) {
+    const { hits, hurt, rest, after } = chaseFor(threat)
     const { fleet } = this
     const { traffic } = this.world.bustle
     const mine = path.track.near(fleet.at.x, fleet.at.z)
     if (!mine || !delta) return
     const size = DESIGNED[POLICE]
-    if (!this.hunter && !this.outrun && mine.far > hunted) {
+    if (!this.hunter && !this.outrun && mine.far > from + after) {
       const start = { far: Math.max(4, mine.far - TRAILING), off: room[1] - 3.5, speed: fleet.speed }
       this.outrun = true
-      this.hunter = { mind: new Hunter(start, size), mover: traffic.loose(POLICE, '#eceae4', size, path.at(start.far, start.off), start.speed) }
+      this.hunter = { mind: new Hunter(start, size, rest), mover: traffic.loose(POLICE, '#eceae4', size, path.at(start.far, start.off), start.speed) }
     }
     if (!this.hunter) return
     const { mind, mover } = this.hunter
@@ -1063,9 +1064,9 @@ export class Game {
     this.world.player.shake = Math.max(this.world.player.shake, Math.min(2, hard / 6))
     sounds.smash(Math.min(1, 0.35 + hard / 14))
     fleet.slam(side, hard)
-    this.damage(3 + hard * 0.7)
+    this.damage((3 + hard * 0.7) * hurt)
     mind.settle()
-    if (++mover.chase!.hits < BATTERED + 3) return
+    if (++mover.chase!.hits < hits) return
     this.hunter = null
     const car = this.world.bustle.halt(mover)
     if (car) this.hurtCars.add(car)

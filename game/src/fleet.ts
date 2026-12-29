@@ -28,7 +28,8 @@ export interface Tour {
   finish: Point
   path: { track: Track; at: (far: number, off: number) => { x: number; z: number; angle: number } }
   room: [left: number, right: number]
-  hunted: number
+  start: number
+  threat: number
   fast: number
   within: (x: number, z: number) => boolean
   done: (x: number, z: number) => boolean

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { borderTown, CROSSINGS, isOpen, left, nearest, stageOf, startOf, toward } from './borders.ts'
 import { milesApart, readRequest } from './places.ts'
-import { CLOSED, covered, NEAR, NEEDED, ready, townsFor } from './run.ts'
+import { chaseFor, pressure, CLOSED, covered, NEAR, NEEDED, ready, townsFor } from './run.ts'
 
 const STARTS = {
   nogales: { lon: -110.94, lat: 31.34 },
@@ -78,4 +78,10 @@ test('crossing takes a finished round beside the crossing', () => {
 
 test('progress never leaves the bar', () => {
   assert.deepEqual([covered(600, 600), covered(300, 600), covered(0, 600), covered(900, 600), covered(0, 0)], [0, 0.5, 1, 0, 0])
+})
+
+test('the chase grows with the stage and the rounds played in the town left', () => {
+  const [easy, later, worst] = [pressure(1, 1), pressure(3, 4), pressure(5, 12)].map(chaseFor)
+  for (const [a, b] of [[easy, later], [later, worst]]) assert.ok(a.hits <= b.hits && a.hurt < b.hurt && a.rest > b.rest && a.after > b.after)
+  assert.deepEqual(chaseFor(99), worst)
 })

@@ -26,6 +26,10 @@ export const ready = (stayed: number, away: number) => stayed >= NEEDED && away 
 export const stageAt = (total: number, left: number) => 1 + (STAGES - 1) * Math.min(1, Math.max(0, (total - left) / (total - NEAR)))
 export const pressure = (stage: number, round: number) => Math.min(MOST_PRESSURE, Math.floor(STAGE_PRESSURE * (stage - 1)) + Math.floor(ROUND_PRESSURE ** (round - 1)))
 export const toughness = (stage: number, round: number) => 1 + Math.floor(STAGE_HEALTH * (stage - 1) + ROUND_HEALTH * (round - 1))
+export const chaseFor = (threat: number) => {
+  const share = Math.min(1, threat / MOST_PRESSURE)
+  return { hits: Math.round(4 + 6 * share), hurt: 0.75 + 0.75 * share, rest: 1.4 - 0.8 * share, after: Math.round(700 - 400 * share) }
+}
 export const baton = (level: number) => Math.min(BATON_MOST, 1 + Math.max(0, level - BATON_FROM) * BATON_RISE)
 export const gasFor = (stage: number) => Math.round(GAS * stage)
 export const payFor = (stage: number) => Math.round((1 + PAY_RISE * (stage - 1)) * 10) / 10

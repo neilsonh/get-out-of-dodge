@@ -32,14 +32,16 @@ export class Hunter {
   private half: number
   private long: number
   private chance: () => number
+  private rest: number
 
-  constructor({ far, off, speed }: Placed, { half, long }: { half: number; long: number }, chance: () => number = Math.random) {
+  constructor({ far, off, speed }: Placed, { half, long }: { half: number; long: number }, rest = 1, chance: () => number = Math.random) {
     this.far = far
     this.off = off
     this.speed = speed
     this.half = half
     this.long = long
     this.chance = chance
+    this.rest = rest
   }
 
   get turn() {
@@ -90,7 +92,7 @@ export class Hunter {
 
   settle() {
     this.mood = 'rest'
-    this.wait = REST + this.chance() * MORE
+    this.wait = (REST + this.chance() * MORE) * this.rest
     this.slide = 0
   }
 }

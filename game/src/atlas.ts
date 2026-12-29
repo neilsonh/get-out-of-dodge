@@ -109,7 +109,7 @@ function play({ id, label, lon, lat }: Place) {
   const spot = chosen && apart(chosen, { lon, lat }) < SAME ? chosen : { lon, lat }
   if (pack) {
     const moved = !from || !same(from, { lon, lat })
-    const trail = moved ? { stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
+    const trail = moved ? { stayed: 0, ...(DRIVES ? { fled: pack.stayed } : {}), towns: pack.towns } : { towns: pack.towns - 1 }
     sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, here: moved ? holding(spot, offers) : pack.here, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
   const road = DRIVES && pack?.car && from && milesApart(from, { lon, lat }) >= SHORTEST ? `drive=${written(from, { lon, lat })}&` : ''
