@@ -27,16 +27,17 @@ def medians(roads, crossing):
     return [piece for piece in shapely.get_parts(space) if piece.geom_type == "Polygon" and piece.area > SMALLEST]
 
 
-def split(roads):
+def split(roads, each=map):
     kinds = {}
     for line, road in roads:
         if road.get("oneway") and road["name"]:
             kinds.setdefault((road["name"], road["kind"]), []).append((line, road))
     everything = [(line, road["width"], (road["name"], road["kind"]) if road.get("oneway") else None) for line, road in roads]
-    result = []
-    for key, group in kinds.items():
-        result += medians(group, [(line, width) for line, width, own in everything if own != key])
-    return result
+
+    def between(key):
+        return medians(kinds[key], [(line, width) for line, width, own in everything if own != key])
+
+    return [piece for found in each(between, kinds) for piece in found]
 
 
 def planted(piece, spacing, inset=0.9):

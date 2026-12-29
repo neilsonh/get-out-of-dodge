@@ -6,7 +6,7 @@ import shutil
 import threading
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import duckdb
@@ -21,6 +21,7 @@ from cranes import without_cranes
 from endpoints import SCAN_INDEX, SCANS
 from surface import utah
 from tiles import NOISE, tiled
+from wire import Wire
 
 ROOT = Path(__file__).parent.parent
 SPACING = 0.6
@@ -29,6 +30,8 @@ ATTEMPTS = 4
 STORE = "points"
 FEW = 10
 STANDING = 0.2
+TEAM = 8
+hired = {}
 
 
 def fetch(url):
@@ -62,7 +65,7 @@ def stripped(measured, buildings):
 
 class Scan:
     def __init__(self, project, store):
-        self.root = f"{SCANS}/{project}"
+        self.wire = Wire(f"{SCANS}/{project}", fetch)
         self.store = store
         store.mkdir(exist_ok=True)
         self.info = json.loads(self.pull("ept.json"))
@@ -73,7 +76,7 @@ class Scan:
         kept = self.store / path.replace("/", "_")
         if kept.exists():
             return kept.read_bytes()
-        data = fetch(f"{self.root}/{path}")
+        data = self.wire.read(path)
         partial = kept.with_name(f"{kept.name}.{os.getpid()}.{threading.get_ident()}")
         partial.write_bytes(data)
         partial.replace(kept)
@@ -123,26 +126,46 @@ class Scan:
         )
 
 
+def highest(column, row, z, side):
+    keep = (column >= 0) & (column < side) & (row >= 0) & (row < side)
+    if not keep.any():
+        return None
+    column, row = column[keep], row[keep]
+    left, top = int(column.min()), int(row.min())
+    wide, tall = int(column.max()) - left + 1, int(row.max()) - top + 1
+    patch = np.full(tall * wide, -np.inf, "f4")
+    np.maximum.at(patch, (row - top) * wide + column - left, z[keep])
+    return top, left, patch.reshape(tall, wide)
+
+
+def hire(project, store, crs, bounds, side):
+    scan = Scan(project, store)
+    to_town = Transformer.from_crs(int(scan.info["srs"]["horizontal"]), crs, always_xy=True)
+    hired.update(scan=scan, to_town=to_town, bounds=bounds, side=side)
+
+
+def tile(key):
+    x, y, z, _ = hired["scan"].points(key)
+    x, y = hired["to_town"].transform(x, y)
+    bounds = hired["bounds"]
+    return highest(((x - bounds.left) / CELL).astype(int), ((bounds.top - y) / CELL).astype(int), z, hired["side"])
+
+
 def measure(folder, project):
     with rasterio.open(folder / "elevation.tif") as source:
         ground, bounds, crs = source.read(1), source.bounds, source.crs
+    side = int((bounds.right - bounds.left) / CELL)
     scan = Scan(project, folder / STORE)
-    code = scan.info["srs"]["horizontal"]
-    to_scan = Transformer.from_crs(crs, int(code), always_xy=True)
-    to_town = Transformer.from_crs(int(code), crs, always_xy=True)
+    to_scan = Transformer.from_crs(crs, int(scan.info["srs"]["horizontal"]), always_xy=True)
     window = to_scan.transform_bounds(*bounds)
     scale = (bounds.right - bounds.left) / (window[2] - window[0])
-    keys = scan.nodes(window, scale)
-    side = int((bounds.right - bounds.left) / CELL)
-    surface = np.full(side * side, -np.inf, "f4")
-    with ThreadPoolExecutor(8) as pool:
-        for x, y, z, _ in pool.map(scan.points, keys):
-            x, y = to_town.transform(x, y)
-            column = ((x - bounds.left) / CELL).astype(int)
-            row = ((bounds.top - y) / CELL).astype(int)
-            keep = (column >= 0) & (column < side) & (row >= 0) & (row < side)
-            np.maximum.at(surface, row[keep] * side + column[keep], z[keep])
-    surface = surface.reshape(side, side)
+    surface = np.full((side, side), -np.inf, "f4")
+    with ProcessPoolExecutor(TEAM, initializer=hire, initargs=(project, folder / STORE, crs, bounds, side)) as pool:
+        for found in pool.map(tile, scan.nodes(window, scale)):
+            if found:
+                top, left, patch = found
+                part = surface[top : top + patch.shape[0], left : left + patch.shape[1]]
+                np.maximum(part, patch, out=part)
     repeat = round(1 / CELL)
     height = surface - ground.repeat(repeat, 0).repeat(repeat, 1)
     height[~np.isfinite(height)] = np.nan

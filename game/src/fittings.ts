@@ -6,7 +6,7 @@ export const SLOTS = ['top', 'muzzle', 'magazine'] as const
 export type Slot = (typeof SLOTS)[number]
 export const SLOT: Record<Part, Slot> = { scope: 'top', suppressor: 'muzzle', extended: 'magazine', taped: 'magazine', quick: 'magazine' }
 const PAIRED = ['uzi', 'mp40', 'thompson', 'mp5', 'stg44', 'ak47', 'm4', 'm16', 'aug'] as const
-const EASED = ['glock', 'luger', 'sten'] as const
+const EASED = ['m1911', 'p38', 'glock', 'luger', 'beretta', 'eagle', 'sten'] as const
 type Fed = (typeof PAIRED | typeof EASED)[number]
 export const PIECES = ['glass', 'prism', 'magnifier', 'can', 'hush', ...PAIRED.flatMap((gun) => [`${gun}-long`, `${gun}-taped`] as const), ...EASED.flatMap((gun) => [`${gun}-long`, `${gun}-quick`] as const)] as const
 export type Piece = (typeof PIECES)[number]
@@ -32,8 +32,12 @@ const prism = (y: number, z: number, lens = 26): Fitting => ({ piece: 'prism', a
 const glass = (x: number, y: number, z: number, rings: readonly number[], lens = 20): Fitting => ({ piece: 'glass', at: [x, y, z], rings, lens })
 
 export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
+  m1911: { extended: longer('m1911', 15), quick: swift('m1911', 'Magwell') },
+  p38: { extended: longer('p38', 16), quick: swift('p38', 'Magwell') },
   glock: { extended: longer('glock', 33), quick: swift('glock', 'Magwell') },
   luger: { extended: longer('luger', 32), quick: swift('luger', 'Magwell') },
+  beretta: { extended: longer('beretta', 32), quick: swift('beretta', 'Magwell') },
+  eagle: { extended: longer('eagle', 12), quick: swift('eagle', 'Magwell') },
   sten: { extended: longer('sten', 50), quick: swift('sten', 'Pull loop') },
   uzi: { scope: prism(122, 0), suppressor: can(52, 205), extended: longer('uzi', 50), taped: pair('uzi') },
   mp40: { scope: prism(108, 10), suppressor: hush(52, 434), extended: longer('mp40', 40), taped: pair('mp40') },
