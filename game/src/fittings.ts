@@ -5,7 +5,7 @@ export type Part = (typeof PARTS)[number]
 export const SLOTS = ['top', 'muzzle', 'magazine'] as const
 export type Slot = (typeof SLOTS)[number]
 export const SLOT: Record<Part, Slot> = { scope: 'top', suppressor: 'muzzle', extended: 'magazine', taped: 'magazine', quick: 'magazine' }
-const PAIRED = ['uzi', 'mp40', 'thompson', 'mp5', 'stg44', 'ak47', 'm4', 'm16', 'aug'] as const
+const PAIRED = ['uzi', 'mp40', 'thompson', 'mp5', 'stg44', 'ak47', 'm4', 'm16', 'aug', 'mac10', 'fal', 'famas', 'dragunov', 'bar1918'] as const
 const EASED = ['m1911', 'p38', 'glock', 'luger', 'beretta', 'eagle', 'sten'] as const
 type Fed = (typeof PAIRED | typeof EASED)[number]
 export const PIECES = ['glass', 'prism', 'magnifier', 'can', 'hush', ...PAIRED.flatMap((gun) => [`${gun}-long`, `${gun}-taped`] as const), ...EASED.flatMap((gun) => [`${gun}-long`, `${gun}-quick`] as const)] as const
@@ -39,6 +39,7 @@ export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
   beretta: { extended: longer('beretta', 32), quick: swift('beretta', 'Magwell') },
   eagle: { extended: longer('eagle', 12), quick: swift('eagle', 'Magwell') },
   sten: { extended: longer('sten', 50), quick: swift('sten', 'Pull loop') },
+  mac10: { extended: longer('mac10', 40), taped: pair('mac10') },
   uzi: { scope: prism(122, 0), suppressor: can(52, 205), extended: longer('uzi', 50), taped: pair('uzi') },
   mp40: { scope: prism(108, 10), suppressor: hush(52, 434), extended: longer('mp40', 40), taped: pair('mp40') },
   thompson: { suppressor: hush(50, 428), extended: longer('thompson', 50), taped: pair('thompson') },
@@ -52,4 +53,8 @@ export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
   m4: { scope: { piece: 'magnifier', at: [0, 106, 2], lens: 20 }, suppressor: can(46, 470), extended: longer('m4', 60), taped: pair('m4') },
   m16: { extended: longer('m16', 40), taped: pair('m16') },
   aug: { suppressor: can(44, 450), extended: longer('aug', 42), taped: pair('aug') },
+  fal: { extended: longer('fal', 30), taped: pair('fal') },
+  famas: { extended: longer('famas', 40), taped: pair('famas') },
+  dragunov: { extended: longer('dragunov', 20), taped: pair('dragunov') },
+  bar1918: { extended: longer('bar1918', 40), taped: pair('bar1918') },
 }

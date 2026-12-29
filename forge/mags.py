@@ -34,6 +34,8 @@ if GUN == 'p38':
     shop = bench()
 else:
     source = (Path(__file__).parent / f'{GUN}.py').read_text()
+    if (GUN, KIND) == ('m60', 'long'):
+        source = source.replace('100 CARTRIDGES', '200 CARTRIDGES')
     shop = {'__file__': __file__, '__name__': 'shop'}
     exec(source[:min(at for at in (source.find('\nwork('), source.find('\nparts = {name: polish')) if at > 0)], shop)
 made, paints = shop['made'], shop['paints']
@@ -230,9 +232,13 @@ def eagle():
 
 
 def mac10():
-    neck = cut(slab('neck', [(-16, 30), (-16, -92), (17, -92), (17, 30)], -10.4, 10.4, TIN, 2.4, 4), slab('mouth', [(-13, 40), (14, 40), (14, 20), (-13, 20)], -7.4, 7.4, DARK, 0))
-    collar = slab('collar', [(-24, -82, 2), (25, -82, 2), (27, -98, 3), (-26, -98, 3)], -15, 15, TIN, 2, 3)
-    return [neck, collar, *drum(0, -146, 60, -26, 27, TIN)]
+    box = cut(slab('box', [(-16, 30), (-16, -276), (17, -276), (17, 30)], -10.4, 10.4, TIN, 2.4, 4), slab('mouth', [(-13, 40), (14, 40), (14, 20), (-13, 20)], -7.4, 7.4, DARK, 0))
+    beads = [slab('bead', [(x, top, 1.4), (x + 3.4, top, 1.4), (x + 3.4, low, 1.4), (x, low, 1.4)], *sorted((way * 9.8, way * 11.2)), TIN, 0.7, 2) for x in (-8, 5.4) for top, low in ((10, -200), (-222, -266)) for way in (-1, 1)]
+    for way in (-1, 1):
+        cut(box, *[lathe('hole', [(way * 7, 2), (way * 13, 2)], DARK, z=z, axis='Y', at=0.4, sides=16) for z in range(-258, 0, 24)])
+    band = slab('band', [(-17.6, -205, 1), (18.6, -205, 1), (18.6, -217, 1), (-17.6, -217, 1)], -12, 12, TIN, 1, 2)
+    foot = slab('foot', [(-21, -275, 1), (22, -275, 1), (23, -285, 2), (-22, -285, 2)], -13.6, 13.6, TIN, 1.6, 3)
+    return [box, *beads, band, foot]
 
 
 def ppsh():
@@ -295,6 +301,20 @@ def bar1918():
     band = slab('band', [(87.6, -101, 1), (142.4, -101, 1), (142.4, -109, 1), (87.6, -109, 1)], -13.2, 13.2, DARK, 0.9, 2)
     floor = slab('floor', [(86.4, -205, 1), (143.6, -205, 1), (143.6, -211, 1), (86.4, -211, 1)], -13.4, 13.4, DARK, 1, 2)
     return [body, *ribs, band, floor]
+
+
+def hung(x, y, z, *sizes):
+    for item in made['mag']:
+        item.data.transform(Matrix.Translation((x * MM, y * MM, z * MM)) @ Matrix.Diagonal((*sizes, 1)) @ Matrix.Translation((-x * MM, -y * MM, -z * MM)))
+    return made['mag']
+
+
+def mg42():
+    return hung(109, 22, 58, 1.1, 1.3, 1.3)
+
+
+def m60():
+    return hung(108, 27, 21, 1.06, 1.22, 1.45)
 
 
 def hull(spots):
@@ -426,6 +446,9 @@ def quick():
         x, low, wide = {'ppsh': (110, -122, 22), 'aa12': (118, -127, 26), 'rpk': (133, -140, 22), 'barrett': (130, -98, 24)}[GUN]
         middle, long, half = {'rpk': ((123, 0, 4), 34, 16.4), 'barrett': ((131, 0, -6), 46, 18)}.get(GUN, (None, 0, 0))
         return [*own, looped(x, 0, low, 44, web.material, wide, 13, True)], [flared(middle, (1, 0, 0), (0, 1, 0), long, half, TIN, 5)] if middle else []
+    if GUN in ('mg42', 'm60'):
+        x, y, low = {'mg42': (109, 76, -50), 'm60': (108, 60, -86)}[GUN]
+        return [*own, looped(x, y, low, 44, web.material, 26, 14, True)], []
     if GUN == 'p90':
         tab = looped(0, 0, 0, 44, web.material, 26)
         tab.data.transform(Matrix.Translation(((shop['BACK'] + 1) * MM, 0, 78 * MM)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
