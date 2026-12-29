@@ -21,9 +21,8 @@ export interface Frame {
 }
 
 export const FORE = 0.265
-const UPPER = 0.3
-const BENT = 0.8
-const POLE = new THREE.Vector3(0.4, -0.9, -0.1)
+const BENT = 1.1
+const RISES = new THREE.Vector3(0.15, 1, -0.25)
 export const SHOULDER = new THREE.Vector3(0.19, -0.24, -0.06)
 
 const unturned = (side: Side) => {
@@ -44,18 +43,7 @@ const HEADING = new THREE.Vector3(1, 0, 0)
 
 export const palmed = (side: Side, wrist: THREE.Vector3, turn: THREE.Quaternion) => wrist.clone().addScaledVector(HEADING.clone().applyQuaternion(PALMS[side].clone().invert()).applyQuaternion(turn), PALM)
 
-export function pointed(wrist: THREE.Vector3, shoulder: THREE.Vector3, pole: THREE.Vector3) {
-  const line = wrist.clone().sub(shoulder)
-  const far = line.length()
-  line.divideScalar(far || 1)
-  if (far >= UPPER + FORE) return line
-  const along = (UPPER * UPPER - FORE * FORE + far * far) / (2 * far)
-  const out = Math.sqrt(Math.max(0, UPPER * UPPER - along * along))
-  const aside = pole.clone().addScaledVector(line, -pole.dot(line)).normalize()
-  return wrist.clone().sub(shoulder.clone().addScaledVector(line, along).addScaledVector(aside, out)).normalize()
-}
-
-export const poled = (side: Side) => POLE.clone().setX(side === 'L' ? POLE.x : -POLE.x)
+export const raised = (side: Side) => RISES.clone().setX(side === 'L' ? RISES.x : -RISES.x)
 
 export function wristing(turn: THREE.Quaternion, arm: THREE.Vector3) {
   const hand = HEADING.clone().applyQuaternion(turn)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Forelimb, SHOULDER, mingled, palmed, pointed, poled, wristed, wristing, type Row, type Side, type Stance } from './forelimb'
+import { Forelimb, SHOULDER, mingled, palmed, raised, wristed, wristing, type Row, type Side, type Stance } from './forelimb'
 import { enliven } from './flesh'
 import { shifted, type Grip } from './grips'
 import { leather } from './leather'
@@ -13,8 +13,8 @@ const FILES = import.meta.glob('./reach/*.bin', { query: '?url', import: 'defaul
 const SIDES = ['L', 'R'] as const
 const SLOTS = ['relaxed', 'L', 'R', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap', 'round', 'lid', 'barrel']
 const TWISTS = [6.4, 12, 18, 24]
-const FOLLOWS = 0.55
 const PARTING = 3
+const RISEN = 0.7
 
 const fetched = async (name: string) => {
   const url = FILES[`./reach/${name}.bin`]
@@ -113,6 +113,7 @@ export interface Reaching {
   model: Model
   away: Record<Side, Away | null>
   squeeze: number
+  busy: number
   camera: THREE.Camera
   slip: number
 }
@@ -203,7 +204,7 @@ export class Reach {
     return palmed(side, wrist, turn).applyMatrix4(this.group.matrix)
   }
 
-  pose(gun: string, { model, away, squeeze, camera, slip }: Reaching) {
+  pose(gun: string, { model, away, squeeze, busy, camera, slip }: Reaching) {
     const { group } = this
     if (this.gun !== gun) {
       this.gun = gun
@@ -225,9 +226,7 @@ export class Reach {
       const arm = this.arms![side]
       const out = side === 'L' ? 1 : -1
       const shoulder = new THREE.Vector3(-out * SHOULDER.x, SHOULDER.y, -SHOULDER.z).applyMatrix4(view)
-      const { x, y, z } = poled(side)
-      const pole = new THREE.Vector3(-x, y, -z).transformDirection(view)
-      const stance = this.stand(side, side === 'L' && slip ? slid(model.holds.L.grip!, slip) : model.holds[side].grip!, away[side], into, shoulder, pole, squeeze)
+      const stance = this.stand(side, side === 'L' && slip ? slid(model.holds.L.grip!, slip) : model.holds[side].grip!, away[side], into, raised(side).transformDirection(view), squeeze, busy)
       arm.stance = stance
       arm.limb.pose(stance, shoulder)
       arm.limb.bones.forEach((bone, i) => arm.hand.skeleton.bones[i].matrixWorld.copy(bone))
@@ -236,7 +235,7 @@ export class Reach {
     }
   }
 
-  private stand(side: Side, home: Grip, away: Away | null, into: THREE.Matrix4, shoulder: THREE.Vector3, pole: THREE.Vector3, squeeze: number): Stance {
+  private stand(side: Side, home: Grip, away: Away | null, into: THREE.Matrix4, up: THREE.Vector3, squeeze: number, busy: number): Stance {
     const gone = away?.share ?? 0
     const at = palmed(side, home.wrist, home.turn)
     let { wrist, turn } = home
@@ -251,9 +250,7 @@ export class Reach {
     const tight = Math.min(1 - firm, away?.fist?.tight ?? 0)
     const parts = [{ grip: home, share: firm, squeeze }, ...(fist ? [{ grip: fist, share: tight, squeeze: 0 }] : [])]
     const { rows, loose } = mingled(this.relaxed, parts)
-    const free = pointed(wrist, shoulder, pole)
-    const arm = free.multiplyScalar(Math.max(0, gone - tight * FOLLOWS)).addScaledVector(home.arm, 1 - gone)
-    if (fist) arm.addScaledVector(fist.arm, tight * FOLLOWS)
+    const arm = home.arm.clone().lerp(up, Math.max(gone, busy * RISEN))
     const shares: Record<string, number> = { relaxed: loose, [home.slot ?? side]: firm }
     if (fist) shares[fist.slot ?? 'mag'] = (shares[fist.slot ?? 'mag'] ?? 0) + tight
     return { wrist, turn, arm: wristing(turn, arm.normalize()), rows, shares }

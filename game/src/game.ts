@@ -2883,7 +2883,7 @@ export class Game {
     if (!reaching || this.throwing > 0) hold(person, model, { at, toward, roll, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     if (reaching) {
       stood(model.body, at, toward, roll)
-      this.arms.pose(held, { model, away, squeeze: person.squeeze, camera, slip: style === 'pump' ? -travel * 0.065 : 0 })
+      this.arms.pose(held, { model, away, squeeze: person.squeeze, busy, camera, slip: style === 'pump' ? -travel * 0.065 : 0 })
     } else person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     if (!reaching) this.pass(person, held, ahead, left, model.body)

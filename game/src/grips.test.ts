@@ -112,7 +112,7 @@ test('a palm put somewhere stays there', () => {
 
 test('a wrist never bends further than it can', () => {
   const turn = new THREE.Quaternion()
-  assert.ok(wristing(turn, new THREE.Vector3(-0.2, 1, 0).normalize()).angleTo(new THREE.Vector3(1, 0, 0)) < 0.81)
+  assert.ok(wristing(turn, new THREE.Vector3(-0.2, 1, 0).normalize()).angleTo(new THREE.Vector3(1, 0, 0)) < 1.11)
   const near = new THREE.Vector3(1, 0.2, 0).normalize()
   assert.equal(wristing(turn, near), near)
 })
