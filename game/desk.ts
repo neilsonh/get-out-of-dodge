@@ -83,13 +83,17 @@ export function openDesk(home: Home, tell: (news: News) => void, renewal?: Retur
   const note: Note = home.app ? openLog(home.log, () => readKey(home.key)) : (source, text) => source === 'builder' && console.error(text)
   const painter = new Painter(
     (town) => {
+      note('painter', `${town} started`)
       const child = spawn(home.python, ['-W', 'ignore', join(home.program, 'builder', 'follow.py'), town], { cwd: home.data, env: home.env, ...APART, stdio: ['pipe', 'pipe', 'pipe'] })
       listen(child.stderr, (line) => note('painter', line))
       child.on('error', (error) => note('painter', error.message))
       child.on('exit', (code) => code && note('painter', `ended with ${code}`))
       return child
     },
-    tell,
+    (news) => {
+      note('painter', `${news.town} ${news.walls.length} storefronts`)
+      tell(news)
+    },
   )
   for (const folder of [home.towns, home.raw]) mkdirSync(folder, { recursive: true })
   if (home.app) clearUnfinished(home)

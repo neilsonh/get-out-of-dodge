@@ -31,6 +31,7 @@ import { addProps, sortObjects, updateProps } from './props'
 import { loadTones, loadWallPhotos, WallPhotos, type Tones } from './wallphotos'
 import { roadside } from './roadside'
 import { roam } from './roam'
+import { CRAWL, spare } from './spare'
 import { findShops, stationSpots } from './doors'
 import { openness } from './echo'
 import { Field, WALL } from './field'
@@ -535,9 +536,9 @@ const tick = (now: number) => {
     pad.update(delta)
     const step = held() ? 0 : delta * (game.wheel ? SLOWED : 1)
     if (!game.stopped && !game.driving) player.update(step)
-    if (game.driving) game.fleet.chase(camera, player, step)
-    else player.aim(camera)
+    if (!game.driving) player.aim(camera)
     game.update(step)
+    if (game.driving) game.fleet.chase(camera, player, step)
     signalTime.value = bustle.traffic.time
     posts.update(step, player.position.x, player.position.z, game.driving)
     player.body.visible = !game.scoped && !game.driving
@@ -610,7 +611,7 @@ if (!eye && !bench) menu.showModal()
 ready = true
 performance.mark('ready')
 if (!eye && !road && !drawn && (!bench || query.has('paint'))) {
-  roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.driving ? 0 : game.stopped ? 3 : pace.easy ? 1 : 2 }), ({ walls, tones }) => {
+  roam(name, () => ({ x: player.position.x, z: player.position.z, room: spare({ stopped: game.stopped, slow: pace.easy, moving: Boolean(game.driving) && Math.abs(game.fleet.speed) > CRAWL }) }), ({ walls, tones }) => {
     for (const [building, { color }] of Object.entries(tones)) {
       const known = wallColor(data.buildings[Number(building)], color)
       if (known) recolor(Number(building), known)
