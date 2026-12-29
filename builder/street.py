@@ -2,7 +2,6 @@ import argparse
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -13,9 +12,9 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from shapely.ops import substring
 
+from home import ROOT
 from medians import planted, split
 
-ROOT = Path(__file__).parent.parent
 CELL = 0.5
 DRIVEN = 4
 MAINS = {"trunk", "primary", "secondary", "tertiary"}

@@ -11,13 +11,13 @@ from album import Album, best, detail, shared
 from clean import larger, voted
 from crew import Crew
 from drift import Drift
+from home import ROOT
 from painter import minds, start
 from photos import REACH, surveyed
 from shelf import Shelf, read, replace
 from skyline import SCAN
 from walls import MOST_FAR
 
-ROOT = Path(__file__).parent.parent
 NEAR = 150
 VIEWS, FAR_VIEWS = 5, 2
 CLOSE_ENOUGH = 0.5

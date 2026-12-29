@@ -1,23 +1,22 @@
 import { createHash } from 'node:crypto'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type { Plugin } from 'vite'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
-import { endGroup } from './ending.ts'
-import { Painter } from './painter.ts'
+import { APART, endAll } from './ending.ts'
+import { sameSite } from './guard.ts'
+import type { Home } from './home.ts'
+import { checkKey, readKey, writeKey } from './key.ts'
+import { Painter, type Page } from './painter.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
-import type { Answer, Order } from './src/orders.ts'
+import type { Order } from './src/orders.ts'
 import { nameTown, readRequest, type Build, type Place } from './src/places.ts'
-import type { Whereabouts } from './src/roam.ts'
+import type { News, Whereabouts } from './src/roam.ts'
 
-const ROOT = join(import.meta.dirname, '..')
-const TOWNS = join(ROOT, 'towns')
-const PYTHON = join(ROOT, '.venv', 'bin', 'python')
 const PHOTO_TILES = 'https://tiles.mapillary.com/maps/vtp/mly1_public/2'
 const PLACES = 'https://photon.komoot.io/api/'
 const ADDRESSES = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress'
@@ -28,98 +27,15 @@ const LISTED = 'photos.json'
 const KEPT = new Set([LISTED, 'seen', 'elevation.tif', 'height.npy'])
 const FARTHEST = 200
 const NEARBY = 150
+const LETTER = 2000
+const UNFINISHED = 'unfinished'
+const STUBBORN = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }
 const run = promisify(execFile)
-
-let job: { build: Build; child: ChildProcess; over: Promise<void> } | null = null
-let last: Build | null = null
-let ending = Promise.resolve()
-let wanted = 0
-let painter: Painter | null = null
 
 function send(reply: ServerResponse, code: number, body: unknown) {
   reply.statusCode = code
   reply.setHeader('content-type', 'application/json')
   reply.end(JSON.stringify(body))
-}
-
-function listPlaces(): Place[] {
-  return readdirSync(TOWNS)
-    .filter((id) => existsSync(join(TOWNS, id, 'place.json')))
-    .map((id) => ({ id, ...JSON.parse(readFileSync(join(TOWNS, id, 'place.json'), 'utf8')) }))
-}
-
-function readToken() {
-  const line = readFileSync(join(ROOT, '.env'), 'utf8').split('\n').find((row) => row.split('=')[0].trim() === 'MAPILLARY_TOKEN')
-  return line?.slice(line.indexOf('=') + 1).trim().replace(/^['"]|['"]$/g, '') ?? ''
-}
-
-function halt() {
-  if (!job) return ending
-  if (job.child.pid) void endGroup(job.child.pid)
-  ending = job.over
-  job = null
-  last = null
-  return ending
-}
-
-function stop() {
-  wanted++
-  if (job?.build.stage === 'building') void halt()
-}
-
-async function drop(asked: unknown) {
-  const place = readRequest(asked)
-  if (!place) return null
-  if (job?.build.stage === 'building') return job.build
-  const built = listPlaces().find(({ id }) => id === nameTown(place))
-  if (built) return { ...built, done: {}, stage: 'ready' as const, started: Date.now() }
-  const mine = ++wanted
-  await Promise.all([halt(), painter?.stop()])
-  return mine === wanted ? begin(place) : null
-}
-
-function begin(place: Omit<Place, 'id'>) {
-  const id = nameTown(place)
-  const build: Build = { id, ...place, done: {}, stage: 'building', started: Date.now() }
-  const child = spawn(PYTHON, [join(ROOT, 'builder', 'make.py'), id, String(place.lon), String(place.lat)], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  const { promise: over, resolve: finish } = Promise.withResolvers<void>()
-  const mine = { build, child, over }
-  job = mine
-  last = build
-  let heard = ''
-  let problem = ''
-  child.stderr.on('data', (piece) => (problem = (problem + piece).slice(-LONGEST)))
-  child.stdout.on('data', (piece) => {
-    const lines = (heard + piece).split('\n')
-    heard = lines.pop()!
-    for (const line of lines) {
-      const step = line.trim().replace(/^\d+s /, '')
-      if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
-      else {
-        writeFileSync(join(TOWNS, id, 'place.json'), JSON.stringify(place))
-        build.stage = 'ready'
-      }
-    }
-  })
-  child.on('error', (error) => (problem = error.message))
-  child.on('close', async () => {
-    if (child.pid) await endGroup(child.pid)
-    if (build.stage === 'building') {
-      build.stage = 'failed'
-      rmSync(join(TOWNS, id), { recursive: true, force: true })
-    }
-    if (problem) console.error(problem)
-    const raw = join(ROOT, 'raw', id)
-    if (build.stage === 'failed') rmSync(raw, { recursive: true, force: true })
-    else for (const name of readdirSync(raw)) if (!KEPT.has(name)) rmSync(join(raw, name), { recursive: true, force: true })
-    if (job === mine) job = null
-    finish()
-  })
-  return build
-}
-
-async function findTile(place: string) {
-  return fetch(`${PHOTO_TILES}/${place}?access_token=${readToken()}`)
 }
 
 async function look(base: string, asked: Record<string, string>) {
@@ -137,99 +53,213 @@ async function search(text: string) {
   return merge(...[addresses, places].map((one) => (one.status === 'fulfilled' ? one.value : [])))
 }
 
-async function findCovered(asked: URLSearchParams, signal: AbortSignal) {
-  const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked, signal)
-  if (!stores) return null
-  const file = join(ROOT, 'raw', 'stores', `covered_${createHash('sha1').update(JSON.stringify(stores)).digest('hex').slice(0, 16)}.json`)
-  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
-  const tiles = new Map<string, { key: string; at: [number, number]; meters: number }[]>()
-  for (const store of stores) {
-    const trade = tradeOf(store.kind, store.what, store.name)
-    if (!trade || trade === 'gas') continue
-    const { x, y, at, meters } = tileOf(store)
-    const place = `${ZOOM}/${x}/${y}`
-    tiles.set(place, [...(tiles.get(place) ?? []), { key: `${store.lon},${store.lat}`, at, meters }])
+async function readLetter(request: IncomingMessage) {
+  let letter = ''
+  for await (const piece of request.setEncoding('utf8')) {
+    letter += piece
+    if (letter.length > LETTER) throw new RangeError('too long')
   }
-  const [covered, waiting]: [string[], string[]] = [[], [...tiles.keys()]]
-  await Promise.all(Array.from({ length: 12 }, async () => {
-    for (let place = waiting.pop(); place; place = waiting.pop()) {
-      const found = await findTile(place)
-      if (!found.ok && found.status !== 404) throw new Error('photos unavailable')
-      const lines = found.ok ? photoLines(new Uint8Array(await found.arrayBuffer())) : []
-      for (const { key, at, meters } of tiles.get(place)!) if (closest(at, lines) * meters < NEARBY) covered.push(key)
+  return letter
+}
+
+function clearUnfinished({ data, towns, raw }: Home) {
+  const note = join(data, UNFINISHED)
+  const id = existsSync(note) ? readFileSync(note, 'utf8').trim() : ''
+  if (/^[a-z0-9-]+-\d+-\d+$/.test(id) && !existsSync(join(towns, id, 'place.json'))) for (const folder of [towns, raw]) rmSync(join(folder, id), STUBBORN)
+  rmSync(note, { force: true })
+}
+
+export type Desk = ReturnType<typeof openDesk>
+
+export function openDesk(home: Home, tell: (news: News) => void) {
+  let job: { build: Build; child: ChildProcess; over: Promise<void> } | null = null
+  let last: Build | null = null
+  let ending = Promise.resolve()
+  let wanted = 0
+  const unfinished = join(home.data, UNFINISHED)
+  const painter = new Painter(
+    (town) => spawn(home.python, ['-W', 'ignore', join(home.program, 'builder', 'follow.py'), town], { cwd: home.data, env: home.env, ...APART, stdio: ['pipe', 'pipe', 'ignore'] }),
+    tell,
+  )
+  for (const folder of [home.towns, home.raw]) mkdirSync(folder, { recursive: true })
+  if (home.app) clearUnfinished(home)
+
+  function listPlaces(): Place[] {
+    return readdirSync(home.towns)
+      .filter((id) => existsSync(join(home.towns, id, 'place.json')))
+      .map((id) => ({ id, ...JSON.parse(readFileSync(join(home.towns, id, 'place.json'), 'utf8')) }))
+  }
+
+  async function listCredits() {
+    const walls = await Promise.all(listPlaces().map(({ id }) => readFile(join(home.towns, id, 'walls', 'walls.json'), 'utf8').catch(() => '[]')))
+    const names = walls.flatMap((file) => (JSON.parse(file) as { credit?: string }[]).flatMap(({ credit }) => credit ?? []))
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'en'))
+  }
+
+  function halt() {
+    if (!job) return ending
+    void endAll(job.child)
+    ending = job.over
+    job = null
+    last = null
+    return ending
+  }
+
+  function stop() {
+    wanted++
+    if (job?.build.stage === 'building') void halt()
+  }
+
+  async function drop(asked: unknown) {
+    const place = readRequest(asked)
+    if (!place) return null
+    if (job?.build.stage === 'building') return job.build
+    const built = listPlaces().find(({ id }) => id === nameTown(place))
+    if (built) return { ...built, done: {}, stage: 'ready' as const, started: Date.now() }
+    const mine = ++wanted
+    await Promise.all([halt(), painter.stop()])
+    return mine === wanted ? begin(place) : null
+  }
+
+  function begin(place: Omit<Place, 'id'>) {
+    const id = nameTown(place)
+    const build: Build = { id, ...place, done: {}, stage: 'building', started: Date.now() }
+    const child = spawn(home.python, [join(home.program, 'builder', 'make.py'), id, String(place.lon), String(place.lat)], { cwd: home.data, env: home.env, ...APART, stdio: ['ignore', 'pipe', 'pipe'] })
+    if (home.app) writeFileSync(unfinished, id)
+    const { promise: over, resolve: finish } = Promise.withResolvers<void>()
+    const mine = { build, child, over }
+    job = mine
+    last = build
+    let heard = ''
+    let problem = ''
+    child.stderr.on('data', (piece) => (problem = (problem + piece).slice(-LONGEST)))
+    child.stdout.on('data', (piece) => {
+      const lines = (heard + piece).split('\n')
+      heard = lines.pop()!
+      for (const line of lines) {
+        const step = line.trim().replace(/^\d+s /, '')
+        if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
+        else {
+          writeFileSync(join(home.towns, id, 'place.json'), JSON.stringify(place))
+          build.stage = 'ready'
+        }
+      }
+    })
+    child.on('error', (error) => (problem = error.message))
+    child.on('close', async () => {
+      await endAll(child)
+      if (build.stage === 'building') {
+        build.stage = 'failed'
+        rmSync(join(home.towns, id), STUBBORN)
+      }
+      if (problem) console.error(problem)
+      const raw = join(home.raw, id)
+      if (build.stage === 'failed') rmSync(raw, STUBBORN)
+      else for (const name of readdirSync(raw)) if (!KEPT.has(name)) rmSync(join(raw, name), STUBBORN)
+      rmSync(unfinished, { force: true })
+      if (job === mine) job = null
+      finish()
+    })
+    return build
+  }
+
+  async function findTile(place: string) {
+    return fetch(`${PHOTO_TILES}/${place}?access_token=${readKey(home.key)}`)
+  }
+
+  async function findCovered(asked: URLSearchParams, signal: AbortSignal) {
+    const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked, signal)
+    if (!stores) return null
+    const file = join(home.raw, 'stores', `covered_${createHash('sha1').update(JSON.stringify(stores)).digest('hex').slice(0, 16)}.json`)
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+    const tiles = new Map<string, { key: string; at: [number, number]; meters: number }[]>()
+    for (const store of stores) {
+      const trade = tradeOf(store.kind, store.what, store.name)
+      if (!trade || trade === 'gas') continue
+      const { x, y, at, meters } = tileOf(store)
+      const place = `${ZOOM}/${x}/${y}`
+      tiles.set(place, [...(tiles.get(place) ?? []), { key: `${store.lon},${store.lat}`, at, meters }])
     }
-  }))
-  writeFileSync(file, JSON.stringify(covered))
-  return covered
-}
+    const [covered, waiting]: [string[], string[]] = [[], [...tiles.keys()]]
+    await Promise.all(Array.from({ length: 12 }, async () => {
+      for (let place = waiting.pop(); place; place = waiting.pop()) {
+        const found = await findTile(place)
+        if (!found.ok && found.status !== 404) throw new Error('photos unavailable')
+        const lines = found.ok ? photoLines(new Uint8Array(await found.arrayBuffer())) : []
+        for (const { key, at, meters } of tiles.get(place)!) if (closest(at, lines) * meters < NEARBY) covered.push(key)
+      }
+    }))
+    writeFileSync(file, JSON.stringify(covered))
+    return covered
+  }
 
-async function findStores(asked: URLSearchParams, signal: AbortSignal) {
-  const [lon, lat, miles] = ['lon', 'lat', 'miles'].map((key) => Number(asked.get(key)))
-  const spot = readRequest({ label: 'stores', lon, lat })
-  if (!spot || !(miles > 0 && miles <= FARTHEST)) return null
-  const near = asked.has('all')
-  const { stdout } = await run(PYTHON, [join(ROOT, 'builder', 'stores.py'), String(spot.lon), String(spot.lat), ...(near ? ['1', 'all'] : [String(Math.ceil(miles / 20) * 20)])], { cwd: ROOT, maxBuffer: 2 ** 26, signal })
-  const found: { kind: string; what: string; name: string; lon: number; lat: number }[] = JSON.parse(stdout)
-  return near ? found.filter(({ kind, what, name }) => tradeOf(kind, what, name)) : found
-}
+  async function findStores(asked: URLSearchParams, signal: AbortSignal) {
+    const [lon, lat, miles] = ['lon', 'lat', 'miles'].map((key) => Number(asked.get(key)))
+    const spot = readRequest({ label: 'stores', lon, lat })
+    if (!spot || !(miles > 0 && miles <= FARTHEST)) return null
+    const near = asked.has('all')
+    const { stdout } = await run(home.python, [join(home.program, 'builder', 'stores.py'), String(spot.lon), String(spot.lat), ...(near ? ['1', 'all'] : [String(Math.ceil(miles / 20) * 20)])], { cwd: home.data, env: home.env, windowsHide: true, maxBuffer: 2 ** 26, signal })
+    const found: { kind: string; what: string; name: string; lon: number; lat: number }[] = JSON.parse(stdout)
+    return near ? found.filter(({ kind, what, name }) => tradeOf(kind, what, name)) : found
+  }
 
-async function answer(request: IncomingMessage, reply: ServerResponse) {
-  const { pathname: path, searchParams } = new URL(request.url ?? '', 'http://desk')
-  const tile = path.match(/^\/photos\/(\d{1,2})\/(\d+)\/(\d+)$/)
-  if (tile) {
-    const found = await findTile(tile.slice(1).join('/'))
-    reply.statusCode = found.ok ? 200 : 204
-    if (found.ok) {
-      reply.setHeader('content-type', 'application/x-protobuf')
-      reply.setHeader('cache-control', 'max-age=86400')
+  async function answer(request: IncomingMessage, reply: ServerResponse) {
+    const { pathname: path, searchParams } = new URL(request.url ?? '', 'http://desk')
+    const tile = path.match(/^\/photos\/(\d{1,2})\/(\d+)\/(\d+)$/)
+    if (tile) {
+      const found = await findTile(tile.slice(1).join('/'))
+      reply.statusCode = found.ok ? 200 : 204
+      if (found.ok) {
+        reply.setHeader('content-type', 'application/x-protobuf')
+        reply.setHeader('cache-control', 'max-age=86400')
+      }
+      return reply.end(found.ok ? Buffer.from(await found.arrayBuffer()) : undefined)
     }
-    return reply.end(found.ok ? Buffer.from(await found.arrayBuffer()) : undefined)
+    const hung = path.match(/^\/walls\/([a-z0-9-]+)\/([a-z0-9-]+\.(json|webp))$/)
+    if (hung) {
+      const found = await readFile(join(home.towns, hung[1], 'walls', hung[2])).catch(() => null)
+      if (!found) return send(reply, 404, null)
+      reply.setHeader('content-type', hung[3] === 'json' ? 'application/json' : 'image/webp')
+      reply.setHeader('cache-control', searchParams.has('v') ? 'max-age=31536000, immutable' : 'no-store')
+      return reply.end(found)
+    }
+    if (path === '/stores' || path === '/covered') {
+      const gone = new AbortController()
+      reply.on('close', () => gone.abort())
+      const stores = await (path === '/stores' ? findStores : findCovered)(searchParams, gone.signal)
+      return send(reply, stores ? 200 : 400, stores)
+    }
+    if (path === '/search') {
+      const text = searchParams.get('q')?.trim().slice(0, 120) ?? ''
+      return send(reply, text.length > 2 ? 200 : 400, text.length > 2 ? await search(text) : null)
+    }
+    if (path === '/key') {
+      if (request.method !== 'POST') return send(reply, 200, { set: Boolean(readKey(home.key)) })
+      if (!sameSite(request.headers)) return send(reply, 403, null)
+      const key = (await readLetter(request)).trim()
+      const state = await checkKey(key)
+      if (state === 'saved') writeKey(home.key, key)
+      return send(reply, 200, { state })
+    }
+    if (path === '/credits') return send(reply, 200, await listCredits())
+    if (path === '/places') return send(reply, 200, listPlaces())
+    return send(reply, 404, null)
   }
-  const hung = path.match(/^\/walls\/([a-z0-9-]+)\/([a-z0-9-]+\.(json|webp))$/)
-  if (hung) {
-    const found = await readFile(join(TOWNS, hung[1], 'walls', hung[2])).catch(() => null)
-    if (!found) return send(reply, 404, null)
-    reply.setHeader('content-type', hung[3] === 'json' ? 'application/json' : 'image/webp')
-    reply.setHeader('cache-control', searchParams.has('v') ? 'max-age=31536000, immutable' : 'no-store')
-    return reply.end(found)
-  }
-  if (path === '/stores' || path === '/covered') {
-    const gone = new AbortController()
-    reply.on('close', () => gone.abort())
-    const stores = await (path === '/stores' ? findStores : findCovered)(searchParams, gone.signal)
-    return send(reply, stores ? 200 : 400, stores)
-  }
-  if (path === '/search') {
-    const text = searchParams.get('q')?.trim().slice(0, 120) ?? ''
-    return send(reply, text.length > 2 ? 200 : 400, text.length > 2 ? await search(text) : null)
-  }
-  if (path === '/places') return send(reply, 200, listPlaces())
-  return send(reply, 404, null)
-}
 
-export function desk(): Plugin {
   return {
-    name: 'desk',
-    configureServer(server) {
-      server.middlewares.use('/desk', (request, reply) => {
-        answer(request, reply).catch(() => send(reply, 500, null))
-      })
-      server.ws.on('desk:order', async (order: Order, page) => {
-        if (order.kind === 'stop') stop()
-        const build = order.kind === 'drop' ? await drop(order.place).catch(() => null) : last
-        page.send('desk:answer', { turn: order.turn, build } satisfies Answer)
-      })
-      painter = new Painter(
-        (town) => spawn(PYTHON, ['-W', 'ignore', join(ROOT, 'builder', 'follow.py'), town], { cwd: ROOT, detached: true, stdio: ['pipe', 'pipe', 'ignore'] }),
-        (news) => server.ws.send('desk:walls', news),
-      )
-      server.ws.on('desk:near', (where: Whereabouts, page) => {
-        if (listPlaces().some(({ id }) => id === where.town && existsSync(join(ROOT, 'raw', id, LISTED)))) painter!.near(where, page)
-      })
-      server.httpServer?.on('close', () => {
-        void halt()
-        void painter?.stop()
-      })
+    async answer(request: IncomingMessage, reply: ServerResponse) {
+      await answer(request, reply).catch(() => (reply.headersSent ? reply.destroy() : send(reply, 500, null)))
+    },
+    async order(order: Order) {
+      if (order.kind === 'stop') stop()
+      const build = order.kind === 'drop' ? await drop(order.place).catch(() => null) : last
+      return { turn: order.turn, build }
+    },
+    near(where: Whereabouts, page: Page) {
+      if (listPlaces().some(({ id }) => id === where.town && existsSync(join(home.raw, id, LISTED)))) painter.near(where, page)
+    },
+    async close() {
+      await Promise.all([halt(), painter.stop()])
     },
   }
 }

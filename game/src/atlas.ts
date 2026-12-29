@@ -2,10 +2,12 @@ import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type GeoJSONSour
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
+import { showCredits } from './credits'
 import { SHOTS, TRADES, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
 import { fresh, headlines, promised, type Store } from './headlines'
 import { badge, icon } from './icons'
+import { askKey } from './key'
 import * as orders from './orders'
 import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { warmed, type Pack } from './trip'
@@ -52,6 +54,18 @@ const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoun
 map.touchZoomRotate.disableRotation()
 map.scrollZoom.setWheelZoomRate(1 / 250)
 map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+const extras = Object.assign(document.createElement('div'), { className: 'maplibregl-ctrl maplibregl-ctrl-group' })
+for (const [name, label, act] of [
+  ['key', 'Mapillary key', () => void askKey(false).then((saved) => saved && location.reload())],
+  ['credits', 'Credits', () => void showCredits()],
+] as const) {
+  const button = Object.assign(document.createElement('button'), { className: 'here', title: label })
+  button.setAttribute('aria-label', label)
+  button.append(icon(name))
+  button.addEventListener('click', act)
+  extras.append(button)
+}
+map.addControl({ onAdd: () => extras, onRemove: () => extras.remove() }, 'top-right')
 if (from) {
   const here = document.createElement('button')
   here.className = 'here'

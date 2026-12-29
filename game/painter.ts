@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
-import { endGroup } from './ending.ts'
+import { endAll } from './ending.ts'
 import type { News, Whereabouts } from './src/roam.ts'
 
 const SILENCE = 60_000
@@ -60,7 +60,7 @@ export class Painter {
     clearTimeout(quiet)
     child.stdin?.end()
     await Promise.race([over, pause(GRACE)])
-    if (child.pid) await endGroup(child.pid)
+    await endAll(child)
     this.closing.delete(town)
   }
 

@@ -3,13 +3,13 @@ import json
 import math
 import os
 import sys
-from pathlib import Path
 
 from endpoints import OVERTURE_RELEASE
+from home import ROOT
 from listing import OPEN, listed
 from overture import connect, files
+from safely import swap
 
-ROOT = Path(__file__).parent.parent
 KEPT = ROOT / "raw" / "stores"
 KINDS = ("military_surplus_store", "gun_and_ammo_store", "gun_store", "pawn_shop", "gas_station", "fueling_station")
 ARMY = ("military_base", "military_site")
@@ -78,7 +78,7 @@ def main():
         KEPT.mkdir(parents=True, exist_ok=True)
         fresh = file.with_suffix(f".{os.getpid()}")
         fresh.write_text(json.dumps(find(lon, lat, miles, everything)))
-        os.replace(fresh, file)
+        swap(fresh, file)
     print(file.read_text())
 
 

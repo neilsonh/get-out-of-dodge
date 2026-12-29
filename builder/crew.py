@@ -1,23 +1,25 @@
-import ctypes
 import multiprocessing
 import os
 import shutil
-import signal
-import socket
 import tempfile
 import time
 import traceback
 from collections import deque
 from contextlib import suppress
 from itertools import cycle
-from multiprocessing.connection import Client, Connection, wait
+from multiprocessing.connection import Client, Listener, wait
 from pathlib import Path
+from queue import SimpleQueue
 from threading import Thread
+
+from safely import swap
+from system import WINDOWS, end_quietly, limited, step_aside
 
 LIVES = 6
 MINDS = 2
 LOADING, PATIENCE, UNHURRIED = 40, 10, 40
 SOON = 0.1
+WAITING = 16
 LATER = ("label",)
 SINGLE = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 
@@ -29,7 +31,7 @@ class Desk:
     def many(self, name, wanted):
         while multiprocessing.parent_process().is_alive():
             try:
-                self.line = self.line or Client(self.door)
+                self.line = self.line or Client(Path(self.door).read_text())
                 self.line.send((name, wanted))
                 return self.line.recv()
             except (EOFError, OSError):
@@ -39,18 +41,6 @@ class Desk:
 
     def ask(self, name, *given):
         return self.many(name, [given])[0]
-
-
-def step_aside():
-    if hasattr(os, "PRIO_DARWIN_BG"):
-        os.setpriority(os.PRIO_DARWIN_PROCESS, 0, os.PRIO_DARWIN_BG)
-
-
-def end_quietly():
-    system = ctypes.CDLL(None)
-    system.signal.argtypes = ctypes.c_int, ctypes.c_void_p
-    for fault in (signal.SIGSEGV, signal.SIGBUS, signal.SIGABRT):
-        system.signal(fault, ctypes.cast(system._exit, ctypes.c_void_p))
 
 
 def serve(line, desk, tasks):
@@ -76,12 +66,13 @@ def staff(lines, doors, start, given):
         thread.join()
 
 
-def limited(seconds, work, *given):
-    signal.setitimer(signal.ITIMER_REAL, seconds)
-    try:
-        return work(*given)
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
+def greet(post, guests, bell):
+    while True:
+        try:
+            guests.put(post.accept())
+            bell.send(None)
+        except OSError:
+            time.sleep(SOON)
 
 
 def think(start, quiet, patience, turn):
@@ -91,18 +82,21 @@ def think(start, quiet, patience, turn):
         return
     if quiet:
         step_aside()
-    door = turn.recv()
-    Path(door).unlink(missing_ok=True)
-    with socket.socket(socket.AF_UNIX) as post:
-        post.bind(door)
-        post.listen()
+    door = Path(turn.recv())
+    with Listener(None if WINDOWS else f"{door}.{os.getpid()}", backlog=WAITING) as post:
+        guests, (heard, bell) = SimpleQueue(), multiprocessing.Pipe(False)
+        Thread(target=greet, args=(post, guests, bell), daemon=True).start()
+        sign = door.with_suffix(".new")
+        sign.write_text(post.address)
+        swap(sign, door)
         lines, asked = [], []
         while True:
-            for line in wait([over, post, *lines], 0 if asked else None):
+            for line in wait([over, heard, *lines], 0 if asked else None):
                 if line == over:
                     return
-                if line == post:
-                    lines.append(Connection(post.accept()[0].detach()))
+                if line == heard:
+                    heard.recv()
+                    lines.append(guests.get())
                     continue
                 try:
                     asked.append((line, *line.recv()))
@@ -189,4 +183,4 @@ class Crew:
             person.terminate()
         for person in everyone:
             person.join()
-        shutil.rmtree(self.folder)
+        shutil.rmtree(self.folder, ignore_errors=True)

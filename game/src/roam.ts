@@ -1,3 +1,4 @@
+import { hear, say } from './line'
 import type { WallPhoto } from './town'
 import type { Tones } from './wallphotos'
 
@@ -17,11 +18,11 @@ export interface News {
 const EVERY = 1000
 
 export function roam(town: string, where: () => Omit<Whereabouts, 'town'>, heard: (news: News) => void) {
-  import.meta.hot?.on('desk:walls', (news: News) => {
+  hear<News>('desk:walls', (news) => {
     if (news.town === town) heard(news)
   })
   const tell = () => {
-    if (!document.hidden) import.meta.hot?.send('desk:near', { town, ...where() } satisfies Whereabouts)
+    if (!document.hidden) say('desk:near', { town, ...where() } satisfies Whereabouts)
   }
   setInterval(tell, EVERY)
   tell()

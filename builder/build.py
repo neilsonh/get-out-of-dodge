@@ -2,9 +2,7 @@ import argparse
 import json
 import random
 import zlib
-from pathlib import Path
 
-import duckdb
 import numpy as np
 import rasterio
 import shapely
@@ -13,8 +11,10 @@ from rasterio.features import rasterize
 from shapely import wkb
 
 from grade import grade
+from home import PROGRAM, ROOT, quoted
 from listing import listed
 from outline import trace
+from overture import local
 from parts import STORY, assemble, belongs, dressed, painted
 from pits import without_pits
 from roofs import scanned_roof
@@ -22,7 +22,6 @@ from scan import levels
 from start import start
 from widths import measure
 
-ROOT = Path(__file__).parent.parent
 GRID = 2
 TALLER, SHORT, EMPTY, LEAST_STORY = 8, 0.6, 3.5, 2.5
 TREE_GAP = 3
@@ -66,10 +65,9 @@ def lowered(scan, drop):
 
 
 def read_layer(folder, layer, columns):
-    db = duckdb.connect()
-    db.execute("LOAD spatial")
+    db = local()
     rows = db.execute(
-        f"SELECT ST_AsWKB(geometry), {columns} FROM '{folder / layer}.parquet'"
+        f"SELECT ST_AsWKB(geometry), {columns} FROM {quoted(folder / f'{layer}.parquet')}"
     ).fetchall()
     return [(wkb.loads(bytes(row[0])), *row[1:]) for row in rows]
 
@@ -470,7 +468,7 @@ def main():
             separators=(",", ":"),
         )
     )
-    fronts = ROOT / "builder" / "fronts" / f"{args.name}.json"
+    fronts = PROGRAM / "builder" / "fronts" / f"{args.name}.json"
     (target / "hand.json").write_text(
         fronts.read_text() if fronts.exists() else "[]"
     )

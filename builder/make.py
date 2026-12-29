@@ -1,5 +1,4 @@
 import argparse
-import shutil
 import subprocess
 import sys
 import time
@@ -9,11 +8,13 @@ from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
 
+from home import ROOT
 from pull import IMAGES, LAYERS
+from safely import clear
 from scan import STORE
+from system import together
 
 HERE = Path(__file__).parent
-ROOT = HERE.parent
 PAINTING, PAINTED = 100, 300
 BEYOND = "far", "outskirts"
 OPTIONAL = "pull far", "pull outskirts", "sweep", "features", "objects", "street", "lots", "horizon", "distant", "landmarks"
@@ -107,8 +108,9 @@ def main():
     parser.add_argument("lon", type=float)
     parser.add_argument("lat", type=float)
     args = parser.parse_args()
+    together()
     steps = Steps()
-    steps.run(planned(args.name, args.lon, args.lat), {"depth": lambda: shutil.rmtree(ROOT / "raw" / args.name / STORE)})
+    steps.run(planned(args.name, args.lon, args.lat), {"depth": lambda: clear(ROOT / "raw" / args.name / STORE)})
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)
 
 

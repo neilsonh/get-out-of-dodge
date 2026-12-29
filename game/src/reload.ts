@@ -24,7 +24,7 @@ export interface Plan {
   beats: Track<Beat>
 }
 
-const FREED = 0.8
+export const FREED = 0.8
 export const STRIP = { time: 0.6, holds: 5, next: 1.3 }
 
 export interface Job {
