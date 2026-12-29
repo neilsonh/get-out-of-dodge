@@ -1,4 +1,4 @@
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -101,12 +101,4 @@ export async function serve(home = findHome(), wanted = PORT) {
       return closing
     },
   }
-}
-
-if (import.meta.main) {
-  const home = findHome()
-  if (!existsSync(join(home.built, 'index.html'))) throw new Error(`no built game in ${home.built}`)
-  const game = await serve(home, process.argv[2] ? Number(process.argv[2]) : undefined)
-  console.log(game.url)
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => void game.close())
 }

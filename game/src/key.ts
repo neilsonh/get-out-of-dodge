@@ -41,12 +41,20 @@ export function askKey(first: boolean) {
       done(saved)
     }
     input.addEventListener('input', () => !asking && say(null), on)
-    dialog.addEventListener('keydown', (event) => event.stopPropagation(), on)
-    dialog.addEventListener('cancel', (event) => {
+    const leave = () => !first && !asking && finish(false)
+    dialog.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      if (event.key !== 'Escape') return
       event.preventDefault()
-      if (!first && !asking) finish(false)
+      leave()
     }, on)
-    element('key-back').addEventListener('click', () => finish(false), on)
+    dialog.addEventListener('cancel', (event) => event.preventDefault(), on)
+    dialog.addEventListener('close', () => {
+      if (page.signal.aborted) return
+      dialog.showModal()
+      leave()
+    }, on)
+    element('key-back').addEventListener('click', leave, on)
     form.addEventListener('submit', async (event) => {
       event.preventDefault()
       if (asking || !input.value.trim()) return
