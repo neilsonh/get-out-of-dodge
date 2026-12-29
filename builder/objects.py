@@ -1,6 +1,5 @@
 import argparse
 import json
-import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -9,10 +8,12 @@ import rasterio
 from pyproj import Transformer
 
 from endpoints import MAP_FEATURES
-from photos import fetch, read_token
+from photos import list_square, read_token
+from shelf import read, replace
 
 ROOT = Path(__file__).parent.parent
 TILE = 200
+ASKED = "features.json"
 SEARCH = 4
 KINDS = {
     "object--support--utility-pole": "pole",
@@ -34,33 +35,34 @@ def thin(items):
     return kept
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("name")
-    args = parser.parse_args()
+def asked(crs, box):
     token = read_token()
-    with rasterio.open(ROOT / "raw" / args.name / "elevation.tif") as source:
-        crs, box = source.crs, source.bounds
-    east, north = (box.left + box.right) / 2, (box.bottom + box.top) / 2
     to_world = Transformer.from_crs(crs, 4326, always_xy=True)
-    to_town = Transformer.from_crs(4326, crs, always_xy=True)
     across = range(int(box.left), int(box.right), TILE)
     up = range(int(box.bottom), int(box.top), TILE)
     tiles = [to_world.transform_bounds(x, y, x + TILE, y + TILE) for x in across for y in up]
-
-    def pull(bounds):
-        query = urllib.parse.urlencode(
-            {
-                "fields": "id,object_value,geometry",
-                "bbox": ",".join(f"{v:.6f}" for v in bounds),
-                "object_values": ",".join(KINDS),
-                "limit": 2000,
-            }
-        )
-        return [item for item in json.loads(fetch(f"{MAP_FEATURES}?{query}", token))["data"] if item.get("geometry")]
-
+    wanted = {"fields": "id,object_value,geometry", "object_values": ",".join(KINDS)}
     with ThreadPoolExecutor(8) as pool:
-        found = {item["id"]: item for batch in pool.map(pull, tiles) for item in batch}
+        batches = pool.map(lambda tile: list_square(MAP_FEATURES, wanted, tile, token), tiles)
+        return {item["id"]: item for batch in batches for item in batch if item.get("geometry")}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("--ask", action="store_true")
+    args = parser.parse_args()
+    with rasterio.open(ROOT / "raw" / args.name / "elevation.tif") as source:
+        crs, box = source.crs, source.bounds
+    listed = ROOT / "raw" / args.name / ASKED
+    if args.ask:
+        replace(listed, asked(crs, box))
+        return
+    found = read(listed, None)
+    if found is None:
+        found = asked(crs, box)
+    east, north = (box.left + box.right) / 2, (box.bottom + box.top) / 2
+    to_town = Transformer.from_crs(4326, crs, always_xy=True)
     items = []
     for item in found.values():
         if item["object_value"] in KINDS:

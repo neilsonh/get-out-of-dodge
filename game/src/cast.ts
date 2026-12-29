@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
+import { print } from './darkroom'
 import { articulate } from './joints'
 import { FOLDER, handsfree, paces, Person, quietly, still } from './person'
 
@@ -93,14 +94,7 @@ async function moving(names: string[]) {
 const part = ({ name }: THREE.Material) => (/equ/.test(name) ? 'equipment' : (/_(body|head|helmet|pistol|opacity)/.exec(name)?.[1] ?? 'spare'))
 
 async function actor(code: string, layers: Layer[]): Promise<Actor> {
-  const textures = new THREE.TextureLoader()
-  const paint = async (layer: string) => {
-    const texture = await textures.loadAsync(`${FOLDER}/cast/${code}_${layer}.webp`)
-    if (layer.endsWith('color')) texture.colorSpace = THREE.SRGBColorSpace
-    texture.anisotropy = 4
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-    return texture
-  }
+  const paint = (layer: string) => print(`${FOLDER}/cast/${code}_${layer}.webp`, { color: layer.endsWith('color'), sharp: 4, tiled: true })
   const [body, looks] = await Promise.all([
     quietly().loadAsync(`${FOLDER}/cast/${code}.fbx`),
     Promise.all(

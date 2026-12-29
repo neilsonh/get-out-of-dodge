@@ -6,6 +6,7 @@ import { eased } from './hold'
 import { down, during, lean, PLANT, reached, spotFor, tripped, type Mine } from './mines'
 import type { Person } from './person'
 import type { Player, Walls } from './player'
+import { send } from './ship'
 import { NearRoads, type Ground, type Road } from './town'
 
 export const CLAYMORE = 'claymore'
@@ -63,7 +64,8 @@ export class Claymores {
   }
 
   fetch() {
-    this.coming ??= bring(CLAYMORE).then(() => {
+    this.coming ??= bring(CLAYMORE).then(async (here) => {
+      if (here) await send(casting(CLAYMORE)!)
       for (const holder of [this.held, ...this.all.map(({ body }) => body)]) this.dress(holder)
     })
   }

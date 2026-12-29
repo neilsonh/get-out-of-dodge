@@ -6,6 +6,7 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ from endpoints import (
 from far import pull_far, squares
 from overture import connect, files
 from settled import COARSE, settled
+from zoom import CRISP, zoomed
 
 ATTEMPTS = 5
 PIECES = 5
@@ -129,11 +131,11 @@ def photos_by_year(area):
     return [years[year] for year in sorted(years, reverse=True)]
 
 
-def photographed(area, links, token, side, rows=None, columns=None):
+def photographed(area, links, token, side, rows=None, columns=None, pieces=PIECES, share=CRISP):
     transform = from_bounds(*area.meters, side, side)
     rows, columns = rows or slice(0, side), columns or slice(0, side)
     pixels = np.zeros((4, rows.stop - rows.start, columns.stop - columns.start), "uint8")
-    step = side // PIECES
+    step = side // pieces
     windows = [
         Window(column, row, min(step, columns.stop - column), min(step, rows.stop - row))
         for row in range(rows.start, rows.stop, step)
@@ -141,7 +143,7 @@ def photographed(area, links, token, side, rows=None, columns=None):
     ]
 
     def read(link, window):
-        with rasterio.Env(**QUICK), rasterio.open(f"{link}?{token}") as photo:
+        with rasterio.Env(**QUICK), zoomed(f"{link}?{token}", area.size / side, share) as photo:
             with WarpedVRT(photo, crs=area.epsg, transform=transform, width=side, height=side, resampling=Resampling.bilinear, nodata=0) as view:
                 return view.read(window=window)
 
@@ -164,21 +166,27 @@ def shrunk(pixels):
     return pixels.reshape(bands, high // COARSE, COARSE, wide // COARSE, COARSE).mean((2, 4)).astype("uint8")
 
 
+def earlier(area, years, token, side, pool):
+    asked = []
+
+    def glance(turn):
+        if not asked:
+            asked.extend(pool.submit(photographed, area, links, token, side // COARSE, pieces=1, share=1) for links in years)
+        return asked[turn].result()
+
+    return [(partial(glance, turn), partial(photographed, area, links, token, side)) for turn, links in enumerate(years)]
+
+
 def pull_aerial(area, folder):
     token = json.loads(fetch(AERIAL_TOKEN))["token"]
     side = area.size * 2
     newest, *older = photos_by_year(area)
     pixels = photographed(area, newest, token, side)
 
-    def earlier(links):
-        return (
-            lambda: photographed(area, links, token, side // COARSE),
-            lambda rows, columns: photographed(area, links, token, side, rows, columns),
-        )
-
     note = ""
     try:
-        pixels, mended = settled(pixels, map(earlier, older[:YEARS_BACK]), shrunk)
+        with ThreadPoolExecutor(YEARS_BACK) as pool:
+            pixels, mended = settled(pixels, earlier(area, older[:YEARS_BACK], token, side, pool), shrunk)
         note = f", {mended} square metres of digging replaced"
     except (OSError, RasterioIOError) as problem:
         note = f", older photos unread: {type(problem).__name__}"

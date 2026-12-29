@@ -133,6 +133,7 @@ class Walls:
                         "top": top,
                         "crown": line,
                         "line": shape["outline"] if shape else None,
+                        "covers": shape["covers"] if shape else [],
                     }
                 )
         return result

@@ -33,6 +33,7 @@ AGREE = 45
 SURE = 10**7
 OLDEST = 1995
 ATTEMPTS, PAUSE, LONGEST, GAP = 5, 5, 90, 0.5
+FOUND = "landmarks.json"
 SMALL_WORDS = {"the", "of", "and", "a", "at", "in"}
 
 
@@ -154,33 +155,47 @@ def settled(colors):
     return {"color": best["color"], "size": SURE} if agree >= max(LEAST, len(tones) / 2) else None
 
 
+def painted(walls):
+    return {entry["building"] for entry in read(walls / "walls.json", []) if entry.get("tone")}
+
+
+def furthest(numbers, buildings, start):
+    return sorted(numbers, key=lambda number: -np.hypot(*np.subtract(np.mean(buildings[number]["points"], axis=0), start)))
+
+
+def fold(town, raw):
+    found, file = read(raw / FOUND, {}), town / "walls" / "tones.json"
+    if found:
+        seen = painted(town / "walls")
+        replace(file, read(file, {}) | {number: tone for number, tone in found.items() if int(number) not in seen})
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     town = ROOT / "towns" / parser.parse_args().name
     data = json.loads((town / "town.json").read_text())
-    file = town / "walls" / "tones.json"
-    tones = read(file, {})
-    seen = {entry["building"] for entry in read(town / "walls" / "walls.json", []) if entry.get("tone")}
-    alone = freestanding(data["buildings"])
-    lacking = {number: titles[:MOST] for number, titles in matched(data["buildings"], nearby(town.name, data["size"])).items() if number in alone and number not in seen and len(titles) >= LEAST}
-    found = links(sorted({title for titles in lacking.values() for title in titles}))
+    buildings, alone = data["buildings"], freestanding(data["buildings"])
+    named = {number: titles[:MOST] for number, titles in matched(buildings, nearby(town.name, data["size"])).items() if number in alone and len(titles) >= LEAST}
+    found = links(sorted({title for titles in named.values() for title in titles}))
     if not found:
         return
     from finder import Finder
 
-    label = Finder().read
-    for number, titles in lacking.items():
+    label, tones = Finder().read, {}
+    for number in furthest(named, buildings, data.get("start", (0, 0))):
+        if number in painted(town / "walls"):
+            continue
         colors = []
-        for title in titles:
+        for title in named[number]:
             if title in found:
                 picture = Image.open(io.BytesIO(fetch(found[title]))).convert("RGB")
                 colors.append(color_of(picture, label))
         tone = settled([color for color in colors if color])
-        print(data["buildings"][number]["name"], len(titles), sum(bool(color) for color in colors), tone and tone["color"], flush=True)
+        print(buildings[number]["name"], len(named[number]), sum(bool(color) for color in colors), tone and tone["color"], flush=True)
         if tone:
             tones[str(number)] = tone
-    replace(file, tones)
+    replace(ROOT / "raw" / town.name / FOUND, tones)
 
 
 if __name__ == "__main__":

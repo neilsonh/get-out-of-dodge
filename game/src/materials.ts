@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { print } from './darkroom'
 
 export const SURFACES = ['brick', 'painted', 'stone', 'stucco', 'wood', 'metal', 'asphalt', 'concrete', 'shingle', 'flat', 'earth', 'grass'] as const
 export type Surface = (typeof SURFACES)[number] | 'trim'
@@ -102,19 +103,13 @@ export function frayed(material: THREE.MeshStandardMaterial, cover: THREE.Textur
 }
 
 export async function loadMaterials(): Promise<Materials> {
-  const loader = new THREE.TextureLoader()
   const sizes: Record<Surface, number> = await fetch('/shared/surfaces/sizes.json').then((reply) => reply.json())
-  const load = async (file: string, color: boolean) => {
-    const texture = await loader.loadAsync(`/shared/surfaces/${file}.webp`)
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-    texture.anisotropy = 8
-    if (color) texture.colorSpace = THREE.SRGBColorSpace
-    return texture
-  }
+  const load = (file: string, color: boolean) => print(`/shared/surfaces/${file}.webp`, { color, sharp: 8, tiled: true })
+  const pairs = new Map(SURFACES.map((name) => [name, Promise.all([load(name, true), load(`${name}-normal`, false)])]))
   const entries = await Promise.all(
     ([...SURFACES, 'trim'] as Surface[]).map(async (name) => {
       const file = name === 'trim' ? 'stucco' : name
-      const [map, normalMap] = await Promise.all([load(file, true), load(`${file}-normal`, false)])
+      const [map, normalMap] = await pairs.get(file)!
       const bump = BUMP[name] ?? 1
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
