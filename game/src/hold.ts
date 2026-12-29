@@ -115,10 +115,10 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     const upright = side === 'L' && !holds.L.over && !holds.L.slides
     const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low + 2 * crossed).normalize().lerp(along, 0.3).lerp(arms[side] ?? along, arms[side] ? firm(side) : 0).normalize()
     const elbow = person.trail(side, spot().addScaledVector(line, -fore))
-    if (steady && (side === 'R' || holds.L.over || holds.L.grip)) {
+    if (steady && (side === 'R' || holds.L.over || holds.L.grip || fists.L)) {
       const from = person.shoulder(side, new THREE.Vector3())
       const way = elbow.clone().sub(from).normalize().lerp(ahead.clone().multiplyScalar(0.45).addScaledVector(up, -0.85).addScaledVector(out, 0.2).normalize(), 0.5).normalize()
-      person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(here))
+      person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(Math.max(here, fists[side]?.tight ?? 0)))
     }
     elbows[side].copy(elbow.sub(person.shoulder(side, new THREE.Vector3())).normalize())
   }

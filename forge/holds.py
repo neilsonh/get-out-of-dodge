@@ -37,13 +37,17 @@ def around(palm, along=(-0.25, 0.1, 0.96), across=(0, 1, 0), **more):
     return {'kind': 'around', 'palm': list(palm), 'along': list(along), 'across': list(across), 'arm': [-0.35, 0.5, 0.78], 'digits': CLOSED, 'firm': 2, 'loose': 0.7, **more}
 
 
+def hooked(palm, along, across, goals, arm=(-0.45, 0.3, 0.84)):
+    return {**around(palm, along, across), 'kind': 'hook', 'arm': list(arm), 'goals': goals, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0), 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}}
+
+
 GUNS = {
     'mp5': {
         'L': under(236), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [-1, -1, 49],
         'mag': around([28, -112, 112]),
-        'extended': around([74, -76, 112], along=[-0.55, 0.05, 0.83]),
-        'taped': around([50, -120, 112]),
-        'pull': around([66, 76, 292], along=[-0.75, 0.1, 0.65], kind='hook', pads={'mounts': 0, 'middle': 0, 'heel': 0, 'ball': 0}, fingers={3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}),
+        'extended': around([70, -92, 112], along=[-0.6, 0.25, 0.76], across=[0.2, 0.95, -0.2]),
+        'taped': around([52, -94, 114], along=[-0.25, 0.12, 0.96], goals=[(0, [34, -72, 92], 25)]),
+        'pull': hooked([72, 84, 324], [-0.85, -0.2, 0.5], [-0.3, 0.95, 0], [(0, [34, 80, 297], 30), (1, [18, 82, 316], 15), (2, [24, 70, 316], 15)]),
     },
 }
 

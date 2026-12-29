@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { beside, midst, shaped, type Clasp, type Hold } from './fingers'
 import type { Flipped } from './flip'
 import type { Gun } from './goods'
+import { taken } from './grips'
 import type { Model } from './guns'
 
 export interface Magazine {
@@ -49,11 +50,13 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
   const down = turn ? box.max.y - well + 0.012 : Math.min(0.17, size.y * 0.95)
   const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
+  const authored = taken(gun, name, poses)
+  if (authored) return { mag, rounds, spare, turn, poses: { ...poses, ...authored.poses }, clasp: authored.clasp }
   return { mag, rounds, spare, turn, poses, clasp: hold && { side: 'L', hold, off: at.clone().negate() } }
 }
 
 export async function fingered({ clasp }: Magazine, own: Clasp | null, pause: () => Promise<void>) {
-  if (!clasp || clasp === own) return
+  if (!clasp || clasp === own || clasp.hold.grip) return
   const { solid } = clasp.hold
   clasp.hold.solid = undefined
   await shaped([{ ...clasp.hold, solid }], pause)
