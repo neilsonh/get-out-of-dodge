@@ -16,8 +16,11 @@ export const LOOT: Record<Loot, { label: string; icons: Icon[]; color: string; p
 }
 
 const LASTS = 28
+const ASKING = 1
+export type Told = [id: number, kind: Loot, x: number, z: number, left: number]
 
 interface Piece {
+  id: number
   kind: Loot
   at: Point
   left: number
@@ -47,10 +50,31 @@ function sign(text: string, color: string) {
 export class LootPile {
   readonly pieces: Piece[] = []
   private time = 0
+  private made = 0
+  private asked = new Map<number, number>()
 
   constructor(private scene: THREE.Scene, private ground: Ground) {}
 
-  drop(kind: Loot, at: Point) {
+  told(): Told[] {
+    return this.pieces.map(({ id, kind, at, left }) => [id, kind, at[0], at[1], Math.min(left, 1e6)])
+  }
+
+  mirror(told: Told[]) {
+    for (const piece of [...this.pieces]) if (!told.some(([id, kind]) => id === piece.id && kind === piece.kind)) this.remove(piece)
+    for (const [id, kind, x, z, left] of told) {
+      if (!this.pieces.some((piece) => piece.id === id)) this.drop(kind, [x, z], id)
+      this.pieces.find((piece) => piece.id === id)!.left = left
+    }
+  }
+
+  take(id: number): Loot | null {
+    const piece = this.pieces.find((one) => one.id === id)
+    if (!piece) return null
+    this.remove(piece)
+    return piece.kind
+  }
+
+  drop(kind: Loot, at: Point, id = this.made++) {
     const { label, color, power } = LOOT[kind]
     const body = new THREE.Group()
     const glow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: power ? 2.6 : 0.5, roughness: 0.5 })
@@ -69,7 +93,7 @@ export class LootPile {
     body.add(name)
     body.position.set(at[0], this.ground.at(...at) + 0.12, at[1])
     this.scene.add(body)
-    this.pieces.push({ kind, at, left: power ? LASTS : Infinity, body })
+    this.pieces.push({ id, kind, at, left: power ? LASTS : Infinity, body })
   }
 
   private remove(piece: Piece) {
@@ -88,7 +112,7 @@ export class LootPile {
     for (const piece of [...this.pieces]) if (!LOOT[piece.kind].power) this.remove(piece)
   }
 
-  update(delta: number, x: number, z: number, wanted: (kind: Loot) => boolean = () => true): Loot[] {
+  update(delta: number, x: number, z: number, wanted: (kind: Loot) => boolean = () => true, ask?: (id: number) => void): Loot[] {
     this.time += delta
     const taken: Loot[] = []
     for (const piece of [...this.pieces]) {
@@ -96,6 +120,12 @@ export class LootPile {
       if (LOOT[piece.kind].power) piece.body.children[0].rotation.y = this.time * 2
       piece.body.visible = piece.left > 7 || Math.floor(piece.left * 4) % 2 === 0
       const reached = Math.hypot(piece.at[0] - x, piece.at[1] - z) < 1.7 && wanted(piece.kind)
+      if (ask) {
+        if (!reached || this.time - (this.asked.get(piece.id) ?? -Infinity) < ASKING) continue
+        this.asked.set(piece.id, this.time)
+        ask(piece.id)
+        continue
+      }
       if (reached) taken.push(piece.kind)
       if (reached || piece.left <= 0) this.remove(piece)
     }

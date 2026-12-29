@@ -32,6 +32,8 @@ import { loadTones, loadWallPhotos, WallPhotos, type Tones } from './wallphotos'
 import { roadside } from './roadside'
 import type { Friends } from './friends'
 import { gather } from './gather'
+import { readDeed, type Deed } from './deeds'
+import { readSelf } from './hunt'
 import type { Pose } from './pose'
 import { roam } from './roam'
 import { CRAWL, spare } from './spare'
@@ -118,7 +120,7 @@ const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? r
 const place = known.find(({ id }) => id === name) ?? null
 const label = place?.label ?? name
 const chance = Math.random
-let own: () => Pose | null = () => null
+let own: () => [pose: Pose | null, self?: unknown, news?: () => unknown] = () => [null]
 const party = room && !ends ? await gather(room, query.has('host'), name, () => own()) : null
 const roll = (part: string) => {
   if (party) Math.random = luckOf(`${party.seed}|${part}`)
@@ -350,6 +352,7 @@ const pause = element<HTMLDialogElement>('pause')
 let ready = bench || eye !== null
 let away = false
 const held = () => !ready || menu.open || pause.open || landing < 1 || away
+const halted = () => (party ? !ready || (menu.open && party.hosting) : held())
 const rest = () => {
   player.sighting = false
   game.trigger(false)
@@ -541,7 +544,17 @@ if (party) {
   friends = new Friends(scene, friendly, party)
   const [x, z] = besides([start.x, start.z], [start.dx, start.dz], party.seat!)
   if (party.seat && !field.solid(x, z)) player.position.set(x, ground.floor(x, z), z)
-  own = () => ({ x: player.position.x, y: player.position.y, z: player.position.z, facing: player.body.rotation.y, speed: player.pace })
+  own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: player.body.rotation.y, speed: player.pace }, game.self, () => game.news()]
+  const mates = () => [...party.tracks].flatMap(([seat, track]) => {
+    const pose = track.at(performance.now())
+    return pose ? [{ seat, x: pose.x, y: pose.y, z: pose.z, self: readSelf(party.selves.get(seat)) }] : []
+  })
+  game.partner({ hosting: party.hosting, seat: party.seat!, mates, tell: (deed, seat) => party.tell(deed, seat) })
+  party.onNews = (news, sent, now) => game.hear(news as ReturnType<typeof game.news>, sent, now)
+  party.onDeed = (given, seat) => {
+    const deed = party.hosting ? readDeed(given) : (given as Deed)
+    if (deed) party.hosting ? game.asked(deed, seat) : game.told(deed)
+  }
   Math.random = chance
   if (bench) Object.assign(window, { party, friends })
 }
@@ -554,11 +567,11 @@ const tick = (now: number) => {
     next()
     supply.spend(passed * 1000, menu.open || pause.open || away)
   }
-  if (!warmed || ((menu.open || pause.open || away) && now - rendered < PAUSED)) return
+  if (!warmed || ((menu.open || pause.open || away) && !party && now - rendered < PAUSED)) return
   rendered = now
   if (!eye) {
     pad.update(delta)
-    const step = held() ? 0 : delta * (game.wheel ? SLOWED : 1)
+    const step = halted() ? 0 : delta * (game.wheel && !party ? SLOWED : 1)
     if (!game.stopped && !game.driving) player.update(step)
     if (!game.driving) player.aim(camera)
     game.update(step)
@@ -572,6 +585,7 @@ const tick = (now: number) => {
       if (landing === 1) element('hud').hidden = false
     }
     friends?.update(step, performance.now())
+    if (party?.over && !game.stopped) game.lose()
     hud.update()
     storefronts.shrink(player.position.x, player.position.z)
     if (map.open) map.draw({ x: player.position.x, z: player.position.z, yaw: player.yaw, loot: game.loot.pieces, box: game.box, trip: game.fleet })

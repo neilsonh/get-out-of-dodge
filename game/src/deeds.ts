@@ -1,0 +1,64 @@
+import type { Harm } from './harm'
+import type { Loot } from './loot'
+import type { Fate } from './tumble'
+import type { Point } from './town'
+
+export type Spot3 = [number, number, number]
+export type Act =
+  | { act: 'daze'; time: number }
+  | { act: 'batter'; much: number }
+  | { act: 'bruise'; much: number }
+  | { act: 'alert' }
+  | { act: 'bowl'; fate: Fate; fast: number; way: Point }
+  | { act: 'dodge'; way: Point }
+
+export type Deed =
+  | { do: 'cop'; cop: number; life: number; act: Act }
+  | { do: 'hit'; cop: number; life: number; damage: number; reward: number; push?: Spot3; spot?: Spot3 }
+  | { do: 'paid'; reward: number; dead: boolean }
+  | { do: 'struck'; harm: Harm; share: number; from: Spot3 }
+  | { do: 'begin' }
+  | { do: 'call' }
+  | { do: 'nuke'; from: Spot3 }
+  | { do: 'earn'; much: number }
+  | { do: 'grab'; piece: number }
+  | { do: 'got'; loot: Loot }
+  | { do: 'up' }
+
+export const MOST = 1e9
+const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up'])
+
+const fine = (value: unknown): boolean => {
+  if (typeof value === 'number') return Math.abs(value) <= MOST
+  if (Array.isArray(value)) return value.length <= 3 && value.every((one) => typeof one === 'number' && fine(one))
+  if (typeof value === 'object' && value !== null) return Object.values(value).every(fine)
+  return value === undefined || typeof value === 'string' || typeof value === 'boolean'
+}
+const long = (value: unknown, size: number) => Array.isArray(value) && value.length === size
+const number = (value: unknown) => typeof value === 'number'
+
+const acts: Record<Act['act'], (act: Record<string, unknown>) => boolean> = {
+  daze: ({ time }) => number(time) && (time as number) <= 10,
+  batter: ({ much }) => number(much) && (much as number) >= 0,
+  bruise: ({ much }) => number(much) && (much as number) >= 0,
+  alert: () => true,
+  bowl: ({ fate, fast, way }) => ['knock', 'under', 'over'].includes(fate as string) && number(fast) && long(way, 2),
+  dodge: ({ way }) => long(way, 2),
+}
+
+const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
+  cop: ({ cop, life, act }) => {
+    const given = act as { act: Act['act'] } & Record<string, unknown>
+    return number(cop) && number(life) && typeof act === 'object' && act !== null && Object.hasOwn(acts, given.act) && acts[given.act](given)
+  },
+  hit: ({ cop, life, damage, reward, push, spot }) => number(cop) && number(life) && number(damage) && (damage as number) >= 0 && number(reward) && [push, spot].every((one) => one === undefined || long(one, 3)),
+  nuke: ({ from }) => long(from, 3),
+  grab: ({ piece }) => number(piece),
+}
+
+export function readDeed(given: unknown): Deed | null {
+  if (typeof given !== 'object' || given === null || !fine(given)) return null
+  const deed = given as Record<string, unknown>
+  if (typeof deed.do !== 'string' || !HOST.has(deed.do)) return null
+  return !Object.hasOwn(shaped, deed.do) || shaped[deed.do](deed) ? (given as Deed) : null
+}

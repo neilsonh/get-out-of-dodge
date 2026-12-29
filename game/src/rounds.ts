@@ -3,6 +3,7 @@ import { baton, breakFor, CALLED, CALLS, OUTFIT_BREAK, OUTFIT_ROUNDS, payFor, pr
 export type Phase = 'prep' | 'round' | 'over'
 
 const [MOST, HARDER] = [16, 7]
+const FRIEND = 0.5
 const COUNTS = [6, 8, 13, 18, 24]
 
 export const crowd = (round: number) => MOST + (round > HARDER ? 6 : 0)
@@ -36,6 +37,7 @@ export class Rounds {
   stage = 1
   arrived = 0
   eased = 0
+  players = 1
   private gap = 0
   private calls = 0
 
@@ -84,7 +86,7 @@ export class Rounds {
     this.phase = 'round'
     this.calls = 0
     this.left = 0
-    this.waiting = this.wave.count
+    this.waiting = Math.round(this.wave.count * (1 + (this.players - 1) * FRIEND))
     this.gap = 0
   }
 

@@ -11,14 +11,16 @@ type Letter =
   | { kind: 'join'; town: string; edition: number }
   | { kind: 'seat'; seat: number; seed: number }
   | { kind: 'no'; why: Refusal }
-  | { kind: 'here'; sent: number; pose: Pose | null }
-  | { kind: 'all'; sent: number; poses: [seat: number, pose: Pose][] }
+  | { kind: 'here'; sent: number; pose: Pose | null; self?: unknown }
+  | { kind: 'all'; sent: number; poses: [seat: number, pose: Pose, self?: unknown][]; news?: unknown }
+  | { kind: 'deed'; deed: unknown; to?: number; by?: number }
   | { kind: 'bye' }
 
 interface Guest {
   id: string
   heard: number
   pose: Pose | null
+  self?: unknown
 }
 
 const REASONS: Refusal[] = ['full', 'town', 'edition']
@@ -30,6 +32,9 @@ export class Party {
   over = false
   seed: number
   readonly tracks = new Map<number, Track>()
+  readonly selves = new Map<number, unknown>()
+  onDeed: (deed: unknown, seat: number) => void = () => undefined
+  onNews: (news: unknown, sent: number, now: number) => void = () => undefined
   private guests = new Map<number, Guest>()
   private host: string | null = null
   private heard = 0
@@ -79,11 +84,14 @@ export class Party {
     if (!found) return
     const [seat, guest] = found
     if (letter.kind === 'bye') return this.drop(seat)
+    if (letter.kind === 'deed') return letter.to ? this.relay(letter.deed, letter.to, seat) : this.onDeed(letter.deed, seat)
     if (letter.kind !== 'here' || !Number.isFinite(letter.sent)) return
     guest.heard = this.clock()
     const pose = readPose(letter.pose)
     if (!pose) return
     guest.pose = pose
+    guest.self = letter.self
+    this.selves.set(seat, letter.self)
     this.track(seat).add(letter.sent, pose, guest.heard)
   }
 
@@ -98,16 +106,30 @@ export class Party {
     }
     if (from !== this.host) return
     if (letter.kind === 'bye') this.end()
+    if (letter.kind === 'deed') this.onDeed(letter.deed, seated(letter.by) ? letter.by : 0)
     if (letter.kind !== 'all' || !Number.isFinite(letter.sent) || !Array.isArray(letter.poses)) return
     this.heard = this.clock()
     const here = new Set<number>()
-    for (const [seat, given] of letter.poses.slice(0, SEATS)) {
+    for (const [seat, given, self] of letter.poses.slice(0, SEATS)) {
       const pose = readPose(given)
       if (!seated(seat) || !pose || seat === this.seat) continue
       here.add(seat)
       this.track(seat).add(letter.sent, pose, this.heard)
+      this.selves.set(seat, self)
     }
     for (const seat of this.tracks.keys()) if (!here.has(seat)) this.tracks.delete(seat)
+    if (letter.news !== undefined) this.onNews(letter.news, letter.sent, this.heard)
+  }
+
+  private relay(deed: unknown, to: number, by: number) {
+    const guest = this.guests.get(to)
+    if (guest) this.say({ kind: 'deed', deed, by }, guest.id)
+  }
+
+  tell(deed: unknown, seat?: number) {
+    if (this.over || this.seat === null) return
+    if (!this.hosting) return this.say({ kind: 'deed', deed, to: seat || undefined }, this.host!)
+    for (const to of seat === undefined ? this.guests.keys() : [seat]) this.relay(deed, to, 0)
   }
 
   private track(seat: number) {
@@ -118,6 +140,7 @@ export class Party {
   private drop(seat: number) {
     this.guests.delete(seat)
     this.tracks.delete(seat)
+    this.selves.delete(seat)
   }
 
   private end() {
@@ -125,18 +148,18 @@ export class Party {
     this.tracks.clear()
   }
 
-  beat(pose: Pose | null) {
+  beat(pose: Pose | null, self?: unknown, news?: () => unknown) {
     if (this.over || this.refused) return
     const now = this.clock()
     if (this.hosting) {
       for (const [seat, { heard }] of this.guests) if (now - heard > SILENT) this.drop(seat)
-      const poses = [...this.guests].flatMap(([seat, guest]): [number, Pose][] => (guest.pose ? [[seat, guest.pose]] : []))
-      if (this.guests.size) this.say({ kind: 'all', sent: now, poses: pose ? [[0, pose], ...poses] : poses })
+      const poses = [...this.guests].flatMap(([seat, guest]): [number, Pose, unknown][] => (guest.pose ? [[seat, guest.pose, guest.self]] : []))
+      if (this.guests.size) this.say({ kind: 'all', sent: now, poses: pose ? [[0, pose, self], ...poses] : poses, news: news?.() })
       return
     }
     if (this.seat !== null) {
       if (now - this.heard > SILENT) return this.end()
-      return this.say({ kind: 'here', sent: now, pose }, this.host!)
+      return this.say({ kind: 'here', sent: now, pose, self }, this.host!)
     }
     if (now - this.asked < ASK) return
     this.asked = now

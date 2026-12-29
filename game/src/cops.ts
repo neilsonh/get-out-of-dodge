@@ -6,6 +6,8 @@ import type { Person } from './person'
 import type { Walls } from './player'
 import { guarded, noticed } from './spotted'
 import { lasting, swinging } from './swing'
+import type { Act, Spot3 } from './deeds'
+import { Track, type Pose } from './pose'
 import type { Order } from './tactics'
 import type { Link } from './train'
 import { Tumble, type Fate, type Scene } from './tumble'
@@ -56,6 +58,27 @@ export interface Blow {
   from: THREE.Vector3
   board?: Point
 }
+
+export interface Seen {
+  life: number
+  kind: Kind
+  pose: Pose
+  health: number
+  plate: number
+  sees: boolean
+  post: boolean
+  notice: number
+  alarm: number
+  clock: number
+  winding: number
+  wind: number
+  dazed: number
+  rolls: number
+  roll: { fate: Fate; fast: number; way: Point } | null
+  fell: { toward: Spot3; fling: Spot3; high: number; twist: number } | null
+}
+
+const neat = (value: number) => Math.round(value * 1000) / 1000
 
 function baton() {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.55, 8).rotateX(Math.PI / 2).translate(0, 0, 0.2), new THREE.MeshStandardMaterial({ color: '#101114', roughness: 0.5 }))
@@ -130,6 +153,12 @@ export class Cop {
   order: Order | null = null
   tail: Link | null = null
   tight = 1
+  seat = 0
+  life = 0
+  far: ((act: Act) => void) | null = null
+  private track = new Track()
+  private rolls = 0
+  private rolled: Seen['roll'] = null
   readonly shield = plate()
   readonly sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }))
   private plate = 0
@@ -197,6 +226,9 @@ export class Cop {
   }
 
   arrive(x: number, y: number, z: number, health: number, speed: number, kind: Kind = 'patrol', post: Point | null = null) {
+    this.life++
+    this.rolls = 0
+    this.rolled = null
     this.position.set(x, y, z)
     this.health = health
     this.speed = speed * (0.88 + Math.random() * 0.3)
@@ -256,7 +288,102 @@ export class Cop {
     this.wait = this.rooted = 0
   }
 
+  told(): Seen {
+    const { toward, high, twist } = this.struck
+    const { fling, position, strike } = this
+    return {
+      life: this.life,
+      kind: this.kind,
+      pose: { x: neat(position.x), y: neat(position.y), z: neat(position.z), facing: neat(this.person.body.rotation.y), speed: neat(this.move === 'idle' ? 0 : this.tread) },
+      health: this.health,
+      plate: this.plate,
+      sees: this.sees,
+      post: this.post !== null,
+      notice: neat(this.notice),
+      alarm: neat(this.alarm),
+      clock: neat(Math.min(this.clock, 99)),
+      winding: neat(this.winding),
+      wind: strike.wind,
+      dazed: neat(this.dazed),
+      rolls: this.rolls,
+      roll: this.rolled,
+      fell: this.health <= 0 ? { toward: toward.toArray(), fling: fling.toArray(), high, twist } : null,
+    }
+  }
+
+  mirror(seen: Seen, sent: number, now: number) {
+    const { x, y, z, facing } = seen.pose
+    if (!this.active || seen.life !== this.life) {
+      if (seen.fell) return
+      this.arrive(x, y, z, seen.health, 1, seen.kind)
+      this.life = seen.life
+      this.rolls = seen.rolls
+      this.track = new Track()
+      this.person.body.rotation.y = facing
+      this.clock = seen.clock
+    }
+    this.track.add(sent, seen.pose, now)
+    if (seen.roll && seen.rolls !== this.rolls && !this.tumble) this.topples(seen.roll.fate, seen.roll.fast, seen.roll.way)
+    this.rolls = seen.rolls
+    if (this.health <= 0) return
+    this.health = seen.health
+    this.plate = seen.plate
+    if (this.kind === 'shield' && seen.plate > 0) this.shed = 0
+    else if (this.shield.visible) this.shed ||= 0.001
+    this.sees = seen.sees
+    this.post = seen.post ? [x, z] : null
+    this.notice = seen.notice
+    this.alarm = seen.alarm
+    this.dazed = seen.dazed
+    this.strike = { ...this.strike, wind: seen.wind }
+    if (seen.winding > 0 && this.winding <= 0) {
+      this.began = true
+      this.clock = seen.clock
+    }
+    this.winding = seen.winding
+    if (!seen.fell) return
+    this.struck = { toward: new THREE.Vector3(...seen.fell.toward), high: seen.fell.high, twist: seen.fell.twist }
+    this.fling.set(...seen.fell.fling)
+    this.rocking = 24 + this.fling.length() * 6
+    this.drop(this.fling.lengthSq() > 0)
+  }
+
+  shadow(delta: number, now: number, walls: Walls, ground: Ground) {
+    if (this.tumble) return
+    const { body } = this.person
+    this.alarm = Math.max(0, this.alarm - delta)
+    this.cast(delta, ground)
+    this.stun = Math.min(1, Math.max(0, this.stun + (this.dazed > 0 ? delta / 0.16 : -delta / 0.28)))
+    if (this.health <= 0) return this.dying(delta, walls, ground)
+    const pose = this.track.at(now)
+    if (!pose) return
+    this.position.set(pose.x, pose.y, pose.z)
+    body.position.copy(this.position)
+    body.rotation.set(0, pose.facing, 0)
+    this.tread = pose.speed
+    this.move = pose.speed < STANDS ? 'idle' : pose.speed < RUNS ? 'walk' : 'run'
+    this.person.update(delta, this.move, this.tread)
+    this.striking(delta)
+    if (this.stun > 0) this.person.shield(this.stun)
+    this.carry()
+    this.sway(delta)
+  }
+
+  act(act: Act) {
+    if (act.act === 'daze') this.stagger(act.time)
+    if (act.act === 'batter') this.batter(act.much)
+    if (act.act === 'bruise') this.bruise(act.much)
+    if (act.act === 'alert') this.alert()
+    if (act.act === 'bowl' && !this.tumble) this.bowl(act.fate, act.fast, act.way)
+    if (act.act === 'dodge') this.dodge(...act.way)
+  }
+
   dodge(x: number, z: number) {
+    if (this.far) {
+      if (this.leapt <= 0) this.far({ act: 'dodge', way: [x, z] })
+      this.leapt = LEAP.again
+      return false
+    }
     if (!this.nimble || this.leapt > 0 || this.dazed > 0 || this.exit) return false
     this.leap = { x, z, left: LEAP.lasts }
     this.leapt = LEAP.again
@@ -265,13 +392,21 @@ export class Cop {
   }
 
   bowl(fate: Fate, fast: number, way: Point) {
-    this.stagger(0.1)
+    this.far?.({ act: 'bowl', fate, fast, way })
+    this.rolls++
+    this.rolled = { fate, fast, way }
+    this.topples(fate, fast, way)
+  }
+
+  private topples(fate: Fate, fast: number, way: Point) {
+    this.daze(0.1)
     this.leap = this.exit = null
     this.rock = this.rocking = 0
     this.tumble = new Tumble(fate, fast, way, this.person.body.rotation.y, this.position.x, this.position.z)
   }
 
   bruise(damage: number) {
+    if (this.far) return this.far({ act: 'bruise', much: damage })
     this.health = Math.max(1, this.health - damage)
     this.sees = true
     if (this.post) this.alert()
@@ -304,6 +439,11 @@ export class Cop {
   }
 
   stagger(time: number) {
+    this.far?.({ act: 'daze', time })
+    this.daze(time)
+  }
+
+  private daze(time: number) {
     this.dazed = Math.max(this.dazed, time)
     this.plate = this.winding = this.tread = 0
     this.going = [0, 0]
@@ -341,6 +481,7 @@ export class Cop {
   }
 
   alert() {
+    if (this.post) this.far?.({ act: 'alert' })
     if (this.post) this.alarm = 1.1
     this.post = null
     this.notice = 1
@@ -372,9 +513,15 @@ export class Cop {
   stops(ray: THREE.Vector3, high: number, damage: number) {
     const facing = this.person.body.rotation.y
     if (this.plate <= 0 || this.dazed > 0 || high < 0.4 || high > 1.74 || (ray.x * Math.sin(facing) + ray.z * Math.cos(facing)) / (Math.hypot(ray.x, ray.z) || 1) > -0.5) return false
-    this.plate -= damage
-    if (this.plate <= 0) this.stagger(1.2)
+    this.far?.({ act: 'batter', much: damage })
+    this.batter(damage)
     return true
+  }
+
+  private batter(damage: number) {
+    if (this.plate <= 0) return
+    this.plate -= damage
+    if (this.plate <= 0) this.daze(1.2)
   }
 
   hurt(damage: number, push?: THREE.Vector3, spot?: THREE.Vector3) {
@@ -663,6 +810,26 @@ export class Cop {
     fling.z *= slow
   }
 
+  private dying(delta: number, walls: Walls, ground: Ground) {
+    this.lying += delta
+    this.sign.visible = false
+    if (this.shield.visible) this.shed ||= 0.001
+    this.fly(delta, walls, ground)
+    if (this.lying < LYING) {
+      this.topple(delta, walls, ground)
+      this.sway(delta)
+    }
+    if (this.lying > LYING) this.leave()
+  }
+
+  private striking(delta: number) {
+    if (this.force === 1) this.clock += delta
+    this.force = this.winding > 0 || this.clock > this.strike.wind - 0.02 ? 1 : Math.max(0, this.force - delta * 7)
+    if (this.clock >= lasting(this.strike.wind) || this.force <= 0) return
+    const pose = swinging(this.clock, this.strike.wind)
+    this.person.strike({ ...pose, share: pose.share * this.force })
+  }
+
   update(delta: number, target: Target, searching: boolean, field: Field, others: Cop[], walls: Walls, ground: Ground): Blow | null {
     if (this.tumble) return null
     const { body } = this.person
@@ -670,15 +837,7 @@ export class Cop {
     this.cast(delta, ground)
     this.stun = Math.min(1, Math.max(0, this.stun + (this.dazed > 0 ? delta / 0.16 : -delta / 0.28)))
     if (this.health <= 0) {
-      this.lying += delta
-      this.sign.visible = false
-      if (this.shield.visible) this.shed ||= 0.001
-      this.fly(delta, walls, ground)
-      if (this.lying < LYING) {
-        this.topple(delta, walls, ground)
-        this.sway(delta)
-      }
-      if (this.lying > LYING) this.leave()
+      this.dying(delta, walls, ground)
       return null
     }
     if (this.exit) {
@@ -783,12 +942,7 @@ export class Cop {
     this.move = this.advance(delta, walking, target, others, walls, ground)
     body.position.copy(this.position)
     this.person.update(delta * (1 - Math.min(0.7, Math.abs(this.rock) * 0.7)), this.move, this.tread)
-    if (this.force === 1) this.clock += delta
-    this.force = this.winding > 0 || this.clock > this.strike.wind - 0.02 ? 1 : Math.max(0, this.force - delta * 7)
-    if (this.clock < lasting(this.strike.wind) && this.force > 0) {
-      const pose = swinging(this.clock, this.strike.wind)
-      this.person.strike({ ...pose, share: pose.share * this.force })
-    }
+    this.striking(delta)
     if (this.stun > 0) this.person.shield(this.stun)
     this.carry()
     this.sway(delta)

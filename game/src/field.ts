@@ -23,6 +23,7 @@ export class Field {
   private corner: Point = [0, 0]
   private ready = false
   private led = false
+  private mapped = 0
   private parked: Uint8Array
 
   constructor(size: number, walls: Point[][], cars: Point[][]) {
@@ -32,6 +33,15 @@ export class Field {
     this.parked = new Uint8Array(this.side * this.side)
     for (const points of walls) this.trace(points, WALL)
     for (const points of cars) this.trace(points, CAR)
+  }
+
+  twin(): Field {
+    const twin: Field = Object.create(this)
+    twin.steps = new Uint16Array(WIDE * WIDE).fill(FAR)
+    twin.corner = [0, 0]
+    twin.ready = twin.led = false
+    twin.mapped = -1
+    return twin
   }
 
   block(points: Point[]) {
@@ -90,9 +100,10 @@ export class Field {
   toward(x: number, z: number, seeds: { spot: Point; cost: number }[] = []) {
     const { steps } = this
     const [c0, r0] = [Math.floor(x + this.half) - REACH, Math.floor(z + this.half) - REACH]
-    if (this.ready && this.led === seeds.length > 0 && this.corner[0] === c0 && this.corner[1] === r0) return
+    if (this.ready && this.mapped === this.changes && this.led === seeds.length > 0 && this.corner[0] === c0 && this.corner[1] === r0) return
     this.led = seeds.length > 0
     this.ready = true
+    this.mapped = this.changes
     this.corner = [c0, r0]
     steps.fill(FAR)
     const from = seeds.flatMap(({ spot, cost }) => {

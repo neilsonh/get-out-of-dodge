@@ -20,6 +20,10 @@ export class Sentries {
     return this.squad.filter((cop) => cop.standing && !cop.post).length
   }
 
+  gap(x: number, z: number) {
+    return Math.min(...this.gates.map(({ door }) => Math.hypot(door[0] - x, door[1] - z)))
+  }
+
   update(x: number, z: number, round: number) {
     if (!this.gates.length || this.alerted) return
     const away = ({ door }: Shop) => Math.hypot(door[0] - x, door[1] - z)

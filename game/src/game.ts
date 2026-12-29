@@ -1,13 +1,15 @@
 import type { Icon } from './icons'
 import * as THREE from 'three'
-import { Cop, type Kind, type Target } from './cops'
+import { Cop, type Blow, type Kind, type Seen, type Target } from './cops'
+import { MOST, type Deed, type Spot3 } from './deeds'
+import { Hunt, quarry, type Self } from './hunt'
 import type { Shop } from './doors'
 import { WALL, type Field } from './field'
 import { Barriers } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
 import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
-import { LOOT, LootPile, type Loot } from './loot'
+import { type Told, LOOT, LootPile, type Loot } from './loot'
 import { Armory, type Arm } from './armory'
 import { bring, shaped, shed } from './arsenal/forge'
 import { flipping } from './flip'
@@ -45,8 +47,7 @@ import { knee } from './toggle'
 import { handle, reached, thingOf } from './tools'
 import { Claymores } from './claymores'
 import { BURST, faces, PLANT } from './mines'
-import { Tactics } from './tactics'
-import { FORMED, Train } from './train'
+import { FORMED } from './train'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, toughness, type Car, type Tour } from './fleet'
@@ -273,6 +274,30 @@ function facing({ along, across }: { along: THREE.Vector3; across: THREE.Vector3
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().normalize(), third.clone().cross(along).normalize(), third))
 }
 
+export interface Mate {
+  seat: number
+  x: number
+  y: number
+  z: number
+  self: Self
+}
+
+export interface Link {
+  hosting: boolean
+  seat: number
+  mates: () => Mate[]
+  tell: (deed: Deed, seat?: number) => void
+}
+
+interface News {
+  rounds: Pick<Rounds, 'phase' | 'round' | 'left' | 'waiting' | 'stage' | 'arrived' | 'eased' | 'players'>
+  cops: [number, Seen][]
+  loot: Told[]
+}
+
+const three = ({ x, y, z }: THREE.Vector3): Spot3 => [x, y, z]
+const [BESIDES, REVIVES, UP] = [2, 3.5, 0.5]
+
 export class Game {
   readonly rounds = new Rounds()
   readonly pockets = new Pockets()
@@ -281,8 +306,6 @@ export class Game {
   readonly loot: LootPile
   readonly barriers: Barriers
   readonly claymores: Claymores
-  readonly tactics: Tactics
-  readonly train: Train
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
@@ -302,7 +325,11 @@ export class Game {
   browsing = false
   notice: { icons: Icon[]; label: string; left: number } = { icons: [], label: '', left: 0 }
   gains: number[] = []
-  unseen = FORGET
+  link: Link | null = null
+  down = false
+  reviving = 0
+  private hunts: Hunt[]
+  private mine: Hunt
   hurt = 0
   wounds: { from: THREE.Vector3 | null; lost: number; left: number }[] = []
   change: { icon: Icon; amount: number; left: number } = { icon: 'food', amount: 0, left: 0 }
@@ -313,11 +340,9 @@ export class Game {
   loading: Reload | null = null
   locked = false
   private cleared = 0
-  private known: Point = [0, 0]
   private calm = 0
   private safe = 0
   private swing = 0
-  private searched = 0
   private powered = 0
   private wait = 0
   private think = 0
@@ -462,8 +487,8 @@ export class Game {
     this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z], (gun) => made().includes(gun))
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars, world.tour)
-    this.tactics = new Tactics(world.field)
-    this.train = new Train(world.field)
+    this.mine = new Hunt(0, world.field, player.position, FORGET)
+    this.hunts = [this.mine]
     world.bustle.traffic.heel = () => (this.train.size >= FORMED ? this.train.behind(HEEL) : null)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
     world.bustle.onBail = (mover) => this.fleet.adopt(mover)
@@ -475,7 +500,6 @@ export class Game {
     world.bustle.traffic.onStop = ({ x, z }) => sounds.screech({ x, y: world.ground.at(x, z), z })
     world.bustle.traffic.onArrive = (mover) => this.unload(mover)
     world.bustle.traffic.onLost = (crew) => (this.rounds.waiting += this.rounds.phase === 'round' ? crew : 0)
-    this.known = [player.position.x, player.position.z]
     this.street = roads.flatMap(({ points }) =>
       points.slice(1).flatMap((b, i) => {
         const a = points[i]
@@ -560,6 +584,198 @@ export class Game {
       pockets.spare[gun] = spare
     }
     pockets.held = held
+  }
+
+  private get tactics() {
+    return this.mine.tactics
+  }
+
+  private get train() {
+    return this.mine.train
+  }
+
+  get unseen() {
+    return this.mine.unseen
+  }
+
+  set unseen(time: number) {
+    this.mine.unseen = time
+  }
+
+  private get known() {
+    return this.mine.known
+  }
+
+  private set known(spot: Point) {
+    this.mine.known = spot
+  }
+
+  private get guest() {
+    return this.link !== null && !this.link.hosting
+  }
+
+  partner(link: Link) {
+    this.link = link
+    if (link.hosting) return
+    for (const [cop, one] of this.cops.entries()) {
+      one.leave()
+      one.far = (act) => link.tell({ do: 'cop', cop, life: one.life, act })
+    }
+  }
+
+  get self(): Self {
+    const { player } = this.world
+    const unknown = this.pockets.disguise > 0 || this.pockets.uniform
+    const plain = this.pockets.perks.has('plain')
+    return {
+      yaw: player.yaw,
+      pitch: player.pitch,
+      sight: unknown ? 0 : sight(player.low, plain),
+      cover: cover(plain),
+      noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5,
+      low: player.low,
+      driving: this.driving,
+      unknown,
+      alive: !this.down,
+    }
+  }
+
+  news(): News {
+    const { phase, round, left, waiting, stage, arrived, eased, players } = this.rounds
+    return {
+      rounds: { phase, round, left, waiting, stage, arrived, eased, players },
+      cops: this.cops.flatMap((cop, i): [number, Seen][] => (cop.active ? [[i, cop.told()]] : [])),
+      loot: this.loot.told(),
+    }
+  }
+
+  hear(news: News, sent: number, now: number) {
+    const { phase } = this.rounds
+    Object.assign(this.rounds, news.rounds)
+    const seen = new Map(news.cops)
+    for (const [i, cop] of this.cops.entries()) {
+      const one = seen.get(i)
+      if (one) cop.mirror(one, sent, now)
+      else if (cop.standing) cop.leave()
+    }
+    this.loot.mirror(news.loot)
+    if (phase === this.rounds.phase) return
+    if (this.rounds.phase === 'round') this.start()
+    if (this.rounds.phase === 'prep') this.rest()
+    if (this.rounds.phase === 'over') this.lose()
+  }
+
+  private copOf(cop: number, life: number) {
+    const one = this.cops[cop]
+    return one?.active && one.life === life ? one : null
+  }
+
+  asked(deed: Deed, seat: number) {
+    const { link } = this
+    if (!link || this.rounds.phase === 'over') return
+    if (deed.do === 'up') return this.getUp(UP)
+    if (!link.hosting) return
+    if (deed.do === 'begin') this.begin()
+    if (deed.do === 'call') this.rounds.call()
+    if (deed.do === 'nuke') link.tell({ do: 'earn', much: this.flatten(new THREE.Vector3(...deed.from)) }, seat)
+    if (deed.do === 'grab') {
+      const loot = this.loot.take(deed.piece)
+      if (loot) this.deal(loot, seat)
+    }
+    if (deed.do === 'cop') this.copOf(deed.cop, deed.life)?.act(deed.act)
+    if (deed.do !== 'hit') return
+    const cop = this.copOf(deed.cop, deed.life)
+    if (!cop?.standing) return
+    const dead = this.land(cop, deed.damage >= MOST ? Infinity : deed.damage, deed.push && new THREE.Vector3(...deed.push), deed.spot && new THREE.Vector3(...deed.spot))
+    link.tell({ do: 'paid', reward: deed.reward, dead }, seat)
+    if (dead) this.spill(cop)
+  }
+
+  told(deed: Deed) {
+    if (deed.do === 'up') return this.getUp(UP)
+    if (deed.do === 'paid') this.credit(deed.reward, deed.dead)
+    if (deed.do === 'struck' && !this.down) this.take(deed.harm, deed.share, new THREE.Vector3(...deed.from))
+    if (deed.do === 'earn') this.earn(deed.much)
+    if (deed.do === 'got') this.gather(deed.loot)
+  }
+
+  private deal(loot: Loot, seat: number) {
+    const { link } = this
+    if (link && LOOT[loot].power) link.tell({ do: 'got', loot })
+    if (seat && !LOOT[loot].power) return link!.tell({ do: 'got', loot }, seat)
+    this.gather(loot)
+  }
+
+  private muster() {
+    const mates = this.link?.hosting ? this.link.mates() : []
+    const { player } = this.world
+    this.mine.heard(this.self)
+    for (const { seat, x, y, z, self } of mates) {
+      let hunt = this.hunts.find((one) => one.seat === seat)
+      if (!hunt) this.hunts.push((hunt = new Hunt(seat, this.world.field.twin(), new THREE.Vector3(x, y, z), FORGET)))
+      hunt.target.position.set(x, y, z)
+      hunt.heard(self)
+    }
+    this.mine.target.position = player.position
+    this.hunts = this.hunts.filter(({ seat }) => !seat || mates.some((mate) => mate.seat === seat))
+    this.rounds.players = this.hunts.length
+    return this.hunts.filter(({ self }) => self.alive)
+  }
+
+  private assign(hunts: Hunt[]) {
+    for (const cop of this.cops) {
+      if (!cop.standing) continue
+      const { seat } = quarry(hunts, cop.seat, cop.position.x, cop.position.z)
+      if (seat === cop.seat) continue
+      cop.seat = seat
+      cop.order = cop.tail = null
+      cop.sees = false
+    }
+  }
+
+  private hurtMate(hunt: Hunt, blow: Blow) {
+    const { strike } = this.rounds.wave
+    hunt.grace = strike.grace
+    this.link?.tell({ do: 'struck', harm: blow.harm, share: strike.share, from: three(blow.from) }, hunt.seat)
+  }
+
+  private fall() {
+    const { player } = this.world
+    this.down = true
+    this.reviving = 0
+    this.drop()
+    this.stow()
+    this.browse(false)
+    player.keys.clear()
+    player.sighting = false
+    player.low = player.frozen = true
+    this.say('Down', 'revive')
+  }
+
+  private getUp(share: number) {
+    if (!this.down) return
+    const { player } = this.world
+    this.down = false
+    this.pockets.health = Math.round(this.pockets.most * share)
+    this.safe = 3
+    player.low = player.frozen = false
+    this.say('Revived', 'revive')
+    sounds.rise()
+  }
+
+  private get fallen(): Mate | null {
+    if (!this.link || this.down || this.driving) return null
+    const { x, z } = this.world.player.position
+    return this.link.mates().find((mate) => !mate.self.alive && Math.hypot(mate.x - x, mate.z - z) < BESIDES) ?? null
+  }
+
+  private raiseMate(delta: number) {
+    const mate = this.world.player.keys.has('KeyE') ? this.fallen : null
+    this.reviving = mate ? this.reviving + delta : 0
+    if (!mate || this.reviving < REVIVES) return
+    this.reviving = 0
+    this.link!.tell({ do: 'up' }, mate.seat)
+    this.say('Revived', 'revive')
   }
 
   get stopped() {
@@ -678,6 +894,7 @@ export class Game {
       if (driving.gas <= 0 && this.pockets.can) return { key: 'R', icons: ['can'], note: `+${this.pockets.can} mi`, label: 'Pour gas' }
       return this.fleet.slow ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
     }
+    if (this.fallen) return { key: 'E', icons: ['revive'], note: this.reviving > 0 ? (REVIVES - this.reviving).toFixed(1) : undefined, label: 'Revive, hold' }
     if (this.forcing) return { icons: ['lock'], note: this.forcing.left.toFixed(1), label: 'Breaking in' }
     if (this.world.pumps.near(x, z, WALKED)) {
       const target = this.thirsty
@@ -837,16 +1054,20 @@ export class Game {
     sounds.nuke()
     const push = (at: THREE.Vector3) => at.clone().sub(far).setY(0).normalize().multiplyScalar(6).setY(3)
     for (const local of bustle.locals.people) if (local.standing) this.strike(local, push(local.position).normalize())
+    if (this.guest) return this.link!.tell({ do: 'nuke', from: three(far) })
+    this.earn(this.flatten(far))
+  }
+
+  private flatten(far: THREE.Vector3) {
     let paid = this.rounds.phase === 'round' ? this.rounds.waiting : 0
     if (this.rounds.phase === 'round') this.rounds.waiting = 0
-    this.downed += paid
     for (const cop of this.cops) {
       if (!cop.standing) continue
-      cop.hurt(Infinity, push(cop.position))
-      this.downed++
+      cop.hurt(Infinity, cop.position.clone().sub(far).setY(0).normalize().multiplyScalar(6).setY(3))
       paid++
     }
-    this.earn(paid * REWARD.kill)
+    this.downed += paid
+    return paid * REWARD.kill
   }
 
   private rouse(at: THREE.Vector3, range: number) {
@@ -877,7 +1098,8 @@ export class Game {
 
   private call() {
     const { rounds } = this
-    if (rounds.phase === 'prep' && rounds.left > CALLED) rounds.left = CALLED
+    if (this.guest) this.link!.tell({ do: 'call' })
+    else if (rounds.phase === 'prep' && rounds.left > CALLED) rounds.left = CALLED
     else if (!rounds.call()) return
     this.say('Cops called', 'cops')
   }
@@ -936,7 +1158,7 @@ export class Game {
     this.known = [position.x, position.z]
     this.unseen = 0
     this.rouse(position, HEARD)
-    this.rounds.call()
+    this.guest ? this.link!.tell({ do: 'call' }) : this.rounds.call()
     this.board(car)
   }
 
@@ -1197,7 +1419,7 @@ export class Game {
   }
 
   use() {
-    if (this.touring || this.stopped || this.forcing || this.wheel || this.claymores.busy) return
+    if (this.touring || this.stopped || this.down || this.fallen || this.forcing || this.wheel || this.claymores.busy) return
     if (this.driving) return this.alight()
     if (this.browsing) return this.purchase()
     const { x, z } = this.world.player.position
@@ -1572,7 +1794,7 @@ export class Game {
     if (kind === 'clue') this.box.tip()
     if (kind === 'instant' || kind === 'double') powers[kind] = POWER
     if (kind === 'clear') {
-      for (const cop of this.cops) if (cop.standing && !cop.post) cop.hurt(Infinity)
+      if (!this.guest) for (const cop of this.cops) if (cop.standing && !cop.post) cop.hurt(Infinity)
       this.earn(400)
     }
     if (LOOT[kind].power) sounds.pickup()
@@ -1582,14 +1804,14 @@ export class Game {
 
   begin() {
     if (this.touring || this.rounds.phase !== 'prep' || this.stopped) return
+    if (this.guest) return this.link!.tell({ do: 'begin' })
     this.rounds.begin()
     this.start()
   }
 
   private start() {
     const { player } = this.world
-    this.known = [player.position.x, player.position.z]
-    this.unseen = 0
+    for (const hunt of this.hunts) hunt.spotted()
     this.think = 0
     player.stamina = 1
     this.powered = this.rebuilt = 0
@@ -1617,7 +1839,7 @@ export class Game {
     sounds.saw(delta && this.saw.running && this.swing <= 0 ? (this.saw.biting ? 1 : this.firing ? 0.7 : 0) : null)
     if (chasing.length) this.wail = Math.max(this.wail, 9)
     if (this.rounds.phase === 'round' && (this.wail -= delta) < 0) this.siren(1.1)
-    const { player, field, person } = this.world
+    const { player, person } = this.world
     this.hurt = Math.max(0, this.hurt - delta * 2)
     this.struck.left = Math.max(0, this.struck.left - delta)
     this.change.left = Math.max(0, this.change.left - delta)
@@ -1632,7 +1854,8 @@ export class Game {
       this.near = near
       this.browse(false)
     }
-    this.sentries.update(player.position.x, player.position.z, this.rounds.level)
+    const hunts = this.guest ? [] : this.muster()
+    if (hunts.length) this.sentries.update(...hunts.reduce((a, b) => (this.sentries.gap(...b.at) < this.sentries.gap(...a.at) ? b : a)).at, this.rounds.level)
     if (this.browsing && this.shut) this.browse(false)
     this.safe = Math.max(0, this.safe - delta)
     this.grace = Math.max(0, this.grace - delta)
@@ -1663,101 +1886,24 @@ export class Game {
     this.powers.double = Math.max(0, this.powers.double - delta)
     this.calm += delta
     this.pockets.rest(delta, this.calm)
-    for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => kind !== 'boards' || this.pockets.fits(1))) this.gather(kind)
+    for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => !this.down && (kind !== 'boards' || this.pockets.fits(1)), this.guest ? (piece) => this.link!.tell({ do: 'grab', piece }) : undefined)) this.deal(kind, 0)
     this.pour(delta)
     this.pry(delta)
     this.mingle(delta)
     this.barriers.update(delta)
     this.nailing -= delta
-    if (this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
-    const event = this.touring ? null : this.rounds.update(delta, this.standing + this.aboard)
+    this.raiseMate(delta)
+    if (!this.fallen && this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
+    const event = this.touring || this.guest ? null : this.rounds.update(delta, this.standing + this.aboard)
     if (event === 'began') this.start()
     if (event === 'send' && !this.send()) this.rounds.waiting++
     if (event === 'survived') this.rest()
 
-    this.think -= delta
-    const unknown = this.pockets.disguise > 0 || this.pockets.uniform
-    const plain = this.pockets.perks.has('plain')
-    if (unknown) this.unseen = FORGET
-    const target: Target = { position: player.position, sight: unknown ? 0 : sight(player.low, plain), cover: cover(plain), low: player.low, noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5 }
-    const hunted = this.rounds.phase === 'round' || this.standing > 0
-    if (this.think <= 0 && (hunted || this.watched)) {
-      this.think = 0.25
-      for (const cop of this.cops) {
-        if (!cop.standing) continue
-        const posted = cop.post !== null
-        cop.look(target, field, this.world.walls)
-        if (!posted || cop.post) continue
-        this.known = [player.position.x, player.position.z]
-        this.unseen = 0
-        sounds.spot()
-        this.rouse(cop.position, 9)
-      }
-      if (this.cops.some((cop) => cop.standing && cop.sees)) this.unseen = 0
-      for (const cop of this.cops) {
-        if (this.rounds.phase !== 'round' || !cop.standing || cop.post) continue
-        const away = Math.hypot(cop.position.x - player.position.x, cop.position.z - player.position.z)
-        const over = cop.boxed && field.escape(cop.position.x, cop.position.z)
-        if (over) cop.vault(over)
-        const lost = cop.lost(0.25) && away > 3 && !field.clear(cop.position.x, cop.position.z, player.position.x, player.position.z)
-        if (away < LOST && !lost) continue
-        cop.leave()
-        this.rounds.waiting++
-      }
-      const late = this.behind()
-      if (late) {
-        late.leave()
-        this.rounds.waiting++
-      }
-      if (this.searched > TIP) this.searched = this.unseen = 0
-      if (this.unseen < 1.5) this.known = [player.position.x, player.position.z]
-      field.toward(...this.known, this.unseen < 1.5 ? this.train.seeds() : [])
-    }
-    if (hunted) {
-      this.unseen = Math.min(this.train.hot && !player.low ? 1 : FORGET, this.unseen + delta)
-      this.searched = this.hidden && !unknown ? this.searched + delta : 0
-      this.tactics.update(delta, this.rounds.level, this.known, [player.position.x, player.position.z], this.cops, this.barriers.all.map(({ middle }) => middle))
-      if (this.driving) this.train.halt(this.cops)
-      else this.train.update(delta, [player.position.x, player.position.z], this.unseen < 1.5, this.cops)
-    }
-    for (const cop of this.cops) {
-      if (!cop.active) continue
-      if (this.driving) {
-        const [rx, rz] = this.fleet.rim(cop.position.x, cop.position.z)
-        target.position = this.rim.set(rx, player.position.y, rz)
-        if (cop.standing && !cop.tumble) this.fleet.shove(cop.position, SHOVE * delta)
-      }
-      const blow = cop.update(delta, target, this.unseen > 2.5, field, this.cops, this.world.walls, this.world.ground)
-      const step = cop.steps(delta)
-      if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step, this.world.under(cop.position.x, cop.position.z))
-      if (cop.winds()) {
-        sounds.windup(cop.position)
-        if (this.mouths.speak('effort')) sounds.shout('effort', cop.position, cop.voice)
-      } else if (cop.charges(delta, cop.position.distanceTo(player.position)) && this.mouths.speak('charge')) {
-        cop.hush()
-        sounds.shout('charge', cop.position, cop.voice)
-      }
-      if (!blow) continue
-      if (blow.board) {
-        this.barriers.strike(blow.board)
-        sounds.thud()
-        continue
-      }
-      if (blow.harm === 'baton' && this.grace > 0) {
-        cop.again(this.grace)
-        continue
-      }
-      if (this.driving) {
-        this.damage(5)
-        sounds.smash(0.35)
-      }
-      this.take(blow.harm, (this.driving ? 0.5 : 1) * this.rounds.wave.strike.share, blow.from)
-    }
-    if (this.driving) {
-      this.ride(delta)
-      this.fade(delta)
-      return
-    }
+    if (this.guest) this.mimic(delta)
+    else if (hunts.length) this.chase(delta, hunts)
+    else if (this.link) return this.lose()
+    if (this.driving && !this.down) this.ride(delta)
+    if (this.driving || this.down) return this.fade(delta)
 
     const { held } = this.pockets
     if (this.loading && held) {
@@ -1796,6 +1942,116 @@ export class Game {
     this.fade(delta)
   }
 
+  private mimic(delta: number) {
+    const { ground, walls } = this.world
+    const now = performance.now()
+    this.unseen = this.cops.some((cop) => cop.standing && cop.sees) ? 0 : Math.min(FORGET, this.unseen + delta)
+    for (const cop of this.cops) {
+      if (!cop.active) continue
+      cop.shadow(delta, now, walls, ground)
+      this.voice(cop, delta)
+    }
+  }
+
+  private voice(cop: Cop, delta: number) {
+    const { player } = this.world
+    const step = cop.steps(delta)
+    if (step && cop.position.distanceTo(player.position) < STEPS) sounds.tread(cop.position, step, this.world.under(cop.position.x, cop.position.z))
+    if (cop.winds()) {
+      sounds.windup(cop.position)
+      if (this.mouths.speak('effort')) sounds.shout('effort', cop.position, cop.voice)
+    } else if (cop.charges(delta, cop.position.distanceTo(player.position)) && this.mouths.speak('charge')) {
+      cop.hush()
+      sounds.shout('charge', cop.position, cop.voice)
+    }
+  }
+
+  private watch(hunt: Hunt, cops: Cop[]) {
+    const { field, target } = hunt
+    const [x, z] = hunt.at
+    for (const cop of cops) {
+      if (!cop.standing) continue
+      const posted = cop.post !== null
+      cop.look(target, field, this.world.walls)
+      if (!posted || cop.post) continue
+      hunt.spotted()
+      sounds.spot()
+      this.rouse(cop.position, 9)
+    }
+    if (cops.some((cop) => cop.standing && cop.sees)) hunt.unseen = 0
+    for (const cop of cops) {
+      if (this.rounds.phase !== 'round' || !cop.standing || cop.post) continue
+      const away = Math.hypot(cop.position.x - x, cop.position.z - z)
+      const over = cop.boxed && field.escape(cop.position.x, cop.position.z)
+      if (over) cop.vault(over)
+      const lost = cop.lost(0.25) && away > 3 && !field.clear(cop.position.x, cop.position.z, x, z)
+      if (away < LOST && !lost) continue
+      cop.leave()
+      this.rounds.waiting++
+    }
+    const late = hunt === this.mine && this.behind(cops)
+    if (late) {
+      late.leave()
+      this.rounds.waiting++
+    }
+    if (hunt.searched > TIP) hunt.searched = hunt.unseen = 0
+    if (hunt.unseen < 1.5) hunt.known = hunt.at
+    field.toward(...hunt.known, hunt.unseen < 1.5 ? hunt.train.seeds() : [])
+  }
+
+  private chase(delta: number, hunts: Hunt[]) {
+    this.think -= delta
+    const thinks = this.think <= 0
+    const barriers = this.barriers.all.map(({ middle }) => middle)
+    if (hunts.length > 1 || this.link) this.assign(hunts)
+    for (const hunt of hunts) {
+      const { self, target, train } = hunt
+      const cops = this.link ? this.cops.filter(({ seat }) => seat === hunt.seat) : this.cops
+      hunt.grace = Math.max(0, hunt.grace - delta)
+      if (self.unknown) hunt.unseen = FORGET
+      const hunted = this.rounds.phase === 'round' || this.standing > 0
+      if (thinks && (hunted || this.watched || hunt !== this.mine)) {
+        this.think = 0.25
+        this.watch(hunt, cops)
+      }
+      if (hunted) {
+        hunt.unseen = Math.min(train.hot && !self.low ? 1 : FORGET, hunt.unseen + delta)
+        hunt.searched = hunt.unseen >= FORGET && !self.unknown ? hunt.searched + delta : 0
+        hunt.tactics.update(delta, this.rounds.level, hunt.known, hunt.at, cops, barriers)
+        if (self.driving) train.halt(cops)
+        else train.update(delta, hunt.at, hunt.unseen < 1.5, cops)
+      }
+      for (const cop of cops) if (cop.active) this.command(cop, delta, hunt, target)
+    }
+  }
+
+  private command(cop: Cop, delta: number, hunt: Hunt, target: Target) {
+    const mine = hunt === this.mine
+    const { position } = target
+    if (mine && this.driving) {
+      const [rx, rz] = this.fleet.rim(cop.position.x, cop.position.z)
+      target.position = this.rim.set(rx, position.y, rz)
+      if (cop.standing && !cop.tumble) this.fleet.shove(cop.position, SHOVE * delta)
+    }
+    const blow = cop.update(delta, target, hunt.unseen > 2.5, hunt.field, this.cops, this.world.walls, this.world.ground)
+    target.position = position
+    this.voice(cop, delta)
+    if (!blow) return
+    if (blow.board) {
+      this.barriers.strike(blow.board)
+      sounds.thud()
+      return
+    }
+    const grace = mine ? this.grace : hunt.grace
+    if (blow.harm === 'baton' && grace > 0) return cop.again(grace)
+    if (!mine) return this.hurtMate(hunt, blow)
+    if (this.driving) {
+      this.damage(5)
+      sounds.smash(0.35)
+    }
+    this.take(blow.harm, (this.driving ? 0.5 : 1) * this.rounds.wave.strike.share, blow.from)
+  }
+
   private shopNear() {
     const { x, z } = this.world.player.position
     let best: Shop | null = null
@@ -1810,14 +2066,14 @@ export class Game {
     return best
   }
 
-  private behind() {
+  private behind(cops: Cop[]) {
     const { position, yaw } = this.world.player
     const { drift, passed } = this
     const [mx, mz] = [position.x - passed[0], position.z - passed[1]]
     this.passed = [position.x, position.z]
     this.drift = Math.hypot(mx, mz) > LEAP ? [0, 0] : [drift[0] + (mx - drift[0]) * DRAG, drift[1] + (mz - drift[1]) * DRAG]
     if (this.rounds.phase !== 'round' || this.driving || (this.turned -= 1) > 0) return
-    const late = this.cops.filter((cop) => cop.fresh && !cop.tail && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
+    const late = cops.filter((cop) => cop.fresh && !cop.tail && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
     if (late.length < TRAIN) return
     this.turned = AROUND
     return late[0]
@@ -1826,7 +2082,8 @@ export class Game {
   private rest() {
     this.world.player.stamina = 1
     this.unseen = FORGET
-    this.supply()
+    this.getUp(1)
+    if (!this.guest) this.supply()
     sounds.rise()
   }
 
@@ -1843,7 +2100,8 @@ export class Game {
     if (riot) this.tactics.due = false
     return {
       step: (from: Point, to: Point) => cop.step(from, to),
-      arrive: (x: number, y: number, z: number) => {
+      arrive: (x: number, y: number, z: number, seat = 0) => {
+        cop.seat = seat
         cop.arrive(x, y, z, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
         cop.strike = strike
         cop.tight = tight
@@ -1855,6 +2113,7 @@ export class Game {
     const { bustle, player } = this.world
     const { level, waiting } = this.rounds
     const { chasing } = bustle.traffic
+    if (this.link) return false
     if (chasing.length >= (level < 4 ? 1 : level < 8 ? 2 : 3) || (bustle.beacons.length >= PATROLS.parked && !bustle.retire(player.position.x, player.position.z, this.fleet.mine))) return false
     if (this.rolled && Math.random() > (this.driving ? PATROLS.chased : PATROLS.chance)) return false
     const crew = Math.min(1 + waiting, level < 5 ? 2 : 3)
@@ -1866,11 +2125,15 @@ export class Game {
 
   private send() {
     if (this.roll()) return true
-    const { field, ground, player, stations } = this.world
-    const { x, z } = player.position
+    const { ground, stations } = this.world
+    const living = this.hunts.filter(({ self }) => self.alive)
+    const hunt = living.length > 1 ? living[Math.floor(Math.random() * living.length)] : living[0]
+    if (!hunt) return false
+    const { field, train, tactics } = hunt
+    const [x, z] = hunt.at
     const fair = ([sx, sz]: Point) => {
       const away = Math.hypot(sx - x, sz - z)
-      return away > NEAREST && away < FARTHEST && !field.solid(sx, sz) && field.distance(sx, sz) < Infinity
+      return living.every(({ at }) => Math.hypot(sx - at[0], sz - at[1]) > NEAREST) && away < FARTHEST && !field.solid(sx, sz) && field.distance(sx, sz) < Infinity
     }
     let near = this.street.filter(fair)
     if (!near.length) near = Array.from({ length: 90 }, (): Point => {
@@ -1879,20 +2142,20 @@ export class Game {
     }).filter(fair)
     if (!near.length) return false
     const shuffled = near.map((spot) => ({ spot, order: Math.random() })).sort((a, b) => a.order - b.order)
-    const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z) && !(this.train.size >= FORMED && this.train.ahead(at))) : []
+    const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z) && !(train.size >= FORMED && train.ahead(at))) : []
     const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
     const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
     const open = hidden.length ? hidden : shuffled
-    const back = this.train.size < FORMED ? [] : open.filter(({ spot }) => !this.train.ahead(spot))
-    const [sx, sz] = station[0] ?? this.tactics.from(back.length ? back : open, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
+    const back = train.size < FORMED ? [] : open.filter(({ spot }) => !train.ahead(spot))
+    const [sx, sz] = station[0] ?? tactics.from(back.length ? back : open, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
     const cop = this.enlist()
     if (!cop) return false
-    cop.arrive(sx, ground.floor(sx, sz), sz)
+    cop.arrive(sx, ground.floor(sx, sz), sz, hunt.seat)
     return true
   }
 
   private take(harm: Harm, share = 1, from: THREE.Vector3 | null = null) {
-    if (this.safe > 0) return
+    if (this.safe > 0 || this.down) return
     if (harm === 'baton') this.grace = this.rounds.wave.strike.grace
     this.calm = 0
     const lost = this.pockets.suffer(harm, share)
@@ -1913,6 +2176,11 @@ export class Game {
       sounds.rise()
       return
     }
+    if (this.link) return this.fall()
+    this.lose()
+  }
+
+  lose() {
     this.rounds.end()
     sounds.engine(null)
     sounds.over()
@@ -1927,7 +2195,7 @@ export class Game {
 
   punch() {
     this.spit()
-    if (this.stopped || this.driving || this.meal || this.swing > 0 || this.claymores.busy) return
+    if (this.stopped || this.down || this.driving || this.meal || this.swing > 0 || this.claymores.busy) return
     const { player } = this.world
     const { melee } = this.pockets
     const quiet = this.mark
@@ -2784,20 +3052,33 @@ export class Game {
   private wound(cop: Cop, damage: number, reward: number, push?: THREE.Vector3, spot?: THREE.Vector3) {
     if (cop.health <= 0) return
     const head = reward === REWARD.head
+    if (this.down) return
     if (this.struck.kind !== 'down' || this.struck.left <= 0) this.struck = { kind: head ? 'head' : 'hit', left: 0.14 }
     sounds[head ? 'head' : 'hit']()
+    const force = this.powers.instant > 0 ? Infinity : damage
+    if (this.guest) return this.link!.tell({ do: 'hit', cop: this.cops.indexOf(cop), life: cop.life, damage: Math.min(MOST, force), reward, push: push && three(push), spot: spot && three(spot) })
+    const dead = this.land(cop, force, push, spot)
+    this.credit(reward, dead)
+    if (dead) this.spill(cop)
+  }
+
+  private land(cop: Cop, damage: number, push?: THREE.Vector3, spot?: THREE.Vector3) {
     cop.sees = true
     if (cop.post) cop.alert()
-    if (!cop.hurt(this.powers.instant > 0 ? Infinity : damage, push, spot)) {
-      this.earn(REWARD.hit)
-      if (this.mouths.speak('pain')) sounds.shout('pain', cop.position, cop.voice)
-      return
-    }
+    const dead = cop.hurt(damage, push, spot)
+    if (Number.isFinite(damage) && this.mouths.speak(dead ? 'down' : 'pain')) sounds.shout(dead ? 'down' : 'pain', cop.position, cop.voice)
+    return dead
+  }
+
+  private credit(reward: number, dead: boolean) {
+    this.earn(dead ? reward : REWARD.hit)
+    if (!dead) return
     this.downed++
     this.struck = { kind: 'down', left: 0.32 }
     sounds.down()
-    if (Number.isFinite(damage) && this.mouths.speak('down')) sounds.shout('down', cop.position, cop.voice)
-    this.earn(reward)
+  }
+
+  private spill(cop: Cop) {
     if (this.box.body.visible && !this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
     if (this.powered >= 4 || Math.random() > 0.05) return
     this.powered++
