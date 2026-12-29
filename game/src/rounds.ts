@@ -6,13 +6,13 @@ const [MOST, HARDER] = [16, 7]
 const RICHEST = 3
 const COUNTS = [6, 8, 13, 18, 24]
 
-export const crowd = (round: number) => MOST + Math.min(6, 2 * Math.max(0, round - HARDER))
+export const crowd = (round: number) => MOST + (round > HARDER ? 6 : 0)
 
 export function wave(round: number) {
   const late = Math.max(0, round - HARDER)
   return {
-    count: COUNTS[round - 1] ?? 24 + (round - 5) * 3 + late * 2,
-    gap: Math.max(0.3, 2 * 0.93 ** (round - 1) * 0.88 ** late),
+    count: COUNTS[round - 1] ?? 24 + (round - 5) * 3 + (late && 6 + late * 2),
+    gap: Math.max(0.3, 2 * 0.93 ** (round - 1) * (late ? 0.6 : 1) * 0.95 ** late),
     health: Math.round(round < 10 ? 50 + round * 100 : 950 * 1.1 ** (round - 9)),
     runners: Math.min(0.75, Math.max(0, (round - 3) * 0.1)),
     walk: Math.min(4.8, 2.5 + (round - 1) * 0.18),
