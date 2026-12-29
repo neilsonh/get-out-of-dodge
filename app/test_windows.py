@@ -1,10 +1,11 @@
+import shutil
 import struct
 import zipfile
 from pathlib import Path, PurePosixPath
 
 import pytest
 import windows
-from windows import AMD64, LONGEST, PARTS, absent, landed, lookup, shorten, suits, troubles, unpack, zipped
+from windows import AMD64, LONGEST, PARTS, absent, installer, landed, lookup, shorten, suits, troubles, unpack
 
 
 def library(*needs, machine=AMD64, late=()):
@@ -98,8 +99,17 @@ def test_long_paths_are_shortened_and_no_licence_is_lost(tmp_path):
     assert not any(len(str(file.relative_to(tmp_path))) > LONGEST for file in app.rglob("*") if file.is_file())
 
 
-def test_the_zip_opens_to_one_folder_with_forward_slashes(tmp_path):
-    (tmp_path / "Game" / "in").mkdir(parents=True)
-    (tmp_path / "Game" / "in" / "a.txt").write_text("x")
-    zipped(tmp_path / "Game", tmp_path / "game.zip")
-    assert zipfile.ZipFile(tmp_path / "game.zip").namelist() == ["Game/in/a.txt"]
+@pytest.mark.skipif(not shutil.which("makensis"), reason="needs makensis")
+def test_the_installer_is_one_windows_program(tmp_path):
+    game = tmp_path / "Game" / "resources"
+    game.mkdir(parents=True)
+    (game / "a.txt").write_text("a")
+    installer(tmp_path / "Game", tmp_path / "Game Setup.exe")
+    assert (tmp_path / "Game Setup.exe").read_bytes()[:2] == b"MZ"
+
+
+def test_uninstalling_only_ever_clears_the_games_own_folder():
+    script = (Path(windows.__file__).parent / "setup.nsi").read_text()
+    assert script.count("RMDir") == 1
+    for section in script.split("SectionEnd")[:2]:
+        assert section.index('StrCpy $INSTDIR "$LOCALAPPDATA\\Programs\\${NAME}"') < section.index("!insertmacro Clear")

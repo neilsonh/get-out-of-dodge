@@ -15,7 +15,7 @@ from packaging.utils import canonicalize_name
 HERE = Path(__file__).parent
 REPO = HERE.parent
 OUT = REPO / "dist"
-NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.1.0"
+NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.2.0"
 ELECTRON = OUT / "electron-zip" / "electron-v45.8.2-darwin-arm64.zip", "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"
 PYTHON = OUT / "python-tar" / "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz", "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
 UNUSED = {"pytest", "setuptools"}
@@ -240,6 +240,13 @@ def sign(app):
     run("codesign", "--verify", "--deep", "--strict", app)
 
 
+def image(app, file):
+    with tempfile.TemporaryDirectory() as folder:
+        run("ditto", app, Path(folder) / app.name)
+        (Path(folder) / "Applications").symlink_to("/Applications")
+        run("hdiutil", "create", "-quiet", "-volname", NAME, "-srcfolder", folder, "-format", "ULMO", "-ov", file)
+
+
 def main():
     work = OUT / "mac"
     shutil.rmtree(work, ignore_errors=True)
@@ -266,9 +273,9 @@ def main():
     name_helpers(app)
     guard(app)
     sign(app)
-    zipped = work / f"{NAME} {VERSION} Mac.zip"
-    run("ditto", "-c", "-k", "--keepParent", app, zipped)
-    print(app, zipped, sep="\n")
+    file = work / f"{NAME}.dmg"
+    image(app, file)
+    print(app, file, sep="\n")
 
 
 if __name__ == "__main__":

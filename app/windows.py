@@ -145,11 +145,10 @@ def shorten(app):
             file.unlink()
 
 
-def zipped(folder, file):
-    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as held:
-        for item in sorted(folder.rglob("*")):
-            if item.is_file():
-                held.write(item, item.relative_to(folder.parent).as_posix())
+def installer(folder, file):
+    size = sum(item.stat().st_size for item in folder.rglob("*") if item.is_file()) // 1024
+    told = {"NAME": NAME, "VERSION": VERSION, "SIZE": size, "FROM": folder, "OUT": file}
+    run("makensis", "-V2", "-WX", *(f"-D{key}={value}" for key, value in told.items()), Path(__file__).parent / "setup.nsi")
 
 
 def main():
@@ -177,8 +176,8 @@ def main():
     if left - RUNTIME:
         raise SystemExit(f"nothing carries {', '.join(sorted(left - RUNTIME))}")
     guard(app)
-    file = WORK / f"{NAME} {VERSION} Windows.zip"
-    zipped(app, file)
+    file = WORK / f"{NAME} Setup.exe"
+    installer(app, file)
     print(app, file, f"needs the Microsoft Visual C++ runtime: {', '.join(sorted(left))}", sep="\n")
 
 

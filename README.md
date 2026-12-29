@@ -8,7 +8,7 @@ Pick a real town in the US and drop into a 3D version of it. Then survive the co
 - **Over 40 weapons,** with their own reloads and upgrades.
 - **Take any car** and run for the next town.
 
-**Download:** [Mac](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge-Mac.zip) · [Windows](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge-Windows.zip)
+**Download:** [Mac](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge.dmg) · [Windows](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge-Setup.exe)
 
 Needs a free Mapillary key for the street photos. Mac: M chip, macOS 15 or newer.
 
