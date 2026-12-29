@@ -51,6 +51,7 @@ export interface Mover {
   bold: number
   far: number
   harm?: number
+  loose?: boolean
   chase?: { crew: number; age: number; slew: number; stopping: boolean; hits: number; aim: { goal: Goal; from: { x: number; z: number } } | null }
 }
 
@@ -161,6 +162,12 @@ export class Traffic {
     const spot = this.any(fair(FROM)) ?? this.any(fair(CLOSE * 3))
     if (!spot) return toward && this.dispatch(design, color, size, crew, scene)
     const mover: Mover = { id: this.count++, design, color, ...along(ways[spot.way], spot.along), ...size, speed: ways[spot.way].pace, braking: false, route: [spot.way], along: spot.along, hurry: 1, still: 0, honked: 0, bold: 0, far: 0, chase: { crew, age: 0, slew: 0, stopping: false, hits: 0, aim: toward && { goal, from: { x: scene.x, z: scene.z } } } }
+    this.movers.push(mover)
+    return mover
+  }
+
+  loose(design: number, color: string, size: { long: number; half: number }, at: { x: number; z: number; angle: number }, speed: number) {
+    const mover: Mover = { id: this.count++, design, color, ...at, ...size, speed, braking: false, route: [0], along: 0, hurry: 1, still: 0, honked: 0, bold: 0, far: 0, loose: true, chase: { crew: 0, age: 0, slew: 0, stopping: false, hits: 0, aim: null } }
     this.movers.push(mover)
     return mover
   }
@@ -318,11 +325,12 @@ export class Traffic {
     this.time += delta
     this.wait -= delta
     this.replan -= delta
-    if (this.replan <= 0 && this.chasing.length) {
+    const chasing = this.chasing.filter(({ loose }) => !loose)
+    if (this.replan <= 0 && chasing.length) {
       this.replan = REPLAN
       const [x, z] = this.target(scene)
       if (!this.goal || Math.hypot(this.goal.x - x, this.goal.z - z) > CLOSE / 3) this.goal = goalNear(this.net.ways, x, z)
-      for (const mover of this.chasing) mover.route = mover.route.slice(0, this.net.ways[mover.route[0]].turn || mover.along > this.net.ways[mover.route[0]].long - 8 ? 2 : 1)
+      for (const mover of chasing) mover.route = mover.route.slice(0, this.net.ways[mover.route[0]].turn || mover.along > this.net.ways[mover.route[0]].long - 8 ? 2 : 1)
     }
     if (this.wait <= 0) {
       this.wait = 0.5
@@ -334,8 +342,8 @@ export class Traffic {
         return away < this.reach.gone && !((away > this.reach.far - 20 || mover.still > STUCK || (!this.calm && away > 35)) && scene.hidden(mover.x, mover.z))
       })
     }
-    for (const mover of this.movers) this.move(mover, delta, scene)
-    for (const mover of this.chasing) {
+    for (const mover of this.movers) if (!mover.loose) this.move(mover, delta, scene)
+    for (const mover of chasing) {
       const end = mover.route.length ? this.pursue(mover, delta, scene) : 'lost'
       if (!end) continue
       this.remove(mover)

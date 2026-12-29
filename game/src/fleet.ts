@@ -9,6 +9,7 @@ import type { Controls } from './pedals'
 import type { Player, Walls } from './player'
 import type { Ground, Point, Road } from './town'
 import { apart, battered, type Mover } from './traffic'
+import type { Track } from './stretch'
 import { LEVEL, Trail } from './trail'
 import { BURN, exits, gasIn, LEAVE, LOCKED, Roads } from './trip'
 
@@ -25,6 +26,9 @@ const [TOUGH, ARMORED] = [100, 170]
 
 export interface Tour {
   finish: Point
+  path: { track: Track; at: (far: number, off: number) => { x: number; z: number; angle: number } }
+  room: [left: number, right: number]
+  hunted: number
   fast: number
   within: (x: number, z: number) => boolean
   done: (x: number, z: number) => boolean
@@ -404,6 +408,11 @@ export class Fleet {
     const [sx, sz] = [Math.cos(this.turn), -Math.sin(this.turn)]
     const side = Math.sign((x - this.at.x) * sx + (z - this.at.z) * sz) || 1
     return [sx * side, sz * side]
+  }
+
+  slam(side: number, hard: number) {
+    this.turn += side * Math.min(0.09, hard * 0.007)
+    this.roll -= side * Math.min(0.06, hard * 0.006)
   }
 
   hop(hard: number) {

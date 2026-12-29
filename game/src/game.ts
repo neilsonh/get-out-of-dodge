@@ -52,7 +52,8 @@ import type { Person } from './person'
 import { Fleet, toughness, type Car, type Tour } from './fleet'
 import { overlaps } from './crowd'
 import { slotAt, steer, type Slot } from './wheel'
-import { DESIGNED, type Parked } from './cars'
+import { DESIGNED, POLICE, type Parked } from './cars'
+import { Hunter } from './hunter'
 import type { Pumps } from './pumps'
 import { LEAVE, type Pack } from './trip'
 import { HALT, Pedals } from './pedals'
@@ -228,6 +229,7 @@ const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
 const PAID = 10
 const NAIL = 0.8
 const WALKS = 3
+const [TRAILING, GLANCE] = [95, 2]
 const FROM_STATION = 0.4
 const BESIDE = 3
 const THROW = 0.95
@@ -428,6 +430,8 @@ export class Game {
   readonly pedals = new Pedals()
   private leaving = false
   private stranded = 0
+  private hunter: { mind: Hunter; mover: Mover } | null = null
+  private outrun = false
   private places: Map<Shop, string>
 
   constructor(private world: World) {
@@ -960,7 +964,7 @@ export class Game {
     const dry = fleet.driving!.gas <= 0
     this.rammed = Math.max(0, this.rammed - delta)
     this.warn()
-    this.ram()
+    if (!this.touring) this.ram()
     const crash = fleet.drive(delta, this.filling || this.leaving ? HALT : this.pedals.read(player.keys), this.pedal)
     if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
@@ -1014,13 +1018,57 @@ export class Game {
         this.bounce(fate)
       }
     }
-    if (this.world.tour) this.tour(this.world.tour, delta)
+    if (this.world.tour) {
+      this.hunt(this.world.tour, delta)
+      this.tour(this.world.tour, delta)
+    }
     if (!fleet.gone) return this.touring ? undefined : this.leaving && fleet.slow ? this.alight() : undefined
     sounds.engine(null)
     player.keys.clear()
     player.frozen = true
     if (!this.touring) this.towns++
     this.onAway(this.pack(false))
+  }
+
+  private hunt({ path, room, hunted }: Tour, delta: number) {
+    const { fleet } = this
+    const { traffic } = this.world.bustle
+    const mine = path.track.near(fleet.at.x, fleet.at.z)
+    if (!mine || !delta) return
+    const size = DESIGNED[POLICE]
+    if (!this.hunter && !this.outrun && mine.far > hunted) {
+      const start = { far: Math.max(4, mine.far - TRAILING), off: room[1] - 3.5, speed: fleet.speed }
+      this.outrun = true
+      this.hunter = { mind: new Hunter(start, size), mover: traffic.loose(POLICE, '#eceae4', size, path.at(start.far, start.off), start.speed) }
+    }
+    if (!this.hunter) return
+    const { mind, mover } = this.hunter
+    const others = traffic.movers.flatMap((other) => {
+      if (other === mover || Math.hypot(other.x - mover.x, other.z - mover.z) > 60) return []
+      const spot = path.track.near(other.x, other.z)
+      return spot ? [{ far: spot.far, off: spot.off, speed: other.speed * Math.cos(other.angle - spot.angle) }] : []
+    })
+    const before = mind.speed
+    mind.update({ delta, prey: { far: mine.far, off: mine.off, speed: fleet.speed * Math.cos(fleet.turn - mine.angle), half: fleet.driving!.half, long: fleet.driving!.long }, others, room })
+    const at = path.at(mind.far, mind.off)
+    Object.assign(mover, { x: at.x, z: at.z, angle: at.angle - mind.turn, speed: mind.speed, far: mover.far + mind.speed * delta, braking: before - mind.speed > 1.2 * delta })
+    if (this.rammed > 0) return
+    const { long, half } = fleet.driving!
+    if (!overlaps({ x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, long: long + 0.3, half: half + 0.12 }, mover)) return
+    const side = Math.sign(mind.off - mine.off) || 1
+    const [across, ahead] = [Math.max(0, -side * (mind.slide + Math.sin(fleet.turn - mine.angle) * fleet.speed)), Math.abs(mind.speed - fleet.speed) * 0.5]
+    const hard = Math.max(across, ahead)
+    if (hard < GLANCE) return
+    this.rammed = RAMMED
+    this.world.player.shake = Math.max(this.world.player.shake, Math.min(2, hard / 6))
+    sounds.smash(Math.min(1, 0.35 + hard / 14))
+    fleet.slam(side, hard)
+    this.damage(3 + hard * 0.7)
+    mind.settle()
+    if (++mover.chase!.hits < BATTERED + 3) return
+    this.hunter = null
+    const car = this.world.bustle.halt(mover)
+    if (car) this.hurtCars.add(car)
   }
 
   private tour({ done }: Tour, delta: number) {

@@ -16,6 +16,7 @@ const PACES: Record<string, number> = { motorway: 31, trunk: 29, primary: 26, se
 const CLASSES: Record<string, { kind: string; width: number }> = { motorway: { kind: 'service', width: 10 }, trunk: { kind: 'tertiary', width: 10 }, primary: { kind: 'tertiary', width: 9 }, secondary: { kind: 'tertiary', width: 8 }, tertiary: { kind: 'tertiary', width: 7.5 }, minor: { kind: 'service', width: 6.5 }, service: { kind: 'service', width: 4.5 } }
 const RAMP = 6
 const CRISP = 0.7
+const CHASED = 420
 export const FENCED = 38
 const MARGIN = 9
 const ABUTMENT = 13
@@ -376,9 +377,18 @@ export function roadAt(path: Stretch, far: number, road: Road) {
   return { road, x, z, distance: 0, dx: Math.sin(angle), dz: Math.cos(angle) }
 }
 
-export function bounds({ stretch: { points, from, to }, corridor }: Highway) {
+export function bounds({ stretch: { points, marks, from, to }, corridor, carriageways: [{ width }] }: Highway) {
   const track = new Track(points, 200)
   return {
+    hunted: from + CHASED,
+    room: [-width / 2 - 1.5, width / 2 + 1.5] as [number, number],
+    path: {
+      track,
+      at: (far: number, off: number) => {
+        const { x, z, angle } = along({ points, marks }, far)
+        return { x: x - Math.cos(angle) * off, z: z + Math.sin(angle) * off, angle }
+      },
+    },
     within: (x: number, z: number) => {
       const spot = track.near(x, z)
       return spot !== null && spot.far > from - 120 && (corridor.near(x, z)?.gap ?? Infinity) < FENCED
