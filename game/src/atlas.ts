@@ -1,4 +1,4 @@
-import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type EaseToOptions, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
+import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type EaseToOptions, type ExpressionSpecification, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
@@ -69,7 +69,7 @@ const roaming = ease(map, still)
 map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 const extras = Object.assign(document.createElement('div'), { className: 'maplibregl-ctrl maplibregl-ctrl-group' })
 for (const [name, label, act] of [
-  ['seen', 'Whole map', () => void map.fitBounds(frame, { ...framing, duration: still ? 0 : 900 })],
+  ['whole', 'Whole map', () => void map.fitBounds(frame, { ...framing, duration: still ? 0 : 900 })],
   ['key', 'Mapillary key', () => void askKey(false).then((saved) => saved && location.reload())],
   ['credits', 'Credits', () => void showCredits()],
 ] as const) {
@@ -224,7 +224,7 @@ async function ask(center: { lon: number; lat: number }, miles: number): Promise
 
 function plot(covered: Set<string> | null) {
   const zones = marks(stores).filter(({ kind }) => kind === 'guns')
-  map.getSource<GeoJSONSource>('areas')?.setData({ type: 'FeatureCollection', features: zones.map((at) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circle(at, AROUND)] } })) })
+  map.getSource<GeoJSONSource>('areas')?.setData({ type: 'FeatureCollection', features: zones.map((at) => ({ type: 'Feature', properties: { index: stores.indexOf(at.store) }, geometry: { type: 'Polygon', coordinates: [circle(at, AROUND)] } })) })
   map.getSource<GeoJSONSource>('stores')?.setData(sorted(covered))
 }
 
@@ -379,7 +379,16 @@ function tank() {
 }
 tank()
 
+function clear(spot: { lon: number; lat: number } | null) {
+  if (!map.getLayer('stores')) return
+  const near = spot ? marks(stores).filter((mark) => mark.kind === 'guns' && apart(spot, mark) < SIZE + VAGUE).map(({ store }) => stores.indexOf(store)) : []
+  const away: ExpressionSpecification = ['!', ['in', ['get', 'index'], ['literal', near]]]
+  map.setFilter('stores', ['all', ['!=', ['get', 'kind'], 'gas'], away])
+  map.setFilter('areas', away)
+}
+
 const draw = (spot: { lon: number; lat: number } | null) => {
+  clear(spot)
   map.getSource<GeoJSONSource>('outside')?.setData({ type: 'FeatureCollection', features: spot ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [WORLD, outline(spot.lon, spot.lat, SIZE)] } }] : [] })
   map.getSource<GeoJSONSource>('box')?.setData({
     type: 'FeatureCollection',
