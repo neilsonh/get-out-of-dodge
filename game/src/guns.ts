@@ -104,7 +104,7 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
   }
   if (placed.mag) placed.tapped = { ...placed.mag, at: [placed.mag.at[0], placed.mag.at[1] - 45, placed.mag.at[2]] }
   const all = { ...placed, ...mannered(gun)?.spots, ...poses, ...gaited(gun)?.spots }
-  if (tilt && tilt > 0 && all.mag) all.pulled = { ...all.mag, at: [all.mag.at[0] + 8, all.mag.at[1] - 24, all.mag.at[2] + 250] }
+  if (tilt && tilt > 0 && all.mag && !gaited(gun)?.spots?.pulled) all.pulled = { ...all.mag, at: [all.mag.at[0] + 8, all.mag.at[1] - 24, all.mag.at[2] + 250] }
   return Object.fromEntries(Object.entries(all).map(([spot, value]) => [spot, pose(value)]))
 }
 
@@ -324,9 +324,13 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })
     if (feed === 'shell') seat(hold, { under: [0, -34, 46], pushed: [0, -4, 80] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
+  } else if (round && feed === 'top' && !strip) {
+    const hold = claw(round, 'R', 'below', 20 / 1000)
+    seat(hold, { port: [-80, 104, -10], pressed: [-34, 88, 34] })
+    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }
   } else if (taken) {
     const grabbed = claw(taken)
-    const hold = claw(taken, 'R', 'above', feed === 'strip' || strip ? -34 / 1000 : undefined)
+    const hold = claw(taken, 'R', 'above', -34 / 1000)
     const slid = hold.palm.clone().sub(grabbed.palm)
     for (const spot of [poses.port, poses.pressed]) spot?.at.add(slid)
     model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }

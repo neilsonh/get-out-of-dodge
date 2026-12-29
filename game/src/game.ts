@@ -1394,7 +1394,7 @@ export class Game {
     }
     if (beat === 'eject') {
       const used = feed === 'gate' ? 1 : clip - this.pockets.loaded[gun]
-      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' || feed === 'gate' ? -0.9 : 0.6, -0.5).transformDirection(body.matrixWorld), casing(gun))
+      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'break' ? 0.3 + Math.random() * 0.4 : feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' || feed === 'gate' ? -0.9 : 0.6, feed === 'break' ? -0.1 : -0.5).transformDirection(body.matrixWorld), casing(gun), feed === 'break' ? 0.5 : 1)
     }
     player.feel.knock({ in: 1, load: 0.4, open: 0.45, close: 0.7, out: 0.3, lift: 0.3 }[beat as string] ?? 0)
     sounds.load(beat, gun)
