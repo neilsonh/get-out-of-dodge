@@ -63,6 +63,8 @@ import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
 import { borderTown, nearest, startOf } from './borders'
 import { COUNTRIES, NEEDED, townsFor } from './run'
+import { fresh, luckOf } from './headlines'
+import { places } from './pantry'
 import type { Pack } from './trip'
 import type { Place } from './places'
 import { Pad, PAD_KEYS } from './pad'
@@ -201,7 +203,9 @@ const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (!shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
 if (speed) Math.random = seeded(1)
-const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise)
+const seed = pack?.seed ?? fresh()
+const spots = places(shops)
+const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
@@ -232,10 +236,11 @@ if (eye) {
 }
 
 await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name) || name === CLAYMORE)
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
+game.seed = seed
 if (pack) game.unpack(pack)
 await game.arms.load(person)
 look.closeup.casters = [player.body, game.arms.group, ...Object.values(game.guns).map(({ body }) => body)]

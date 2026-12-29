@@ -1,5 +1,6 @@
 import type { Part } from './fittings'
 import type { Gun, Headline, Melee, Perk, Thrown } from './goods'
+import type { Sales } from './pantry'
 import type { Point } from './town'
 
 export const STAY = 3
@@ -30,6 +31,7 @@ export interface Pack {
   thrown: Record<Thrown, number>
   boards: number
   bag: string[]
+  sales?: Sales
   revive: boolean
   perks: Perk[]
   gas: number

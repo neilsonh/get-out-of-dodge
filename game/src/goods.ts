@@ -133,7 +133,6 @@ export interface Good {
   revive?: boolean
   heal?: number
   least?: number
-  bag?: boolean
   stops?: boolean
   boards?: number
   tune?: boolean
@@ -141,6 +140,7 @@ export interface Good {
   can?: boolean
   room?: number
   sold?: Gun
+  gone?: boolean
   part?: Part
   on?: Gun
 }
@@ -198,7 +198,6 @@ interface Bite {
   price: number
   heal: number
   least?: number
-  bag?: boolean
   stops?: boolean
 }
 
@@ -457,7 +456,7 @@ const EATEN = {
   'Deep-fried butter': { icon: 'candy', price: 45, heal: 40 },
 } satisfies Record<string, Bite>
 
-const PACKED = {
+export const PACKED = {
   'Candy bar': { icon: 'candy', price: 20, heal: 10 },
   'Cough drops': { icon: 'candy', price: 20, heal: 10 },
   Cookie: { icon: 'cookie', price: 20, heal: 10 },
@@ -499,9 +498,9 @@ const PACKED = {
 type Food = keyof typeof EATEN | keyof typeof PACKED
 
 const FOODS = new Map<string, Good>(
-  Object.entries({ ...EATEN, ...Object.fromEntries(Object.entries(PACKED).map(([label, bite]) => [label, { ...bite, bag: true }])) } as Record<string, Bite>).map(([label, bite]) => [
+  Object.entries({ ...EATEN, ...PACKED } as Record<string, Bite>).map(([label, bite]) => [
     label,
-    { label, ...bite, detail: [bite.least ? `+${bite.least} to +${bite.heal} health` : `+${bite.heal} health`, bite.stops ? 'stops bleeding' : '', bite.bag ? 'to go' : ''].filter(Boolean).join(', ') },
+    { label, ...bite, detail: [bite.least ? `+${bite.least} to +${bite.heal} health` : `+${bite.heal} health`, bite.stops ? 'stops bleeding' : ''].filter(Boolean).join(', ') },
   ]),
 )
 
@@ -757,13 +756,13 @@ export function boast(trade: Trade, luck: () => number): Gun | null {
   return (guns[0] === BEST ? BEST : guns[Math.floor(luck() * Math.ceil(guns.length / 2))]).gun!
 }
 
-export function shelve<T extends Stocked>(shops: T[], from: [number, number], reached: (door: [number, number]) => boolean = () => true, luck: () => number = Math.random, promise: Headline | null = null): T | null {
+export function shelve<T extends Stocked>(shops: T[], from: [number, number], reached: (door: [number, number]) => boolean = () => true, luck: () => number = Math.random, promise: Headline | null = null, cook: (shop: T) => () => number = () => luck): T | null {
   const away = ({ door }: Stocked) => Math.hypot(door[0] - from[0], door[1] - from[1])
   for (const shop of shops) {
     const menu = menuOf(shop.trade, shop.what, shop.name)
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, luck) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cook(shop)) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const open = shops.filter(({ door }) => reached(door))
   const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
@@ -963,7 +962,12 @@ export class Pockets {
     for (const gun of this.guns) this.spare[gun] = this.full(gun)
   }
 
+  private starved({ heal, stops }: Good) {
+    return Boolean(heal && !stops) && this.health < this.most
+  }
+
   offer(good: Good): { label: string; price: number; detail: string; blocked: string | null } {
+    if (good.gone) return { label: good.label, price: good.price, detail: good.detail, blocked: 'Sold' }
     if (good.sold) return { label: good.label, price: good.price, detail: good.detail, blocked: this.guns.includes(good.sold) ? null : 'Sold' }
     if (good.part) {
       const { label, price, detail, part, on } = good
@@ -971,14 +975,14 @@ export class Pockets {
     }
     const ammo = good.gun && this.guns.includes(good.gun)
     const price = ammo ? Math.max(10, Math.ceil((Math.min(good.price / 2, REFILL) * (1 - this.spare[good.gun!] / this.full(good.gun!))) / 10) * 10) : good.price
-    const size = good.thrown || good.bag ? 1 : good.can ? 2 : (good.boards ?? 0)
+    const size = good.thrown || good.heal ? 1 : good.can ? 2 : (good.boards ?? 0)
     const owned = (good.tune && this.held && this.tuned.has(this.held)) || (good.melee && (good.melee === this.melee || (!isHeavy(good.melee) && !isHeavy(this.melee) && BLOWS[this.melee].damage >= BLOWS[good.melee].damage))) || (good.perk && this.perks.has(good.perk)) || (good.revive && this.revive) || (good.disguise && this.disguise > 0) || (good.can && this.can !== null) || (good.room && this.room >= good.room)
-    const full = (ammo && this.spare[good.gun!] >= this.full(good.gun!)) || (good.thrown && this.thrown[good.thrown] >= CARRY[good.thrown]) || (size > 0 && !this.fits(size))
+    const full = (ammo && this.spare[good.gun!] >= this.full(good.gun!)) || (good.thrown && this.thrown[good.thrown] >= CARRY[good.thrown]) || (size > 0 && !this.fits(size) && !this.starved(good))
     return {
       label: ammo ? `${this.name(good.gun!)} ${SHOTS[good.gun!].unit ?? 'ammo'}` : good.label,
       price,
       detail: ammo ? `${this.full(good.gun!)} ${SHOTS[good.gun!].unit ?? 'rounds'}` : good.detail,
-      blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : good.heal && !good.bag && this.health >= this.most ? 'Full health' : full ? 'Full' : price > this.money ? 'Not enough' : null,
+      blocked: good.tune && !this.held ? 'No gun' : owned ? 'Owned' : full ? 'Full' : price > this.money ? 'Not enough' : null,
     }
   }
 
@@ -999,7 +1003,7 @@ export class Pockets {
     if (good.perk) this.perks.add(good.perk)
     if (good.perk === 'tough') this.health = this.most
     if (good.revive) this.revive = true
-    if (good.bag) this.bag.push(good)
+    if (good.heal && this.fits(1)) this.bag.push(good)
     else if (good.heal) this.eat(good)
     if (good.boards) this.boards += good.boards
     if (good.disguise) this.disguise = DISGUISE

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { foodNamed, kitchen, menuOf, MENUS, Pockets, ROOM, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
+import { foodNamed, kitchen, menuOf, MENUS, PACKED, Pockets, ROOM, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
+import { luckOf } from './headlines.ts'
 import { ICONS } from './icons.ts'
 
 const seeded = (seed: number) => {
@@ -9,18 +10,19 @@ const seeded = (seed: number) => {
 }
 const food = (label: string) => foodNamed(label)!
 const all = [...new Set(Object.values(MENUS).flatMap(({ foods, always = [] }: { foods: string[]; always?: string[] }) => [...foods, ...always]))].map(food)
+const packed = ({ label }: Good) => label in PACKED
 const rich = (health: number, ...bag: string[]) => Object.assign(new Pockets(), { money: 9999, health, bag: bag.map(food) })
 
 test('food that costs more heals more', () => {
   const plain = all.filter(({ least, stops }) => !least && !stops)
-  for (const kept of [true, undefined]) {
-    const row = plain.filter(({ bag }) => bag === kept).sort((a, b) => a.price - b.price || a.heal! - b.heal!)
+  for (const kept of [true, false]) {
+    const row = plain.filter((good) => packed(good) === kept).sort((a, b) => a.price - b.price || a.heal! - b.heal!)
     row.slice(1).forEach((good, i) => assert.ok(good.price === row[i].price ? good.heal === row[i].heal : good.heal! > row[i].heal!, `${row[i].label}, ${good.label}`))
   }
 })
 
-test('food to go costs more than the same healing eaten there', () => {
-  for (const packed of all.filter(({ bag, stops }) => bag && !stops)) for (const hot of all.filter(({ bag, least, heal }) => !bag && !least && heal === packed.heal)) assert.ok(packed.price > hot.price, packed.label)
+test('packaged food costs more than the same healing off a plate', () => {
+  for (const kept of all.filter((good) => packed(good) && !good.stops)) for (const hot of all.filter((good) => !packed(good) && !good.least && good.heal === kept.heal)) assert.ok(kept.price > hot.price, kept.label)
 })
 
 test('every food has a picture', () => {
@@ -67,13 +69,43 @@ test('first aid is only at the pharmacy', () => {
   assert.deepEqual(shops.filter(({ goods }) => goods.some(({ stops, revive }) => stops || revive)).map(({ trade }) => trade), ['medicine'])
 })
 
-test('hot food is eaten there and heals its amount, up to full health', () => {
+test('hot food waits in the pack and heals its amount when eaten, up to full health', () => {
   const pockets = rich(20)
+  pockets.boards = 0
+  for (const label of ['Cheeseburger', 'Ribeye']) assert.equal(pockets.buy(food(label)), true)
+  assert.deepEqual([pockets.health, pockets.bag.length], [20, 2])
+  pockets.eat(pockets.unwrap(food('Cheeseburger'))!)
+  assert.deepEqual([pockets.health, pockets.bag.map(({ label }) => label)], [80, ['Ribeye']])
+  pockets.eat(pockets.unwrap()!)
+  assert.deepEqual([pockets.health, pockets.bag.length], [100, 0])
+})
+
+test('with a full pack a hurt player eats on the spot, and first aid waits for room', () => {
+  const pockets = rich(20)
+  pockets.boards = ROOM
+  assert.equal(pockets.offer(food('Bandages')).blocked, 'Full')
   assert.equal(pockets.buy(food('Cheeseburger')), true)
-  assert.deepEqual([pockets.health, pockets.money, pockets.bag.length], [80, 9999 - food('Cheeseburger').price, 0])
-  pockets.buy(food('Ribeye'))
-  assert.equal(pockets.health, 100)
-  assert.equal(pockets.offer(food('Fries')).blocked, 'Full health')
+  assert.deepEqual([pockets.health, pockets.bag.length], [80, 0])
+  pockets.health = 100
+  assert.equal(pockets.offer(food('Fries')).blocked, 'Full')
+})
+
+test('a sold item cannot be bought', () => {
+  const pockets = rich(20)
+  const eaten = { ...food('Fries'), gone: true }
+  assert.equal(pockets.offer(eaten).blocked, 'Sold')
+  assert.equal(pockets.buy(eaten), false)
+  assert.equal(pockets.money, 9999)
+})
+
+test('a place cooks the same menu every visit in a run', () => {
+  const visit = (run: number) => {
+    const shop = { trade: 'meals' as Trade, what: 'thai_restaurant', name: 'Moon', door: [0, 0] as [number, number], goods: [] as Good[] }
+    shelve([shop], [0, 0], undefined, Math.random, null, ({ name }) => luckOf(`${run}|${name}`))
+    return shop.goods.filter(({ heal }) => heal).map(({ label }) => label).join()
+  }
+  assert.equal(visit(1), visit(1))
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map(visit)).size > 1)
 })
 
 test('packed food waits in the bag until it is eaten, and the bag has a limit', () => {

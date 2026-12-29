@@ -140,7 +140,7 @@ export class Hud {
       const span = (className: string, text = '') => Object.assign(document.createElement('span'), { className, textContent: text })
       const shape = span('shape')
       shape.append(picture(shelf[i]))
-      row.append(shape, span('label', label), ...(gun || part ? [] : [span('detail', detail)]), span('price', shelf[i].sold ? `+${money(price)}` : blocked === null || blocked === 'Not enough' || blocked === 'Full health' ? money(price) : blocked))
+      row.append(shape, span('label', label), ...(gun || part ? [] : [span('detail', detail)]), span('price', shelf[i].sold ? `+${money(price)}` : blocked === null || blocked === 'Not enough' ? money(price) : blocked))
       list.append(row)
     })
     const trade = Object.assign(document.createElement('p'), { textContent: [near.stand ? '' : kitchen(near).label ?? TRADES[near.trade].label, rows.length > SHOWN ? `${pick + 1} / ${rows.length}` : ''].filter(Boolean).join(' · ') })

@@ -13,6 +13,8 @@ import { bring, shaped, shed } from './arsenal/forge'
 import { flipping } from './flip'
 import { Handling } from './handling'
 import { Gunsmith } from './gunsmith'
+import { gone, places, sell, type Sales } from './pantry'
+import { CHEW, JOLT } from './run'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
 import { firm, free, LIFT, made, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
@@ -89,7 +91,6 @@ const [NEAREST, FARTHEST] = [28, 80]
 const LOST = 100
 const SHOVE = 4
 const [LEAP, DRAG, AROUND, TRAIN] = [4, 0.07, 6, 3]
-const CHEW = 1.1
 const MARKED = 1.4
 const CAUSES: Record<Harm, Icon> = { baton: 'baton', blast: 'frag', crash: 'car' }
 const STEADY = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -123,6 +124,7 @@ export interface World {
   walls: Walls
   field: Field
   shops: Shop[]
+  town: string
   roads: Road[]
   stations: Point[]
   pumps: Pumps
@@ -278,6 +280,7 @@ export class Game {
   downed = 0
   towns = 0
   border = false
+  sales: Sales = {}
   seed = fresh()
   filling: { car: Car | null } | null = null
   forcing: { car: Car; left: number } | null = null
@@ -418,8 +421,10 @@ export class Game {
   pedal: [throttle: number, steer: number] = [0, 0]
   readonly pedals = new Pedals()
   private leaving = false
+  private places: Map<Shop, string>
 
   constructor(private world: World) {
+    this.places = places(world.shops)
     const { person, scene, player, roads } = world
     const gates = world.shops.filter(({ trade }) => trade === 'army')
     const squad = gates.length ? person.soldiers(SQUAD).map((officer) => new Cop(officer)) : []
@@ -504,10 +509,10 @@ export class Game {
   pack(night: boolean): Pack {
     const { money, melee, guns, held, loaded, spare, tuned, parts, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), sales: this.sales, revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, heat: this.rounds.heat, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, revive, perks, gas, car, can, room, stayed, heat, towns, first, seed }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, sales, revive, perks, gas, car, can, room, stayed, heat, towns, first, seed }: Pack) {
     const { pockets } = this
     this.rounds.round = round
     this.rounds.heat = heat
@@ -515,6 +520,7 @@ export class Game {
     this.downed = downed
     this.towns = towns
     this.seed = seed ?? this.seed
+    this.sales = sales ?? {}
     Object.assign(pockets, { money, melee, perks: new Set(perks), thrown: { ...pockets.thrown, ...thrown }, boards, bag: (bag ?? []).flatMap((label) => foodNamed(label) ?? []), revive, can, room })
     if (car) this.fleet.arrive({ ...car, gas }, [this.world.player.position.x, this.world.player.position.z])
     pockets.health = pockets.most
@@ -551,7 +557,9 @@ export class Game {
     if (down && this.primed && !this.wheel) return this.toss(this.primed)
     if (!down && this.taut > 0) this.loosed = true
     this.firing = down && !this.stopped && !this.browsing && !this.wheel
-    if (this.firing) this.tapped = TAP
+    if (!this.firing) return
+    this.spit()
+    this.tapped = TAP
   }
 
   get open() {
@@ -573,8 +581,10 @@ export class Game {
 
   get shelf() {
     if (!this.near) return []
-    const { pockets } = this
-    return [...counter(stock(this.near.goods, pockets.guns), pockets.guns, pockets.held), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
+    const { pockets, sales } = this
+    const place = this.places.get(this.near)!
+    const goods = this.near.goods.map((good) => (gone(sales, this.world.town, place, good.label) ? { ...good, gone: true } : good))
+    return [...counter(stock(goods, pockets.guns), pockets.guns, pockets.held), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
   }
 
   browse(open: boolean) {
@@ -1243,8 +1253,10 @@ export class Game {
     const { health } = this.pockets
     if (!good || !this.pockets.buy(good)) return sounds.empty()
     if (good.sold) this.gains.push(good.price)
-    if (good.heal && !good.bag) this.mended(good, this.pockets.health - health)
-    this.pick = good.sold ? Math.min(this.pick, this.shelf.length - 1) : Math.max(0, this.shelf.indexOf(good))
+    if ((good.heal && !good.stops) || good.perk === 'tough') this.sales = sell(this.sales, this.world.town, this.places.get(this.near!)!, good.label)
+    if (this.pockets.health > health) this.mended(good, this.pockets.health - health)
+    const at = this.shelf.indexOf(good)
+    this.pick = at < 0 ? Math.min(this.pick, this.shelf.length - 1) : at
     this.stow()
     this.queue = 0
     this.since = 9
@@ -1261,19 +1273,23 @@ export class Game {
 
   heal(chosen: Good | null = this.pockets.ration) {
     if (this.stopped || this.browsing || this.meal || this.swing > 0 || this.throwing > 0) return
-    const good = this.pockets.unwrap(chosen)
-    if (!good) return sounds.empty()
+    if (!chosen || (!chosen.stops && this.pockets.health >= this.pockets.most)) return sounds.empty()
     this.stow()
     this.queue = 0
-    this.meal = { good, left: CHEW }
-    if (good.stops) sounds.wrap()
+    this.meal = { good: chosen, left: CHEW }
+    if (chosen.stops) sounds.wrap()
     else sounds.chew()
+  }
+
+  private spit() {
+    if (this.meal && !this.meal.good.stops) this.meal = null
   }
 
   private swallow(delta: number) {
     if (!this.meal || (this.meal.left -= delta) > 0) return
     const { good } = this.meal
     this.meal = null
+    this.pockets.unwrap(good)
     this.mended(good, this.pockets.eat(good))
     sounds.gulp()
   }
@@ -1330,6 +1346,7 @@ export class Game {
   hold(slot: number) {
     const gun = this.pockets.guns[slot]
     if (!gun || gun === this.pockets.held || this.claymores.busy) return
+    this.spit()
     this.pockets.held = gun
     sounds.swap()
     this.primed = null
@@ -1758,6 +1775,7 @@ export class Game {
     if (harm === 'baton') this.grace = wave(this.rounds.level).strike.grace
     this.calm = 0
     const lost = this.pockets.suffer(harm, share)
+    if (lost >= JOLT) this.spit()
     this.hurt = Math.max(this.hurt, Math.min(1, 0.35 + lost / 50))
     this.wounds = [...this.wounds.slice(-3), { from: from && from.clone(), lost, left: MARKED }]
     this.change = { icon: CAUSES[harm], amount: -lost, left: MARKED }
@@ -1787,6 +1805,7 @@ export class Game {
   }
 
   punch() {
+    this.spit()
     if (this.stopped || this.driving || this.meal || this.swing > 0 || this.claymores.busy) return
     const { player } = this.world
     const { melee } = this.pockets
