@@ -7,9 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-import duckdb
 import numpy as np
 import rasterio
 import shapely
@@ -21,9 +19,10 @@ from align import CLOSE
 from area import Area
 from camera import upright
 from endpoints import PHOTO, PHOTOS
+from home import KEY, ROOT, quoted
+from overture import local
 from walls import Walls
 
-ROOT = Path(__file__).parent.parent
 FIELDS = (
     "id,computed_geometry,geometry,computed_compass_angle,compass_angle,"
     "computed_rotation,camera_type,camera_parameters,captured_at,quality_score,"
@@ -50,8 +49,7 @@ SATELLITE, SURVEY, EPOCH = 7912, 6319, 2020
 
 
 def read_token():
-    file = ROOT / ".env"
-    lines = file.read_text().splitlines() if file.exists() else []
+    lines = KEY.read_text().splitlines() if KEY.exists() else []
     for line in lines:
         name, _, value = line.partition("=")
         if name.strip() == "MAPILLARY_TOKEN" and value.strip():
@@ -230,9 +228,8 @@ def main():
     parser.add_argument("--size", type=int, default=1600)
     args = parser.parse_args()
     area = Area(args.lon, args.lat, args.size)
-    db = duckdb.connect()
-    db.execute("LOAD spatial")
-    rows = db.execute(f"SELECT ST_AsWKB(geometry) FROM '{ROOT / 'raw' / args.name / 'building'}.parquet'").fetchall()
+    db = local()
+    rows = db.execute(f"SELECT ST_AsWKB(geometry) FROM {quoted(ROOT / 'raw' / args.name / 'building.parquet')}").fetchall()
     spots = shapely.get_coordinates(shapely.centroid([wkb.loads(bytes(row[0])) for row in rows]))
     to_town = Transformer.from_crs(4326, area.epsg, always_xy=True)
     middles = np.column_stack(to_town.transform(*spots.T)) - area.center if len(spots) else np.empty((0, 2))

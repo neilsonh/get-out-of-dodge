@@ -1,11 +1,11 @@
 import os
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from home import MODELS, weights
+
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
-MODELS = Path(__file__).parent.parent / ".venv" / "models"
 WIDE = 518
 TALLS = (42, 56, 70, 98, 140, 196, 280, 392, 518)
 
@@ -22,8 +22,8 @@ class Depth:
 
         self.torch = torch
         self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
-        ready = AutoImageProcessor.from_pretrained(MODEL)
-        self.model = AutoModelForDepthEstimation.from_pretrained(MODEL).to(self.device).eval()
+        ready = AutoImageProcessor.from_pretrained(weights(MODEL))
+        self.model = AutoModelForDepthEstimation.from_pretrained(weights(MODEL)).to(self.device).eval()
         self.middle, self.spread = (torch.tensor(values, device=self.device).view(1, 3, 1, 1) for values in (ready.image_mean, ready.image_std))
 
     def near(self, picture):

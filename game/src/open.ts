@@ -1,4 +1,5 @@
 import { leave } from './breath'
+import { needKey } from './key'
 
 const query = new URLSearchParams(location.search)
 const loading = document.getElementById('loading')!
@@ -23,7 +24,9 @@ addEventListener(
 )
 
 loading.hidden = !['town', 'bench', 'eye'].some((key) => query.has(key))
-if (loading.hidden) await import('./atlas')
-else await import('./main')
+if (loading.hidden) {
+  await needKey()
+  await import('./atlas')
+} else await import('./main')
 
 export {}

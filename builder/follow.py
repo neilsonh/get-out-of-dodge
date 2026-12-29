@@ -12,10 +12,13 @@ import numpy as np
 from album import Album
 from distant import spread
 from drift import Drift
+from home import ROOT
 from photos import LISTED, REACH, survey
+from safely import discard
 from shelf import Shelf
 from skyline import GROUND, SCAN
-from sweep import NEAR, ROOT, Record, Sweep, key_of, middle, planned
+from sweep import NEAR, Record, Sweep, key_of, middle, planned
+from system import calm, together
 
 TEAMS = {"fetch": (1, 8), "hang": (4, 1)}
 CALM = 10
@@ -62,7 +65,8 @@ def main():
     parser.add_argument("--folder", default="walls")
     parser.add_argument("--labels", default="seen")
     args = parser.parse_args()
-    os.nice(CALM)
+    together()
+    calm(CALM)
     player = Player(sys.stdin)
     walls, photos = survey(args.name)
     everyone = walls.near(0, 0, REACH)
@@ -95,7 +99,7 @@ def main():
     spread(record.folder)
     shutil.rmtree(sweep.shelf.folder, ignore_errors=True)
     for name in (LISTED, SCAN, GROUND) if sweep.finished else ():
-        (raw / name).unlink(missing_ok=True)
+        discard(raw / name)
     os._exit(0)
 
 

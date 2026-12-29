@@ -13,6 +13,7 @@ from clean import BURNT, MOVING, daytime, glimpsed, grayed, larger, prepared, ti
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
+from safely import discard, swap
 from seen import NOTHING, Seen, camera_of
 from sharpen import opened, sharper
 from shelf import Shelf, lost
@@ -79,7 +80,7 @@ def shade(pixels, cover, bottom):
 def saved(file, picture):
     fresh = file.with_suffix(f".{os.getpid()}")
     picture.save(fresh, "WEBP", quality=QUALITY)
-    os.replace(fresh, file)
+    swap(fresh, file)
 
 
 class Painter:
@@ -237,7 +238,7 @@ class Painter:
     def sharpen(self, desk, photo, pairs):
         file = self.shelf.original(photo["id"])
         pixels = opened(file)
-        file.unlink()
+        discard(file)
         for wall, entry in pairs:
             with Image.open(self.file(wall)) as base:
                 picture, _ = sharper(base, photo, pixels, wall, entry)

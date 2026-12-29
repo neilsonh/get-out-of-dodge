@@ -2,14 +2,11 @@ import argparse
 import io
 import json
 import os
-import shutil
 import threading
 import time
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
-import duckdb
 import laspy
 import numpy as np
 import rasterio
@@ -19,11 +16,13 @@ from shapely import wkb
 
 from cranes import without_cranes
 from endpoints import SCAN_INDEX, SCANS
+from home import ROOT, quoted
+from overture import local
+from safely import clear, discard, swap
 from surface import utah
 from tiles import NOISE, tiled
 from wire import Wire
 
-ROOT = Path(__file__).parent.parent
 SPACING = 0.6
 CELL = 0.5
 ATTEMPTS = 4
@@ -79,7 +78,7 @@ class Scan:
         data = self.wire.read(path)
         partial = kept.with_name(f"{kept.name}.{os.getpid()}.{threading.get_ident()}")
         partial.write_bytes(data)
-        partial.replace(kept)
+        swap(partial, kept)
         return data
 
     def box(self, key):
@@ -197,10 +196,9 @@ def levels(shape, height, bounds):
 
 
 def building_heights(folder, height, bounds, crs):
-    db = duckdb.connect()
-    db.execute("LOAD spatial")
+    db = local()
     rows = db.execute(
-        f"SELECT id, ST_AsWKB(geometry) FROM '{folder / 'building.parquet'}'"
+        f"SELECT id, ST_AsWKB(geometry) FROM {quoted(folder / 'building.parquet')}"
     ).fetchall()
     to_town = Transformer.from_crs(4326, crs, always_xy=True)
     result = {}
@@ -241,11 +239,11 @@ def main():
         if not stripped(len(result), total):
             break
         print(f"{name} only holds bare ground")
-        shutil.rmtree(folder / STORE)
+        clear(folder / STORE)
         (folder / STORE).mkdir()
     else:
         for stale in ("height.npy", "heights.json"):
-            (folder / stale).unlink(missing_ok=True)
+            discard(folder / stale)
         (folder / "scan.txt").write_text("")
         print("no usable laser scan covers this place")
         return

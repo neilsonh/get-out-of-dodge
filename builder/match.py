@@ -2,14 +2,14 @@ import argparse
 import json
 import warnings
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from scipy.cluster.vq import kmeans2
 from scipy.ndimage import binary_opening, find_objects, gaussian_filter, gaussian_filter1d, label, uniform_filter, median_filter
 
-ROOT = Path(__file__).parent.parent
+from home import ROOT
+
 DENSITY = 40
 SHOP = 3.05
 LEAST_BAY = 3.6

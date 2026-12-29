@@ -1,9 +1,7 @@
 import argparse
 import json
 import time
-from pathlib import Path
 
-import duckdb
 import numpy as np
 import rasterio
 import shapely
@@ -13,9 +11,10 @@ from scipy.ndimage import map_coordinates
 from shapely import wkb
 
 from far import SPANS
+from home import ROOT, quoted
+from overture import local
 from pull import FRINGE
 
-ROOT = Path(__file__).parent.parent
 AROUND = 960
 RINGS = 120
 REACH = 46
@@ -56,9 +55,8 @@ def joined(heights, edge, scale):
 
 
 def outskirts(file, center, epsg, size):
-    db = duckdb.connect()
-    db.execute("LOAD spatial")
-    rows = db.execute(f"SELECT ST_AsWKB(geometry), height, num_floors FROM '{file}'").fetchall()
+    db = local()
+    rows = db.execute(f"SELECT ST_AsWKB(geometry), height, num_floors FROM {quoted(file)}").fetchall()
     to_town = Transformer.from_crs(4326, epsg, always_xy=True)
     result = []
     for shape, height, floors in rows:

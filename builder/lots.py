@@ -2,9 +2,7 @@ import argparse
 import json
 import math
 import time
-from pathlib import Path
 
-import duckdb
 import numpy as np
 import rasterio
 import shapely
@@ -14,7 +12,9 @@ from rasterio.features import rasterize, shapes
 from scipy import ndimage
 from shapely import wkb
 
-ROOT = Path(__file__).parent.parent
+from home import ROOT, quoted
+from overture import local
+
 CELL = 0.5
 STALL = (2.75, 5.2)
 AISLE = 3.3
@@ -246,11 +246,10 @@ def thinned(cars, gap=4.6):
 
 
 def read(file, epsg, center, box, query):
-    db = duckdb.connect()
-    db.execute("LOAD spatial")
+    db = local()
     to_town = Transformer.from_crs(4326, epsg, always_xy=True)
     result = []
-    for shape, *rest in db.execute(f"SELECT ST_AsWKB(geometry), {query.format(file=file)}").fetchall():
+    for shape, *rest in db.execute(f"SELECT ST_AsWKB(geometry), {query.format(file=quoted(file))}").fetchall():
         moved = shapely.transform(wkb.loads(bytes(shape)), lambda c: np.column_stack(to_town.transform(c[:, 0], c[:, 1])) - center)
         moved = shapely.make_valid(moved).intersection(box)
         if not moved.is_empty:
@@ -271,9 +270,9 @@ def main():
         bounds, epsg = source.bounds, source.crs
     center = np.array([(bounds.left + bounds.right) / 2, (bounds.bottom + bounds.top) / 2])
     box = shapely.box(*[side * size / 2 for side in (-1, -1, 1, 1)])
-    mapped = read(raw / "infrastructure.parquet", epsg, center, box, "class, source_tags['parking'] FROM '{file}' WHERE class IN ('parking', 'traffic_signals')")
-    carless = [shape for shape, _ in read(raw / "land_use.parquet", epsg, center, box, f"subtype FROM '{{file}}' WHERE subtype IN {CARLESS}")]
-    aisles = [part for shape, _ in read(raw / "segment.parquet", epsg, center, box, "subclass FROM '{file}' WHERE class = 'service'") for part in shapely.get_parts(shape) if part.geom_type == "LineString"]
+    mapped = read(raw / "infrastructure.parquet", epsg, center, box, "class, source_tags['parking'] FROM {file} WHERE class IN ('parking', 'traffic_signals')")
+    carless = [shape for shape, _ in read(raw / "land_use.parquet", epsg, center, box, f"subtype FROM {{file}} WHERE subtype IN {CARLESS}")]
+    aisles = [part for shape, _ in read(raw / "segment.parquet", epsg, center, box, "subclass FROM {file} WHERE class = 'service'") for part in shapely.get_parts(shape) if part.geom_type == "LineString"]
     roads = [(shapely.LineString([(x, -z) for x, z in road["points"]]), road) for road in town["roads"] if road["kind"] in DRIVEN and len(road["points"]) > 1]
     built = [shapely.Polygon([(x, -z) for x, z in building["points"]]).buffer(0) for building in town["buildings"]]
     blocked = [line.buffer(road["width"] / 2 + 1.5) for line, road in roads]

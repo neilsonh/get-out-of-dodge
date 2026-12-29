@@ -189,6 +189,30 @@ body[data-pad]:not([data-pad='']) dialog button:focus, dialog button:focus-visib
 dialog button:disabled { background: #2b323a; color: #a9afb6; cursor: default; }
 #over dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 20px 0; font-size: 18px; font-variant-numeric: tabular-nums; }
 #over dd { margin: 0; font-weight: 700; }
+#key dl { gap: 6px 20px; margin: 16px 0 18px; }
+#key input { display: block; width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 600 16px/1 ui-monospace, monospace; user-select: text; }
+#key input::placeholder { color: #a9afb6; }
+#key input:focus { outline: 2px solid #e5a93b; }
+#key input[aria-invalid='true'] { outline: 2px solid #f0806f; }
+#key-state { min-height: 1.4em; margin: 10px 0 14px; font-size: 16px; font-weight: 700; }
+#key-state:is([data-state='wrong'], [data-state='offline']) { color: #f0806f; }
+#key-state[data-state='saved'] { color: #9ee0a8; }
+#key .choices { align-items: center; }
+#key-back[hidden] { display: none; }
+#key a { margin-left: auto; padding: 9px 4px; }
+:is(#key, #credits) a { border-radius: 6px; color: #e5a93b; font-weight: 700; text-underline-offset: 3px; }
+:is(#key, #credits) a:focus-visible { outline: 2px solid #f3efe6; outline-offset: 2px; }
+#credits { width: min(680px, 92vw); }
+#credits-list { max-height: min(60vh, 560px); margin: 14px 0 20px; overflow-y: auto; overscroll-behavior: contain; }
+#credits-list:focus-visible { outline: 2px solid #f3efe6; outline-offset: 4px; }
+#credits h2 { margin: 18px 0 4px; font-size: 16px; }
+#credits h2:first-child { margin-top: 0; }
+#credits p { margin: 0; color: #b9bdc2; overflow-wrap: anywhere; }
+#credits ul { margin: 0; padding: 0; list-style: none; }
+#credits li { display: grid; grid-template-columns: 1fr 1.3fr 0.9fr; gap: 16px; padding: 7px 8px 7px 0; }
+#credits li span { color: #b9bdc2; }
+#credits li .terms { color: #f3efe6; }
+@media (max-width: 560px) { #credits li { grid-template-columns: 1fr; gap: 0; } }
 @media (prefers-reduced-motion: reduce) { dialog button, #start label { transition: none; } @keyframes gain { to { opacity: 0; } } }
 #over dt { color: #b9bdc2; }
 body:has(#hud[hidden]) :is(#street, #stats) { visibility: hidden; }
