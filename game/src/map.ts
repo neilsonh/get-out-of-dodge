@@ -1,6 +1,6 @@
 import type { Shop } from './doors'
 import { ARMED, TRADES, type Trade } from './goods'
-import { ICONS } from './icons'
+import { paint } from './icons'
 import { LOOT, type Loot } from './loot'
 import type { Point, TownData } from './town'
 import { stamped } from './stamps'
@@ -85,14 +85,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: TownData, shops: Shop[]
   }
   const stamp = (x: number, y: number, size: number, trade: Shop['trade'] | 'car') => {
     dot(x, y, size, trade === 'car' ? '#c21f16' : TRADES[trade].color)
-    pen.save()
-    pen.translate(x, y)
-    pen.scale(size / 17, size / 17)
-    pen.translate(-12, -12)
-    pen.lineWidth = 2
-    pen.strokeStyle = '#fffaf0'
-    pen.stroke(new Path2D(ICONS[trade]))
-    pen.restore()
+    pen.fillStyle = '#fffaf0'
+    paint(pen, trade, x, y, (size * 24) / 17)
   }
   for (const mark of known) if (!shown.has(mark)) dot(...mark.at, DOT, TRADES[mark.trade].color)
   for (const mark of shown) stamp(...mark.at, STAMP, mark.trade)

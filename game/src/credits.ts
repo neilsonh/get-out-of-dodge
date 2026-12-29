@@ -46,6 +46,7 @@ export const CREDITS: Record<string, Credit[]> = {
   ],
   Software: [
     ['three.js', '3D', 'MIT', 'https://threejs.org'],
+    ['Phosphor Icons', 'Icons', 'MIT', 'https://phosphoricons.com'],
     ['MapLibre GL JS', 'Map', 'BSD 3-Clause', 'https://maplibre.org'],
     ['Python', 'Town builder', 'PSF', 'https://www.python.org'],
     ['PyTorch', 'Town builder', 'BSD 3-Clause', 'https://pytorch.org'],

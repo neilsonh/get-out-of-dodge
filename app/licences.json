@@ -28,6 +28,7 @@
   {"name": "openjpeg", "url": "https://raw.githubusercontent.com/uclouvain/openjpeg/v2.5.4/LICENSE", "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"},
   {"name": "openssl", "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-3.5.0/LICENSE.txt", "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"},
   {"name": "pcre2", "url": "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.45/LICENCE.md", "sha256": "9cf7ac6976099a1d856826d3ef1b093bd6b84489dc6100628ac79e740cf9885a"},
+  {"name": "phosphor", "url": "https://unpkg.com/@phosphor-icons/core@2.1.1/LICENSE", "sha256": "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11"},
   {"name": "postgresql", "only": "windows", "url": "https://raw.githubusercontent.com/postgres/postgres/REL_17_4/COPYRIGHT", "sha256": "e3822c4797fadcab31a3fc73f75c28ac20c73d72b565da91e9974cf9398ef4d2"},
   {"name": "qhull", "only": "windows", "url": "https://raw.githubusercontent.com/qhull/qhull/v8.0.2/COPYING.txt", "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d"},
   {"name": "rocketbox", "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md", "sha256": "17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352"},
