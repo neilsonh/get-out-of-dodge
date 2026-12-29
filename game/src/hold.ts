@@ -63,6 +63,7 @@ export interface Grip {
 
 export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false, loading = 0 }: Grip) {
   const { body, style, holds, clasp, action } = model
+  const before = body.matrixWorld.clone().invert()
   body.position.copy(at)
   body.up.copy(UP)
   body.lookAt(at.clone().add(toward))
@@ -105,6 +106,14 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       body.updateMatrixWorld(true)
     }
   }
+  const moved = before.premultiply(body.matrixWorld)
+  for (const side of ['L', 'R'] as const) {
+    const [gone, tight] = [away[side], fists[side]?.tight ?? 0]
+    if (!gone || !tight) continue
+    gone.at.lerp(gone.at.clone().applyMatrix4(moved), tight)
+    gone.along.lerp(gone.along.clone().transformDirection(moved), tight).normalize()
+    gone.across.lerp(gone.across.clone().transformDirection(moved), tight).normalize()
+  }
   const elbows = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   for (const [side, spot, along] of [['L', second, cup], ['R', main, pull]] as const) {
     const out = side === 'L' ? left : right
@@ -115,10 +124,10 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     const upright = side === 'L' && !holds.L.over && !holds.L.slides
     const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low + 2 * crossed).normalize().lerp(along, 0.3).lerp(arms[side] ?? along, arms[side] ? firm(side) : 0).normalize()
     const elbow = person.trail(side, spot().addScaledVector(line, -fore))
-    if (steady && (side === 'R' || holds.L.over || holds.L.grip || fists.L)) {
+    if (steady && (side === 'R' || holds.L.over || holds.L.grip)) {
       const from = person.shoulder(side, new THREE.Vector3())
       const way = elbow.clone().sub(from).normalize().lerp(ahead.clone().multiplyScalar(0.45).addScaledVector(up, -0.85).addScaledVector(out, 0.2).normalize(), 0.5).normalize()
-      person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(Math.max(here, fists[side]?.tight ?? 0)))
+      person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(here))
     }
     elbows[side].copy(elbow.sub(person.shoulder(side, new THREE.Vector3())).normalize())
   }
@@ -130,6 +139,11 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       const bent = wrist.clone().addScaledVector(arms[side] ? along.clone().lerp(arms[side], fists[side]?.tight ?? 0).normalize() : along, -person.arm(side).fore)
       bent.y = Math.min(bent.y, wrist.y - HUNG)
       elbow.lerp(bent.sub(person.shoulder(side, new THREE.Vector3())).normalize(), ALIGNED * gone * (1 - (away[side]?.over ?? 0))).normalize()
+    }
+    if (steady && firm(side)) {
+      const from = person.shoulder(side, new THREE.Vector3())
+      const over = from.distanceTo(wrist) - person.span(side) * REACH
+      if (over > 0) person.slide(side, wrist.clone().sub(from).normalize().multiplyScalar(over * firm(side)))
     }
     person.sway(`${side}elbow`, elbow, gone ? SWAY * 0.6 : SWAY)
     person.swivel(side, elbow, wrist, gone ? SWIVEL * 3 : SWIVEL)
