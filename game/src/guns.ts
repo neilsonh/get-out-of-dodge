@@ -73,6 +73,9 @@ type Facing = Pick<Placed, 'along' | 'across'>
 const BESIDE: Facing = { along: [-0.3, 0.2, 1], across: [0, 1, 0] }
 const GRASPED: Facing = { along: [0.12, 0.12, 1], across: [0, 1, 0] }
 const ABOVE: Facing = { along: [-1, -0.1, 0.25], across: [-0.2, 0, -1] }
+const RISING: Facing = { along: [-0.4, 0.82, 0.4], across: [0, 0.44, -0.9] }
+const BENEATH: Facing = { along: [-0.05, 0.86, 0.5], across: [0, 0.5, -0.86] }
+const OVERHAND: Facing = { along: [-0.75, 0.5, 0.42], across: [-0.32, 0.21, -0.82] }
 const RIGHT: Facing = { along: [0.35, -0.1, 1], across: [0, 1, 0] }
 
 function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THREE.Object3D | null, gun: Gun): Poses {
@@ -86,8 +89,10 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
     placed.pulled = { ...placed.mag, at: [x + 15, y - (low ? 120 : Math.min(150, size.y * 0.95)), z + 20] }
   }
   if (pull) {
-    const [side, x, y, z] = pull
-    const facing = side === 'over' ? ABOVE : side === 'L' ? BESIDE : RIGHT
+    const manner = mannered(gun)
+    const [side, ...knob] = pull
+    const [x, y, z] = !manner || side !== 'over' ? knob : manner.rises ? [knob[0] + 34, knob[1] - 21, knob[2] - 7] : [knob[0] + 14, knob[1] - 4, knob[2]]
+    const facing = side === 'over' ? (!manner ? ABOVE : manner.rises ? RISING : OVERHAND) : side === 'L' ? (manner ? BENEATH : BESIDE) : RIGHT
     placed.pull = { at: [x, y, z], ...facing }
     placed.back = { at: [x, y, z - stroke], ...facing }
   }

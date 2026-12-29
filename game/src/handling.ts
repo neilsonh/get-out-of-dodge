@@ -1,10 +1,12 @@
 import { Spring } from './feel.ts'
 import type { Placed } from './arsenal/build'
+import { FAMILIES, SLAP } from './families.ts'
 import type { Beat, Spot } from './reload.ts'
 
 type Keys<T> = readonly (readonly [at: number, value: T])[]
-type Sway = readonly [at: number, side: number, lift: number, push: number, pitch: number, yaw: number, roll: number]
-type Way = 'mp5' | 'm4' | 'ak47' | 'm1911' | 'uzi'
+export type Sway = readonly [at: number, side: number, lift: number, push: number, pitch: number, yaw: number, roll: number]
+export type Placing = Placed
+type Way = 'mp5' | 'm4' | 'ak47' | 'm1911' | 'uzi' | keyof typeof FAMILIES
 
 export interface Handled {
   left: Keys<Spot>
@@ -22,6 +24,7 @@ export interface Manner {
   toss: readonly [left: number, up: number, ahead: number]
   lug?: readonly [up: number, ahead: number]
   spots?: Partial<Record<Spot, Placed>>
+  rises?: boolean
   some: Handled
   none: Handled
 }
@@ -48,10 +51,11 @@ export const MANNERS: Record<Way, Manner> = {
       kicks: [[0.17, 0, 0.007, 0, 0.03, 0, -0.06], [0.495, 0.002, 0.026, 0, 0.09, 0.01, -0.1], [0.755, 0, 0.005, -0.022, 0.06, 0, 0], [0.815, 0, 0, 0.02, -0.06, 0, 0.05]],
     },
   },
+  ...FAMILIES,
   m4: {
     falls: [0, -1, -0.06],
     toss: [0.1, -0.9, 0],
-    spots: { poised: { at: [84, 16, 30], along: [-0.35, 0.4, 0.85], across: [0, 1, -0.4] }, slap: { at: [33, 32, 54], along: [-0.12, 0.42, 0.9], across: [0, 1, -0.4] } },
+    spots: SLAP,
     some: {
       left: [[0.03, 'home'], [0.17, 'pouch'], [0.2, 'pouch'], [0.42, 'pulled'], [0.48, 'pulled'], [0.6, 'mag'], [0.74, 'mag'], [0.95, 'home']],
       beats: [[0.13, 'out'], [0.2, 'drop'], [0.21, 'fresh'], [0.63, 'in']],
@@ -63,7 +67,7 @@ export const MANNERS: Record<Way, Manner> = {
       left: [[0.02, 'home'], [0.15, 'pouch'], [0.17, 'pouch'], [0.35, 'pulled'], [0.39, 'pulled'], [0.5, 'mag'], [0.55, 'mag'], [0.655, 'poised'], [0.71, 'slap'], [0.76, 'slap'], [0.95, 'home']],
       beats: [[0.1, 'out'], [0.17, 'drop'], [0.172, 'fresh'], [0.53, 'in'], [0.72, 'close']],
       slide: [[0.1, 0], [0.17, 1]],
-      moves: [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.012, 0.016, 0, 0.14, -0.1, 0.42], [0.17, -0.02, 0.036, 0, 0.2, -0.06, 0.26], [0.28, -0.03, 0.02, -0.014, 0.08, 0.06, -0.02], [0.4, -0.04, 0.032, 0, 0.14, -0.02, 0.38], [0.49, -0.036, 0.012, 0.004, 0.05, -0.02, 0.3], [0.58, -0.04, 0.03, 0, 0.06, 0.06, 0.1], [0.69, -0.05, 0.026, 0, 0.03, -0.05, 0.3], [0.78, -0.02, 0.01, 0, 0, 0.02, 0.08], [0.92, 0, 0, 0, 0, 0, 0]],
+      moves: [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.012, 0.016, 0, 0.14, -0.1, 0.42], [0.17, -0.02, 0.036, 0, 0.2, -0.06, 0.26], [0.28, -0.03, 0.02, -0.014, 0.08, 0.06, -0.02], [0.4, -0.04, 0.032, 0, 0.14, -0.02, 0.38], [0.49, -0.036, 0.012, 0.004, 0.05, -0.02, 0.3], [0.58, -0.04, 0.03, 0, 0.06, 0.06, 0.1], [0.69, -0.05, 0.026, 0, 0.03, -0.05, 0.12], [0.78, -0.02, 0.01, 0, 0, 0.02, 0.08], [0.92, 0, 0, 0, 0, 0, 0]],
       kicks: [[0.16, 0, 0.007, 0, 0.02, 0, -0.06], [0.515, 0.002, 0.026, 0, 0.08, 0.01, -0.1], [0.72, 0.016, 0.004, -0.01, 0.02, 0.07, -0.12]],
     },
   },
@@ -110,6 +114,7 @@ export const MANNERS: Record<Way, Manner> = {
   uzi: {
     falls: [0, -1, 0],
     toss: [0.25, -0.7, 0.2],
+    rises: true,
     some: {
       left: [[0.02, 'home'], [0.16, 'pouch'], [0.23, 'pouch'], [0.46, 'pulled'], [0.49, 'pulled'], [0.62, 'mag'], [0.66, 'mag'], [0.71, 'tapped'], [0.76, 'mag'], [0.79, 'mag'], [0.96, 'home']],
       beats: [[0.13, 'out'], [0.23, 'drop'], [0.235, 'fresh'], [0.65, 'in']],
