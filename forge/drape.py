@@ -37,9 +37,9 @@ def frames(line, side):
     return ahead, across, np.cross(ahead, across)
 
 
-def rounds(line, across, over, wide, deep, many):
-    turn = np.arange(many) / many * 2 * np.pi
-    return line[:, None] + across[:, None] * np.cos(turn)[None, :, None] * wide[:, None, None] + over[:, None] * np.sin(turn)[None, :, None] * deep[:, None, None]
+def rounds(line, across, over, wide, deep, many, spun=0.0):
+    turn = np.arange(many)[None] / many * 2 * np.pi + np.zeros((len(line), 1)) + spun
+    return line[:, None] + across[:, None] * (np.cos(turn) * wide[:, None])[:, :, None] + over[:, None] * (np.sin(turn) * deep[:, None])[:, :, None]
 
 
 def quads(rows, wide):
@@ -62,7 +62,7 @@ def limb(u, fore):
     return wide, deep, np.interp(u, [0, 9.5, fore], [0.22, 0.7, 0]), np.interp(u, [0, 9.5, fore], [0.28, 0.5, 0])
 
 
-def sleeve(wrist, elbow, shoulder, side, palm, steps=70, slack=0.17, seed=3, ROUND=64, LONG=92, heavy=8.0):
+def sleeve(wrist, elbow, shoulder, side, palm, steps=70, slack=0.17, seed=3, ROUND=64, LONG=92, heavy=8.0, spin=0.0, room=0.85):
     fore = np.linalg.norm(elbow - wrist)
     u = np.concatenate([np.linspace(GAP, GAP + CUFF, 8)[:-1], np.linspace(GAP + CUFF, LAST, LONG - 7)])
     line = curve(wrist, elbow, shoulder, u)
@@ -72,8 +72,8 @@ def sleeve(wrist, elbow, shoulder, side, palm, steps=70, slack=0.17, seed=3, ROU
     line = line + over * way * dip[:, None] + across * slide[:, None]
     inner = rounds(line, across, over, wide, deep, ROUND)
     loose = smoothstep(GAP + CUFF, GAP + CUFF + 3.5, u)
-    ease = 0.22 + loose * (0.85 + 0.35 * smoothstep(10, 22, u))
-    begin = rounds(line, across, over, wide + ease, deep + ease, ROUND)
+    ease = 0.22 + loose * (room + 0.35 * smoothstep(10, 22, u))
+    begin = rounds(line, across, over, wide + ease, deep + ease, ROUND, spin * (smoothstep(GAP + CUFF, 24, u) - smoothstep(26, LAST, u))[:, None])
     turn = np.arange(ROUND) / ROUND * 2 * np.pi
     flat = np.ones((LONG, 1))
     place = np.stack([np.repeat(u[:, None], ROUND, 1), np.cos(turn) * 5 * flat, np.sin(turn) * 5 * flat], -1).reshape(-1, 3)
