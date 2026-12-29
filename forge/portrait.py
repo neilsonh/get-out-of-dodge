@@ -65,6 +65,14 @@ def shoot(path):
             scene.collection.objects.link(again)
             again.location.y -= spot / 1000
         first.location.y -= spots[0] / 1000
+    loose = scene.objects.get('round')
+    if loose and any(item.type == 'MESH' and item != loose for item in scene.objects):
+        bpy.data.objects.remove(loose)
+    frame(path)
+
+
+def frame(path):
+    scene = bpy.context.scene
     world(scene)
     bpy.context.view_layer.update()
     items = [item for item in scene.objects if item.type == 'MESH']
