@@ -3,39 +3,91 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
+from queue import SimpleQueue
+from threading import Thread
 
 from pull import IMAGES, LAYERS
 from scan import STORE
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
-PAINTING = 100
+PAINTING, PAINTED = 100, 300
 BEYOND = "far", "outskirts"
-OPTIONAL = "pull far", "pull outskirts", "sweep", "objects", "street", "lots", "horizon", "distant", "landmarks"
+OPTIONAL = "pull far", "pull outskirts", "sweep", "features", "objects", "street", "lots", "horizon", "distant", "landmarks"
+
+
+@dataclass(frozen=True)
+class Step:
+    script: str
+    options: tuple = ()
+    after: tuple = ()
+    held: tuple = ()
+
+
+def planned(name, lon, lat):
+    spot = name, lon, lat
+    pulls = {f"pull {part}": Step("pull", (*spot, "--only", part)) for part in [*LAYERS, *IMAGES]}
+    near = tuple(label for label in pulls if label not in {f"pull {part}" for part in (*BEYOND, "infrastructure")})
+    return pulls | {
+        "scan": Step("scan", (name,), ("pull elevation", "pull building")),
+        "photos": Step("photos", spot, ("pull building",)),
+        "features": Step("objects", (name, "--ask"), ("pull elevation", "photos")),
+        "build": Step("build", (name,), (*near, "scan")),
+        "steeples": Step("steeples", (name,), ("build",)),
+        "depth": Step("depth", (name,), ("steeples",)),
+        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("build",), ("depth", "photos")),
+        "landmarks": Step("landmarks", (name,), ("steeples",)),
+        "horizon": Step("horizon", (name,), ("build", *(f"pull {part}" for part in BEYOND))),
+        "objects": Step("objects", (name,), ("depth", "features")),
+        "street": Step("street", (name,), ("objects",)),
+        "lots": Step("lots", (name,), ("street", "pull infrastructure")),
+        "distant": Step("distant", (name,), ("sweep", "landmarks")),
+    }
 
 
 class Steps:
     def __init__(self):
-        self.started = time.time()
+        self.started, self.ended, self.done, self.waiting = time.time(), SimpleQueue(), set(), {}
 
-    def start(self, step, *options):
-        command = [sys.executable, "-W", "ignore", str(HERE / f"{step}.py"), *map(str, options)]
-        label = f"{step} {options[-1]}" if step == "pull" else step
-        return label, subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    def start(self, label, step):
+        command = [sys.executable, "-W", "ignore", str(HERE / f"{step.script}.py"), *map(str, step.options)]
+        job = subprocess.Popen(command, stdin=subprocess.PIPE if step.held else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if step.held:
+            self.waiting[label] = job.stdin, set(step.held)
+        Thread(target=self.follow, args=(label, job), daemon=True).start()
 
-    def finish(self, *jobs):
-        for label, job in jobs:
-            _, problem = job.communicate()
-            if job.returncode:
-                trouble = f"{label} failed\n{problem[-2000:]}"
-                if label not in OPTIONAL:
-                    sys.exit(trouble)
-                print(trouble, file=sys.stderr, flush=True)
-            print(f"{time.time() - self.started:4.0f}s {label}", flush=True)
+    def follow(self, label, job):
+        problem = job.stderr.read()
+        self.ended.put((label, job.wait(), problem))
 
-    def run(self, step, *options):
-        self.finish(self.start(step, *options))
+    def release(self):
+        for label, (line, held) in list(self.waiting.items()):
+            if held <= self.done:
+                del self.waiting[label]
+                with suppress(OSError), line:
+                    line.write("go\n")
+
+    def finish(self, label, code, problem):
+        if code:
+            trouble = f"{label} failed\n{problem[-2000:]}"
+            if label not in OPTIONAL:
+                sys.exit(trouble)
+            print(trouble, file=sys.stderr, flush=True)
+        self.done.add(label)
+        print(f"{time.time() - self.started:4.0f}s {label}", flush=True)
+
+    def run(self, plan, then):
+        left = dict(plan)
+        while len(self.done) < len(plan):
+            for label in [label for label, step in left.items() if self.done.issuperset(step.after)]:
+                self.start(label, left.pop(label))
+            self.release()
+            label, *result = self.ended.get()
+            self.finish(label, *result)
+            then.get(label, lambda: None)()
 
 
 def main():
@@ -45,25 +97,7 @@ def main():
     parser.add_argument("lat", type=float)
     args = parser.parse_args()
     steps = Steps()
-    pulls = {part: steps.start("pull", args.name, args.lon, args.lat, "--only", part) for part in [*LAYERS, *IMAGES]}
-    steps.finish(pulls.pop("elevation"), pulls.pop("building"))
-    photos = steps.start("photos", args.name, args.lon, args.lat)
-    steps.run("scan", args.name)
-    beyond = [pulls.pop(part) for part in BEYOND]
-    steps.finish(*pulls.values())
-    steps.run("build", args.name)
-    steps.run("steeples", args.name)
-    steps.run("depth", args.name)
-    shutil.rmtree(ROOT / "raw" / args.name / STORE)
-    steps.finish(photos)
-    painting = steps.start("sweep", args.name, "--seconds", PAINTING)
-    for step in ("objects", "street", "lots"):
-        steps.run(step, args.name)
-    steps.finish(*beyond)
-    steps.run("horizon", args.name)
-    steps.finish(painting)
-    steps.run("distant", args.name)
-    steps.run("landmarks", args.name)
+    steps.run(planned(args.name, args.lon, args.lat), {"depth": lambda: shutil.rmtree(ROOT / "raw" / args.name / STORE)})
     print(f"{time.time() - steps.started:4.0f}s ready to play", flush=True)
 
 

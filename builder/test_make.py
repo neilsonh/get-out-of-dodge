@@ -1,23 +1,63 @@
 import pytest
 
-from make import Steps
+import make
+from make import OPTIONAL, Step, Steps, planned
+
+SCRIPT = """
+import sys, time
+from pathlib import Path
+log = Path(__file__).with_name("log")
+name, *rest = sys.argv[1:]
+if "--wait" in rest:
+    log.open("a").write(f"{name} warm\\n")
+    if not sys.stdin.readline():
+        sys.exit()
+if "slow" in rest:
+    time.sleep(0.4)
+if "bad" in rest:
+    print("one bad item", file=sys.stderr)
+    sys.exit(1)
+log.open("a").write(f"{name}\\n")
+"""
 
 
-class Job:
-    def __init__(self, returncode):
-        self.returncode = returncode
+@pytest.fixture
+def ran(tmp_path, monkeypatch):
+    (tmp_path / "work.py").write_text(SCRIPT)
+    monkeypatch.setattr(make, "HERE", tmp_path)
 
-    def communicate(self):
-        return "", "one bad item"
+    def run(plan, then={}):
+        Steps().run({label: Step("work", (label, *options), after, held) for label, (options, after, held) in plan.items()}, then)
+        return (tmp_path / "log").read_text().splitlines()
+
+    return run
 
 
-def test_a_town_goes_on_without_an_extra_that_failed(capsys):
-    Steps().finish(("objects", Job(1)), ("build", Job(0)))
+def test_a_town_goes_on_without_an_extra_that_failed(ran, capsys):
+    assert ran({"objects": (("bad",), (), ()), "street": ((), ("objects",), ())}) == ["street"]
     told = capsys.readouterr()
-    assert [line.split("s ")[1] for line in told.out.splitlines()] == ["objects", "build"]
+    assert [line.split("s ")[1] for line in told.out.splitlines()] == ["objects", "street"]
     assert "objects failed" in told.err and "one bad item" in told.err
 
 
-def test_a_town_stops_when_a_step_it_needs_fails():
+def test_a_town_stops_when_a_step_it_needs_fails(ran):
     with pytest.raises(SystemExit, match="build failed"):
-        Steps().finish(("build", Job(1)))
+        ran({"build": (("bad",), (), ()), "street": ((), ("build",), ())})
+
+
+def test_a_held_step_warms_up_early_and_goes_on_when_its_needs_are_done(ran):
+    done = []
+    order = ran({"depth": (("slow",), (), ()), "sweep": (("--wait",), (), ("depth",))}, {"depth": lambda: done.append("depth")})
+    assert order == ["sweep warm", "depth", "sweep"] and done == ["depth"]
+
+
+def test_a_held_step_that_broke_early_does_not_stop_the_town(ran):
+    assert ran({"depth": (("slow",), (), ()), "sweep": (("bad",), (), ("depth",))}) == ["depth"]
+
+
+def test_every_step_comes_after_steps_of_the_plan():
+    plan, done = planned("x", -100, 40), set()
+    assert set(OPTIONAL) <= plan.keys()
+    while ready := {label for label, step in plan.items() if label not in done and done.issuperset((*step.after, *step.held))}:
+        done |= ready
+    assert done == plan.keys()
