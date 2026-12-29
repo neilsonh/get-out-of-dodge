@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { foodNamed, kitchen, menuOf, MENUS, PACKED, Pockets, ROOM, serve, shelve, TRADES, type Good, type Menu, type Trade } from './goods.ts'
 import { luckOf } from './headlines.ts'
 import { ICONS } from './icons.ts'
+import { DISHES, KITCHENS } from './run.ts'
 
 const seeded = (seed: number) => {
   let state = seed + 1
@@ -106,6 +107,25 @@ test('a place cooks the same menu every visit in a run', () => {
   }
   assert.equal(visit(1), visit(1))
   assert.ok(new Set([1, 2, 3, 4, 5, 6].map(visit)).size > 1)
+})
+
+test('a town feeds you at six places, two dishes each, the same ones all run', () => {
+  const visit = (run: number, count: number) => {
+    const shops = Array.from({ length: count }, (_, i) => ({ trade: (['meals', 'coffee', 'mart', 'food', 'bar'] as Trade[])[i % 5], name: `Place ${i}`, door: [i * 10, 0] as [number, number], goods: [] as Good[], shut: false }))
+    shelve(shops, [0, 0], undefined, Math.random, null, ({ name }) => luckOf(`${run}|${name}`))
+    return shops
+  }
+  const dishes = ({ goods }: { goods: Good[] }) => goods.filter(({ heal }) => heal).map(({ label }) => label)
+  for (let run = 1; run < 20; run++) {
+    const shops = visit(run, 40)
+    const fed = shops.filter((shop) => dishes(shop).length)
+    assert.equal(fed.length, KITCHENS)
+    assert.ok(fed.includes(shops[0]) && fed.every((shop) => dishes(shop).length === DISHES))
+    assert.ok(shops.every((shop) => !shop.shut || !shop.goods.length))
+    assert.ok(shops.every(({ trade, shut }) => trade !== 'mart' || !shut))
+    assert.deepEqual(visit(run, 40).map(dishes), shops.map(dishes))
+  }
+  assert.ok(visit(1, KITCHENS).every(({ shut }) => !shut))
 })
 
 test('packed food waits in the bag until it is eaten, and the bag has a limit', () => {

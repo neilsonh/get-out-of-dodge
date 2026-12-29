@@ -11,6 +11,7 @@ export interface Shop {
   out: Point
   goods: Good[]
   stand?: boolean
+  shut?: boolean
   what?: string | null
 }
 

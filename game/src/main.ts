@@ -419,7 +419,7 @@ game.onAway = (carried) => {
 }
 
 const map = element<HTMLCanvasElement>('map')
-const mark = drawMap(map, data, shops, storefronts.found, pumps.spots, keeper)
+const mark = drawMap(map, data, shops.filter(({ shut }) => !shut), storefronts.found, pumps.spots, keeper)
 const toggleMap = () => {
   map.hidden = !map.hidden
   if (game.driving) game.pedals.release()

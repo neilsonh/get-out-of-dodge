@@ -3,7 +3,9 @@ import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
+import { serving } from './pantry.ts'
 import type { Feed } from './reload'
+import { DISHES, KITCHENS } from './run.ts'
 
 export const GUNS = [
   'm1911', 'p38', 'glock', 'luger', 'colt', 'beretta', 'python', 'eagle',
@@ -596,11 +598,11 @@ export function kitchen({ trade, what, name }: { trade: Trade; what?: string | n
   return known
 }
 
-export function serve(menu: Menu, luck: () => number) {
+export function serve(menu: Menu, luck: () => number, most = Infinity) {
   const { count, always = [], foods }: { count: number; always?: Food[]; foods: Food[] } = MENUS[menu]
   const [first, ...rest] = foods.map((label) => FOODS.get(label)!).sort((a, b) => a.price - b.price)
   const [cheap, other] = shuffled([first, rest[0]], luck)
-  return [...always.map((label) => FOODS.get(label)!), cheap, ...shuffled([other, ...rest.slice(1)], luck).slice(0, count - 1)].sort((a, b) => a.price - b.price)
+  return [...always.map((label) => FOODS.get(label)!), cheap, ...shuffled([other, ...rest.slice(1)], luck).slice(0, Math.min(most, count) - 1)].sort((a, b) => a.price - b.price)
 }
 
 export const TRADES: Record<Trade, { label: string; color: string; gear: boolean }> = {
@@ -714,6 +716,7 @@ export const ARMED: Partial<Record<Trade, { from?: number; to?: number; styles: 
   ] },
 }
 const FIRST: Trade[] = ['guns', 'outdoors', 'pawn', 'used', 'garage']
+const DINING: Trade[] = ['meals', 'coffee', 'bar', 'food', 'stand']
 const CANS: Trade[] = ['gas', 'garage', 'tools', 'mart', 'used']
 
 export interface Headline {
@@ -730,6 +733,7 @@ interface Stocked {
   goods: Good[]
   what?: string | null
   name?: string
+  shut?: boolean
 }
 
 export function shuffled<T>(items: readonly T[], luck: () => number) {
@@ -758,14 +762,20 @@ export function boast(trade: Trade, luck: () => number): Gun | null {
 
 export function shelve<T extends Stocked>(shops: T[], from: [number, number], reached: (door: [number, number]) => boolean = () => true, luck: () => number = Math.random, promise: Headline | null = null, cook: (shop: T) => () => number = () => luck): T | null {
   const away = ({ door }: Stocked) => Math.hypot(door[0] - from[0], door[1] - from[1])
+  const within = shops.filter(({ door }) => reached(door))
+  const fed = (within.length ? within : shops).filter(({ trade, what, name }) => trade !== 'medicine' && menuOf(trade, what, name))
+  const cooks = new Map(shops.map((shop) => [shop, cook(shop)]))
+  const serves = serving(fed, away, (shop) => cooks.get(shop)!(), KITCHENS)
   for (const shop of shops) {
-    const menu = menuOf(shop.trade, shop.what, shop.name)
+    shop.shut = DINING.includes(shop.trade) && !serves.has(shop)
+    shop.goods = []
+    if (shop.shut) continue
+    const menu = serves.has(shop) || shop.trade === 'medicine' ? menuOf(shop.trade, shop.what, shop.name) : null
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cook(shop)) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cooks.get(shop)!, shop.trade === 'medicine' ? undefined : DISHES) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
-  const open = shops.filter(({ door }) => reached(door))
-  const near = [...(open.length ? open : shops)].sort((a, b) => away(a) - away(b))
+  const near = (within.length ? within : shops).filter(({ shut }) => !shut).sort((a, b) => away(a) - away(b))
   const supply = (good: Good, shop: Stocked | undefined) => shop && !shop.goods.includes(good) && shop.goods.push(good)
   supply(RACK[0], near.find(({ trade }) => FIRST.includes(trade)) ?? near[0])
   if (!near.some(({ goods }) => goods.includes(JERRY))) supply(JERRY, CANS.flatMap((trade) => near.find((shop) => shop.trade === trade) ?? [])[0] ?? near[0])

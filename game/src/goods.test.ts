@@ -272,7 +272,7 @@ const EVERY = Object.keys(TRADES) as Trade[]
 const sellers = (sells: (good: Good) => unknown) => {
   const shops = EVERY.map((trade, i) => ({ trade, door: [i, 0] as [number, number], goods: [] as Good[] }))
   return new Set(LUCK.flatMap((luck) => {
-    shelve(shops, [0, 0], ([x]) => EVERY[x] === 'garage', luck)
+    shelve(shops, [0, 0], undefined, luck)
     return shops.filter(({ goods }) => goods.some(sells)).map(({ trade }) => trade)
   }))
 }

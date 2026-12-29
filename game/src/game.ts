@@ -618,7 +618,7 @@ export class Game {
   }
 
   private get shut() {
-    return this.near?.trade === 'army' && this.sentries.alerted > 0
+    return Boolean(this.near?.shut) || (this.near?.trade === 'army' && this.sentries.alerted > 0)
   }
 
   private get boxed() {
@@ -652,6 +652,7 @@ export class Game {
       if (!this.fleet.near(x, z)) return { icons: ['gas'], note: `$${this.mile} / mi`, label: 'Needs a car or gas can', lacking: true }
     }
     if (this.mark) return { key: 'V', icons: ['knife'], label: 'Takedown' }
+    if (this.near?.shut) return { icons: [this.near.trade, 'lock'], label: `Closed, ${this.near.name}`, lacking: true }
     if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
     if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }

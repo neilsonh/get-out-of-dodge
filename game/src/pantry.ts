@@ -9,6 +9,12 @@ export function places<T extends { name: string }>(shops: T[]) {
   }))
 }
 
+export function serving<T>(eateries: T[], away: (one: T) => number, luck: (one: T) => number, most: number) {
+  const near = [...eateries].sort((a, b) => away(a) - away(b))
+  const drawn = near.slice(1).map((one) => ({ one, luck: luck(one) })).sort((a, b) => a.luck - b.luck)
+  return new Set([...near.slice(0, 1), ...drawn.slice(0, most - 1).map(({ one }) => one)])
+}
+
 export const gone = (sales: Sales, town: string, place: string, label: string) => sales[town]?.[place]?.includes(label) ?? false
 
 export function sell(sales: Sales, town: string, place: string, label: string): Sales {

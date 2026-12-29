@@ -49,6 +49,7 @@ export class Storefronts {
 
   update(x: number, z: number) {
     for (const shop of this.shops) {
+      if (shop.shut) continue
       const away = Math.hypot(shop.door[0] - x, shop.door[1] - z)
       this.point(shop, away)
       if (away < FAINT) this.found.add(shop)
