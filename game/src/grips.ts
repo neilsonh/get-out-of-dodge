@@ -11,6 +11,7 @@ export interface Grip {
   arm: THREE.Vector3
   digits: number[]
   index?: { on: number[]; pull: number[] }
+  slot?: string
 }
 
 export const PALM = 0.08
@@ -27,6 +28,7 @@ export function grip(gun: string, spot: string): Grip | null {
   if (!row) return null
   const { on, squeezed } = GRIPS[gun]
   return {
+    slot: spot,
     wrist: new THREE.Vector3(row[0], row[1], row[2]).multiplyScalar(1e-4),
     turn: new THREE.Quaternion(row[3], row[4], row[5], row[6]).normalize(),
     arm: new THREE.Vector3(row[7], row[8], row[9]).normalize(),

@@ -168,8 +168,8 @@ def made(gun, only=()):
 
 def main():
     gun, *only = sys.argv[1:]
-    hands, rows, poses = made(gun, only)
     known = json.loads(MADE.read_text()).get(gun, {}) if MADE.exists() else {}
+    hands, rows, poses = made(gun, only or [spot for spot in GUNS[gun] if spot not in known])
     written({gun: {**known, **rows}})
 
 

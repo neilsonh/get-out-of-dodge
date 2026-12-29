@@ -111,7 +111,7 @@ def main():
     srgb = np.where(color <= 0.0031308, color * 12.92, 1.055 * np.maximum(color, 1e-9) ** (1 / 2.4) - 0.055)
     out.mkdir(exist_ok=True, parents=True)
     for name, held, fill in (('color', srgb, None), ('normal', page.bent(bent), np.array([0.5, 0.5, 1.0])), ('surface', np.stack([rough, 0 * rough, 0 * rough], 1), None)):
-        (out / f'glove-{name}.webp').write_bytes(sheet.webp(name, page.spread(held, fill), 92))
+        (out / f'glove-{name}.webp').write_bytes(sheet.webp(name, page.spread(held, fill), 88 if name == 'normal' else 80))
     print('texels', len(at), flush=True)
 
 

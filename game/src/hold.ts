@@ -61,14 +61,18 @@ export interface Grip {
   loading?: number
 }
 
-export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false, loading = 0 }: Grip) {
-  const { body, style, holds, clasp, action } = model
-  const before = body.matrixWorld.clone().invert()
+export function stood(body: THREE.Object3D, at: THREE.Vector3, toward: THREE.Vector3, roll: number) {
   body.position.copy(at)
   body.up.copy(UP)
   body.lookAt(at.clone().add(toward))
   if (roll) body.rotateZ(roll)
   body.updateMatrixWorld(true)
+}
+
+export function hold(person: Person, model: Model, { at, toward, roll = 0, slip = 0, away = {}, steady = false, loading = 0 }: Grip) {
+  const { body, style, holds, clasp, action } = model
+  const before = body.matrixWorld.clone().invert()
+  stood(body, at, toward, roll)
   const [left, up, ahead] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(body.matrixWorld, axis))
   const right = left.clone().negate()
   const mix = (x: number, y: number, z: number) => left.clone().multiplyScalar(x).addScaledVector(up, y).addScaledVector(ahead, z).normalize()

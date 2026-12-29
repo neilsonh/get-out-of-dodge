@@ -22,6 +22,7 @@ import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
 import { bending, flexing, hidden, rigged, type Pair } from './worn'
 import { refine } from './hands'
+import { leather } from './leather'
 import { articulate, flex } from './joints'
 import { staggered } from './weight'
 import { smooth } from './smooth'
@@ -416,6 +417,7 @@ export class Person {
     skeleton.boneInverses[skeleton.bones.indexOf(this.bone('Head') as THREE.Bone)].decompose(item.position, item.quaternion, item.scale)
   }
 
+  weave: THREE.Texture | null = null
   private hat: Pair | undefined
   private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
@@ -432,6 +434,7 @@ export class Person {
   private async dress() {
     const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
     const { color, normal, detail } = await fabric()
+    this.weave = detail
     const armed = await this.armed(mesh, { color, normal, detail })
     const pair = armed ? (await wardrobe()).get('jacket') : undefined
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
@@ -543,7 +546,7 @@ export class Person {
     const pair = (await wardrobe()).get('hands')
     if (!pair) return false
     try {
-      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, supple(pair.material))
+      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, await leather().catch(() => supple(pair.material)))
       hands.name = 'hands'
       hands.castShadow = hands.receiveShadow = true
       hands.frustumCulled = false
