@@ -7,8 +7,10 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
-from paint import polymer, steel
+import pack
+from paint import plain, polymer, steel
 from shapes import MM, block, bridge, cut, eased, lathe, loft, oval, place, slab
+from sidearm import stack
 from smithy import called, work
 
 GUN, KIND = called()[0].stem.split('-')
@@ -16,11 +18,26 @@ MOUTH = {'ak47': 0, 'm4': -14, 'm16': -14, 'mp5': 0, 'uzi': -95, 'mp40': -25, 's
 CLOTH = {'ak47': (0.022, 0.022, 0.024), 'm4': (0.15, 0.155, 0.16), 'm16': (0.085, 0.095, 0.06), 'mp5': (0.022, 0.022, 0.024), 'uzi': (0.13, 0.12, 0.09), 'aug': (0.025, 0.025, 0.027)}
 KHAKI = (0.115, 0.1, 0.07)
 
-source = (Path(__file__).parent / f'{GUN}.py').read_text()
-shop = {'__file__': __file__, '__name__': 'shop'}
-exec(source[:min(at for at in (source.find('\nwork('), source.find('\nparts = {name: polish')) if at > 0)], shop)
+
+
+def bench():
+    pack.clear()
+    paints = [steel('bright', (0.36, 0.355, 0.34), bare=(0.55, 0.54, 0.52), rough=0.28, wear=0.8, warm=(0.25, 0.23, 0.2)), steel('dark', (0.07, 0.07, 0.072), rough=0.36, wear=1.2), plain('brass', (0.62, 0.40, 0.13), 0.26, 1.0), plain('copper', (0.55, 0.21, 0.10), 0.3, 1.0)]
+    bright, dark, brass, copper = (paint.material for paint in paints)
+    box = slab('box', [(-16, 35), (-25, 0), (-41.6, -66), (-8.9, -66), (7.4, 0), (15, 31), (8, 35.6)], -5.9, 5.9, bright, 1.6, 3)
+    cut(box, slab('mouth', [(-15.6, 25), (12, 21), (15, 42), (-16, 42)], -4.8, 4.8, dark, 0), *[lathe('hole', [(way * 5, 1.5), (way * 9, 1.5)], dark, z=-6 - i * 11, axis='Y', at=-9.6 - i * 2.75, sides=16) for i in range(5) for way in (-1, 1)])
+    foot = slab('foot', [(-42, -65, 2), (-42, -70, 2), (-11, -70, 3), (4, -66, 2), (3, -64, 1)], -8.8, 8.8, dark, 1.4, 3)
+    return {'made': {'mag': [box, foot], 'rounds': stack((-7.4, 3), (-1.4, 31), 0.25, 3, 5, brass, copper, long=0.94)}, 'paints': paints, 'TIN': bright, 'BRIGHT': bright, 'SHELL': dark, 'DARK': dark}
+
+
+if GUN == 'p38':
+    shop = bench()
+else:
+    source = (Path(__file__).parent / f'{GUN}.py').read_text()
+    shop = {'__file__': __file__, '__name__': 'shop'}
+    exec(source[:min(at for at in (source.find('\nwork('), source.find('\nparts = {name: polish')) if at > 0)], shop)
 made, paints = shop['made'], shop['paints']
-TIN = shop.get('TIN') or shop['FRAME']
+TIN = next(shop[name] for name in ('TIN', 'FRAME', 'SHELL', 'SMOKE') if name in shop)
 DARK = shop.get('DARK') or shop['INSIDE']
 kept = {item.name for key in ('mag', 'rounds') for item in made[key]}
 for item in list(bpy.data.objects):
@@ -179,9 +196,9 @@ def own(*names):
     return [item for item in made['mag'] if item.name.split('.')[0] in names]
 
 
-def stick(rear, front, slope, far, wide, paint, brim, holes=0, pitch=14, first=(-20, -36)):
+def stick(rear, front, slope, far, wide, paint, brim, holes=0, pitch=14, first=(-20, -36), throat=((-23, 12), (-4, 9), (0, 30), (-24, 30))):
     low = (rear[0] - slope * far, rear[1] - far), (front[0] - slope * far, front[1] - far)
-    box = cut(slab('box', [*brim[:2], (*low[0],), (*low[1],), *brim[2:]], -wide, wide, paint, 1.8, 3), slab('mouth', [(-23, 12), (-4, 9), (0, 30), (-24, 30)], -wide * 0.68, wide * 0.68, DARK, 0))
+    box = cut(slab('box', [*brim[:2], (*low[0],), (*low[1],), *brim[2:]], -wide, wide, paint, 1.8, 3), slab('mouth', [*throat], -wide * 0.68, wide * 0.68, DARK, 0))
     cut(box, *[lathe('hole', [(way * (wide - 1), 1.6), (way * (wide + 3), 1.6)], DARK, z=first[0] - i * pitch, axis='Y', at=first[1] - i * pitch * slope, sides=16) for i in range(holes) for way in (-1, 1)])
     ribs = [slab('rib', [(rear[0] + 3 - slope * down, rear[1] - 6 - down, 1), (front[0] - 3 - slope * down, front[1] - 6 - down, 1), (front[0] - 3 - slope * (down + 3.4), front[1] - 9.4 - down, 1), (rear[0] + 3 - slope * (down + 3.4), rear[1] - 9.4 - down, 1)], -wide - 0.9, wide + 0.9, paint, 0.6, 2) for down in range(8, int(far) - 14, 13)]
     (ax, az), (bx, bz) = low
@@ -189,22 +206,19 @@ def stick(rear, front, slope, far, wide, paint, brim, holes=0, pitch=14, first=(
     return [box, *ribs, foot]
 
 
-def wheel(x, z, radius, half, paint, spokes=8, bright=None):
-    body = lathe('drum', [(-half + 4, radius - 16), (-half + 4.6, radius - 6), (-half + 8, radius - 2), (-half + 9, radius), (-half + 12.4, radius), (-half + 13.4, radius - 1.6), (half - 13.4, radius - 1.6), (half - 12.4, radius), (half - 9, radius), (half - 8, radius - 2), (half - 4.6, radius - 6), (half - 4, radius - 16)], paint, axis='Y', at=x, z=z, sides=88, bevel=0.5)
-    faces = [lathe('face', sorted([(way * (half - 6), radius - 11), (way * (half - 2), radius - 11), (way * half, radius - 13), (way * half, radius * 0.66), (way * (half - 2), radius * 0.62), (way * (half - 2), radius * 0.34), (way * half, radius * 0.3), (way * half, radius * 0.16), (way * (half + 2), radius * 0.13), (way * (half + 2), 0.5)], key=lambda row: (row[0] * way, -row[1])), paint, axis='Y', at=x, z=z, sides=72) for way in (-1, 1)]
-    ribs = []
-    for way in (-1, 1):
-        for i in range(spokes):
-            turn = math.tau * (i + 0.5) / spokes
-            c, s = math.cos(turn), math.sin(turn)
-            line = [(x + c * a - s * b, z + s * a + c * b, 2) for a, b in ((radius * 0.36, -2.8), (radius * 0.62, -2.8), (radius * 0.62, 2.8), (radius * 0.36, 2.8))]
-            ribs.append(slab('rib', line, *sorted((way * (half - 3), way * (half - 0.2))), paint, 0.8, 2))
-    key = slab('key', [(x - 3.6, z - 24, 3), (x + 3.6, z - 24, 3), (x + 3.6, z + 24, 3), (x - 3.6, z + 24, 3)], half + 1.4, half + 4.4, bright or DARK, 0.9, 2)
-    return [body, *faces, *ribs, key]
+def grown(skip, x, z, wide, deep, drop):
+    items = [item for item in made['mag'] if item.name.split('.')[0] not in skip]
+    for item in items:
+        item.data.transform(Matrix.Translation((x * MM, 0, (z - drop) * MM)) @ Matrix.Diagonal((wide, deep, wide, 1)) @ Matrix.Translation((-x * MM, 0, -z * MM)))
+    return items
 
 
 def m1911():
     return stick((-57, -98), (-27, -104), 0.2755, 82, 6.7, TIN if 'TIN' in shop else shop['BRIGHT'], [(-24.6, 23), (-30, 0), (-6, -2), (-0.4, 21), (-8, 23.6)], 12, 14, (-14, -20.6))
+
+
+def p38():
+    return stick((-41.6, -66), (-8.9, -66), 0.25, 72, 5.9, TIN, [(-16, 35), (-25, 0), (7.4, 0), (15, 31), (8, 35.6)], 11, 11, (-6, -9.6), ((-15.6, 25), (12, 21), (15, 42), (-16, 42)))
 
 
 def beretta():
@@ -222,16 +236,16 @@ def mac10():
 
 
 def ppsh():
-    return [*own('neck'), *wheel(110, -64, 90, 34, TIN, 10, shop['BRIGHT'])]
+    return [*own('neck'), *grown(('neck',), 110, -48, 1.2, 1.1, 14)]
 
 
 def aa12():
     x, z = shop['DRUM']
-    return [*own('neck', 'skirt'), *wheel(x, z - 18, 91, 38, shop['SMOOTH'], 12, shop['BRIGHT'])]
+    return [*own('neck', 'skirt'), *grown(('neck', 'skirt'), x, z, 1.22, 1.12, 17)]
 
 
 def rpk():
-    return [*own('neck', 'lug'), *wheel(133, -89, 81, 35, TIN, 8)]
+    return [*own('neck', 'lug'), *grown(('neck', 'lug'), 133, -74, 1.18, 1.06, 14)]
 
 
 def p90():
@@ -245,9 +259,9 @@ def p90():
 
 
 def fal():
-    at = bends(126, 40, 520, 44, 262)
-    body = mouth(swept(at, 254, 37.4, 12.6, (-0.52, 0, 0.52), TIN, 1.7, 0.08, (44, 14), (180, 236)), (93, 158), (32, 50), 9.4)
-    return [body, footed(at, 254, 40.4, 14.6, TIN, 6)]
+    at = bends(126, 40, 700, 44, 216)
+    body = mouth(swept(at, 216, 37.4, 12.6, (-0.52, 0, 0.52), TIN, 1.7, 0.08, (44, 14), (152, 200)), (93, 158), (32, 50), 9.4)
+    return [body, footed(at, 216, 40.4, 14.6, TIN, 6)]
 
 
 def famas():
@@ -258,9 +272,9 @@ def famas():
 
 
 def dragunov():
-    at = bends(126, 38, 330, 30, 200)
-    body = mouth(swept(at, 196, 36.8, 12.6, (-0.5, 0, 0.5), TIN, 1.9, 0.1, (42, 14), (108, 180)), (94, 159), (30, 50), 9.4)
-    return [body, footed(at, 196, 39.8, 14.6, TIN, 6)]
+    at = bends(126, 38, 330, 30, 176)
+    body = mouth(swept(at, 176, 36.8, 12.6, (-0.5, 0, 0.5), TIN, 1.9, 0.1, (42, 14), (104, 160)), (94, 159), (30, 50), 9.4)
+    return [body, footed(at, 176, 39.8, 14.6, TIN, 6)]
 
 
 def barrett():
@@ -268,7 +282,8 @@ def barrett():
     box = slab('box', [(90, 34), (88, -196, 2), (172, -196, 2), (172, 34)], -13.6, 13.6, shell, 2.4, 3)
     cut(box, block('mouth', (94, 168), (-10, 10), (22, 50), DARK, 0))
     ribs = [slab('rib', [(x, top, 2.4), (x - 1, low, 2.4), (x + 5, low, 2.4), (x + 6, top, 2.4)], *sorted((way * 12.8, way * 15)), shell, 1, 2) for x in (102, 122, 142, 158) for top, low in ((-4, -84), (-108, -186)) for way in (-1, 1)]
-    cut(box, *[lathe('hole', [(way * 8, 2.4), (way * 20, 2.4)], DARK, z=z, axis='Y', at=117, sides=14) for z in (-20, -44, -68, -124, -148, -172) for way in (-1, 1)])
+    for way in (-1, 1):
+        cut(box, *[lathe('hole', [(way * 8, 2.4), (way * 20, 2.4)], DARK, z=z, axis='Y', at=117, sides=14) for z in (-22, -46, -70, -126, -150, -174)])
     band = slab('band', [(86.6, -90, 1), (173.6, -90, 1), (173.6, -102, 1), (86.6, -102, 1)], -15.6, 15.6, DARK, 1, 2)
     floor = slab('floor', [(85, -195, 1), (175, -195, 1), (177, -203, 2), (83, -203, 2)], -16, 16, shell, 1.4, 2)
     return [box, *ribs, band, floor, *own('follower')]
@@ -394,24 +409,23 @@ def looped(x, y, z, reach, paint, wide=17, half=11, down=False):
 
 def quick():
     alloy = steel('alloy', (0.36, 0.36, 0.355), bare=(0.6, 0.6, 0.59), rough=0.36, wear=0.7, warm=(0.3, 0.29, 0.27))
-    bronze = steel('bronze', (0.4, 0.23, 0.075), bare=(0.6, 0.4, 0.17), rough=0.28, wear=0.8, warm=(0.25, 0.14, 0.05))
     web = polymer('web', KHAKI, rough=0.85, grain=2.2, wear=0.5, dust=0.6)
     own = made['mag']
     if GUN == 'glock':
         paints.append(alloy)
         return [*own, padded((-80.6, -108), (-28, -119.6), 13.8, 12, alloy.material)], [flared((-51, 0, -104.6), (48, 0, -10), (0, 1, 0), 24.4, 13.6, alloy.material)]
     if GUN == 'luger':
-        paints.append(bronze)
-        return [*own, padded((-86, -106.4), (-44, -110.6), 11.4, 12, bronze.material)], [flared((-63.5, 0, -94.6), (45, 0, -8), (0, 1, 0), 23.6, 14.8, bronze.material)]
-    if GUN in ('m1911', 'beretta', 'eagle'):
-        a, b, wide, middle, lean, long, half = {'m1911': ((-66, -100), (-23, -107.8), 9.2, (-43.5, 0, -98.4), (43, 0, -8), 22.6, 14.4), 'beretta': ((-69.7, -127), (-25, -134.7), 11.7, (-45, 0, -103), (46, 0, -8), 24, 14.6), 'eagle': ((-68.8, -109), (-13, -117.7), 13.8, (-40, 0, -103), (52, 0, -8), 27.4, 16)}[GUN]
-        metal = bronze if GUN == 'm1911' else alloy
-        paints.append(metal)
-        return [*own, padded(a, b, wide, 12, metal.material)], [flared(middle, lean, (0, 1, 0), long, half, metal.material)]
+        blued = shop['FRAME']
+        return [*own, padded((-86, -106.4), (-44, -110.6), 11.4, 12, blued)], [flared((-63.5, 0, -94.6), (45, 0, -8), (0, 1, 0), 23.6, 14.8, blued)]
+    if GUN in ('m1911', 'p38', 'beretta', 'eagle'):
+        a, b, wide, middle, lean, long, half = {'p38': ((-43.6, -74), (-10, -74), 9.2, (-24, 0, -64.6), (1, 0, 0), 27.6, 15.4), 'm1911': ((-67, -104), (-24, -111.8), 9.2, (-43.5, 0, -98.4), (43, 0, -8), 22.6, 14.4), 'beretta': ((-69.7, -127), (-25, -134.7), 11.7, (-45, 0, -103), (46, 0, -8), 24, 14.6), 'eagle': ((-68.8, -109), (-13, -117.7), 13.8, (-40, 0, -103), (52, 0, -8), 27.4, 16)}[GUN]
+        metal = shop['SHELL']
+        return [*own, padded(a, b, wide, 12, metal)], [flared(middle, lean, (0, 1, 0), long, half, metal)]
     paints.extend([alloy, web])
     if GUN in ('ppsh', 'aa12', 'rpk', 'barrett'):
-        x, low, wide, (middle, long, half) = {'ppsh': (110, -122, 22, ((110, 0, -8), 30, 20.6)), 'aa12': (shop['DRUM'][0], shop['DRUM'][1] - 73, 26, ((118, 0, 2), 39, 21)), 'rpk': (133, -140, 22, ((123, 0, 4), 34, 16.4)), 'barrett': (130, -98, 24, ((131, 0, -6), 46, 18))}[GUN]
-        return [*own, looped(x, 0, low, 44, web.material, wide, 13, True)], [flared((middle[0], 0, middle[2]), (1, 0, 0), (0, 1, 0), long, half, alloy.material, 5)]
+        x, low, wide = {'ppsh': (110, -122, 22), 'aa12': (118, -127, 26), 'rpk': (133, -140, 22), 'barrett': (130, -98, 24)}[GUN]
+        middle, long, half = {'rpk': ((123, 0, 4), 34, 16.4), 'barrett': ((131, 0, -6), 46, 18)}.get(GUN, (None, 0, 0))
+        return [*own, looped(x, 0, low, 44, web.material, wide, 13, True)], [flared(middle, (1, 0, 0), (0, 1, 0), long, half, TIN, 5)] if middle else []
     if GUN == 'p90':
         tab = looped(0, 0, 0, 44, web.material, 26)
         tab.data.transform(Matrix.Translation(((shop['BACK'] + 1) * MM, 0, 78 * MM)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
@@ -421,6 +435,9 @@ def quick():
     return [*own, band, looped(well, 219, bore, 40, web.material)], [flared((well, 60, bore), (1, 0, 0), (0, 0, 1), 24.6, 17, alloy.material, 5)]
 
 
+if GUN == 'bar1918':
+    for item in made['rounds']:
+        item.data.transform(Matrix.Translation((115 * MM, 0, 0)) @ Matrix.Diagonal((0.66, 1, 1, 1)) @ Matrix.Translation((-118 * MM, 0, 0)))
 if KIND == 'taped':
     parts, marks = paired()
 elif KIND == 'quick':
