@@ -1,4 +1,4 @@
-import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
+import { Map as Atlas, Marker, NavigationControl, setWorkerUrl, type EaseToOptions, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl'
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
@@ -317,6 +317,17 @@ const draw = (spot: { lon: number; lat: number } | null) =>
 
 const settled = () => new Promise<void>((done) => (map.loaded() && !map.isMoving() ? done() : map.once('idle', () => done())))
 
+const arrive = (view: EaseToOptions) => new Promise<void>((done) => {
+  map.scrollZoom.disable()
+  map.easeTo(view)
+  const free = () => {
+    map.scrollZoom.enable()
+    done()
+  }
+  if (map.isMoving()) map.once('moveend', free)
+  else free()
+})
+
 function around(spot: { lon: number; lat: number }) {
   const edge = outline(spot.lon, spot.lat, REACH * 2).map((corner) => map.project(corner))
   return [edge[0], edge[2]] as [(typeof edge)[0], (typeof edge)[0]]
@@ -422,9 +433,11 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
   if (moved) waiting()
   draw(spot)
   handle.setLngLat([lon, lat]).addTo(map)
-  map.easeTo({ center: [lon, lat], zoom: map.getZoom() < SHARP ? CLOSE : map.getZoom(), duration: still ? 0 : moved ? 300 : 900 })
-  await settled()
-  if (mine !== turn) return
+  do {
+    await arrive({ center: [lon, lat], zoom: map.getZoom() < SHARP ? CLOSE : map.getZoom(), duration: still ? 0 : moved ? 300 : 900 })
+    await settled()
+    if (mine !== turn) return
+  } while (map.getZoom() < SHARP)
   const near = around(spot)
   const checks = {
     scanned: !map.queryRenderedFeatures(map.project([lon, lat]), { layers: ['unscanned'] }).length,
