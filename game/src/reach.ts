@@ -89,7 +89,7 @@ function clothed({ head, part }: Page, side: Side) {
       weights.set([(1 - share) * (1 - bend), share * (1 - bend), bend, 0], at * 4)
       if (i < rows - 1 && k < wide - 1) {
         const [a, b, c, d] = [at, at + wide, at + wide + 1, at + 1]
-        index.push(...(mirror > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
+        index.push(...(mirror > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]))
       }
     }
     first += rows * wide

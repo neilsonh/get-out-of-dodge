@@ -546,7 +546,9 @@ export class Person {
     const pair = (await wardrobe()).get('hands')
     if (!pair) return false
     try {
-      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, await leather().catch(() => supple(pair.material)))
+      const shape = this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry
+      if (!shape.hasAttribute('arm')) shape.setAttribute('arm', new THREE.BufferAttribute(new Float32Array(shape.getAttribute('position').count).fill(1), 1))
+      const hands = new THREE.SkinnedMesh(shape, await leather().catch(() => supple(pair.material)))
       hands.name = 'hands'
       hands.castShadow = hands.receiveShadow = true
       hands.frustumCulled = false
