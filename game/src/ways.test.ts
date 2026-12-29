@@ -53,7 +53,7 @@ test('cops only turn from the middle rounds on, towards the emptier way, and not
   assert.equal(choose([40, 60], [3, 0], 0, MIDDLE), 1)
   assert.equal(choose([40, 60], [0, 3], 0, MIDDLE), 0)
   assert.equal(choose([40, 60], [3, 0], 0.99, MIDDLE), 0)
-  assert.equal(choose([40, 230], [3, 0], 0, MIDDLE), 0)
+  assert.equal(choose([40, 280], [3, 0], 0, MIDDLE), 0)
 })
 
 const trooper = (x: number, z: number, plated = false): Trooper => ({ standing: true, post: null, plated, sees: false, order: null, position: { x, z } })
@@ -61,7 +61,7 @@ const settle = (tactics: Tactics, cops: Trooper[], barriers: Point[] = [], level
   for (let i = 0; i < 330; i++) tactics.update(1 / 60, level, [0, 18], [0, 18], cops, barriers)
 }
 
-test('after a mine goes off near a cop the shield leads and the others stay behind it', () => {
+test('after a mine goes off near a cop the cops there rush in, then the shield leads and the others stay behind it', () => {
   const tactics = new Tactics(alley(true))
   const [shield, near, back] = [trooper(0, -30, true), trooper(1, -20), trooper(0, -42)]
   const cops = [shield, near, back]
@@ -71,6 +71,8 @@ test('after a mine goes off near a cop the shield leads and the others stay behi
   assert.ok(tactics.due)
   for (let i = 0; i < 30; i++) tactics.update(1 / 60, MIDDLE, [0, 18], [0, 18], cops, [])
   assert.ok(shield.order!.lead)
+  assert.ok(!near.order!.hold)
+  for (let i = 0; i < 260; i++) tactics.update(1 / 60, MIDDLE, [0, 18], [0, 18], cops, [])
   assert.ok(near.order!.hold)
   assert.ok(!back.order!.hold)
   for (let i = 0; i < 600; i++) tactics.update(1 / 60, MIDDLE, [0, 18], [0, 18], cops, [])
@@ -108,4 +110,17 @@ test('a cop that gets nowhere on its route goes back to the usual one', () => {
   settle(tactics, cops, [[0, 8]])
   settle(tactics, cops, [[0, 8]])
   assert.equal(cops[0].order!.next(0, -30), null)
+})
+
+test('new cops can start on the quieter side of a held alley, and never do in the early rounds', () => {
+  const tactics = new Tactics(alley())
+  const cops = [trooper(0, -46), trooper(1, -47)]
+  for (let i = 0; i < 330; i++) tactics.update(1 / 60, MIDDLE - 0.01, [0, 0], [0, 0], cops, [])
+  const spots: { spot: Point }[] = [{ spot: [0, -50] }, { spot: [0, 50] }]
+  assert.equal(tactics.from(spots, cops, MIDDLE, 0).length, 2)
+  for (let i = 0; i < 330; i++) tactics.update(1 / 60, MIDDLE, [0, 0], [0, 0], cops, [])
+  const way = tactics.ways!.nearest(Math.PI)
+  for (const cop of cops) cop.order = { ...cop.order!, way }
+  assert.deepEqual(tactics.from(spots, cops, MIDDLE, 0), [{ spot: [0, 50] }])
+  assert.equal(tactics.from(spots, cops, MIDDLE - 1, 0).length, 2)
 })

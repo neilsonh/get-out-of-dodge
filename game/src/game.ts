@@ -1724,7 +1724,7 @@ export class Game {
     const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
     const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
     const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
-    const [sx, sz] = station[0] ?? (hidden.length ? hidden : shuffled).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
+    const [sx, sz] = station[0] ?? this.tactics.from(hidden.length ? hidden : shuffled, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
     const cop = this.enlist()
     if (!cop) return false
     cop.arrive(sx, ground.floor(sx, sz), sz)

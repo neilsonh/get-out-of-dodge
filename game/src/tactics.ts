@@ -6,10 +6,10 @@ export const MIDDLE = 5
 const [SETTLED, STRAYED] = [3, 7]
 const THINK = 0.25
 const [TURNS, MORE, MOST] = [0.35, 0.07, 0.75]
-const [FARTHER, ROUND] = [150, 90]
+const [FARTHER, ROUND] = [200, 90]
 const CLOSE = 9
 const BEHIND = 6
-const [TRAILING, PATIENCE] = [45, 8]
+const [TRAILING, PATIENCE, SURGE] = [24, 5, 4]
 const [STALE, AGAIN] = [6, 1.5]
 const WITNESS = 30
 const KNOWN = 12
@@ -34,12 +34,13 @@ export interface Trooper {
   position: { x: number; z: number }
 }
 
+export const lopsided = (few: number, many: number) => few * 2 < many
 export const turning = (level: number) => (level < MIDDLE ? 0 : Math.min(MOST, TURNS + (level - MIDDLE) * MORE))
 
 export function choose(costs: number[], taken: number[], luck: number, level: number) {
   const plain = costs.indexOf(Math.min(...costs))
   if (luck >= turning(level)) return plain
-  const other = costs.map((_, way) => way).filter((way) => way !== plain && costs[way] < costs[plain] + FARTHER && taken[way] <= taken[plain]).sort((a, b) => taken[a] - taken[b] || costs[a] - costs[b])[0]
+  const other = costs.map((_, way) => way).filter((way) => way !== plain && costs[way] < costs[plain] + FARTHER && lopsided(taken[way], taken[plain])).sort((a, b) => taken[a] - taken[b] || costs[a] - costs[b])[0]
   return other ?? plain
 }
 
@@ -49,6 +50,7 @@ export class Tactics {
   private spot: Point = [Infinity, Infinity]
   private since = 0
   private think = 0
+  private surge = 0
   private built = -1
   private barred: number[] = []
   private learned: Point[] = []
@@ -63,7 +65,21 @@ export class Tactics {
     if (level < MIDDLE || !cops.some(({ standing, post, position }) => standing && !post && Math.hypot(position.x - at[0], position.z - at[1]) < WITNESS)) return
     this.learned = [at, ...this.learned].slice(0, KNOWN)
     this.due = true
+    this.surge = SURGE
     for (const cop of cops) if (cop.plated) cop.order = null
+  }
+
+  from<Spot extends { spot: Point }>(spots: Spot[], cops: Trooper[], level: number, luck = Math.random()): Spot[] {
+    const { ways } = this
+    if (!ways || ways.entries.length < 2 || luck >= turning(level)) return spots
+    const taken = ways.entries.map((_, way) => cops.filter(({ standing, order }) => standing && order?.way === way).length)
+    const quiet = taken.indexOf(Math.min(...taken))
+    if (!lopsided(taken[quiet], Math.max(...taken))) return spots
+    const other = spots.filter(({ spot }) => {
+      const costs = ways.entries.map((_, way) => ways.distance(way, ...spot))
+      return costs[quiet] < Infinity && costs[quiet] === Math.min(...costs)
+    })
+    return other.length ? other : spots
   }
 
   private drop(cops: Trooper[]) {
@@ -125,7 +141,7 @@ export class Tactics {
       if (order.stale > STALE) order.turned = order.lead = false
       order.hold = false
       if (order.lead) continue
-      if (cop.sees || !wary.has(order.way) || order.held > PATIENCE || Math.hypot(cop.position.x - player[0], cop.position.z - player[1]) < CLOSE) continue
+      if (this.surge > 0 || cop.sees || !wary.has(order.way) || order.held > PATIENCE || Math.hypot(cop.position.x - player[0], cop.position.z - player[1]) < CLOSE) continue
       const ahead = leaders.filter((leader) => leader.order!.way === order.way).map(left).sort((a, b) => a - b)[0]
       const gap = ahead - way
       order.hold = gap > -BEHIND && gap < TRAILING && ahead > 2
@@ -138,6 +154,7 @@ export class Tactics {
     this.survey(delta, known, barriers, cops)
     if ((this.think -= delta) > 0 || !this.ways?.entries.length) return
     this.think = THINK
+    this.surge -= THINK
     const { ways } = this
     const wary = new Set([...this.barred, ...this.learned.map(([x, z]) => ways.toward(x, z))].filter((way) => way >= 0))
     const active = cops.filter((cop) => cop.standing && !cop.post)
