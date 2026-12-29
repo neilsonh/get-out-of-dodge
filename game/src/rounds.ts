@@ -16,8 +16,8 @@ export function wave(round: number) {
     health: Math.round(round < 10 ? 50 + round * 100 : 950 * 1.1 ** (round - 9)),
     runners: Math.min(0.75, Math.max(0, (round - 3) * 0.1)),
     walk: Math.min(4.8, 2.5 + (round - 1) * 0.18),
-    run: Math.min(6.2, 4.6 + (round - 1) * 0.16),
-    tight: Math.max(0.45, 1 - (round - 1) * 0.05),
+    run: Math.min(6.2, 4.6 + (round - 1) * 0.18),
+    tight: Math.max(0.45, 1 - Math.max(0, round - 4) * 0.07),
     shield: round < 5 ? 0 : Math.min(0.25, 0.1 + (round - 5) * 0.03),
     strike: {
       share: Math.min(1, 0.5 + (round - 1) * 0.1),

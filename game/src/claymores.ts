@@ -3,7 +3,7 @@ import { bring, casting } from './arsenal/forge'
 import type { Field } from './field'
 import { modelThrown } from './guns'
 import { eased } from './hold'
-import { down, during, lean, PLANT, reached, spotFor, tripped, type Mine } from './mines'
+import { down, during, lean, patient, PLANT, reached, spotFor, tripped, type Mine } from './mines'
 import type { Person } from './person'
 import type { Player, Walls } from './player'
 import { send } from './ship'
@@ -216,9 +216,10 @@ export class Claymores {
     this.held.quaternion.copy(turn)
   }
 
-  sprung(cops: { standing: boolean; position: THREE.Vector3 }[]) {
+  sprung(cops: { standing: boolean; tail?: object | null; position: THREE.Vector3 }[]) {
     const { field } = this
-    const gone = this.all.filter((mine) => mine.age > LIVE && cops.some((cop) => cop.standing && tripped(mine, cop.position, ([ax, az], [bx, bz]) => field.clear(ax, az, bx, bz))))
+    const train = cops.filter((cop) => cop.standing && cop.tail).map(({ position }) => position)
+    const gone = this.all.filter((mine) => mine.age > LIVE && cops.some((cop) => cop.standing && tripped(mine, cop.position, ([ax, az], [bx, bz]) => field.clear(ax, az, bx, bz)) && !(cop.tail && patient(mine, train))))
     for (const mine of gone) {
       this.scene.remove(mine.body)
       this.all.splice(this.all.indexOf(mine), 1)
