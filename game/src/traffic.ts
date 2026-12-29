@@ -3,8 +3,19 @@ import { goalNear, remaining, type Goal } from './pursuit.ts'
 import { along, crossing, shade, type Network, type Way } from './routes.ts'
 
 export const MOST = 22
-const [NEAR, FAR, GONE] = [55, 165, 200]
-const [SPARSE, APART] = [12, 16]
+export interface Reach {
+  near: number
+  far: number
+  gone: number
+  sparse: number
+  apart: number
+  share: number
+  seen: number
+  first: number
+  rolling: number
+}
+const TOWN: Reach = { near: 55, far: 165, gone: 200, sparse: 12, apart: 16, share: 1 / 6, seen: Infinity, first: 14, rolling: 0.7 }
+export const ROAD: Reach = { near: 110, far: 470, gone: 520, sparse: 30, apart: 34, share: 1 / 3, seen: 330, first: 40, rolling: 0.95 }
 const [SPEEDING, EASY, HARD] = [2.8, 3.6, 8]
 const GAP = 2.4
 const WAIT = 3.4
@@ -85,46 +96,48 @@ export class Traffic {
   private designs: { long: number; half: number }[]
   private paints: string[]
   private chance: () => number
+  private reach: Reach
   private spots: { way: number; along: number; x: number; z: number; rank: number }[] = []
   private near: { way: number; along: number; x: number; z: number; rank: number }[] = []
   private count = 0
   private wait = 0
   private crossed = new Map<string, boolean>()
 
-  constructor(net: Network, designs: { long: number; half: number }[], paints: string[], chance: () => number = Math.random) {
+  constructor(net: Network, designs: { long: number; half: number }[], paints: string[], chance: () => number = Math.random, reach: Reach = TOWN) {
     this.net = net
+    this.reach = reach
     this.designs = designs
     this.paints = paints
     this.chance = chance
     net.ways.forEach((way, i) => {
       if (way.turn || (!way.next.length && !way.exit)) return
-      for (let far = 4; far < way.long - 6; far += SPARSE) this.spots.push({ way: i, along: far, ...along(way, far), rank: way.rank })
+      for (let far = 4; far < way.long - 6; far += reach.sparse) this.spots.push({ way: i, along: far, ...along(way, far), rank: way.rank })
     })
   }
 
   private look(x: number, z: number) {
-    this.near = this.spots.filter((spot) => Math.hypot(spot.x - x, spot.z - z) < FAR)
+    this.near = this.spots.filter((spot) => Math.hypot(spot.x - x, spot.z - z) < this.reach.far)
   }
 
   get wanted() {
-    return this.calm ? Math.min(MOST, Math.round(this.near.length / 6)) : 0
+    return this.calm ? Math.min(MOST, Math.round(this.near.length * this.reach.share)) : 0
   }
 
   fill(scene: Scene) {
     this.look(scene.x, scene.z)
-    for (let i = 0; i < 400 && this.movers.length < this.wanted; i++) this.add(scene, 14, () => true)
+    for (let i = 0; i < 400 && this.movers.length < this.wanted; i++) this.add(scene, this.reach.first, () => true)
   }
 
   private add(scene: Scene, least: number, fits: (x: number, z: number) => boolean) {
     const spot = this.near[Math.floor(this.chance() * this.near.length)]
     if (!spot || this.chance() > 0.25 + spot.rank * 0.25) return
     const away = Math.hypot(spot.x - scene.x, spot.z - scene.z)
-    if (away < least || !fits(spot.x, spot.z) || scene.blocked(spot.x, spot.z)) return
-    if (this.movers.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < APART)) return
+    if (away < least || (away < this.reach.seen && !fits(spot.x, spot.z)) || scene.blocked(spot.x, spot.z)) return
+    if (this.movers.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < this.reach.apart)) return
     const design = this.pick(this.designs)
     const way = this.net.ways[spot.way]
     const { x, z, angle } = along(way, spot.along)
-    this.movers.push({ id: this.count++, design, color: this.paints[this.pick(this.paints)], x, z, angle, ...this.designs[design], speed: way.pace * 0.7, braking: false, route: [spot.way], along: spot.along, hurry: 0.85 + this.chance() * 0.25, still: 0, honked: 0, bold: 0, far: 0 })
+    this.movers.push({ id: this.count++, design, color: this.paints[this.pick(this.paints)], x, z, angle, ...this.designs[design], speed: way.pace * this.reach.rolling, braking: false, route: [spot.way], along: spot.along, hurry: 0.85 + this.chance() * 0.25, still: 0, honked: 0, bold: 0, far: 0 })
   }
 
   private target({ x, z, driven }: Scene): [number, number] {
@@ -143,7 +156,7 @@ export class Traffic {
     const fair = (least: number) => this.spots.filter((spot) => {
       const away = Math.hypot(spot.x - scene.x, spot.z - scene.z)
       const left = remaining(ways, goal, spot.way, spot.along)
-      return away > least && left > FROM && left < UPTO && scene.hidden(spot.x, spot.z) && !scene.blocked(spot.x, spot.z) && this.movers.every(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) > APART)
+      return away > least && left > FROM && left < UPTO && scene.hidden(spot.x, spot.z) && !scene.blocked(spot.x, spot.z) && this.movers.every(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) > this.reach.apart)
     })
     const spot = this.any(fair(FROM)) ?? this.any(fair(CLOSE * 3))
     if (!spot) return toward && this.dispatch(design, color, size, crew, scene)
@@ -314,11 +327,11 @@ export class Traffic {
     if (this.wait <= 0) {
       this.wait = 0.5
       this.look(scene.x, scene.z)
-      for (let i = 0; i < 12 && this.movers.length < this.wanted; i++) this.add(scene, NEAR, scene.hidden)
+      for (let i = 0; i < 12 && this.movers.length < this.wanted; i++) this.add(scene, this.reach.near, scene.hidden)
       this.movers = this.movers.filter((mover) => {
         if (mover.chase) return true
         const away = Math.hypot(mover.x - scene.x, mover.z - scene.z)
-        return away < GONE && !((away > FAR - 20 || mover.still > STUCK || (!this.calm && away > 35)) && scene.hidden(mover.x, mover.z))
+        return away < this.reach.gone && !((away > this.reach.far - 20 || mover.still > STUCK || (!this.calm && away > 35)) && scene.hidden(mover.x, mover.z))
       })
     }
     for (const mover of this.movers) this.move(mover, delta, scene)

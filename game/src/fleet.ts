@@ -60,6 +60,7 @@ export class Fleet {
   private roll = 0
   private trail = new Trail()
   slip = 0
+  met: (x: number, z: number) => number = () => 0
   private bound = 0
   private lift = 0
   private far = 0
@@ -339,7 +340,7 @@ export class Fleet {
     const reach = car.long / 2 - car.half
     const wide = car.half + 0.04
     const steps = Math.max(1, Math.ceil((Math.abs(this.speed) * delta) / 0.2))
-    let struck = 0
+    let [struck, carried] = [0, 0]
     for (let i = 0; i < steps; i++) {
       const [fx, fz] = [Math.sin(this.turn), Math.cos(this.turn)]
       this.at.x += (fx * this.speed * delta) / steps
@@ -355,12 +356,14 @@ export class Fleet {
         this.at.z += pz
         this.turn += ((px * fz - pz * fx) * Math.sign(along) * 0.35) / reach
         struck = Math.max(struck, Math.max(0, (-(px * fx + pz * fz) * Math.sign(this.speed)) / shove))
+        carried = this.met(x + fx * Math.sign(along) * (car.half + 0.6), z + fz * Math.sign(along) * (car.half + 0.6))
       }
     }
-    const crash = struck > 0.35 ? Math.abs(this.speed) * struck : 0
+    const closing = Math.sign(this.speed) * Math.max(0, (this.speed - carried) * Math.sign(this.speed))
+    const crash = struck > 0.35 ? Math.abs(closing) * struck : 0
     this.wait -= delta
     if (crash > CRASH && this.wait <= 0) this.ram(car, crash)
-    if (struck > 0) this.speed *= Math.max(0, 1 - struck * Math.min(1, delta * 22))
+    if (struck > 0) this.speed -= closing * Math.min(1, struck * Math.min(1, delta * 22))
     this.border(car)
     this.bound -= 15 * delta
     this.lift = Math.max(0, this.lift + this.bound * delta)

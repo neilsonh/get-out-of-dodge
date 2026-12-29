@@ -479,8 +479,13 @@ export class Game {
         return Array.from({ length: count }, (_, k): Point => [a[0] + ((b[0] - a[0]) * k) / count, a[1] + ((b[1] - a[1]) * k) / count])
       }),
     )
-    if (world.tour) this.box.body.visible = false
-    else this.supply()
+    if (world.tour) {
+      this.box.body.visible = false
+      this.fleet.met = (x, z) => {
+        const mover = world.bustle.traffic.nearest(x, z, 0.8)
+        return mover ? mover.speed * Math.cos(mover.angle - this.fleet.turn) : 0
+      }
+    } else this.supply()
   }
 
   get touring() {
@@ -959,7 +964,9 @@ export class Game {
     const crash = fleet.drive(delta, this.filling || this.leaving ? HALT : this.pedals.read(player.keys), this.pedal)
     if (!dry && fleet.driving!.gas <= 0) sounds.crank()
     if (crash > 3) {
-      this.world.bustle.bump(fleet.at.x + Math.sin(fleet.turn) * 2.6 * Math.sign(fleet.speed), fleet.at.z + Math.cos(fleet.turn) * 2.6 * Math.sign(fleet.speed))
+      const nose: Point = [fleet.at.x + Math.sin(fleet.turn) * 2.6 * Math.sign(fleet.speed), fleet.at.z + Math.cos(fleet.turn) * 2.6 * Math.sign(fleet.speed)]
+      if (this.touring) this.world.bustle.nudge(...nose, fleet.turn, crash)
+      else this.world.bustle.bump(...nose)
       sounds.smash(Math.min(1, crash / 16))
       player.shake = 1
     }

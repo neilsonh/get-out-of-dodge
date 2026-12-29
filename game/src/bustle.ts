@@ -10,7 +10,7 @@ import type { Walls } from './player'
 import type { Network } from './routes'
 import type { Stop } from './strolls'
 import type { Ground, Point } from './town'
-import { apart, battered, Traffic, type Bystander, type Mover } from './traffic'
+import { apart, battered, ROAD, Traffic, type Bystander, type Mover } from './traffic'
 
 const [BODY, HIT] = [0.45, 3.5]
 const SOLID = 60
@@ -20,6 +20,7 @@ const [WIDE, DEEP, THROWN] = [4, 8, 13]
 const [BAIL, TOWED] = [1.6, 45]
 const RETIRED = 12
 const AGAIN = 0.7
+const SHUNT = 0.5
 const [RIDERS, PARTNERS, TALL] = [6, 2, 0.5]
 const CIVIL = DESIGNED.map((size, design) => ({ ...size, design })).filter(({ design }) => design !== POLICE)
 const [BLINK, BRIGHT] = [5.5, 150]
@@ -119,8 +120,8 @@ export class Bustle {
   onBail: (mover: Mover) => Car | null = () => null
   onTow: (car: Car) => void = () => undefined
 
-  constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], officers: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls) {
-    this.traffic = new Traffic(net, CIVIL, PAINTS)
+  constructor(private scene: THREE.Scene, net: Network, stops: Stop[], people: Person[], officers: Person[], shops: { door: Point }[], private ground: Ground, private field: Field, private walls: Walls, highway = false) {
+    this.traffic = highway ? new Traffic(net, CIVIL, PAINTS, Math.random, ROAD) : new Traffic(net, CIVIL, PAINTS)
     this.locals = new Locals(people, stops, shops, ground, field, walls)
     for (const { body } of people) scene.add(body)
     this.convoy = addConvoy(this.scene, { civil: people.slice(0, RIDERS).map((person) => riding(person)), police: officers.slice(0, PARTNERS).map((person) => riding(person, TALL)) })
@@ -294,6 +295,15 @@ export class Bustle {
       if (struck) mover.speed *= 0.3
     }
     return struck
+  }
+
+  nudge(x: number, z: number, angle: number, hard: number) {
+    const mover = this.traffic.nearest(x, z, 1.5)
+    if (!mover) return
+    mover.speed = Math.max(0, mover.speed + hard * SHUNT * Math.cos(mover.angle - angle))
+    if (mover.chase || this.clock < this.hit) return
+    this.hit = this.clock + AGAIN
+    mover.harm = (mover.harm ?? 0) + rammed(hard)
   }
 
   bump(x: number, z: number) {

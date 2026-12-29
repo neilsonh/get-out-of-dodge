@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { overlaps } from './crowd.ts'
 import { CYCLE, laneCenters, network, shade } from './routes.ts'
-import { Traffic, type Scene } from './traffic.ts'
+import { ROAD, Traffic, type Scene } from './traffic.ts'
 import type { Point, Road } from './town.ts'
 
 const street = (points: Point[], kind = 'residential', width = 9, oneway = false): Road => ({ points, name: 'Main', kind, width, oneway })
@@ -127,4 +127,29 @@ test('a car that has just driven off the map no longer holds up a junction', () 
   gone.route = []
   traffic.movers = [mover, gone]
   assert.doesNotThrow(() => traffic['may'](mover, ways[from], ways[from].next[0]))
+})
+
+test('highway cars are seen far off, keep up their speed and never pop up close by', () => {
+  const highway = { pace: 31, shoulders: [1.2, 2.8] as [number, number] }
+  const line = (x: number, up: boolean): Road => ({ points: Array.from({ length: 31 }, (_, i): Point => [x, (i * 100 - 1500) * (up ? 1 : -1)]), name: 'I 1', kind: 'trunk', width: 11.4, oneway: true, highway })
+  const traffic = new Traffic(network([line(0, true), line(-30, false)], null, 3200), DESIGNS, ['#fff'], steady(), ROAD)
+  let z = -1000
+  const view = () => scene({ x: 0, z, hidden: (_, pz) => pz < z, driven: { x: 0, z, angle: 0, long: 4.7, half: 0.92, speed: 36 } })
+  traffic.fill(view())
+  assert.ok(traffic.movers.length >= 12)
+  assert.ok(traffic.movers.every((mover) => Math.hypot(mover.x, mover.z - z) >= 40))
+  const known = new Set(traffic.movers.map(({ id }) => id))
+  let [slow, all] = [0, 0]
+  for (let i = 0; i < 1500; i++) {
+    z += 36 / 30
+    traffic.update(1 / 30, view())
+    for (const mover of traffic.movers) {
+      if (!known.has(mover.id)) assert.ok(mover.z < z || Math.hypot(mover.x, mover.z - z) > 320)
+      known.add(mover.id)
+      all++
+      slow += Number(mover.speed < 15)
+    }
+  }
+  assert.ok(known.size > 30)
+  assert.ok(slow / all < 0.05)
 })
