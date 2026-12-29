@@ -29,7 +29,7 @@ POINTED = CLOSED[:3] + [[0.1, 0, 0], [0, 0, 0], [0, 0, 0]] + CLOSED[6:]
 
 
 def under(z, middle=38, thumb=(18, 60), far=(-26, 40), **more):
-    return {'kind': 'under', 'palm': [26, middle - 28, z], 'along': [-0.72, -0.28, 0.63], 'across': [0.5, 0.4, 0.77], 'arm': [-0.5, 0.24, 0.83],
+    return {'kind': 'under', 'palm': [26, middle - 28, z], 'along': [-0.72, -0.28, 0.63], 'across': [0.5, 0.4, 0.77], 'arm': [-0.3, 0.67, 0.68],
             'goals': [(0, [*thumb, z + 30], 30), (1, [*far, z + 40], 20)], 'firm': 3, 'loose': 0.7, **more}
 
 
