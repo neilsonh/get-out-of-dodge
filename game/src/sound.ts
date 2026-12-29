@@ -203,6 +203,7 @@ const VOICE: Record<Voice, { crack: number; body: number; tone: number; deep: nu
   sharp: { crack: 0.85, body: 0.6, tone: 2700, deep: 0.5, long: 0.12, echo: 0.45, low: 185 },
   cannon: { crack: 1.2, body: 1.4, tone: 1300, deep: 1.4, long: 0.55, echo: 2, low: 110 },
   thump: { crack: 0.1, body: 0.7, tone: 620, deep: 1.2, long: 0.2, echo: 0.5, low: 170 },
+  heat: { crack: 0.6, body: 0.8, tone: 1400, deep: 0.8, long: 0.3, echo: 0.8, low: 150 },
   rocket: { crack: 0.7, body: 1.2, tone: 1500, deep: 1, long: 0.7, echo: 1.6, low: 120 },
 }
 const RECORDED: Partial<Record<Gun, [clip: string, rate: number]>> = {
@@ -218,6 +219,16 @@ const PITCH = new Map<Gun, number>([['stg44', 1.2], ['ak47', 0.98], ['bar1918', 
 const TWANG: Partial<Record<Gun, () => void>> = {
   bow: () => (note(150 * vary(0.05), 88, 0.16, 0.5, 'triangle'), burst(0.35, 0.05, 1900, { type: 'bandpass', sweep: 700 }), burst(0.16, 0.26, 2600, { type: 'bandpass', sweep: 900, after: 0.02 })),
   crossbow: () => (click(0, 820, 0.9), note(128 * vary(0.05), 58, 0.2, 1, 'triangle'), note(330 * vary(0.05), 240, 0.16, 0.22, 'triangle', 0.012), burst(0.8, 0.05, 900, { sweep: 220 }), burst(0.18, 0.05, 420, { type: 'bandpass', after: 0.05 }), burst(0.14, 0.24, 2600, { type: 'bandpass', sweep: 1000, after: 0.02 })),
+  heater: () => {
+    const pitch = vary(0.05)
+    click(0, 1900 * pitch, 0.8)
+    note(92 * pitch, 47, 0.26, 1.5, 'sine')
+    note(1240 * pitch, 170, 0.24, 0.3, 'sawtooth', 0.006)
+    note(1870 * pitch, 240, 0.17, 0.2, 'triangle', 0.006)
+    burst(1.1, 0.2, 3400 * pitch, { type: 'bandpass', sweep: 420, echo: 0.9 })
+    burst(0.22, 0.5, 6200, { type: 'highpass', after: 0.06, echo: 0.3 })
+    for (const after of [0.16, 0.25, 0.37]) click(after, 3100 * vary(0.12), 0.12)
+  },
   nailgun: () => (burst(1.3, 0.045, 2600 * vary(0.08), { sweep: 500, echo: 0.2 }), note(170 * vary(0.06), 60, 0.05, 0.9), click(0.012, 2300, 0.7), burst(0.28, 0.06, 5200, { type: 'highpass', after: 0.03 })),
 }
 
@@ -435,6 +446,7 @@ export const sounds = {
   move: () => click(0, 2900, 0.09),
   over: () => [196, 165, 131, 98].forEach((tone, i) => note(tone, tone * 0.97, 0.9, 0.24, 'triangle', i * 0.32)),
   blast: () => (burst(3.4, 1.3, 1800, { sweep: 90, echo: 2.4 }), note(95, 24, 1.1, 3.2), burst(0.5, 0.05, 4000, { type: 'highpass' })),
+  scald: () => (burst(1.9, 0.5, 2300, { sweep: 130, echo: 1.3 }), note(130, 34, 0.45, 1.9), burst(0.5, 0.9, 5200, { type: 'highpass', after: 0.05 }), note(620, 90, 0.3, 0.24, 'sawtooth')),
   jet: () => (burst(0.5, 1.1, 300, { type: 'bandpass', sweep: 1500 }), burst(2.2, 2.6, 1600, { sweep: 160, after: 0.9, echo: 1.4 })),
   nuke: () => (burst(4, 5, 900, { sweep: 50, echo: 3 }), note(60, 20, 4.5, 3.6), burst(1.6, 3.5, 300, { sweep: 60, after: 1.4 })),
   flash: () => (burst(1.3, 0.12, 6000, { echo: 1.6 }), note(3100, 3000, 1.6, 0.05)),

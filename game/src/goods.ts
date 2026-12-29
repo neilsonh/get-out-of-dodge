@@ -4,6 +4,7 @@ import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import { serving } from './pantry.ts'
+import { isRare, rarity } from './rare.ts'
 import type { Feed } from './reload'
 import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK, STORE_TOP } from './run.ts'
 
@@ -14,7 +15,7 @@ export const GUNS = [
   'kar98', 'winchester', 'garand', 'fal', 'stg44', 'ak47', 'm4', 'm16', 'famas', 'aug',
   'remington', 'dragunov', 'barrett',
   'bar1918', 'rpk', 'mg42', 'm60',
-  'm79', 'bazooka', 'rpg7',
+  'm79', 'bazooka', 'rpg7', 'heater',
   ...ODD,
 ] as const
 export type Gun = (typeof GUNS)[number]
@@ -23,7 +24,7 @@ export type Weapon = Gun | Melee
 export type Perk = 'tough' | 'quick' | 'rapid' | 'wind' | 'numb' | 'plain'
 export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'surplus' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand' | 'music'
 
-export type Voice = 'pistol' | 'heavy' | 'magnum' | 'shotgun' | 'rifle' | 'sharp' | 'cannon' | 'thump' | 'rocket'
+export type Voice = 'pistol' | 'heavy' | 'magnum' | 'shotgun' | 'rifle' | 'sharp' | 'cannon' | 'thump' | 'rocket' | 'heat'
 
 export interface Shot {
   label: string
@@ -93,6 +94,7 @@ export const SHOTS: Record<Gun, Shot> = {
   m79: { label: 'M79 Thumper', price: 6500, rack: 'Launchers', voice: 'thump', damage: 900, reach: 0, wait: 0.3, pellets: 1, spread: 0.012, clip: 1, spare: 18, reload: 2.0, feed: 'break', racks: null, auto: false, kick: 0.06, launch: { speed: 46, drop: 9.8, reach: 6.5 } },
   bazooka: { label: 'M1A1 Bazooka', price: 8600, rack: 'Launchers', voice: 'rocket', damage: 1700, reach: 0, wait: 0.5, pellets: 1, spread: 0.012, clip: 1, spare: 8, reload: 3.3, feed: 'rear', racks: null, auto: false, kick: 0.05, launch: { speed: 62, drop: 3, reach: 9 } },
   rpg7: { label: 'RPG-7', price: 9800, rack: 'Launchers', voice: 'rocket', damage: 2200, reach: 0, wait: 0.5, pellets: 1, spread: 0.012, clip: 1, spare: 8, reload: 3.1, feed: 'front', racks: null, auto: false, kick: 0.055, launch: { speed: 80, drop: 1.6, reach: 10 } },
+  heater: { label: 'Space Heater', price: 3000, rack: 'Launchers', voice: 'heat', damage: 1600, reach: 0, wait: 0.36, pellets: 1, spread: 0.008, clip: 20, spare: 40, reload: 3.4, feed: 'mag', racks: null, auto: false, kick: 0.034, launch: { speed: 74, drop: 0, reach: 5 } },
   ...ODD_SHOTS,
 }
 
@@ -113,7 +115,7 @@ export const PUNCHED: Record<Gun, string> = {
   kar98: 'Karma', winchester: 'High Noon', garand: 'Grand Garand', fal: 'Pride and Fal', stg44: 'Thunderstorm', ak47: 'Red Dawn', m4: 'Independence', m16: 'Third Time Lucky', famas: 'Hall of Famas', aug: 'Dog Days',
   remington: 'Long Goodbye', dragunov: 'Puff', barrett: 'Next County',
   bar1918: 'Last Call', rpk: 'Drum Solo', mg42: 'Buzz Kill', m60: 'Hog Wild',
-  m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day',
+  m79: 'Big Thump', bazooka: 'Brass Section', rpg7: 'Moving Day', heater: 'Global Warming',
   ...ODD_NAMES,
 }
 export const DISGUISE = 10
@@ -154,7 +156,7 @@ const power = ({ damage, pellets, burst, launch, pierce, auto, scope }: Shot) =>
   pierce ? `through ${pierce} cops` : '',
 ].filter(Boolean).join(', ')
 
-export const RACK: Good[] = GUNS.map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].unit ? `${SHOTS[gun].spare} ${SHOTS[gun].unit}` : `${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`}`, gun }))
+export const RACK: Good[] = GUNS.filter((gun) => !isRare(gun)).map((gun) => ({ label: SHOTS[gun].label, price: SHOTS[gun].price, detail: `${power(SHOTS[gun])}, ${SHOTS[gun].unit ? `${SHOTS[gun].spare} ${SHOTS[gun].unit}` : `${SHOTS[gun].clip} round${SHOTS[gun].clip > 1 ? 's' : ''}`}`, gun }))
 const FRAG: Good = { label: 'Grenade', price: 250, detail: 'Blast, 7 m', thrown: 'frag' }
 const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s', thrown: 'flash' }
 const CLAYMORE: Good = { label: 'Claymore', price: 600, detail: 'Blast, 8 m ahead', thrown: 'claymore' }
@@ -832,12 +834,13 @@ export class Pockets {
 
   clip(gun: Gun) {
     const { clip, feed } = SHOTS[gun]
+    if (isRare(gun)) return clip
     return held(gun, this.parts[gun] ?? [], clip, this.tuned.has(gun) && feed === 'mag')
   }
 
   full(gun: Gun) {
     const clip = this.clip(gun)
-    return this.tuned.has(gun) ? Math.ceil((SHOTS[gun].spare * 1.5) / clip) * clip : SHOTS[gun].spare
+    return this.tuned.has(gun) && !isRare(gun) ? Math.ceil((SHOTS[gun].spare * 1.5) / clip) * clip : SHOTS[gun].spare
   }
 
   force(gun: Gun) {
@@ -869,7 +872,8 @@ export class Pockets {
   }
 
   take(gun: Gun) {
-    if (!this.guns.includes(gun)) {
+    const owned = this.guns.includes(gun)
+    if (!owned) {
       if (this.guns.length < 2) this.guns.push(gun)
       else {
         const old = this.held ?? this.guns[0]
@@ -879,7 +883,7 @@ export class Pockets {
       }
     }
     this.held = gun
-    this.fill(gun)
+    if (!owned || !isRare(gun)) this.fill(gun)
   }
 
   private fill(gun: Gun) {
@@ -963,7 +967,7 @@ export class Pockets {
   }
 
   refill() {
-    for (const gun of this.guns) this.spare[gun] = this.full(gun)
+    for (const gun of this.guns) if (!isRare(gun)) this.spare[gun] = this.full(gun)
   }
 
   private starved({ heal, stops }: Good) {
@@ -1001,7 +1005,7 @@ export class Pockets {
     if (good.thrown) this.thrown[good.thrown]++
     if (good.tune && this.held) {
       this.tuned.add(this.held)
-      this.fill(this.held)
+      if (!isRare(this.held)) this.fill(this.held)
     }
     if (good.melee) this.melee = good.melee
     if (good.perk) this.perks.add(good.perk)
@@ -1017,8 +1021,10 @@ export class Pockets {
   }
 
   prize(luck: number): Gun {
-    const fresh = GUNS.filter((gun) => !this.guns.includes(gun))
-    let left = luck * fresh.reduce((sum, gun) => sum + odds(gun), 0)
+    const { rare, rest } = rarity(luck, (name) => this.guns.includes(name))
+    if (rare) return rare
+    const fresh = GUNS.filter((gun) => !isRare(gun) && !this.guns.includes(gun))
+    let left = rest * fresh.reduce((sum, gun) => sum + odds(gun), 0)
     return fresh.find((gun) => (left -= odds(gun)) < 0) ?? 'thompson'
   }
 

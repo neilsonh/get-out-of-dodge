@@ -219,6 +219,7 @@ export const FAMILIES = {
   luger: manner({ swap: 'pistol', none: 'slid', seats: [0.66, 0.6], falls: [0, -0.86, -0.51], toss: [0.05, -0.9, -0.1], shape: { tip: 1.15, roll: 0.6, yaw: 0.5 }, after: { tip: -1.5, yaw: 0.5, roll: 0.7 } }),
   beretta: manner({ swap: 'pistol', none: 'thumbed', seats: [0.65, 0.58], falls: [0, -0.95, -0.31], toss: [0.05, -0.9, 0], spots: thumbing(34, 30, 24), shape: { pace: 0.94, roll: -0.9, yaw: 0.7 }, after: {} }),
   eagle: manner({ swap: 'pistol', some: 'tapped', none: 'slid', seats: [0.62, 0.5], falls: [0, -0.96, -0.27], toss: [0.03, -1, 0], shape: { lift: 1.3, tip: 1.3, push: 1.5 }, after: { push: 1.2, tip: 1.5 } }),
+  heater: manner({ swap: 'heel', none: 'slid', seats: [0.7, 0.62], falls: [0, -1, 0], toss: [0.5, -0.2, 0.3], rises: true, shape: { pace: 0.95, tip: 1.2, lift: 1.3, roll: 1.2 }, after: { tip: 1.2 } }),
   sten: manner({ swap: 'aside', none: 'near', seats: [0.76, 0.6], toss: [1, 0.3, 0.1], spots: { pulled: { at: [250, -30, 118], along: [-0.25, 0.12, 0.96], across: [0.96, 0, 0.25] } } }),
   mac10: manner({ swap: 'heel', some: 'tapped', none: 'knob', seats: [0.64, 0.54], toss: [0.6, -0.2, 0.3], rises: true, shape: { pace: 1.06, tip: 1.1, lift: 1.2, roll: 1.3 }, after: {} }),
   mp40: manner({ swap: 'hauled', none: 'drawn', seats: [0.74, 0.58], toss: [0.6, 0.1, 0.4], rises: true }),

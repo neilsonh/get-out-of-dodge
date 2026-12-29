@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { FITTINGS, PARTS, PIECES, SLOT, type Part } from './fittings.ts'
+import { isRare } from './rare.ts'
 import { ARMED, GUNS, Pockets, shelve, SHOTS, stock, type Good, type Gun, type Trade } from './goods.ts'
 import { counter, PART, QUIET, LOUD, fit, kindOf, sane, slots, stats, takes } from './parts.ts'
 
@@ -26,7 +27,7 @@ test('a gun only takes parts that suit it', () => {
   assert.deepEqual(takes('m4'), ['scope', 'suppressor', 'extended', 'taped'])
   assert.deepEqual(takes('aug'), ['suppressor', 'extended', 'taped'])
   for (const gun of ['python', 'colt', 'garand', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.ok(takes(gun).includes('quick') && !takes(gun).includes('extended'), gun)
-  for (const gun of GUNS) assert.ok(takes(gun).includes('quick') || takes(gun).includes('taped'), gun)
+  for (const gun of GUNS.filter((gun) => !isRare(gun))) assert.ok(takes(gun).includes('quick') || takes(gun).includes('taped'), gun)
   for (const gun of GUNS) if (SHOTS[gun].scope) assert.ok(!takes(gun).includes('scope'), gun)
 })
 

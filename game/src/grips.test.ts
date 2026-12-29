@@ -12,10 +12,10 @@ import { SHOTS } from './goods.ts'
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
 const PINCHED = ['Finger0', 'Finger1']
-const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'nailgun mag': PINCHED, 'bow R': ['Finger1', 'Finger2', 'Finger3'], 'chainsaw pull': ['Hand', 'Finger1', 'Finger2', 'Finger3', 'Finger4'], 'aa12 quick': PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'nailgun mag': PINCHED, 'heater mag': PINCHED, 'bow R': ['Finger1', 'Finger2', 'Finger3'], 'chainsaw pull': ['Hand', 'Finger1', 'Finger2', 'Finger3', 'Finger4'], 'aa12 quick': PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
 const NEAR = 0.0015
 const CLOSE = 0.0035
-const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle', 'colt', 'python'])
+const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle', 'colt', 'python', 'heater'])
 const REACH = 0.02
 
 function triangles(file: string, left: string[] = [], only?: string) {

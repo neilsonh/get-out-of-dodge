@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
 import { arm, ARMED, BOX, CAN, GUNS, HEAVY, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
+import { RARE } from './rare.ts'
 import { isOdd } from './oddments.ts'
 import { STORE_TOP } from './run.ts'
 
-const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
+const RACKED = RACK.map(({ gun }) => gun!)
+const LADDER = [...RACK].sort((a, b) => a.price - b.price).map(({ label }) => label)
 
 const town = (...trades: Trade[]) => {
   const shops = trades.map((trade, i) => ({ trade, door: [i * 10, 0] as [number, number], goods: [] as Good[] }))
@@ -181,6 +183,34 @@ test('army guns are a long shot from the mystery box', () => {
   assert.ok(heavy > 20 && heavy < 80)
 })
 
+test('the space heater comes only from the mystery box, about three spins in a hundred', () => {
+  const drawn = (pockets: () => Pockets) => Array.from({ length: 1000 }, (_, i) => pockets().prize(i / 1000)).filter((gun) => gun === 'heater').length
+  assert.equal(drawn(() => new Pockets()), RARE.heater * 1000)
+  const owner = new Pockets()
+  owner.take('heater')
+  assert.equal(drawn(() => owner), 0)
+  assert.ok(!RACKED.includes('heater'))
+  for (const trade of EVERY) for (const luck of LUCK) assert.ok(!arm(trade, () => luck).some(({ gun }) => gun === 'heater'), trade)
+  assert.ok(!stock([...RACK], ['heater']).some(({ gun }) => gun === 'heater'))
+  owner.tuned.add('heater')
+  assert.ok(owner.worth('heater') < 5000)
+  owner.tuned.clear()
+  assert.ok(owner.worth('heater') < BOX)
+})
+
+test('nothing refills the space heater', () => {
+  const pockets = new Pockets()
+  pockets.money = 1e6
+  pockets.take('heater')
+  assert.deepEqual([pockets.loaded.heater, pockets.spare.heater], [20, 40])
+  pockets.loaded.heater = 1
+  pockets.spare.heater = 2
+  pockets.refill()
+  pockets.take('heater')
+  assert.ok(pockets.buy(find('guns', 'Pack-a-Punch')))
+  assert.deepEqual([pockets.loaded.heater, pockets.spare.heater, pockets.clip('heater'), pockets.full('heater')], [1, 2, 20, 40])
+})
+
 test('grenades stop at the carry limit', () => {
   const pockets = new Pockets()
   pockets.money = 5000
@@ -351,7 +381,7 @@ test('the promised gun is always there, in the best place that can be reached', 
   assert.deepEqual(holder('rpg7', [['guns', 'Other'], ['guns', "Bob's Guns"]], owed), ["Bob's Guns"])
   assert.deepEqual(holder('rpg7', [['guns', "Bob's Guns"], ['meals', 'Diner'], ['pawn', 'Pawn']], owed, ([x]) => x > 0), ['Pawn'])
   assert.deepEqual(holder('rpg7', [['meals', 'Diner'], ['stand', 'Lemonade']], owed), ['Diner'])
-  for (const gun of GUNS) for (const luck of LUCK) for (const trade of EVERY) assert.ok(holder(gun, [[trade, 'Only']], promise(gun, 'army', 'Fort'), undefined, luck).length)
+  for (const gun of RACKED) for (const luck of LUCK) for (const trade of EVERY) assert.ok(holder(gun, [[trade, 'Only']], promise(gun, 'army', 'Fort'), undefined, luck).length)
 })
 
 test('a pawn shop buys carried guns for a share, and more once punched', () => {

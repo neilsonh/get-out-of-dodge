@@ -6,7 +6,7 @@ export const KILOS: Record<Gun, number> = {
   coach: 3.2, trench: 3.6, spas12: 4.6, aa12: 7,
   kar98: 3.9, winchester: 3.1, garand: 4.4, fal: 4.7, stg44: 5.1, ak47: 4.3, m4: 3.4, m16: 3.9, famas: 3.8, aug: 4.1,
   remington: 4.1, dragunov: 4.6, barrett: 13.5, bar1918: 8.8, rpk: 6.8, mg42: 11.6, m60: 10.5,
-  m79: 2.9, bazooka: 8, rpg7: 8.9, bow: 1, crossbow: 4.5, chainsaw: 6, nailgun: 2.5,
+  m79: 2.9, bazooka: 8, rpg7: 8.9, heater: 2.6, bow: 1, crossbow: 4.5, chainsaw: 6, nailgun: 2.5,
 }
 
 const [LIGHT, LADEN] = [0.9, 10.5]

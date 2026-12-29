@@ -59,6 +59,8 @@ import { HALT, Pedals } from './pedals'
 import type { Player, Walls } from './player'
 import { LEVEL } from './trail'
 import { fresh } from './headlines'
+import { scald, stoke, wake } from './heater'
+import { isRare } from './rare'
 import { Rounds } from './rounds'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
@@ -732,16 +734,18 @@ export class Game {
     sounds.swing()
   }
 
-  private ruin(at: THREE.Vector3, range: number, most: number, big = false, reaches: (spot: THREE.Vector3) => boolean = () => true) {
+  private ruin(at: THREE.Vector3, range: number, most: number, big: boolean | 'heat' = false, reaches: (spot: THREE.Vector3) => boolean = () => true) {
     const { player, field } = this.world
     const away = player.position.distanceTo(at)
     player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
-    this.effects[big ? 'bomb' : 'blast'](at)
+    if (big === 'heat') scald(this.effects, at)
+    else this.effects[big ? 'bomb' : 'blast'](at)
     this.effects.scorch(at)
     if (this.world.bustle.scare(at.x, at.z, EARSHOT * 1.5)) this.call()
     for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range && reaches(local.position)) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
     this.rouse(at, HEARD * 1.5)
-    sounds.blast()
+    if (big === 'heat') sounds.scald()
+    else sounds.blast()
     this.flash.position.copy(at).setY(at.y + 1)
     this.flash.intensity = 260
     for (const cop of this.cops) {
@@ -1453,7 +1457,7 @@ export class Game {
     const { pockets, powers } = this
     if (kind === 'cash') this.earn(100)
     if (kind === 'boards') this.pockets.boards++
-    if (kind === 'ammo') for (const gun of pockets.guns) pockets.spare[gun] = Math.min(pockets.full(gun), pockets.spare[gun] + Math.max(6, pockets.clip(gun) * 2))
+    if (kind === 'ammo') for (const gun of pockets.guns) if (!isRare(gun)) pockets.spare[gun] = Math.min(pockets.full(gun), pockets.spare[gun] + Math.max(6, pockets.clip(gun) * 2))
     if (kind === 'maxammo') pockets.refill()
     if (kind === 'clue') this.box.tip()
     if (kind === 'instant' || kind === 'double') powers[kind] = POWER
@@ -1539,7 +1543,7 @@ export class Game {
     if (heard === 'offer') sounds.pickup()
     for (const { kind, at } of this.throws.update(delta)) this.explode(kind, at)
     const touches = (at: THREE.Vector3) => this.cops.some((cop) => cop.standing && Math.hypot(cop.position.x - at.x, cop.position.z - at.z) < 0.45 && at.y > cop.position.y && at.y < cop.position.y + 1.9)
-    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => this.effects.trail(spot, kind !== 'm79'))) this.ruin(at, SHOTS[gun].launch!.reach, this.pockets.force(gun))
+    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => (kind === 'heater' ? wake(this.effects, spot) : this.effects.trail(spot, kind !== 'm79')))) this.ruin(at, SHOTS[gun].launch!.reach, this.pockets.force(gun), gun === 'heater' && 'heat')
     for (const at of this.raids.update(delta, (spot) => this.effects.flare(spot), sounds.jet)) this.ruin(at, 9, 1800, true)
     if (this.fuse > 0 && (this.fuse -= delta) <= 0) this.melt()
     this.white = Math.max(0, this.white - delta / 2.2)
@@ -2629,7 +2633,7 @@ export class Game {
     if (this.spent) return
     if (hand && this.since < (style === 'lever' ? 0.24 : 0.42)) return
     this.spent = true
-    if (style === 'break' || style === 'revolver' || style === 'tube') return
+    if (style === 'break' || style === 'revolver' || style === 'tube' || held === 'heater') return
     if (hand) sounds.rack(style)
     body.updateMatrixWorld(true)
     const away = (port.y < 0 ? new THREE.Vector3(-0.1, -1, -0.1) : new THREE.Vector3(-1, 0.25, -0.2)).transformDirection(body.matrixWorld)
@@ -2840,6 +2844,7 @@ export class Game {
     const lidded = this.loading?.job.feed === 'belt' ? this.lidding(this.loading) * eyes : 0
     const travel = this.travel
     this.work(held, travel)
+    if (held === 'heater') stoke(this.since, this.pockets.loaded.heater > 0)
     this.bide(isOdd(held) ? held : null)
     if (held === 'bow') return this.nocked(person, ahead, left)
     if (isOdd(held)) return this.handled(person, held as Tool, ahead, left)

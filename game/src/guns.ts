@@ -7,6 +7,7 @@ import { HANDGUNS } from './arsenal/handguns'
 import { grenade, HEAVIES, rocket } from './arsenal/heavies'
 import { RIFLES } from './arsenal/rifles'
 import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, lenses, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
+import { kindle, modelBolt } from './heater'
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { fused } from './batches'
@@ -60,7 +61,7 @@ export interface Model {
   rig?: (motion: Motion) => void
 }
 
-const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, ...SMGS, p90: SMGS.mp5, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, famas: RIFLES.aug, fal: RIFLES.m4, dragunov: RIFLES.ak47, rpk: RIFLES.ak47, ...HEAVIES, spas12: HEAVIES.trench }
+const BUILD: Record<Exclude<Gun, Odd>, () => Build> = { ...HANDGUNS, p38: HANDGUNS.m1911, luger: HANDGUNS.m1911, colt: HANDGUNS.python, heater: HANDGUNS.eagle, ...SMGS, p90: SMGS.mp5, mac10: SMGS.uzi, sten: SMGS.mp40, ...RIFLES, m16: RIFLES.m4, famas: RIFLES.aug, fal: RIFLES.m4, dragunov: RIFLES.ak47, rpk: RIFLES.ak47, ...HEAVIES, spas12: HEAVIES.trench }
 export const LIFT = 1.05
 export const OPEN = 1.35
 
@@ -183,7 +184,7 @@ export function free(gun: Gun) {
 function reforged(gun: Gun) {
   if (isOdd(gun)) return casting(gun) && modelOdd(gun, furnished(gun, casting(gun)))
   const build = forged(gun)
-  return build && finish(modelled(gun, build))
+  return build && finish(modelled(gun, gun === 'heater' ? kindle(build) : build))
 }
 
 export async function prepare(gun: Gun) {
@@ -310,6 +311,7 @@ export function gild(gun: Gun, on: boolean) {
 
 export function modelShot(gun: Gun) {
   dress()
+  if (gun === 'heater') return modelBolt()
   if (gun === 'm79') return weld(grenade())
   return gun === 'bazooka' ? weld(rocket()) : weld([lathe([[-210, 12], [-60, 17], [-20, 20], [-8, 13], [10, 17], [40, 41], [92, 40], [206, 11], [228, 3]], GREEN), ...[0, 1, 2, 3].map((i) => { const fin = box(2, 70, 60, [0, 0, -190], DARK, 0.6); fin.rotation.z = (i * Math.PI) / 4; return fin })])
 }

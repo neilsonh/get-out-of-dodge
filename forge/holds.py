@@ -275,6 +275,11 @@ GUNS = {
         'L': propped((20, 16, 44)), 'mag': heeled(-117, -40), 'extended': around([30, -148, -48]), 'quick': heeled(-129, -40),
         'pull': racking(72),
     },
+    'heater': {
+        'R': behind((-29, -28, -38), thumb=(20, 4, 6)), 'off': [-22, 26, 64], 'trigger': [3, 1, 44],
+        'L': propped((20, 16, 44)), 'mag': heeled(-46, 101),
+        'pull': racking(80, -68),
+    },
     'coach': {
         'L': under(168, 24, thumb=(24, 42), far=(-24, 26)), 'R': stocked((-28, -4, -80), (17, 28, -50)), 'off': [-22, 2, 36], 'trigger': [3, -17, 22],
         'round': breeched('pair', (48, -16, -44), [(0, [10, 10, -14], 40), (1, [13, -10, 6], 40), (2, [15, -9, -8], 10)]),

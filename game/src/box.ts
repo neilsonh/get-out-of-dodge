@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Field } from './field'
 import { GUNS, type Gun } from './goods'
 import { modelGun } from './guns'
+import { isRare } from './rare'
 import { nooks } from './hiding'
 import { lazily } from './lazily'
 import type { Walls } from './player'
@@ -19,7 +20,7 @@ const [WIDE, DEEP] = [1.5, 0.7]
 const HAND = 8
 
 function dealt() {
-  const deck = [...GUNS]
+  const deck = GUNS.filter((gun) => !isRare(gun))
   return Array.from({ length: HAND }, () => deck.splice(Math.floor(Math.random() * deck.length), 1)[0])
 }
 
