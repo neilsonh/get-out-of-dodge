@@ -3,9 +3,10 @@ export interface Settings {
   mouse: number
   night: boolean
   first: boolean
+  who: number
 }
 
-const START: Settings = { sound: 1, mouse: 1, night: false, first: false }
+const START: Settings = { sound: 1, mouse: 1, night: false, first: false, who: 0 }
 
 function load(): Settings {
   try {

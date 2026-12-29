@@ -11,6 +11,8 @@ import { addHorizon, loadHorizon } from './horizon'
 import { Bustle } from './bustle'
 import { riding } from './garage/riders'
 import { loadCast } from './cast'
+import { CHARACTERS, known as playable, untaken } from './characters'
+import { SEATS } from './party'
 import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
@@ -86,7 +88,6 @@ import { seeded } from './tally'
 import { bestStreet, seen, streets } from './view'
 
 const [SETTING, TESTING] = [24, 120]
-const JACKETS = ['#7d2f26', '#2f4d6b', '#a07a2c']
 
 const query = new URLSearchParams(location.search)
 const speed = query.has('speed')
@@ -144,7 +145,7 @@ const road = ends && (await highway(...ends, (share) => fill(0.04 + share * 0.3)
 const { data, ground } = road ?? (await loadTown(name))
 fill(road ? 0.34 : 0.06)
 counting(road ? 0.34 : 0.06, 0.42)
-const [fronts, shapes, objects, materials, person, { locals, police, uniform }, photo] = await Promise.all([
+const [fronts, shapes, objects, materials, person, { locals, police, uniform, costumes }, photo] = await Promise.all([
   road || !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
   road ? [] : loadList<Shape>(name, 'shapes'),
   road ? [] : loadList<StreetObject>(name, 'objects'),
@@ -252,7 +253,10 @@ const top = tread({ raised: laid ? ground.raised : null, road: (x, z, margin) =>
 const net = network(road?.carriageways ?? data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = road ? [] : strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
-const friendly = party ? person.mates(JACKETS) : []
+person.costumes = costumes
+person.dress = uniform.dress
+const friendly = party ? person.mates(SEATS - 1) : []
+if (playable(settings.who)) person.appear({ who: settings.who, worn: -1, cop: false })
 const bustle = new Bustle(scene, net, walks, locals, police.patrol, shops, ground, field, walls, road !== null)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
@@ -291,16 +295,18 @@ game.racked = (body) => {
 game.box.added = (copy) => lamplight.reach(copy)
 game.unracked = (body) => (look.closeup.casters = look.closeup.casters.filter((one) => one !== body))
 await photoWalls.spread()
-game.onOutfit = () => {
-  person.change()
+const reseat = () => {
   seated.geometry.dispose()
   seated = riding(person, undefined, true)
 }
+game.onOutfit = () => {
+  person.change()
+  reseat()
+}
 game.box.outfit = uniform.hung
 game.onUniform = (on) => {
-  person.suit(on ? uniform.dress : null)
-  seated.geometry.dispose()
-  seated = riding(person, undefined, true)
+  person.suit(on)
+  reseat()
 }
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !bench
@@ -317,15 +323,36 @@ const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${n
 menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
 if (pack?.first ?? settings.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
 menu.addEventListener('cancel', (event) => event.preventDefault())
+const FACES = import.meta.glob('./faces/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>
+const cast = element('cast')
+cast.replaceChildren(...CHARACTERS.map(({ label }, who) => {
+  const choice = document.createElement('label')
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'who', value: String(who), checked: who === person.guise.who })
+  input.setAttribute('aria-label', label)
+  choice.append(input, Object.assign(document.createElement('img'), { src: FACES[`./faces/${who}.webp`], alt: '', width: 132, height: 176, draggable: false }))
+  return choice
+}))
+const become = (who: number) => {
+  if (person.appear({ ...person.guise, who })) reseat()
+  cast.querySelector<HTMLInputElement>(`[value="${who}"]`)!.checked = true
+}
+const spread = () => {
+  const others = [...party!.tracks.keys()].map((seat) => ({ seat, who: readSelf(party!.selves.get(seat)).guise.who }))
+  const taken = others.map(({ who }) => who)
+  for (const input of cast.querySelectorAll('input')) input.disabled = taken.includes(Number(input.value))
+  const { who } = person.guise
+  if (others.some((other) => other.who === who && other.seat < party!.seat!)) become(untaken(who, taken))
+}
 menu.addEventListener('change', () => {
   night = picked('time') === 'night'
+  become(Number(picked('who')))
   setLight()
 })
 element('go').addEventListener('click', () => {
   sounds.renew()
   sessionStorage.removeItem('pack')
   player.first = picked('view') === 'first'
-  keep({ night, first: player.first })
+  keep({ night, first: player.first, who: person.guise.who })
   menu.close()
   grab()
   landing = still || road ? 1 : 0
@@ -546,6 +573,11 @@ if (party) {
   const [x, z] = besides([start.x, start.z], [start.dx, start.dz], party.seat!)
   if (party.seat && !field.solid(x, z)) player.position.set(x, ground.floor(x, z), z)
   const riders = friendly.map((mate) => riding(mate, undefined, true))
+  friends.onGuise = (friend) => {
+    riders[friend].geometry.dispose()
+    riders[friend] = riding(friendly[friend], undefined, true)
+  }
+  setInterval(spread, 250)
   game.fleet.riderOf = (seat) => riders[(seat > party.seat! ? seat - 1 : seat)] ?? null
   own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: game.driving ? game.fleet.turn : player.body.rotation.y, speed: game.driving ? game.fleet.speed : player.pace }, game.self, () => game.news()]
   const mates = () => [...party.tracks].flatMap(([seat, track]) => {

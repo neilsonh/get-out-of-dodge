@@ -68,6 +68,13 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; background: #1418
 #start label:has(:checked) { box-shadow: inset 0 0 0 2px #e5a93b; }
 body[data-pad]:not([data-pad='']) #start label:has(:focus), #start label:has(:focus-visible) { outline: 2px solid #f3efe6; outline-offset: 2px; }
 #start input { position: absolute; opacity: 0; }
+#start .choices { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 16px 24px 24px; background: #1b2026; }
+#start #cast { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+#start #cast label { padding: 0; overflow: hidden; }
+#cast img { display: block; width: 100%; height: auto; }
+#start #cast label:has(:checked)::after { content: ''; position: absolute; inset: 0; border-radius: 6px; box-shadow: inset 0 0 0 2px #e5a93b; }
+#start #cast label:has(:disabled) { cursor: default; transform: none; }
+#cast :disabled + img { filter: grayscale(1); opacity: 0.35; }
 #prompt { left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 20px; font-weight: 700; padding: 10px 14px; border-radius: 6px; background: #12161bd9; --icon: 30px; }
 #prompt [data-kind='lacking'] { color: #e5a93b; }
 .icon { width: var(--icon, 1.35em); height: var(--icon, 1.35em); flex: none; fill: currentColor; }

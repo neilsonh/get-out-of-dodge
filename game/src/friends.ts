@@ -59,6 +59,10 @@ class Friend {
     return this.gun.model
   }
 
+  dress(self: Self) {
+    return this.person.appear(self.guise)
+  }
+
   update(delta: number, at: Pose, self: Self) {
     const { person, group, gait } = this
     group.visible = true
@@ -138,6 +142,7 @@ class Friend {
 
 export class Friends {
   private people: Friend[]
+  onGuise: (friend: number) => void = () => undefined
 
   constructor(scene: THREE.Scene, people: Person[], private party: Party, ground: Ground, blades: () => Record<string, THREE.Object3D>, gunOf: (gun: string) => Model | null) {
     this.people = people.map((person) => new Friend(person, blades(), scene, ground, gunOf))
@@ -152,7 +157,9 @@ export class Friends {
     const shown = new Set<Friend>()
     for (const [seat, track] of this.party.tracks) {
       const [friend, pose, self] = [this.person(seat), track.at(now), readSelf(this.party.selves.get(seat))]
-      if (!friend || !pose || self.driving) continue
+      if (!friend || !pose) continue
+      if (friend.dress(self)) this.onGuise(this.people.indexOf(friend))
+      if (self.driving) continue
       shown.add(friend)
       friend.update(delta, pose, self)
     }

@@ -4,7 +4,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { bounded } from './bounded'
 import { print } from './darkroom'
 import { articulate } from './joints'
-import { hung, tailored, type Uniform } from './uniform'
+import { CHARACTERS } from './characters'
+import { costumed, hung, tailored, type Costume, type Uniform } from './uniform'
 import { FOLDER, handsfree, paces, Person, quietly, still } from './person'
 
 type Layer = 'body' | 'head' | 'helmet' | 'equipment' | 'pistol' | 'opacity'
@@ -198,7 +199,7 @@ function recast(uniform: Actor, from: Actor, tone?: [number, number, number], ha
   return body
 }
 
-export async function loadCast(patrol: number, riot: number, swat: number): Promise<{ locals: Person[]; police: Police; uniform: Uniform }> {
+export async function loadCast(patrol: number, riot: number, swat: number): Promise<{ locals: Person[]; police: Police; uniform: Uniform; costumes: (Costume | null)[] }> {
   const [men, women, locals, officers] = await Promise.all([
     moving(['idle', 'walk', 'run']),
     moving(['cast/f_idle', 'cast/f_walk', 'cast/f_run']),
@@ -230,5 +231,18 @@ export async function loadCast(patrol: number, riot: number, swat: number): Prom
   const worn = tailored(hatter.mesh, hatter.parts)
   const dress = (mesh: THREE.SkinnedMesh) => [attach(mesh, hatter, worn.geometry, worn.materials), attach(mesh, hatter, hat.geometry, (hatter.mesh.material as THREE.Material[])[hatter.parts.indexOf('head')])]
   const uniform = { dress, hung: () => hung(person(clone(hatter.body), steady, 1), dress) }
-  return { uniform, locals: LOCALS.map(([code, tall], i) => person(locals[i].body, code.startsWith('f') ? women : men, tall)), police }
+  const costumes = CHARACTERS.map(({ code }): Costume | null => {
+    const from = actors.get(code ?? '')
+    if (!from) return null
+    const { body, head } = costumed(from.mesh, from.parts)
+    const wear = ({ geometry, materials }: typeof body) => (mesh: THREE.SkinnedMesh) => [attach(mesh, from, geometry, materials.map((material) => material.clone()))]
+    return { body: wear(body), head: wear(head) }
+  })
+  const strangers = LOCALS.filter(([code]) => !CHARACTERS.some((one) => one.code === code))
+  const crowd = LOCALS.map((local, i) => (strangers.includes(local) ? local : strangers[i % strangers.length]))
+  const townspeople = crowd.map(([code], i) => {
+    const { body } = actors.get(code)!
+    return { code, tall: LOCALS[i][1], body: crowd.findIndex((one) => one[0] === code) === i ? body : clone(body) }
+  })
+  return { uniform, costumes, locals: townspeople.map(({ code, tall, body }) => person(body, code.startsWith('f') ? women : men, tall)), police }
 }

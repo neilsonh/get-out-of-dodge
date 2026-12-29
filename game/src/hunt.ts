@@ -1,3 +1,4 @@
+import { known, type Guise } from './characters.ts'
 import type { Target } from './cops'
 import type { Field } from './field'
 import { Tactics } from './tactics.ts'
@@ -23,6 +24,7 @@ export interface Self {
   vz: number
   car: { gas: number; health: number; aimed: number } | null
   riding: boolean
+  guise: Guise
 }
 
 const KEEN = 0.7
@@ -32,6 +34,11 @@ function wheel(given: unknown): Self['car'] {
   if (typeof given !== 'object' || given === null) return null
   const { gas, health, aimed } = given as Record<string, unknown>
   return { gas: real(gas, 1000), health: real(health, 1000), aimed: real(aimed, 2) }
+}
+
+function guise(given: unknown): Guise {
+  const { who, worn, cop } = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>
+  return { who: known(who) ? who : 0, worn: Number.isInteger(worn) ? Math.max(-1, Math.min(99, worn as number)) : -1, cop: cop === true }
 }
 
 export function readSelf(given: unknown): Self {
@@ -55,6 +62,7 @@ export function readSelf(given: unknown): Self {
     vz: real(self.vz, 50),
     car: wheel(self.car),
     riding: self.riding === true,
+    guise: guise(self.guise),
   }
 }
 

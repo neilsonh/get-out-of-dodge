@@ -653,6 +653,7 @@ export class Game {
       low: player.low,
       driving: this.driving,
       riding: this.fleet.passenger,
+      guise: this.world.person.guise,
       car: this.fleet.driving && !this.fleet.passenger ? { gas: this.fleet.driving.gas, health: this.fleet.driving.health, aimed: this.fleet.steering } : null,
       unknown,
       alive: !this.down,

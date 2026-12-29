@@ -27,7 +27,8 @@ import { articulate, flex } from './joints'
 import { staggered } from './weight'
 import { smooth } from './smooth'
 import type { Swing } from './swing'
-import { CUFF, type Uniform } from './uniform'
+import { CUFF, type Costume, type Uniform } from './uniform'
+import { CHARACTERS, type Guise } from './characters'
 
 export const FOLDER = '/shared/people'
 const SHARP = 2048
@@ -352,11 +353,11 @@ export class Person {
     return this.bones.get(`Bip01${name}`)!
   }
 
-  mates(colors: string[]) {
+  mates(count: number) {
     const pieces = ['jacket', 'sleeves', 'hands', 'belt'].flatMap((name) => this.body.getObjectByName(name) ?? []) as THREE.SkinnedMesh[]
     const homes = pieces.map((piece) => piece.parent!)
     for (const piece of pieces) piece.removeFromParent()
-    const mates = colors.map((color) => {
+    const mates = Array.from({ length: count }, () => {
       const made = new Map<THREE.Material, THREE.Material>()
       const own = (material: THREE.Material) => {
         const copy = made.get(material) ?? shown(material.clone(), material)
@@ -368,6 +369,8 @@ export class Person {
         if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(own) : own(node.material)
       })
       const mate = new Person(body, this.clips)
+      const tailor = (material: THREE.Material | null) => (material ? ((made.get(material) ?? null) as THREE.MeshStandardMaterial | null) : null)
+      Object.assign(mate, { costumes: this.costumes, dress: this.dress, plain: this.plain, hat: this.hat, pair: this.pair, cloth: tailor(this.cloth), head: tailor(this.head), hair: tailor(this.hair), tresses: body.getObjectByName('hair') ?? null, friend: true })
       const mesh = body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
       for (const piece of pieces) {
         if (piece.name === 'belt') continue
@@ -375,7 +378,8 @@ export class Person {
         const cut = this.cuts.get(piece.name)
         const made = cut?.(mesh, worn)
         worn.material = made ? shown(made, made) : own(piece.material as THREE.Material)
-        if (cut) (worn.material as THREE.MeshStandardMaterial).color.set(color)
+        if (piece.name === 'jacket') mate.jacket = worn.material as THREE.MeshStandardMaterial
+        if (piece.name === 'sleeves') mate.sleeves = worn.material as THREE.MeshStandardMaterial
         mesh.parent!.add(worn)
       }
       return mate
@@ -424,29 +428,64 @@ export class Person {
 
   veil(on: boolean) {
     for (const material of [this.head, this.hair]) if (material) material.colorWrite = material.depthWrite = !on
-    for (const extra of this.extras) extra.visible = !on && !this.kit.length
-    if (this.tresses) this.tresses.visible = !on
-    for (const piece of this.kit) piece.visible = !on
-    if (this.sleeves) this.sleeves.visible = on || !this.kit.length
+    for (const extra of this.extras) extra.visible = !on && this.donned(extra)
+    if (this.tresses) this.tresses.visible = !on && !this.costume
+    for (const piece of this.kit) {
+      const own = this.disguised.includes(piece)
+      piece.visible = own || !on
+      if (own) for (const material of piece.material as THREE.Material[]) material.colorWrite = material.depthWrite = !on
+    }
+    if (this.sleeves) this.sleeves.visible = on || !this.covered
     armsOnly.value = Number(on)
   }
 
   private extras: THREE.Object3D[] = []
 
+  costumes: (Costume | null)[] = []
+  dress: Uniform['dress'] | null = null
+  private friend = false
+  private who = 0
+  private cop = false
+  private covered = false
+  private disguised: THREE.SkinnedMesh[] = []
+  private brim: THREE.Object3D | null = null
+
+  private get costume() {
+    return this.costumes[this.who] ?? null
+  }
+
+  get guise(): Guise {
+    return { who: this.who, worn: this.worn, cop: this.cop }
+  }
+
+  appear({ who, worn, cop }: Guise) {
+    if (who === this.who && worn === this.worn && cop === this.cop) return false
+    this.who = who
+    this.cop = cop
+    if (worn !== this.worn && worn >= 0) this.outfit(worn % OUTFITS.length)
+    this.robe()
+    return true
+  }
+
   change() {
-    this.worn = (this.worn + 1) % OUTFITS.length
+    this.outfit((this.worn + 1) % OUTFITS.length)
+    this.robe()
+  }
+
+  private outfit(worn: number) {
+    this.worn = worn
     const outfit = OUTFITS[this.worn]
     this.cloth!.map!.dispose()
     for (const cloth of [this.jacket, this.sleeves]) cloth?.color.set(outfit.jacket)
     this.cloth!.map = fashioned(this.plain!, outfit)
     for (const extra of this.extras) extra.removeFromParent()
     this.extras = []
-    cap(Boolean(outfit.cap), Boolean(this.hat))
     if (outfit.cap) {
       const hat = this.hat ? sewnCap(this.hat, outfit.cap) : ballcap(outfit.cap)
       if (this.hat) this.crown(hat)
       else this.wear(hat, 'Head', new THREE.Vector3(0, 0.138, 0.008))
       this.extras.push(hat)
+      this.brim = hat
     }
     if (outfit.shades) {
       const pair = this.pair ? glasses(this.pair) : shades()
@@ -458,14 +497,31 @@ export class Person {
 
   private kit: THREE.SkinnedMesh[] = []
 
-  suit(dress: Uniform['dress'] | null) {
+  suit(on: boolean) {
+    this.cop = on
+    this.robe()
+  }
+
+  private donned(extra: THREE.Object3D) {
+    return !this.cop && !(extra === this.brim && CHARACTERS[this.who].capped)
+  }
+
+  private robe() {
+    const { costume, cop } = this
+    const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
     for (const piece of this.kit) piece.removeFromParent()
-    this.kit = dress ? dress(this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh) : []
-    for (const own of [this.cloth, this.jacket, this.sleeves, this.belt?.mesh.material as THREE.Material | undefined]) if (own) own.visible = !dress
-    for (const extra of this.extras) extra.visible = !dress
+    for (const piece of this.disguised) for (const material of piece.material as THREE.Material[]) material.dispose()
+    const plain = costume !== null && this.worn < 0 && !cop
+    this.disguised = costume ? [...costume.head(mesh), ...(plain ? costume.body(mesh) : [])] : []
+    this.kit = [...this.disguised, ...(cop && this.dress ? this.dress(mesh) : [])]
+    this.covered = cop || plain
+    for (const own of [this.cloth, this.jacket, this.sleeves, this.belt?.mesh.material as THREE.Material | undefined]) if (own) own.visible = !this.covered
+    for (const own of [this.head, this.hair]) if (own) own.visible = !costume
+    if (this.tresses) this.tresses.visible = !costume
+    for (const extra of this.extras) extra.visible = this.donned(extra)
     const outfit = OUTFITS[this.worn] ?? USUAL
-    for (const cloth of [this.jacket, this.sleeves]) cloth?.color.set(dress ? CUFF : outfit.jacket)
-    cap(Boolean(dress || outfit.cap), !dress && Boolean(this.hat))
+    for (const cloth of [this.jacket, this.sleeves]) cloth?.color.set(cop ? CUFF : plain ? CHARACTERS[this.who].sleeve : outfit.jacket)
+    if (!this.friend) cap(Boolean(cop || outfit.cap), !cop && Boolean(this.hat))
   }
 
   private crown(item: THREE.Object3D) {
@@ -489,7 +545,7 @@ export class Person {
   private head: THREE.MeshStandardMaterial | null = null
   private hair: THREE.Material | null = null
 
-  private async dress() {
+  private async outfitted() {
     const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
     const { color, normal, detail } = await fabric()
     this.weave = detail
@@ -1311,7 +1367,7 @@ export class Person {
     person.cloth = looks.body
     person.hair = looks.opacity
     person.head = looks.head
-    await person.dress()
+    await person.outfitted()
     return person
   }
 
