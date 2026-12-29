@@ -248,10 +248,13 @@ export class Reload {
     return ['shell', 'top', 'gate'].includes(this.job.feed)
   }
 
+  get handful() {
+    return this.job.each ?? 1
+  }
+
   finish() {
     if (!this.stoppable) return
-    const { each = 1 } = this.job
-    const count = Math.min(this.job.count, (this.loaded + Number(this.carrying === 'round')) * each)
+    const count = Math.min(this.job.count, (this.loaded + Number(this.carrying === 'round')) * this.handful)
     if (count === this.job.count) return
     const since = this.clock
     this.job = { ...this.job, count }

@@ -164,3 +164,19 @@ test('the hand is out of sight at the moment a rocket or belt box appears in it,
   }
   assert.equal(new Reload(job()).dive, null)
 })
+
+test('each trip to the pouch loads only the shells in his hand', () => {
+  for (const each of [undefined, 1, 2]) {
+    const pockets = new Pockets()
+    pockets.take('spas12')
+    pockets.loaded.spas12 = 0
+    pockets.spare.spas12 = 40
+    const reload = new Reload(job({ feed: 'shell', count: 8, each }))
+    const seen = []
+    while (!reload.done) for (const beat of reload.update(1 / 60)) if (beat === 'load') {
+      pockets.reload('spas12', reload.handful)
+      seen.push(pockets.loaded.spas12)
+    }
+    assert.deepEqual(seen, each === 2 ? [2, 4, 6, 8] : [1, 2, 3, 4, 5, 6, 7, 8])
+  }
+})

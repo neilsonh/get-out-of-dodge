@@ -1382,7 +1382,7 @@ export class Game {
     const { body, mag, port } = this.guns[gun]
     const { clip, feed } = SHOTS[gun]
     if (beat === 'in') this.pockets.reload(gun, this.loading?.job.feed === 'strip' ? STRIP.holds : undefined)
-    if (beat === 'load') this.pockets.reload(gun, this.loading?.job.each)
+    if (beat === 'load') this.pockets.reload(gun, this.loading?.handful ?? 1)
     if (feed === 'gate') this.cleared += Number(beat === 'eject') - Number(beat === 'load')
     if (beat === 'start') this.saw.start()
     if (beat === 'stop') this.saw.stop()
