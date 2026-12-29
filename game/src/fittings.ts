@@ -6,7 +6,7 @@ export const SLOTS = ['top', 'muzzle', 'magazine'] as const
 export type Slot = (typeof SLOTS)[number]
 export const SLOT: Record<Part, Slot> = { scope: 'top', suppressor: 'muzzle', extended: 'magazine', taped: 'magazine', quick: 'magazine' }
 const PAIRED = ['uzi', 'mp40', 'thompson', 'mp5', 'stg44', 'ak47', 'm4', 'm16', 'aug', 'mac10', 'fal', 'famas', 'dragunov', 'bar1918'] as const
-const EASED = ['m1911', 'p38', 'glock', 'luger', 'beretta', 'eagle', 'sten'] as const
+const EASED = ['m1911', 'p38', 'glock', 'luger', 'beretta', 'eagle', 'sten', 'ppsh', 'p90', 'aa12', 'barrett', 'rpk'] as const
 type Fed = (typeof PAIRED | typeof EASED)[number]
 export const PIECES = ['glass', 'prism', 'magnifier', 'can', 'hush', ...PAIRED.flatMap((gun) => [`${gun}-long`, `${gun}-taped`] as const), ...EASED.flatMap((gun) => [`${gun}-long`, `${gun}-quick`] as const)] as const
 export type Piece = (typeof PIECES)[number]
@@ -44,7 +44,9 @@ export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
   mp40: { scope: prism(108, 10), suppressor: hush(52, 434), extended: longer('mp40', 40), taped: pair('mp40') },
   thompson: { suppressor: hush(50, 428), extended: longer('thompson', 50), taped: pair('thompson') },
   mp5: { scope: prism(121, 40), suppressor: can(46, 345), extended: longer('mp5', 50), taped: pair('mp5') },
-  ppsh: { scope: prism(101, 190) },
+  ppsh: { scope: prism(101, 190), extended: longer('ppsh', 100), quick: swift('ppsh', 'Pull loop') },
+  p90: { extended: longer('p90', 80), quick: swift('p90', 'Pull loop') },
+  aa12: { extended: longer('aa12', 32), quick: swift('aa12', 'Pull loop') },
   kar98: { scope: glass(0, 104, 235, [-32, 40]), suppressor: hush(46, 780) },
   winchester: { scope: glass(0, 92, 160, [-32, 38]), suppressor: hush(44, 452) },
   garand: { scope: glass(26, 96, 30, [-32, 36]) },
@@ -56,5 +58,7 @@ export const FITTINGS: Partial<Record<Gun, Partial<Record<Part, Fitting>>>> = {
   fal: { extended: longer('fal', 30), taped: pair('fal') },
   famas: { extended: longer('famas', 40), taped: pair('famas') },
   dragunov: { extended: longer('dragunov', 20), taped: pair('dragunov') },
+  barrett: { extended: longer('barrett', 20), quick: swift('barrett', 'Pull loop') },
+  rpk: { extended: longer('rpk', 100), quick: swift('rpk', 'Pull loop') },
   bar1918: { extended: longer('bar1918', 40), taped: pair('bar1918') },
 }

@@ -251,7 +251,7 @@ const X = new THREE.Vector3(1, 0, 0)
 const CHAMBER: { [gun in Gun]?: THREE.Vector3 } = { coach: new THREE.Vector3(0, -0.003, 0.044), m79: new THREE.Vector3(0, -0.002, 0.0405) }
 const NEAR = 0.97
 const HIP = { right: -0.01, up: -0.03, ahead: -0.015, dips: -0.09, turns: 0.07 }
-const RUN = { ahead: 0.03, right: 0.055, up: -0.022, across: 0.9, lift: 0.26, roll: 0.1 }
+const RUN = { ahead: 0.03, right: 0.085, up: -0.06, across: 0.5, inside: 0.12, lift: 0.2, roll: 0.1 }
 const SETTLE = 15
 const READY = 0.8
 const BARE = 'bare'
@@ -1394,7 +1394,7 @@ export class Game {
     }
     if (beat === 'eject') {
       const used = feed === 'gate' ? 1 : clip - this.pockets.loaded[gun]
-      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'break' ? 0.3 + Math.random() * 0.4 : feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' || feed === 'gate' ? -0.9 : 0.6, feed === 'break' ? -0.1 : -0.5).transformDirection(body.matrixWorld), casing(gun))
+      for (let i = 0; i < used; i++) this.effects.eject(body.localToWorld(port.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, 0, 0))), new THREE.Vector3(feed === 'break' ? 0.3 + Math.random() * 0.4 : feed === 'cylinder' ? 0.4 : (Math.random() - 0.5) * 0.4, feed === 'cylinder' || feed === 'gate' ? -0.9 : 0.6, feed === 'break' ? -0.1 : -0.5).transformDirection(body.matrixWorld), casing(gun), feed === 'break' ? 0.5 : 1)
     }
     player.feel.knock({ in: 1, load: 0.4, open: 0.45, close: 0.7, out: 0.3, lift: 0.3 }[beat as string] ?? 0)
     sounds.load(beat, gun)
@@ -2509,7 +2509,7 @@ export class Game {
     const carrying = this.loading?.side === side ? this.loading.carrying : null
     const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
-    const fist = clutch(poses, from, to, raw, carrying === 'mag')
+    const fist = clutch(poses, from, to, raw, carrying === 'mag' ? poses.mag?.grip ?? null : carrying === 'round' ? model.clasp?.grip ?? null : null)
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
     const flipped = side === 'L' ? this.flipped : null
@@ -2860,7 +2860,7 @@ export class Game {
       near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
       if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? 0.2 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? 0.07 : 0.36)).addScaledVector(over, busy * (tilt > 0 ? -0.03 : -0.1) - turning * 0.14)
       at.lerp(near, eyes)
-      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * RUN.across).addScaledVector(over, busy * 0.25 * (1 - cocking * COCKED.level) - draw * 0.7 + rush * RUN.lift).normalize()
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * Math.min(RUN.across, RUN.inside / model.muzzle.z)).addScaledVector(over, busy * 0.25 * (1 - cocking * COCKED.level) - draw * 0.7 + rush * RUN.lift).normalize()
       toward.lerp(facing, eyes).addScaledVector(over, calmly * eyes * HIP.dips).addScaledVector(right, calmly * eyes * HIP.turns).normalize()
     }
     const loose = 1 - sights * 0.7
@@ -2884,7 +2884,7 @@ export class Game {
     if (!reaching || this.throwing > 0) hold(person, model, { at, toward, roll, slip: style === 'pump' ? -travel * 0.065 : 0, away, steady: eyes > 0.5, loading: eyes * busy })
     if (reaching) {
       stood(model.body, at, toward, roll)
-      this.arms.pose(held, { model, away, squeeze: person.squeeze, camera })
+      this.arms.pose(held, { model, away, squeeze: person.squeeze, camera, slip: style === 'pump' ? -travel * 0.065 : 0 })
     } else person.settle(SETTLE * this.lapse, model.body)
     this.carry(person, held)
     if (!reaching) this.pass(person, held, ahead, left, model.body)

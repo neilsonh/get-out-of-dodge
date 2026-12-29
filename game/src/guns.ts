@@ -13,7 +13,7 @@ import { fused } from './batches'
 import { finish } from './lazily'
 import { send, shapes, ship } from './ship'
 import { furnished, gripped, prop } from './mounts'
-import { clasped, drawn, grip, taken as held, type Grip } from './grips'
+import { loosened, clasped, drawn, grip, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import { gaited } from './feeding'
@@ -289,7 +289,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   }
   yield
   const { poses } = model
-  Object.assign(poses, drawn(gun, build.pull?.[0] === 'L' || SHOTS[gun].racks === 'L' ? 'L' : 'R', model.stroke))
+  Object.assign(poses, drawn(gun, build.pull?.[0] === 'R' || SHOTS[gun].racks === 'R' ? 'R' : 'L', model.stroke, style === 'bolt'))
   const slap = grip(gun, 'slap')
   if (slap) {
     const { palm, along, across } = clasped(slap, 'L')
@@ -298,8 +298,9 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   const taken = feed === 'strip' ? model.strip : feed === 'top' ? round : null
   const foot = build.low && mag ? new THREE.Box3().setFromObject(mag).min.y : null
   const box = feed === 'mag' && mag && poses.mag && !grip(gun, 'mag') ? (foot === null ? beside(mag, poses.mag.at) : beside(mag, poses.mag.at, foot + 0.034, foot + 0.014)) : null
+  const loaded = loosened(gun)
   const seat = (hold: Hold, spots: Partial<Record<Spot, readonly [number, number, number]>>, rides?: Pose['rides']) => {
-    for (const [spot, at] of Object.entries(spots)) poses[spot as Spot] = { at: hold.palm.clone().add(metres(at)), along: hold.along.clone(), across: hold.across.clone(), rides }
+    for (const [spot, at] of Object.entries(spots)) poses[spot as Spot] = { at: hold.palm.clone().add(metres(at)), along: hold.along.clone(), across: hold.across.clone(), rides, grip: loaded?.held }
   }
   const own = mag && held(gun, 'mag', poses)
   if (own) {
@@ -318,22 +319,25 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     seat(hold, { mag: [0, 0, 0], pulled: build.drawn ?? [50, -70, -10] })
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
-    const hold = claw(round, 'L', feed === 'shell' || feed === 'cylinder' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
+    const hold = loaded?.hold ?? claw(round, 'L', feed === 'shell' || feed === 'cylinder' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
     if (feed === 'break') seat(hold, { pulled: [16, port[1] + 14, -70], breech: [0, port[1] - 3, 10] }, 'action')
     if (feed === 'cylinder') seat(hold, { breech: [18, 20, 4], pressed: [18, 20, 34] })
     if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })
     if (feed === 'shell') seat(hold, { under: [0, -34, 46], pushed: [0, -4, 80] })
-    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
+    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
   } else if (round && feed === 'top' && !strip) {
-    const hold = claw(round, 'R', 'below', 20 / 1000)
+    const hold = loaded?.hold ?? claw(round, 'R', 'below', 20 / 1000)
     seat(hold, { port: [-80, 104, -10], pressed: [-34, 88, 34] })
-    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }
+    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
   } else if (taken) {
     const grabbed = claw(taken)
-    const hold = claw(taken, 'R', 'above', -34 / 1000)
+    const hold = loaded?.hold ?? claw(taken, 'R', 'above', -34 / 1000)
     const slid = hold.palm.clone().sub(grabbed.palm)
-    for (const spot of [poses.port, poses.pressed]) spot?.at.add(slid)
-    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate() }
+    for (const spot of [poses.port, poses.pressed]) {
+      spot?.at.add(slid)
+      if (spot && loaded) Object.assign(spot, { along: hold.along.clone(), across: hold.across.clone(), grip: loaded.held })
+    }
+    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
   }
   return model
 }

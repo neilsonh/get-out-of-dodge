@@ -1,5 +1,6 @@
 import { FITTINGS, PARTS, SLOT, SLOTS, type Part } from './fittings.ts'
 import { FLIP } from './flip.ts'
+import { FREED } from './reload.ts'
 import type { Good, Gun, Trade } from './goods'
 
 export const PART: Record<Part, { label: string; price: number }> = {
@@ -87,14 +88,14 @@ export interface Stat {
 
 const times = (lens: number) => Math.tan((BARE * Math.PI) / 360) / Math.tan((lens * Math.PI) / 360)
 
-export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage: number; pellets: number; scope?: number; clip: number; reload: number }, punch: number, mag = false): Stat[] {
+export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage: number; pellets: number; scope?: number; clip: number; reload: number; racks: 'L' | 'R' | null }, punch: number, mag = false): Stat[] {
   const read = (parts: Part[]) => ({
     aim: times(shot.scope ?? (parts.includes('scope') ? FITTINGS[gun]!.scope!.lens! : AIMED)),
     damage: shot.damage * punch * (parts.includes('suppressor') ? SOFTER : 1),
     heard: parts.includes('suppressor') ? QUIET : LOUD,
     rounds: held(gun, parts, shot.clip, punch > 1 && mag),
     reload: shot.reload * wait(parts),
-    quick: shot.reload * wait(parts) * (parts.includes('taped') ? FLIP.end : 1),
+    quick: shot.reload * wait(parts) * (parts.includes('taped') ? (shot.racks ? FLIP.end : FREED) : 1),
   })
   const now = read(worn)
   const then = read(next ? fit(worn, next) : worn)

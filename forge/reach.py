@@ -16,7 +16,7 @@ from field import smoothstep
 
 HERE = Path(__file__).parent
 OUT = HERE.parent / 'game/src/reach'
-SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap'), 'R': ('R', 'pull')}
+SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap', 'round'), 'R': ('R', 'pull', 'round')}
 RELAXED = [[0.0, 0.15, 0.25], [0.15, 0, 0], [0.2, 0, 0]] + [[0.32, 0, 0], [0.42, 0, 0], [0.25, 0, 0]] * 4
 LEATHER = 0.075
 ROOM = (115, 125, 135)
@@ -196,14 +196,14 @@ def main():
         packed(OUT / 'arms.bin', header, {**arrays, **own})
     for gun in guns:
         header, arrays = {'units': UNITS, 'slots': {}}, {}
-        racks = holds.GUNS[gun].get('pull', {}).get('side', 'L')
+        sided = lambda slot: 'R' if slot == 'R' else holds.GUNS[gun][slot].get('side', 'L')
         for side, hand in hands.items():
-            header['slots'][side] = [slot for slot in SLOTS[side] if slot in known[gun] and (slot != 'pull' or side == racks)]
+            header['slots'][side] = [slot for slot in SLOTS[side] if slot in known[gun] and sided(slot) == side]
             for slot in header['slots'][side]:
                 pose = holds.unpacked(known[gun][slot])
                 print(gun, side, slot, flush=True)
                 middle = pose['at'] * 1000 + pose['turn'] @ np.array([60.0, 10, 0])
-                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None))
+                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None, loose=holds.GUNS[gun][slot].get('loose piece')))
                 arrays.update({f'{side}{slot}moved': small(moved, UNITS['moved']), f'{side}{slot}turned': small(turned, UNITS['turned'])})
         packed(OUT / f'{gun}.bin', header, arrays)
 

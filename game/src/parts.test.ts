@@ -120,6 +120,7 @@ test('the numbers show what a part changes', () => {
   assert.deepEqual(changed([], 'extended'), [['30', '40', true], ['2.2 s', '2.5 s', false]])
   assert.deepEqual(changed([], 'taped'), [['30', null, false], ['2.2 s', '1.5 / 2.2 s', true]])
   assert.deepEqual(changed(['taped'], 'extended', 2), [['45', '60', true], ['1.5 / 2.2 s', '2.5 s', false]])
+  assert.deepEqual(stats('m4', [], 'taped', SHOTS.m4, 1, true)[4].then, '1.8 / 2.2 s')
   assert.equal(aim.then, null)
   assert.ok(damage.then !== null && !damage.better)
   assert.deepEqual([heard.now, heard.then, heard.better], ['60 m', '16 m', true])

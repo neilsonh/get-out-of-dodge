@@ -17,7 +17,7 @@ export interface Magazine {
 
 const PAST = 0.017
 const THUMB = 0.02
-const SIDEWAYS: Gun[] = ['sten']
+const SIDEWAYS: Gun[] = ['sten', 'p90']
 const APART = ['turn', 'well']
 const DRUM = 0.05
 const DEEP = 0.08
