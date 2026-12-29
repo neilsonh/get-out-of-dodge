@@ -88,8 +88,8 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
   }
 
   if (feed === 'belt') {
-    left.push([time * 0.08, 'lid'], [time * 0.115, 'lid'], [time * 0.25, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.46, 'pouch'], [time * 0.6, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.87, 'lid'], [time * 0.9, 'lid'])
-    lid.push([time * 0.08, 0], [time * 0.16, 1], [time * 0.84, 1], [time * 0.9, 0])
+    left.push([time * 0.08, 'lid'], [time * 0.095, 'lid'], [time * 0.23, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.46, 'pouch'], [time * 0.6, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.885, 'lid'], [time * 0.91, 'lid'])
+    lid.push([time * 0.09, 0], [time * 0.17, 1], [time * 0.82, 1], [time * 0.885, 0])
     beats.push([time * 0.09, 'lift'], [time * 0.29, 'out'], [time * 0.38, 'drop'], [time * 0.455, 'fresh'], [time * 0.715, 'in'], [time * 0.895, 'close'])
     if (empty && racks) plan.long = rack(time * 0.9)
     else left.push([time, 'home'])

@@ -2478,12 +2478,12 @@ export class Game {
     if (from === 'home' && to === 'home') return null
     const share = paced(from, to, raw)
     const { camera, player } = this.world
-    const { body, poses, action, lid } = model
+    const { body, poses, action } = model
     const reach = (spot: Spot, other: Spot) => {
       const found = poses[spot] ?? poses[other] ?? poses.pulled ?? poses.under ?? poses.port ?? poses.breech
       if (!found) return null
       const { at, along, across, rides } = found
-      const frame = rides === 'action' && action ? action : rides === 'lid' && lid ? lid : body
+      const frame = rides === 'action' && action ? action : body
       const local = at.clone()
       const lug = this.loading?.plan.manner?.lug
       if (lug && poses.mag && (spot === 'mag' || spot === 'pulled')) {
@@ -2493,7 +2493,6 @@ export class Game {
         return { at: body.localToWorld(local), along: along.clone().applyAxisAngle(X, lean).transformDirection(body.matrixWorld), across: across.clone().applyAxisAngle(X, lean).transformDirection(body.matrixWorld) }
       }
       if (rides === 'action' && action) local.sub(action.userData.rest as THREE.Vector3)
-      if (rides === 'lid' && lid) local.sub(lid.position)
       const world = { at: frame.localToWorld(local), along: along.clone().transformDirection(frame.matrixWorld), across: across.clone().transformDirection(frame.matrixWorld) }
       if (spot !== 'pouch') return world
       const out = side === 'L' ? 1 : -1

@@ -122,7 +122,7 @@ export function loosened(gun: string) {
   return held && { held, hold: clasped(held, ['top', 'strip'].includes(SHOTS[gun as Gun].feed) ? 'R' : 'L') }
 }
 
-export function riding(gun: string, spot: string, rides?: 'action' | 'lid', side: 'L' | 'R' = 'L') {
+export function riding(gun: string, spot: string, rides?: 'action', side: 'L' | 'R' = 'L') {
   const own = grip(gun, spot)
   return own && { ...posed(own, side).pose, rides }
 }

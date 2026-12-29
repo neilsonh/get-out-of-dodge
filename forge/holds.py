@@ -85,6 +85,10 @@ def dropped(piece, palm, goals):
     return {**around(palm, along=[-0.5, -0.35, 0.79], across=[-0.7, 0.7, 0]), 'kind': 'pinch', 'loose piece': piece, 'arm': [-0.45, 0.35, 0.82], 'goals': goals, 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': NO_PALM}
 
 
+def breeched(piece, palm, goals):
+    return {**dropped(piece, palm, goals), 'along': [-0.42, 0.42, 0.8], 'across': [-0.25, 0.82, -0.5], 'arm': [-0.35, 0.62, 0.7]}
+
+
 def lidded(middle, top, z=-50):
     return {**racking(top, z), 'palm': [middle, top + 22, z], 'arm': [-0.5, 0.6, 0.62], 'gripped': False}
 
@@ -266,11 +270,11 @@ GUNS = {
     },
     'coach': {
         'L': under(168, 24, thumb=(24, 42), far=(-24, 26)), 'R': stocked((-28, -4, -80), (17, 28, -50)), 'off': [-22, 2, 36], 'trigger': [3, -17, 22],
-        'round': dropped('pair', (34, 32, -44), [(0, [-14, 11, -14], 40), (1, [21, -3, 6], 40), (2, [19, -7, -8], 15)]),
+        'round': breeched('pair', (48, -16, -44), [(0, [10, 10, -14], 40), (1, [13, -10, 6], 40), (2, [15, -9, -8], 10)]),
     },
     'm79': {
         'L': under(172, 23, thumb=(27, 44), far=(-27, 28)), 'R': stocked((-26, -4, -84), (14, 28, -54)), 'off': [-20, 4, 32], 'trigger': [3, -14, 15],
-        'round': dropped('grenade', (42, 36, -42), [(0, [-13, 16, -8], 40), (1, [20, -4, 10], 40), (2, [18, -9, -6], 15)]),
+        'round': breeched('grenade', (50, -14, -42), [(0, [8, 18, -10], 40), (1, [10, -17, 10], 40), (2, [14, -14, -6], 10)]),
     },
     'mg42': {
         'L': under(270, 62, thumb=(21, 60), far=(-21, 54), arm=[-0.2, 0.78, 0.6]), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 43],

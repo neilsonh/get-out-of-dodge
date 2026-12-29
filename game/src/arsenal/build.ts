@@ -14,7 +14,7 @@ export interface Placed {
   at: Spot3
   along: Spot3
   across: Spot3
-  rides?: 'action' | 'lid'
+  rides?: 'action'
 }
 
 export interface Build {

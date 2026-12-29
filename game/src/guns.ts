@@ -24,7 +24,7 @@ export interface Pose {
   at: THREE.Vector3
   along: THREE.Vector3
   across: THREE.Vector3
-  rides?: 'action' | 'lid'
+  rides?: 'action'
   grip?: Grip
 }
 
@@ -98,7 +98,7 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
     placed.back = { at: [x, y, z - stroke], ...facing }
   }
   if (lid) {
-    placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
+    placed.lid = { at: [20, 116, -20], ...ABOVE }
   }
   if (placed.mag) placed.tapped = { ...placed.mag, at: [placed.mag.at[0], placed.mag.at[1] - 45, placed.mag.at[2]] }
   const all = { ...placed, ...mannered(gun)?.spots, ...poses, ...gaited(gun)?.spots }
@@ -293,7 +293,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   if (barrel && feed === 'gate') poses.back = { ...barrel, at: barrel.at.clone().setZ(barrel.at.z - 0.058) }
   const lever = style === 'lever' && riding(gun, 'R', 'action', 'R')
   if (lever) poses.pull = poses.back = lever
-  const top = riding(gun, 'lid', 'lid')
+  const top = riding(gun, 'lid')
   if (top) poses.lid = top
   const slap = grip(gun, 'slap')
   if (slap) {
@@ -325,7 +325,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
   } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
     const hold = loaded?.hold ?? claw(round, 'L', feed === 'shell' || feed === 'cylinder' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
-    if (feed === 'break') seat(hold, { pulled: [16, port[1] + 14, -70], breech: [0, port[1] - 3, 10] }, 'action')
+    if (feed === 'break') seat(hold, { pulled: [12, port[1] + 2, -56], breech: [0, port[1] - 3, 10] }, 'action')
     if (feed === 'cylinder') seat(hold, { breech: [18, 20, 4], pressed: [18, 20, 34] })
     if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })
     if (feed === 'shell') seat(hold, { under: [0, -34, 46], pushed: [0, -4, 80] })
