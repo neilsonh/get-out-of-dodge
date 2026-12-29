@@ -16,6 +16,7 @@ import { furnished, gripped, prop } from './mounts'
 import { clasped, drawn, grip, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
+import { mannered } from './handling'
 import type { Spot } from './reload'
 
 export interface Pose {
@@ -74,7 +75,7 @@ const GRASPED: Facing = { along: [0.12, 0.12, 1], across: [0, 1, 0] }
 const ABOVE: Facing = { along: [-1, -0.1, 0.25], across: [-0.2, 0, -1] }
 const RIGHT: Facing = { along: [0.35, -0.1, 1], across: [0, 1, 0] }
 
-function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THREE.Object3D | null): Poses {
+function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THREE.Object3D | null, gun: Gun): Poses {
   const placed: Partial<Record<Spot, Placed>> = {}
   if (mag) {
     const box = new THREE.Box3().setFromObject(mag)
@@ -95,7 +96,8 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
     placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
     placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
   }
-  const all = { ...placed, ...poses }
+  if (placed.mag) placed.tapped = { ...placed.mag, at: [placed.mag.at[0], placed.mag.at[1] - 45, placed.mag.at[2]] }
+  const all = { ...placed, ...mannered(gun)?.spots, ...poses }
   if (tilt && tilt > 0 && all.mag) all.pulled = { ...all.mag, at: [all.mag.at[0] + 8, all.mag.at[1] - 24, all.mag.at[2] + 250] }
   return Object.fromEntries(Object.entries(all).map(([spot, value]) => [spot, pose(value)]))
 }
@@ -281,7 +283,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   const model: Model = {
     body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
-    action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag), tips: build.tips,
+    action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag, gun), tips: build.tips,
     holds, clasp: null,
   }
   yield

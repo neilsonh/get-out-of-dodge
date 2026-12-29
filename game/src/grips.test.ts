@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { GRIPS } from './arsenal/grips.ts'
-import { bent, clasped, clutch, folded, grip, POISED, type Grip } from './grips.ts'
+import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
+import { clasped, clutch, folded, grip, POISED } from './grips.ts'
+import { opened } from './page.ts'
 
 type Spot = [number, number, number]
-const { rest, pads } = JSON.parse(readFileSync(new URL('../../forge/joints.json', import.meta.url)).toString()) as { rest: Record<string, { at: Spot; turn: [number, number, number, number] }>; pads: Record<string, Spot[]> }
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped' }
-const NEAR = 0.003
+const NEAR = 0.0015
 const REACH = 0.02
 
 function triangles(file: string, left: string[] = []) {
@@ -36,18 +37,28 @@ function triangles(file: string, left: string[] = []) {
   return found
 }
 
-function touching(held: Grip, side: 'L' | 'R', squeeze: number) {
-  const hand = new THREE.Matrix4().compose(held.wrist, held.turn, new THREE.Vector3(0.01, 0.01, 0.01))
-  const spots = new Map([['Hand', pads[`${side}Hand`].map((spot) => new THREE.Vector3(...spot).applyMatrix4(hand))]])
-  let bone = hand
-  folded(held, squeeze).forEach(([bend, spread, roll], i) => {
-    const name = `Finger${Math.floor(i / 3)}${['', '1', '2'][i % 3]}`
-    const { at, turn } = rest[side + name]
-    const local = new THREE.Matrix4().compose(new THREE.Vector3(...at), bent(new THREE.Quaternion(...turn), new THREE.Quaternion(), bend, spread, roll), new THREE.Vector3(1, 1, 1))
-    bone = (i % 3 ? bone : hand).clone().multiply(local)
-    if (i % 3 === 2) spots.set(name, pads[side + name].map((spot) => new THREE.Vector3(...spot).applyMatrix4(bone)))
-  })
-  return spots
+const page = (name: string) => {
+  const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./reach/${name}.bin`, import.meta.url))
+  return opened(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer)
+}
+const arms = page('arms')
+
+function gloved(gun: string, side: Side, slot: string) {
+  const held = grip(gun, slot)!
+  const { head, part } = arms
+  const own = page(gun)
+  const limb = new Forelimb(side, head[side], { slim: head.slim, thin: head.thin, upper: head.sleeve.upper, fore: head.sleeve.fore })
+  limb.pose({ wrist: held.wrist, turn: held.turn, arm: held.arm, rows: folded(held, slot === 'R' ? POISED : 1), shares: {} }, new THREE.Vector3(0, -0.2, -0.3))
+  const [spots, moved, skin, weight] = [part(`${side}spots`), own.part(`${side}${slot}moved`), part(`${side}skin`), part(`${side}weight`)]
+  const digits = new Map<string, THREE.Vector3[]>()
+  for (let i = 0; i < spots.length / 3; i++) {
+    const from = new THREE.Vector3(...[0, 1, 2].map((k) => spots[i * 3 + k] / head.units.spots + moved[i * 3 + k] / own.head.units.moved) as Spot)
+    const spot = new THREE.Vector3()
+    for (let k = 0; k < 4; k++) spot.addScaledVector(from.clone().applyMatrix4(limb.bones[skin[i * 4 + k]]), weight[i * 4 + k] / 255)
+    const name = /^Finger\d/.exec(head[side].names[skin[i * 4]])?.[0] ?? 'Hand'
+    digits.set(name, [...(digits.get(name) ?? []), spot])
+  }
+  return digits
 }
 
 function gap(spots: THREE.Vector3[], faces: THREE.Triangle[]) {
@@ -58,19 +69,35 @@ function gap(spots: THREE.Vector3[], faces: THREE.Triangle[]) {
   return least
 }
 
-for (const [gun, poses] of Object.entries(GRIPS)) {
-  test(`every authored hand on the ${gun} touches it`, () => {
-    const whole = triangles(gun)
-    for (const spot of Object.keys(poses).filter((name) => !['on', 'squeezed'].includes(name))) {
-      const held = grip(gun, spot)!
-      const faces = WORN[spot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[spot]}`)] : whole
-      const side = spot === 'R' ? 'R' : 'L'
-      const spots = touching(held, side, spot === 'R' ? POISED : 1)
-      const pressed = spot === 'pull' ? ['Finger02', 'Finger12', 'Finger22'] : [...spots.keys()]
-      for (const name of pressed) assert.ok(gap(spots.get(name)!, faces) < NEAR, `${spot} ${name} ${gap(spots.get(name)!, faces)}`)
+for (const gun of Object.keys(GRIPS)) {
+  test(`every gloved finger on the ${gun} touches it`, () => {
+    const { slots } = page(gun).head
+    for (const side of ['L', 'R'] as const) for (const slot of slots[side]) {
+      if (side === 'R' && slot !== 'R') continue
+      const faces = WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
+      const digits = gloved(gun, side, slot)
+      for (const name of slot === 'pull' ? ['Finger0', 'Finger1', 'Finger2'] : [...digits.keys()]) {
+        const off = gap(digits.get(name)!, faces)
+        assert.ok(off < NEAR, `${slot} ${name} ${off}`)
+      }
     }
   })
 }
+
+test('a palm put somewhere stays there', () => {
+  for (const side of ['L', 'R'] as const) {
+    const at = new THREE.Vector3(0.1, 0.2, 0.3)
+    const { wrist, turn } = wristed(side, at, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
+    assert.ok(palmed(side, wrist, turn).distanceTo(at) < 1e-6)
+  }
+})
+
+test('a wrist never bends further than it can', () => {
+  const turn = new THREE.Quaternion()
+  assert.ok(wristing(turn, new THREE.Vector3(-0.2, 1, 0).normalize()).angleTo(new THREE.Vector3(1, 0, 0)) < 0.81)
+  const near = new THREE.Vector3(1, 0.2, 0).normalize()
+  assert.equal(wristing(turn, near), near)
+})
 
 test('the palm sits ahead of the wrist and the axes are square', () => {
   for (const gun of Object.keys(GRIPS)) for (const side of ['L', 'R'] as const) {

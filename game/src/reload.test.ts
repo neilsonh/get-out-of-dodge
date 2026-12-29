@@ -55,6 +55,23 @@ test('stopping before a shell is picked up loads no more', () => {
   assert.equal([...before, ...run(reload)].filter((beat) => beat === 'load').length, 1)
 })
 
+test('two shells a trip load the same count in fewer trips, and stopping keeps the pair in hand', () => {
+  for (const feed of ['shell', 'top'] as const) for (const [count, trips] of [[6, 3], [5, 3], [1, 1]]) assert.equal(run(new Reload(job({ feed, time: 0.5, count, each: 2 }))).filter((beat) => beat === 'load').length, trips)
+  const reload = new Reload(job({ feed: 'shell', time: 0.5, count: 6, each: 2 }))
+  const before = run(reload, 0.12 + 0.5 + 0.3)
+  reload.finish()
+  assert.equal(reload.job.count, 4)
+  assert.equal([...before, ...run(reload)].filter((beat) => beat === 'load').length, 2)
+})
+
+test('a stripper clip keeps its usual time, goes faster with a faster reload, and repeats with the bolt open', () => {
+  const [one, quick, two] = [{}, { time: 0.45 }, { count: 10 }].map((over) => planned(job({ feed: 'strip', time: 0.6, count: 5, ...over })))
+  assert.ok(Math.abs(one.long - 2.28) < 1e-9 && Math.abs(quick.long - 2.28 * 0.75) < 1e-9)
+  assert.equal(two.beats.map(([, beat]) => beat).join(), 'open,round,in,round,in,close')
+  for (let at = 0.4; at < two.long - 0.45; at += 0.05) assert.equal(level(two.travel, at), 1)
+  assert.ok(two.long < one.long * 2)
+})
+
 test('a gate gun pushes out only its spent cases and then loads that many rounds', () => {
   const heard = run(new Reload(job({ feed: 'gate', time: 0.42, count: 4, spent: 4, live: 2 })))
   assert.equal(heard.filter((beat) => beat === 'eject').length, 4)
