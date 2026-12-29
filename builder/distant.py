@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from landmarks import fold
+
 ROOT = Path(__file__).parent.parent
 SIDE = 4096
 FINEST = 10
@@ -71,7 +73,9 @@ def main():
     parser.add_argument("name")
     parser.add_argument("--folder", default="walls")
     args = parser.parse_args()
-    print(spread(ROOT / "towns" / args.name / args.folder))
+    town = ROOT / "towns" / args.name
+    fold(town, ROOT / "raw" / args.name)
+    print(spread(town / args.folder))
 
 
 if __name__ == "__main__":

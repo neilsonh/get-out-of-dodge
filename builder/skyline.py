@@ -31,11 +31,11 @@ def land_of(raw):
     return ground + np.maximum(grey_opening(tall, THIN), 0)
 
 
-def outlook(land, photo):
+def outlook(land, photo, ways=AROUND):
     side = land.shape[0]
     across, up = photo["east"] / CELL + side / 2, side / 2 - photo["north"] / CELL
-    columns = np.clip((across + (STEPS[:, 0, None, None] + AWAY * np.sin(AROUND)[:, None]) / CELL).astype(int), 0, side - 1)
-    rows = np.clip((up - (STEPS[:, 1, None, None] + AWAY * np.cos(AROUND)[:, None]) / CELL).astype(int), 0, side - 1)
+    columns = np.clip((across + (STEPS[:, 0, None, None] + AWAY * np.sin(ways)[:, None]) / CELL).astype(int), 0, side - 1)
+    rows = np.clip((up - (STEPS[:, 1, None, None] + AWAY * np.cos(ways)[:, None]) / CELL).astype(int), 0, side - 1)
     above = land[rows, columns] - photo["up"]
     return np.stack([np.arctan(((above - rise) / AWAY).max(axis=2)) for rise in RISES])
 
@@ -55,6 +55,6 @@ def skyline(land, seen, photo):
     wrong, usable = misfit(seen, photo)
     if usable.sum() < LEAST:
         return None
-    spots = np.clip(np.round((np.degrees(outlook(land, photo)[:, :, usable]) - LOW) / TICK).astype(int), 0, len(UP))
+    spots = np.clip(np.round((np.degrees(outlook(land, photo, AROUND[usable])) - LOW) / TICK).astype(int), 0, len(UP))
     costs = wrong[:, usable][spots, np.arange(int(usable.sum()))].mean(axis=2) + TALLER * np.abs(RISES)[:, None]
     return costs.min(axis=0) * float(usable.mean())

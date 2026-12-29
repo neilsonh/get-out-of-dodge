@@ -74,13 +74,18 @@ def jumps(spots, high, axis):
     along = spots @ axis
     ends = np.arange(np.floor(along.min()), np.ceil(along.max()) + 0.5, 0.5)
     slots = np.digitize(along, ends)
-    levels = np.array([np.median(high[slots == slot]) if (slots == slot).sum() > 2 else np.nan for slot in range(1, len(ends))])
+    ordered = high[np.lexsort((high, slots))]
+    first, last = (np.searchsorted(np.sort(slots), np.arange(1, len(ends)), side) for side in ("left", "right"))
+    count = last - first
+    levels = np.full(len(count), np.nan)
+    known = count > 2
+    levels[known] = (ordered[(first + (count - 1) // 2)[known]] + ordered[(first + count // 2)[known]]) / 2
     found = []
     for at in range(NARROW * 2, len(levels) - NARROW * 2):
         before, after = levels[at - WINDOW : at], levels[at : at + WINDOW]
         before, after = before[np.isfinite(before)], after[np.isfinite(after)]
         if len(before) > 1 and len(after) > 1:
-            found.append((abs(np.median(before[-2:]) - np.median(after[:2])), ends[at]))
+            found.append((abs(before[-2:].mean() - after[:2].mean()), ends[at]))
     kept = []
     for size, where in sorted(found, reverse=True):
         if size > SAME and all(abs(where - other) > 2 for other in kept):

@@ -13,6 +13,7 @@ from scipy import ndimage
 
 from area import Area
 from endpoints import AERIAL_SEARCH, ELEVATION_FILES, SATELLITE, SATELLITE_TOKEN
+from zoom import zoomed
 
 SPANS = {"near": 16000, "wide": 80000}
 SIDE = 1000
@@ -34,7 +35,7 @@ def squares(area):
 
 def warped(link, area, side, blank):
     transform = from_bounds(*area.meters, side, side)
-    with rasterio.Env(**QUICK), rasterio.open(link) as source:
+    with rasterio.Env(**QUICK), zoomed(link, area.size / side) as source:
         with WarpedVRT(source, crs=area.epsg, transform=transform, width=side, height=side, resampling=Resampling.bilinear, nodata=blank) as view:
             return view.read()
 

@@ -65,9 +65,13 @@ export class Gunsmith {
     const { body: real, mag } = this.guns[gun]
     const body = real.clone()
     const fresh = fittings.find(feeds)
-    const old = body.children.filter((node, i) => node.name === WORN || (fresh && real.children[i] === mag))
+    const well = this.swapped.get(gun)?.now.well
+    const old = body.children.filter((node, i) => node.name === WORN || (fresh && (real.children[i] === mag || (well && real.children[i] === well))))
     body.remove(...old)
-    if (fresh && mag) body.add(furnish(gun, casting(fresh.fitting.piece)!, fresh.part, this.swapped.get(gun)?.own ?? this.guns[gun]).mag)
+    if (fresh && mag) {
+      const made = furnish(gun, casting(fresh.fitting.piece)!, fresh.part, this.swapped.get(gun)?.own ?? this.guns[gun])
+      body.add(made.mag, ...(made.well ? [made.well] : []))
+    }
     body.add(build(fittings))
     return { body, whole: fittings.length === parts.length }
   }
@@ -79,6 +83,7 @@ export class Gunsmith {
     const past = this.swapped.get(gun)
     if (!past) return
     body.remove(past.now.mag)
+    if (past.now.well) body.remove(past.now.well)
     if (past.own.mag) body.add(past.own.mag)
     Object.assign(this.guns[gun], past.own)
     this.swapped.delete(gun)
@@ -91,7 +96,7 @@ export class Gunsmith {
     const now = furnish(gun, casting(fitting.piece)!, part, model)
     this.swapped.set(gun, { own: { mag, rounds, poses, clasp }, now })
     model.body.remove(mag)
-    model.body.add(now.mag)
+    model.body.add(now.mag, ...(now.well ? [now.well] : []))
     Object.assign(model, { mag: now.mag, rounds: now.rounds, poses: now.poses, clasp: now.clasp })
     this.coming.set(fitting.piece, fingered(now, clasp, pause))
   }
