@@ -2,6 +2,7 @@ export const CLOSED = 600
 export const HOP = 190
 export const NEAR = 10
 export const NEEDED = 1
+export const [CALLED, CALLS] = [2, 3]
 
 export const COUNTRIES = { mexico: 'Mexico', canada: 'Canada' } as const
 export type Country = keyof typeof COUNTRIES

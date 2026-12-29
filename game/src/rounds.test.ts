@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Rounds, wave } from './rounds.ts'
+import { CALLED, CALLS } from './run.ts'
 
 test('prep runs out, the whole wave is sent, and clearing it wins the round', () => {
   const rounds = new Rounds()
@@ -54,4 +55,17 @@ test('staying in one town pays more and gets harder, and moving on starts over',
   assert.deepEqual([seen[0], seen[4], seen[11]], [[1, 0], [2, 2], [3, 5]])
   rounds.arrived = rounds.round
   assert.deepEqual([rounds.bonus, rounds.level], [1, rounds.round])
+})
+
+test('alarms bring only so many extra cops a round', () => {
+  const rounds = new Rounds()
+  assert.equal(rounds.call(), false)
+  for (let round = 0; round < 2; round++) {
+    rounds.begin()
+    const { waiting } = rounds
+    assert.deepEqual(Array.from({ length: CALLS + 2 }, () => rounds.call()), [...Array(CALLS).fill(true), false, false])
+    assert.equal(rounds.waiting, waiting + CALLS * CALLED)
+    rounds.waiting = 0
+    rounds.update(0.1, 0)
+  }
 })

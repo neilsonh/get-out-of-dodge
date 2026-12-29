@@ -218,7 +218,6 @@ const TIPPED = 0.07
 const LURE = 3
 const PRY = 2.5
 const [CALLED, FINE, EARSHOT, STEAL] = [8, 200, 45, 1.3]
-const ALARM = 2
 const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
 const PAID = 10
 const NAIL = 0.8
@@ -830,9 +829,8 @@ export class Game {
 
   private call() {
     const { rounds } = this
-    if (rounds.phase === 'round') rounds.waiting += ALARM
-    else if (rounds.left > CALLED) rounds.left = CALLED
-    else return
+    if (rounds.phase === 'prep' && rounds.left > CALLED) rounds.left = CALLED
+    else if (!rounds.call()) return
     this.say('Cops called', 'cops')
   }
 
@@ -890,7 +888,7 @@ export class Game {
     this.known = [position.x, position.z]
     this.unseen = 0
     this.rouse(position, HEARD)
-    if (this.rounds.phase === 'round') this.rounds.waiting += ALARM
+    this.rounds.call()
     this.board(car)
   }
 

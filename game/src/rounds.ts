@@ -1,3 +1,5 @@
+import { CALLED, CALLS } from './run.ts'
+
 export type Phase = 'prep' | 'round' | 'over'
 
 const FIRST_PREP = 45
@@ -37,6 +39,7 @@ export class Rounds {
   heat = 0
   arrived = 0
   private gap = 0
+  private calls = 0
 
   get level() {
     return this.round + this.heat + Math.floor(this.stayed / 2)
@@ -54,9 +57,17 @@ export class Rounds {
     if (this.phase !== 'prep') return
     this.round++
     this.phase = 'round'
+    this.calls = 0
     this.left = 0
     this.waiting = wave(this.level).count
     this.gap = 0
+  }
+
+  call() {
+    if (this.phase !== 'round' || this.calls >= CALLS) return false
+    this.calls++
+    this.waiting += CALLED
+    return true
   }
 
   end() {
