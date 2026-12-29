@@ -15,7 +15,7 @@ from packaging.utils import canonicalize_name
 HERE = Path(__file__).parent
 REPO = HERE.parent
 OUT = REPO / "dist"
-NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.0.1"
+NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.1.0"
 ELECTRON = OUT / "electron-zip" / "electron-v45.8.2-darwin-arm64.zip", "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"
 PYTHON = OUT / "python-tar" / "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz", "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
 UNUSED = {"pytest", "setuptools"}
