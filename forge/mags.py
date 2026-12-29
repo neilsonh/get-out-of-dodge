@@ -435,6 +435,10 @@ def quick():
     return [*own, band, looped(well, 219, bore, 40, web.material)], [flared((well, 60, bore), (1, 0, 0), (0, 0, 1), 24.6, 17, alloy.material, 5)]
 
 
+if GUN in ('m1911', 'beretta', 'eagle', 'glock'):
+    for item in made['rounds'][2:]:
+        bpy.data.objects.remove(item)
+    made['rounds'] = made['rounds'][:2]
 if GUN == 'bar1918':
     for item in made['rounds']:
         item.data.transform(Matrix.Translation((115 * MM, 0, 0)) @ Matrix.Diagonal((0.66, 1, 1, 1)) @ Matrix.Translation((-118 * MM, 0, 0)))
