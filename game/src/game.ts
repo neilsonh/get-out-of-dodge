@@ -17,6 +17,7 @@ import { firm, LIFT, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, ty
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
 import { BACK, dipped, drawing, DRAWN, returned, STOWED, stowing } from './draw'
 import { bowed, closing, joining, letting, paced, Weight } from './weight'
+import { clutch } from './grips'
 import { eased, hold, type Away } from './hold'
 import { Passing } from './passing'
 import { between, level, raised, Reload, type Beat, type Spot } from './reload'
@@ -2423,11 +2424,12 @@ export class Game {
     const carrying = this.loading?.side === side ? this.loading.carrying : null
     const clasp = !this.loading ? 0 : carrying === 'mag' || carrying === 'round' ? 1 : GRABS.has(to) ? (GRABS.has(from) ? 1 : closing(raw)) : GRABS.has(from) ? letting(raw) : 0
     const turn = facing(a).slerp(facing(b), share)
+    const fist = clutch(poses, from, to, raw, carrying === 'mag')
     const bow = from === 'home' || to === 'home' || from === to || SHORT.has(from + to) || (model.style === 'tube' && from === 'pulled') ? 0 : bowed(share, a.at.distanceTo(b.at))
     const over = Number(LIDDED.has(from === 'home' ? to : from)) * (1 - share) + Number(LIDDED.has(to === 'home' ? from : to)) * share
     const flipped = side === 'L' ? this.flipped : null
     const roll = flipped?.roll
-    const found = { clasp, over, roll, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
+    const found = { clasp, fist, over, roll, at: a.at.lerp(b.at, share).addScaledVector(left, side === 'L' ? bow : -bow).setY(a.at.y - bow * 0.5), along: new THREE.Vector3(1, 0, 0).applyQuaternion(turn), across: new THREE.Vector3(0, 1, 0).applyQuaternion(turn), share: from === 'home' ? share : to === 'home' ? 1 - share : 1 }
     if (flipped?.ahead || roll) this.smith.roll(this.pockets.held!, flipped!, found)
     return found
   }

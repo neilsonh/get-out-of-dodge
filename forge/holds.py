@@ -1,0 +1,173 @@
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import torch
+
+sys.path.insert(0, str(Path(__file__).parent))
+import grasp
+
+HERE = Path(__file__).parent
+JOINTS = HERE / 'joints.json'
+TABLE = HERE.parent / 'game/src/arsenal/grips.ts'
+MADE = HERE / 'grips.json'
+GLOVES = HERE.parent / 'game/src/worn/hands.glb'
+KEYS = {
+    'under': ['mounts', 'middle', 'heel'] + [(digit, joint) for digit in range(1, 5) for joint in (1, 2)] + [(0, 2)],
+    'behind': ['mounts', 'middle', 'web'] + [(digit, joint) for digit in range(2, 5) for joint in (1, 2)] + [(0, 2)],
+    'around': ['mounts'] + [(digit, joint) for digit in range(1, 5) for joint in (1, 2)] + [(0, 2)],
+    'hook': [(1, 2), (2, 2), (0, 2)],
+}
+CLOSED = [[0, 0, 0], [0.2, 0, 0], [0.2, 0, 0]] + [[0.7, 0, 0], [0.8, 0, 0], [0.4, 0, 0]] * 4
+POINTED = CLOSED[:3] + [[0.1, 0, 0], [0, 0, 0], [0, 0, 0]] + CLOSED[6:]
+
+
+def under(z, y=2, thumb=(25, 42), far=(-26, 46), **more):
+    return {'kind': 'under', 'palm': [4, y, z], 'along': [-0.75, 0.12, 0.62], 'across': [0.6, 0, 0.79], 'arm': [-0.45, 0.35, 0.82],
+            'goals': [(0, [*thumb, z + 47], 25), (1, [*far, z + 47], 30), (4, [far[0], far[1] - 8, z - 23], 20)], 'firm': 3, 'loose': 0.7, **more}
+
+
+def behind(palm=(-27, -26, -14), thumb=(17, -14, 12), **more):
+    return {'kind': 'behind', 'palm': list(palm), 'along': [-0.45, -0.18, 0.87], 'across': [0, 0.97, 0.25], 'arm': [0.1, 0.2, 0.95], 'digits': POINTED,
+            'goals': [(0, list(thumb), 60)], 'pads': {'web': 1.0, 'ball': 0.6, 'heel': 0.3}, 'fingers': {1: (0, 0, 0)}, 'loose': 0.7, **more}
+
+
+def around(palm, along=(-0.25, 0.1, 0.96), across=(0, 1, 0), **more):
+    return {'kind': 'around', 'palm': list(palm), 'along': list(along), 'across': list(across), 'arm': [-0.35, 0.5, 0.78], 'digits': CLOSED, 'firm': 2, 'loose': 0.7, **more}
+
+
+GUNS = {
+    'mp5': {
+        'L': under(245), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [-1, -1, 49],
+        'mag': around([28, -112, 112]),
+        'extended': around([74, -76, 112], along=[-0.55, 0.05, 0.83]),
+        'taped': around([50, -120, 112]),
+        'pull': around([66, 76, 292], along=[-0.75, 0.1, 0.65], kind='hook', pads={'mounts': 0, 'middle': 0, 'heel': 0, 'ball': 0}, fingers={3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}),
+    },
+}
+
+
+def rig():
+    held = json.loads(JOINTS.read_text())
+    sheet, blob = grasp.opened(GLOVES)
+    meshes = {node['name']: sheet['meshes'][node['mesh']]['primitives'][0] for node in sheet['nodes'] if 'mesh' in node}
+    bones = next(node['extras']['bones'] for node in sheet['nodes'] if node.get('extras', {}).get('bones'))
+    out = {key: [] for key in ('position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'index')}
+    count = 0
+    for i, side in enumerate('LR'):
+        part = meshes[side]
+        read = lambda key: grasp.column(sheet, blob, part['attributes'][key]).astype(float)
+        out['position'].append(read('POSITION'))
+        out['normal'].append(read('NORMAL') / 127)
+        out['uv'].append(read('TEXCOORD_0') / 65535)
+        out['skinIndex'].append(read('JOINTS_0').astype(int) + len(bones) * i)
+        weight = read('WEIGHTS_0')
+        out['skinWeight'].append(weight / weight.sum(1, keepdims=True))
+        out['index'].append(grasp.column(sheet, blob, part['indices']).reshape(-1, 3).astype(int) + count)
+        count += len(out['position'][-1])
+    return {**{key: np.concatenate(rows) for key, rows in out.items()}, 'names': [side + bone for side in 'LR' for bone in bones], **held}
+
+
+def solid(gun, worn, middle, reach, squeezed=0):
+    pieces, marks = grasp.parts(gun)
+    if worn:
+        pieces = {**{key: rows for key, rows in pieces.items() if key not in ('mag', 'rounds')}, **{f'worn {key}': rows for key, rows in grasp.parts(f'{gun}-{worn}')[0].items()}}
+    if squeezed and 'trigger' in pieces:
+        turn, pivot = grasp.rodrigues(torch.tensor([[squeezed, 0.0, 0.0]]))[0].numpy(), marks['trigger']
+        pieces['trigger'] = (pieces['trigger'] - pivot) @ turn.T + pivot
+    faces = list(pieces.values())
+    low, high = (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000
+    return grasp.Solid(np.concatenate(faces), low, high)
+
+
+def fitted(hand, body, spec, keys, count=24):
+    fit = grasp.Fit(hand, body, spec, count)
+    cost = fit.run()
+    pose = fit.pose()
+    gaps, deep, owner = grasp.measured(hand, body, pose, keys)
+    print(' ', hand.side, 'cost', [round(float(c), 2) for c in cost[:3]], 'sink', deep, owner, gaps, flush=True)
+    return pose
+
+
+def pointed(hand, body, pose, goal, fingers, pull=300, count=48):
+    spec = {'along': [0, 0, 1], 'across': [0, 1, 0], 'palm': [0, 0, 0], 'arm': [0, 0, 1], 'goals': [(1, goal, pull)], 'fingers': {1: fingers}}
+    fit = grasp.Fit(hand, body, spec, count, only=[1], pose=pose)
+    fit.run(300)
+    best = fit.pose()
+    spots, bones = grasp.shaped(hand, best)
+    print('  index', [round(float(v), 2) for v in best['digits'][3:6, 0]], round(float(best['digits'][3, 1]), 2), grasp.measured(hand, body, best, [(1, 0), (1, 1), (1, 2)]), flush=True)
+    return best
+
+
+def dump(path, held, arms):
+    out = []
+    for hand, pose, arm in held:
+        spots, _ = grasp.shaped(hand, pose, arm)
+        out.append({'spots': spots.ravel().round(6).tolist(), 'faces': hand.faces.ravel().tolist(), 'mine': hand.mine.tolist()})
+    Path(path).write_text(json.dumps({'hands': out}))
+
+
+def whole(pose, arm):
+    digits = pose['digits']
+    turn = grasp.quaternion(pose['turn'])[[1, 2, 3, 0]]
+    rows = [*(pose['at'] * 1e4), *(turn * 1e4), *(grasp.unit(arm) * 1000), *(digits[0] * 1000), digits[1, 0] * 1000, digits[2, 0] * 1000]
+    for digit in range(1, 5):
+        rows += indexed(digits, digit)
+    return [round(float(value)) for value in rows]
+
+
+def indexed(digits, digit=1):
+    return [round(float(value) * 1000) for value in (digits[digit * 3, 0], digits[digit * 3, 1], digits[digit * 3 + 1, 0], digits[digit * 3 + 2, 0])]
+
+
+def written(made):
+    known = json.loads(MADE.read_text()) if MADE.exists() else {}
+    known.update(made)
+    MADE.write_text(json.dumps(known))
+    lines = ['export const GRIPS: Record<string, Record<string, number[]>> = {']
+    for gun, poses in sorted(known.items()):
+        lines.append(f"  '{gun}': {{")
+        lines += [f"    {key}: [{', '.join(map(str, row))}]," for key, row in poses.items()]
+        lines.append('  },')
+    TABLE.write_text('\n'.join([*lines, '}', '']))
+
+
+WORN = {'extended': 'long', 'taped': 'taped', 'quick': 'quick'}
+SQUEEZED = 0.26
+
+
+def made(gun, only=()):
+    torch.set_num_threads(5)
+    held = rig()
+    hands = {side: grasp.Hand(held, side) for side in 'LR'}
+    spec, rows, poses = GUNS[gun], {}, {}
+    for spot, one in spec.items():
+        if not isinstance(one, dict) or (only and spot not in only):
+            continue
+        side = one.get('side', 'R' if spot == 'R' else 'L')
+        print(gun, spot, flush=True)
+        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135))
+        pose = fitted(hands[side], body, one, KEYS[one['kind']])
+        poses[spot] = (side, pose, one['arm'])
+        rows[spot] = whole(pose, one['arm'])
+        if spot == 'R':
+            off = pointed(hands[side], body, pose, spec['off'], (0.3, 0.6, 1))
+            on = pointed(hands[side], body, off, spec['trigger'], (0, 0, 0.5))
+            tight = solid(gun, None, one['palm'], (115, 125, 135), SQUEEZED)
+            goal = np.array(spec['trigger']) + [0, 1, -5]
+            pulled = pointed(hands[side], tight, on, goal.tolist(), (0, 0, 0.5))
+            poses[spot], poses['on'], poses['squeezed'] = (side, off, one['arm']), (side, on, one['arm']), (side, pulled, one['arm'])
+            rows[spot], rows['on'], rows['squeezed'] = whole(off, one['arm']), indexed(on['digits']), indexed(pulled['digits'])
+    return hands, rows, poses
+
+
+def main():
+    gun, *only = sys.argv[1:]
+    hands, rows, poses = made(gun, only)
+    known = json.loads(MADE.read_text()).get(gun, {}) if MADE.exists() else {}
+    written({gun: {**known, **rows}})
+
+
+if __name__ == '__main__':
+    main()

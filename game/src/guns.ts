@@ -10,6 +10,7 @@ import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { furnished, gripped, prop } from './mounts'
+import { clasped, drawn, grip, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import type { Spot } from './reload'
@@ -19,6 +20,7 @@ export interface Pose {
   along: THREE.Vector3
   across: THREE.Vector3
   rides?: 'action' | 'lid'
+  grip?: Grip
 }
 
 export type Poses = Partial<Record<Spot, Pose>>
@@ -202,8 +204,9 @@ function modelled(gun: Gun, build: Build): Model {
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
   const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
-  const main = handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
-  const holds = { R: main, L: !long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000) }
+  const [right, left] = (['R', 'L'] as const).map((side) => { const own = grip(gun, side); return own && clasped(own, side) })
+  const main = right ?? handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
+  const holds = { R: main, L: left ?? (!long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000)) }
   const drum = hinged(body, build.drum)
   if (drum && moving) {
     moving.add(drum)
@@ -212,12 +215,12 @@ function modelled(gun: Gun, build: Build): Model {
   const mag = build.mag ? weld(build.mag) : null
   if (mag) body.add(mag)
   const [cover, trigger, hammer, link] = [build.lid, build.trigger, build.hammer, build.link].map((part) => hinged(body, part))
-  if (trigger) {
+  if (trigger && !right) {
     const reach = new THREE.Box3().setFromObject(trigger)
     main.trigger!.set(-0.001, reach.min.y * 0.45 + reach.max.y * 0.55, (reach.min.z + reach.max.z) / 2 + 0.0095)
     if (build.finger) main.trigger!.copy(metres(build.finger))
   }
-  if (build.palm) {
+  if (build.palm && !right) {
     const { y, z } = metres(build.palm)
     main.palm.setY(y).setZ(z)
   }
@@ -236,13 +239,18 @@ function modelled(gun: Gun, build: Build): Model {
     holds, clasp: null,
   }
   const { poses } = model
+  Object.assign(poses, drawn(gun, build.pull?.[0] === 'L' || SHOTS[gun].racks === 'L' ? 'L' : 'R', model.stroke))
   const taken = feed === 'strip' ? model.strip : feed === 'top' ? round : null
   const foot = build.low && mag ? new THREE.Box3().setFromObject(mag).min.y : null
-  const box = feed === 'mag' && mag && poses.mag ? (foot === null ? beside(mag, poses.mag.at) : beside(mag, poses.mag.at, foot + 0.034, foot + 0.014)) : null
+  const box = feed === 'mag' && mag && poses.mag && !grip(gun, 'mag') ? (foot === null ? beside(mag, poses.mag.at) : beside(mag, poses.mag.at, foot + 0.034, foot + 0.014)) : null
   const seat = (hold: Hold, spots: Partial<Record<Spot, readonly [number, number, number]>>, rides?: Pose['rides']) => {
     for (const [spot, at] of Object.entries(spots)) poses[spot as Spot] = { at: hold.palm.clone().add(metres(at)), along: hold.along.clone(), across: hold.across.clone(), rides }
   }
-  if (box) model.clasp = { side: 'L', hold: box, off: poses.mag!.at.clone().negate() }
+  const own = mag && held(gun, 'mag', poses)
+  if (own) {
+    Object.assign(poses, own.poses)
+    model.clasp = own.clasp
+  } else if (box) model.clasp = { side: 'L', hold: box, off: poses.mag!.at.clone().negate() }
   else if (feed === 'clip' && mag && poses.mag) model.clasp = { side: 'R', hold: claw(mag), off: poses.mag.at.clone().negate() }
   else if (gun === 'bazooka' && mag) {
     const hold = tray(new THREE.Box3(metres([-18, 70, -640]), metres([18, 106, -520])), mag)

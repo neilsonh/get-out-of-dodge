@@ -11,6 +11,7 @@ import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
+import { bent, folded as closed } from './grips'
 import { eased } from './hold'
 import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { tressed } from './hair'
@@ -933,6 +934,13 @@ export class Person {
   }
 
   wrap(side: 'L' | 'R', body: { matrixWorld: THREE.Matrix4 }, held: Hold, settled: boolean) {
+    if (held.grip) {
+      closed(held.grip, side === 'R' ? this.squeeze : 1).forEach(([bend, spread, roll], i) => {
+        const bone = this.bone(`${side}Finger${Math.floor(i / 3)}${['', '1', '2'][i % 3]}`)
+        bent(this.unbent(bone), bone.quaternion, bend, spread, roll)
+      })
+      return
+    }
     const chain = (finger: number) => ['', '1', '2'].map((joint) => {
       const bone = this.bone(`${side}Finger${finger}${joint}`)
       return { bone, rest: this.unbent(bone) }
