@@ -9,6 +9,7 @@ const LONE = 14
 const BAND = 2
 const DETOUR = 30
 const POCKET = 600
+const LOOP = 45
 const APART = 1
 const MOST = 4
 const SLICE = 1500
@@ -133,6 +134,21 @@ export class Ways {
     return kept
   }
 
+  private *joined(groups: number[][], ring: number) {
+    const { near } = this
+    const kept: number[][] = []
+    for (const cells of groups) {
+      const steps = new Uint16Array(WIDE * WIDE).fill(FAR)
+      for (const at of cells) steps[at] = 0
+      yield* this.flood(steps, cells, (at) => near[at] >= ring, { far: LOOP })
+      const same = kept.find((other) => other.some((at) => steps[at] !== FAR))
+      if (same) same.push(...cells)
+      else kept.push(cells)
+      yield
+    }
+    return kept
+  }
+
   *survey() {
     const { near, inner, owner } = this
     const from = this.start()
@@ -149,6 +165,7 @@ export class Ways {
         if ((yield* this.flood(probe, cells, (at) => near[at] > ring, { most: POCKET })) >= POCKET) found.push(cells)
         yield
       }
+      found = yield* this.joined(found, ring)
       if (found.length > 1) break
     }
     const { ring } = this

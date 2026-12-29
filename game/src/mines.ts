@@ -3,6 +3,7 @@ import type { Point } from './town'
 export const PLANT = { long: 1.7, touch: 0.94, set: 1.06, let: 1.12 }
 export const TRIP = { far: 3, half: 0.62 }
 export const BURST = { far: 8, half: 0.85, most: 1500 }
+const CROWD = { near: 1.3, far: 4.5, coming: 10, most: 3 }
 const AHEAD = [0.68, 0.56]
 const WIDE = 0.17
 const APART = 0.45
@@ -38,6 +39,11 @@ export function faces({ x, z, way }: Omit<Mine, 'y'>, px: number, pz: number, fa
 }
 
 export const tripped = (mine: Mine, { x, y, z }: { x: number; y: number; z: number }, clear: (from: Point, to: Point) => boolean) => Math.abs(y - mine.y) < TALL && faces(mine, x, z, TRIP.far, TRIP.half) && clear([mine.x, mine.z], [x, z])
+
+export function patient(mine: Mine, train: { x: number; z: number }[]) {
+  const within = (far: number) => train.filter(({ x, z }) => faces(mine, x, z, far, BURST.half)).length
+  return within(CROWD.near) === 0 && within(CROWD.far) < CROWD.most && within(CROWD.coming) > within(CROWD.far)
+}
 
 export function spotFor([x, z]: Point, yaw: number, lot: Lot, laid: { x: number; z: number }[]): { x: number; z: number; way: Point } | null {
   const way: Point = [-Math.sin(yaw), -Math.cos(yaw)]
