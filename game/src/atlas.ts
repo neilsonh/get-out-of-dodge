@@ -11,6 +11,7 @@ import { watch } from './health'
 import { badge, icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
+import { ease, once } from './roaming'
 import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
 import type { Pack } from './trip'
@@ -23,6 +24,7 @@ const COUNTRY: [number, number, number, number] = [-125, 24.4, -66.8, 49.5]
 const LIMITS: [number, number, number, number] = [-150, 12, -42, 60]
 const [REGION, CLOSE, NEARBY, SHARP, STREET] = [9, 14.5, 12, 13, 16]
 const REACH = 150
+const LINES = 8
 const [DOT, LETTER, TALL] = [9, 8.5, 20]
 const [FINE, TIP] = [2, 7]
 const SAME = 350
@@ -58,12 +60,13 @@ const reach = (spot: { lon: number; lat: number }) => (pack ? drive(pack, spot) 
 let stores: Store[] = []
 let ahead: Headline[] = pack?.ahead ?? []
 const frame: [number, number, number, number] = ring ? [ring[72][0], ring[48][1], ring[24][0], ring[0][1]] : COUNTRY
-const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: { padding: ring && innerWidth > 640 ? { top: 116, right: 40, bottom: 40, left: 40 } : 40 }, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 18, zoomLevelsToOverscale: 18, maxBounds: LIMITS, attributionControl: { compact: true } })
-map.touchZoomRotate.disableRotation()
-map.scrollZoom.setWheelZoomRate(1 / 250)
+const framing = { padding: ring && innerWidth > 640 ? { top: 116, right: 40, bottom: 40, left: 40 } : 40 }
+const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: framing, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 19, zoomLevelsToOverscale: 18, maxBounds: LIMITS, attributionControl: { compact: true } })
+const roaming = ease(map, still)
 map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 const extras = Object.assign(document.createElement('div'), { className: 'maplibregl-ctrl maplibregl-ctrl-group' })
 for (const [name, label, act] of [
+  ['whole', 'Whole map', () => void map.fitBounds(frame, { ...framing, duration: still ? 0 : 900 })],
   ['key', 'Mapillary key', () => void askKey(false).then((saved) => saved && location.reload())],
   ['credits', 'Credits', () => void showCredits()],
 ] as const) {
@@ -147,19 +150,22 @@ map.on('load', () => {
       map.setPaintProperty(id, 'text-halo-width', 1.2)
     }
   }
+  if (from) once(map, from)
   map.addSource('aerial', { type: 'raster', tiles: [AERIAL], tileSize: 256, maxzoom: 16, attribution: 'USGS' })
-  map.addSource('photos', { type: 'vector', tiles: [`${location.origin}/desk/photos/{z}/{x}/{y}`], maxzoom: 14, attribution: 'Mapillary' })
+  map.addSource('overview', { type: 'vector', tiles: [`${location.origin}/desk/photos/{z}/{x}/{y}`], maxzoom: 5, attribution: 'Mapillary' })
+  map.addSource('photos', { type: 'vector', tiles: [`${location.origin}/desk/photos/{z}/{x}/{y}`], minzoom: LINES, maxzoom: 14, attribution: 'Mapillary' })
   map.addSource('unscanned', { type: 'geojson', data: '/shared/unscanned.json' })
   map.addSource('abroad', { type: 'geojson', data: '/shared/abroad.json' })
   map.addSource('towns', { type: 'vector', url: TILES, maxzoom: 10 })
   map.addSource('box', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   map.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', minzoom: 11, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.85], 'raster-saturation': -0.35 } }, words)
-  map.addLayer({ id: 'dots', type: 'circle', source: 'photos', 'source-layer': 'overview', maxzoom: 6, paint: { 'circle-color': '#e5a93b', 'circle-radius': 1.4, 'circle-opacity': 0.6 } }, words)
-  map.addLayer({ id: 'photos', type: 'line', source: 'photos', 'source-layer': 'sequence', minzoom: 6, paint: { 'line-color': '#e5a93b', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 14, 2.5], 'line-opacity': 0.75 } }, words)
+  map.addLayer({ id: 'dots', type: 'circle', source: 'overview', 'source-layer': 'overview', maxzoom: LINES + 1, paint: { 'circle-color': '#e5a93b', 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 5, 1.4, LINES, 9], 'circle-blur': ['interpolate', ['linear'], ['zoom'], 5, 0, 6, 0.6], 'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.6, LINES, 0.45, LINES + 1, 0] } }, words)
+  map.addLayer({ id: 'photos', type: 'line', source: 'photos', 'source-layer': 'sequence', minzoom: LINES, paint: { 'line-color': '#e5a93b', 'line-width': ['interpolate', ['linear'], ['zoom'], LINES, 1.2, 14, 2.5], 'line-opacity': 0.75 } }, words)
   map.addLayer({ id: 'unscanned', type: 'fill', source: 'unscanned', paint: { 'fill-opacity': 0 } }, words)
   map.addLayer({ id: 'abroad', type: 'fill', source: 'abroad', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.85 } }, words)
   map.addLayer({ id: 'towns', type: 'circle', source: 'towns', 'source-layer': 'place', paint: { 'circle-radius': 1, 'circle-opacity': 0 } })
   map.addLayer({ id: 'structures', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: { 'fill-opacity': 0 } })
+  map.addLayer({ id: 'outlines', type: 'line', source: 'openmaptiles', 'source-layer': 'building', minzoom: STREET - 1, paint: { 'line-color': '#f3efe6', 'line-width': 1, 'line-opacity': ['interpolate', ['linear'], ['zoom'], STREET - 1, 0, STREET, 0.6] } }, words)
   if (pack && from && ring) {
     const area = (rings: [number, number][][]) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: rings } })
     map.addSource('range', { type: 'geojson', data: rim(ring) })
@@ -368,10 +374,10 @@ const draw = (spot: { lon: number; lat: number } | null) =>
 const settled = () => new Promise<void>((done) => (map.loaded() && !map.isMoving() ? done() : map.once('idle', () => done())))
 
 const arrive = (view: EaseToOptions) => new Promise<void>((done) => {
-  map.scrollZoom.disable()
+  roaming.hold(true)
   map.easeTo(view)
   const free = () => {
-    map.scrollZoom.enable()
+    roaming.hold(false)
     done()
   }
   if (map.isMoving()) map.once('moveend', free)
@@ -573,7 +579,7 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
   panel.hidden = false
 }
 
-map.on('click', (event: MapMouseEvent) => {
+roaming.onTap((event: MapMouseEvent) => {
   if (busy || !map.getSource('box')) return
   const [passage] = map.queryRenderedFeatures(event.point, { layers: ['crossings'] })
   if (leaves && passage?.properties.name === leaves.name) return leave()
