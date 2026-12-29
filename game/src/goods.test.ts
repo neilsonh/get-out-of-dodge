@@ -235,7 +235,7 @@ test('reloading never creates rounds', () => {
   assert.deepEqual([pockets.loaded.glock, pockets.spare.glock], [17, 0])
 })
 
-test('a first aid kit revives once and costs the perks', () => {
+test('a second life revives once and costs the perks', () => {
   const pockets = new Pockets()
   pockets.perks.add('tough')
   pockets.revive = true
@@ -330,12 +330,13 @@ test('each kind of store has one job', () => {
     [({ room }) => room, ['outdoors', 'sport', 'mart']],
     [({ boards }) => boards, ['mart', 'tools', 'furniture', 'used', 'garage']],
     [({ melee }) => melee === 'crowbar', ['tools']],
-    [({ revive, stops }) => revive || stops, ['medicine']],
+    [({ revive }) => revive, ['hospital']],
+    [({ stops }) => stops, ['medicine', 'hospital', 'clinic']],
     [({ perk }) => perk === 'plain', ['mart', 'clothes']],
     [({ disguise }) => disguise, ['clothes']],
     [({ can }) => can, ['gas', 'garage']],
     [({ perk }) => perk === 'tough', ['meals']],
-    [({ heal }) => heal, ['mart', 'used', 'medicine', 'meals', 'coffee', 'bar', 'food', 'stand']],
+    [({ heal }) => heal, ['mart', 'used', 'medicine', 'hospital', 'clinic', 'meals', 'coffee', 'bar', 'food', 'stand']],
     [({ gun }) => gun && gun !== 'm1911' && !isOdd(gun), ['guns', 'outdoors', 'mart', 'army', 'surplus', 'pawn']],
   ]
   for (const [sells, trades] of jobs) assert.deepEqual([...sellers(sells)].sort(), [...trades].sort(), String(sells))

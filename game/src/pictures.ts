@@ -79,7 +79,7 @@ export const pieced = (part: Part, gun: Gun | undefined, size: readonly [number,
 
 const SHOWN: Record<string, string> = {
   'Light trigger': 'gear-trigger', 'Speed loader': 'python-quick', 'Running shoes': 'gear-shoes', 'Big pack': 'gear-pack', 'Gas can': 'gear-can', Lumber: 'gear-lumber',
-  'Old door': 'gear-door', 'Table and shelves': 'gear-table', 'Body armor': 'gear-armor', 'First aid kit': 'gear-aid',
+  'Old door': 'gear-door', 'Table and shelves': 'gear-table', 'Body armor': 'gear-armor', 'Second life': 'gear-aid',
   Bat: 'melee-bat', Crowbar: 'melee-crowbar',
 }
 

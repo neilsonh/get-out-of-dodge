@@ -2,6 +2,7 @@ import type { Field } from './field'
 import { spaced } from './porch'
 import { drivable } from './roofs'
 import { tradeOf, type Good, type Trade } from './goods'
+import { isWard, metres, sites, type Ward } from './wards'
 import { nearestOnSegment, nearestRoad, NearRoads, type Building, type Place, type Point, type TownData } from './town'
 
 export interface Shop {
@@ -61,13 +62,18 @@ function doorway(building: Building, x: number, z: number, step: number, streets
 export function findShops(data: TownData, matches: Map<Building, Place[]>, field: Field) {
   const streets = new NearRoads(data.roads.filter(drivable), 60)
   const found: { shop: Shop; along: number; long: number }[] = []
+  const wards: { trade: Ward; name: string; at: Point; one: (typeof found)[number] }[] = []
   for (const [building, places] of matches) {
     for (const place of places) {
       const trade = tradeOf(place.kind, place.what, place.name)
       const spot = trade && trade !== 'army' && doorway(building, ...place.at, 1.6, streets, field)
-      if (trade && spot) found.push({ shop: { name: place.name, trade, door: spot.door, out: spot.out, goods: [], what: place.what ?? place.kind }, along: spot.along, long: spot.long })
+      if (!trade || !spot) continue
+      const one = { shop: { name: place.name, trade, door: spot.door, out: spot.out, goods: [], what: place.what ?? place.kind }, along: spot.along, long: spot.long }
+      if (isWard(trade)) wards.push({ trade, name: place.name, at: place.at, one })
+      else found.push(one)
     }
   }
+  found.push(...sites(wards, metres).map(({ one }) => one))
   const shops = spaced(found, (at) => !field.solid(...at))
   return [...shops, ...findStands(data, matches, field, streets, shops)]
 }

@@ -17,9 +17,9 @@ export function serving<T>(eateries: T[], away: (one: T) => number, luck: (one: 
   return new Set([...near.slice(0, 1), ...drawn.slice(0, most - 1).map(({ one }) => one)])
 }
 
-export const gone = (sales: Sales, town: string, place: string, label: string) => sales[town]?.[place]?.includes(label) ?? false
+export const gone = (sales: Sales, town: string, place: string, label: string, stock = 1) => (sales[town]?.[place]?.filter((sold) => sold === label).length ?? 0) >= stock
 
-export function sell(sales: Sales, town: string, place: string, label: string): Sales {
-  if (gone(sales, town, place, label)) return sales
+export function sell(sales: Sales, town: string, place: string, label: string, stock = 1): Sales {
+  if (gone(sales, town, place, label, stock)) return sales
   return { ...sales, [town]: { ...sales[town], [place]: [...(sales[town]?.[place] ?? []), label] } }
 }

@@ -5,6 +5,7 @@ import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Hea
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import { serving } from './pantry.ts'
 import { isRare, rarity, type Prize } from './rare.ts'
+import { CARE, isWard, lifePrice, wardOf } from './wards.ts'
 import type { Feed } from './reload'
 import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK, STORE_TOP } from './run.ts'
 
@@ -22,7 +23,7 @@ export type Gun = (typeof GUNS)[number]
 export type Melee = 'knife' | 'bat' | 'crowbar' | Heavy
 export type Weapon = Gun | Melee
 export type Perk = 'tough' | 'quick' | 'rapid' | 'wind' | 'numb' | 'plain'
-export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'surplus' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand' | 'music'
+export type Trade = 'guns' | 'outdoors' | 'mart' | 'army' | 'surplus' | 'gas' | 'used' | 'sport' | 'tools' | 'furniture' | 'pawn' | 'medicine' | 'hospital' | 'clinic' | 'meals' | 'coffee' | 'bar' | 'food' | 'clothes' | 'garage' | 'stand' | 'music'
 
 export type Voice = 'pistol' | 'heavy' | 'magnum' | 'shotgun' | 'rifle' | 'sharp' | 'cannon' | 'thump' | 'rocket' | 'heat'
 
@@ -135,6 +136,7 @@ export interface Good {
   perk?: Perk
   thrown?: Thrown
   revive?: boolean
+  stock?: number
   heal?: number
   least?: number
   stops?: boolean
@@ -186,7 +188,9 @@ const SOLD: Record<Trade, Good[]> = {
   tools: [LUMBER, { label: 'Crowbar', price: 2000, detail: '700 damage', melee: 'crowbar' }],
   furniture: [{ label: 'Table and shelves', price: 250, detail: 'Two barricades', boards: 2 }],
   pawn: [],
-  medicine: [{ label: 'First aid kit', price: 1500, detail: 'One revive', revive: true }],
+  medicine: [],
+  hospital: [{ label: 'Second life', price: lifePrice(), detail: 'One revive', revive: true, stock: 1 }],
+  clinic: [],
   meals: [],
   coffee: [],
   bar: [],
@@ -497,6 +501,7 @@ export const PACKED = {
   'Freeze-dried stew': { icon: 'packet', price: 120, heal: 60 },
   'Field ration': { icon: 'packet', price: 160, heal: 80 },
   'Trauma kit': { icon: 'kit', price: 250, heal: 100, stops: true },
+  [CARE.label]: { icon: 'medicine', price: CARE.price, heal: CARE.heal, stops: true },
 } satisfies Record<string, Bite>
 
 type Food = keyof typeof EATEN | keyof typeof PACKED
@@ -620,6 +625,8 @@ export const TRADES: Record<Trade, { label: string; color: string; gear: boolean
   tools: { label: 'Hardware', color: '#b4581c', gear: true },
   furniture: { label: 'Furniture', color: '#e0a13a', gear: true },
   medicine: { label: 'Pharmacy', color: '#1c7a55', gear: true },
+  hospital: { label: 'Hospital', color: '#0b7285', gear: true },
+  clinic: { label: 'Urgent care', color: '#2a8fa3', gear: true },
   meals: { label: 'Restaurant', color: '#7a5b2b', gear: false },
   coffee: { label: 'Coffee', color: '#a8763e', gear: false },
   bar: { label: 'Bar', color: '#8a2f3c', gear: false },
@@ -669,6 +676,8 @@ const FIELD = ['sporting_goods_store', 'outdoor_store', 'hunting_and_fishing_sto
 const LARGE = ['department_store', 'superstore']
 
 export function tradeOf(kind: string | null, what: string | null = null, name = ''): Trade | null {
+  const ward = wardOf(what, name)
+  if (ward) return ward
   const known = EXACT.get(what ?? '') ?? BROAD.get(kind ?? '') ?? null
   if (what === 'military_base' || what === 'military_site') return POST.test(name) && !DESK.test(name) ? 'army' : null
   if (SURPLUS.test(name) || (what === 'military_surplus_store' && !SCRAP.test(name))) return 'surplus'
@@ -770,7 +779,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
     const menu = serves.has(shop) || shop.trade === 'medicine' ? menuOf(shop.trade, shop.what, shop.name) : null
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'clothes' && shop.what === 'department_store' ? [BIG] : []), ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cooks.get(shop)!, shop.trade === 'medicine' ? undefined : DISHES) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(isWard(shop.trade) ? [{ ...FOODS.get(CARE.label)!, stock: CARE.stock }] : []), ...(shop.trade === 'clothes' && shop.what === 'department_store' ? [BIG] : []), ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cooks.get(shop)!, shop.trade === 'medicine' ? undefined : DISHES) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const near = (within.length ? within : shops).filter(({ shut }) => !shut).sort((a, b) => away(a) - away(b))
   const supply = (good: Good, shop: Stocked | undefined) => shop && !shop.goods.includes(good) && shop.goods.push(good)

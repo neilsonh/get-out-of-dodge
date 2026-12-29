@@ -2,7 +2,7 @@ import type { Trade } from './goods'
 
 type Point = [number, number]
 
-const RANK: Trade[] = ['surplus', 'guns', 'outdoors', 'pawn', 'mart', 'sport', 'gas', 'medicine', 'tools', 'food', 'used', 'furniture', 'clothes', 'meals', 'coffee', 'bar']
+const RANK: Trade[] = ['surplus', 'guns', 'outdoors', 'pawn', 'mart', 'hospital', 'clinic', 'sport', 'gas', 'medicine', 'tools', 'food', 'used', 'furniture', 'clothes', 'meals', 'coffee', 'bar']
 const APART = 2.6
 const MARGIN = 0.8
 

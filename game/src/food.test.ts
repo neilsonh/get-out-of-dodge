@@ -64,10 +64,12 @@ test('each kind of restaurant has its own name and its own giant meal', () => {
   assert.equal(shop.goods.filter(({ perk }) => perk === 'tough').length, 1)
 })
 
-test('first aid is only at the pharmacy', () => {
+test('what stops bleeding is only at the pharmacy, urgent care and hospital, and a second life only at the hospital', () => {
   const shops = (Object.keys(TRADES) as Trade[]).map((trade, i) => ({ trade, door: [i, 0] as [number, number], goods: [] as Good[] }))
   shelve(shops, [0, 0], undefined, seeded(4))
-  assert.deepEqual(shops.filter(({ goods }) => goods.some(({ stops, revive }) => stops || revive)).map(({ trade }) => trade), ['medicine'])
+  const sellers = (sells: (good: Good) => unknown) => shops.filter(({ goods }) => goods.some(sells)).map(({ trade }) => trade)
+  assert.deepEqual(sellers(({ stops }) => stops).sort(), ['clinic', 'hospital', 'medicine'])
+  assert.deepEqual(sellers(({ revive }) => revive), ['hospital'])
 })
 
 test('hot food waits in the pack and heals its amount when eaten, up to full health', () => {

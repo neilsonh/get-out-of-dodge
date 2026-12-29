@@ -62,6 +62,7 @@ import { fresh } from './headlines'
 import { scald, stoke, wake } from './heater'
 import { isRare } from './rare'
 import { Rounds } from './rounds'
+import { lifePrice } from './wards'
 import { Sentries, SQUAD } from './sentries'
 import type { Bustle } from './bustle'
 import type { Police } from './cast'
@@ -584,7 +585,10 @@ export class Game {
     if (!this.near) return []
     const { pockets, sales } = this
     const place = this.places.get(this.near)!
-    const goods = this.near.goods.map((good) => (gone(sales, this.world.town, good.disguise ? WARDROBE : place, good.label) ? { ...good, gone: true } : good))
+    const goods = this.near.goods.map((good) => {
+      const ware = good.revive ? { ...good, price: lifePrice(this.rounds.stage) } : good
+      return gone(sales, this.world.town, good.disguise ? WARDROBE : place, good.label, good.stock) ? { ...ware, gone: true } : ware
+    })
     return [...counter(stock(goods, pockets.guns), pockets.guns, pockets.held), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
   }
 
@@ -1267,7 +1271,7 @@ export class Game {
     if (!good || !this.pockets.buy(good)) return sounds.empty()
     if (!good.sold) this.undress()
     if (good.sold) this.gains.push(good.price)
-    if ((good.heal && !good.stops) || good.perk === 'tough') this.sales = sell(this.sales, this.world.town, this.places.get(this.near!)!, good.label)
+    if ((good.heal && !good.stops) || good.perk === 'tough' || good.stock) this.sales = sell(this.sales, this.world.town, this.places.get(this.near!)!, good.label, good.stock)
     if (this.pockets.health > health) this.mended(good, this.pockets.health - health)
     const at = this.shelf.indexOf(good)
     this.pick = at < 0 ? Math.min(this.pick, this.shelf.length - 1) : at
