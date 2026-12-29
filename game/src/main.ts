@@ -30,6 +30,9 @@ import { Person } from './person'
 import { addProps, sortObjects, updateProps } from './props'
 import { loadTones, loadWallPhotos, WallPhotos, type Tones } from './wallphotos'
 import { roadside } from './roadside'
+import type { Friends } from './friends'
+import { gather } from './gather'
+import type { Pose } from './pose'
 import { roam } from './roam'
 import { CRAWL, spare } from './spare'
 import { findShops, stationSpots } from './doors'
@@ -85,6 +88,7 @@ const [SETTING, TESTING] = [24, 120]
 const query = new URLSearchParams(location.search)
 const speed = query.has('speed')
 const bench = speed || query.has('bench')
+const room = query.get('party')
 if (speed) Math.random = seeded(1)
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = element<HTMLCanvasElement>('view')
@@ -113,6 +117,12 @@ const counting = (from: number, to: number) => {
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
 const place = known.find(({ id }) => id === name) ?? null
 const label = place?.label ?? name
+const chance = Math.random
+let own: () => Pose | null = () => null
+const party = room && !ends ? await gather(room, query.has('host'), name, () => own()) : null
+const roll = (part: string) => {
+  if (party) Math.random = luckOf(`${party.seed}|${part}`)
+}
 element('loading-name').textContent = label
 await loaded(0.04)
 
@@ -209,6 +219,7 @@ let start = nearestRoad(streetsOnly.length ? streetsOnly : data.roads, Number(qu
 const finish = road && along(road.stretch, road.stretch.to)
 if (road) start = roadAt(road.stretch, road.stretch.from, road.carriageways[0])
 const reached = field.reachable(start.x, start.z)
+roll('town')
 const posts = addPosts(scene, data, ground, walls, field, roads, reached)
 shops.push(...posts.shops)
 if (!road && !query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
@@ -218,7 +229,7 @@ const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (!road && !shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
 if (speed) Math.random = seeded(1)
-const seed = pack?.seed ?? fresh()
+const seed = party?.seed ?? pack?.seed ?? fresh()
 const spots = places(shops)
 const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
 const offers = road ? [] : pack?.here ?? (place ? holding(place, hidden(seed, startOf(pack, place)!, await stops())) : [])
@@ -238,6 +249,7 @@ const top = tread({ raised: laid ? ground.raised : null, road: (x, z, margin) =>
 const net = network(road?.carriageways ?? data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = road ? [] : strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
+const friendly = party ? locals.splice(-3) : []
 const bustle = new Bustle(scene, net, walks, locals, police.patrol, shops, ground, field, walls, road !== null)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
@@ -254,6 +266,7 @@ if (eye) {
 }
 
 await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name) || name === CLAYMORE)
+roll('game')
 const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top, tour: road && finish && { finish: [finish.x, finish.z], fast: HIGHWAY, threat: pressure(pack?.stage ?? 1, Math.max(1, pack?.fled ?? 1)), ...bounds(road) } })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
@@ -522,6 +535,17 @@ function report(now: number) {
   since = now
 }
 
+let friends: Friends | null = null
+if (party) {
+  const [{ Friends }, { besides }] = await Promise.all([import('./friends'), import('./pose')])
+  friends = new Friends(scene, friendly, party)
+  const [x, z] = besides([start.x, start.z], [start.dx, start.dz], party.seat!)
+  if (party.seat && !field.solid(x, z)) player.position.set(x, ground.floor(x, z), z)
+  own = () => ({ x: player.position.x, y: player.position.y, z: player.position.z, facing: player.body.rotation.y, speed: player.pace })
+  Math.random = chance
+  if (bench) Object.assign(window, { party, friends })
+}
+
 const tick = (now: number) => {
   const passed = Math.max(0, (now - last) / 1000)
   const delta = Math.min(0.05, passed)
@@ -547,6 +571,7 @@ const tick = (now: number) => {
       swoop(camera, landing)
       if (landing === 1) element('hud').hidden = false
     }
+    friends?.update(step, performance.now())
     hud.update()
     storefronts.shrink(player.position.x, player.position.z)
     if (map.open) map.draw({ x: player.position.x, z: player.position.z, yaw: player.yaw, loot: game.loot.pieces, box: game.box, trip: game.fleet })

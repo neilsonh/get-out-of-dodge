@@ -1,0 +1,152 @@
+import { readPose, Track, type Pose } from './pose.ts'
+import type { Wire } from './wire.ts'
+
+export const SEATS = 4
+export const EDITION = 1
+const [ASK, SILENT] = [1000, 10000]
+
+export type Refusal = 'full' | 'town' | 'edition'
+
+type Letter =
+  | { kind: 'join'; town: string; edition: number }
+  | { kind: 'seat'; seat: number; seed: number }
+  | { kind: 'no'; why: Refusal }
+  | { kind: 'here'; sent: number; pose: Pose | null }
+  | { kind: 'all'; sent: number; poses: [seat: number, pose: Pose][] }
+  | { kind: 'bye' }
+
+interface Guest {
+  id: string
+  heard: number
+  pose: Pose | null
+}
+
+const REASONS: Refusal[] = ['full', 'town', 'edition']
+const seated = (seat: unknown): seat is number => Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < SEATS
+
+export class Party {
+  seat: number | null
+  refused: Refusal | null = null
+  over = false
+  seed: number
+  readonly tracks = new Map<number, Track>()
+  private guests = new Map<number, Guest>()
+  private host: string | null = null
+  private heard = 0
+  private asked = -Infinity
+  readonly hosting: boolean
+  private wire: Wire
+  private town: string
+  private clock: () => number
+
+  constructor(wire: Wire, hosting: boolean, town: string, seed = 0, clock: () => number = () => performance.now()) {
+    this.wire = wire
+    this.hosting = hosting
+    this.town = town
+    this.seed = seed
+    this.clock = clock
+    this.seat = hosting ? 0 : null
+    wire.hear((letter, from) => {
+      if (typeof letter === 'object' && letter !== null) (hosting ? this.serve(letter as Letter, from) : this.follow(letter as Letter, from))
+    })
+  }
+
+  get others() {
+    return [...this.tracks.keys()].sort((a, b) => a - b)
+  }
+
+  private say(letter: Letter, to?: string) {
+    this.wire.say(letter, to)
+  }
+
+  private free() {
+    for (let seat = 1; seat < SEATS; seat++) if (!this.guests.has(seat)) return seat
+    return null
+  }
+
+  private admit({ town, edition }: { town: string; edition: number }, id: string) {
+    const known = [...this.guests].find(([, guest]) => guest.id === id)
+    const seat = known ? known[0] : this.free()
+    const why: Refusal | null = edition !== EDITION ? 'edition' : town !== this.town ? 'town' : seat === null ? 'full' : null
+    if (why || seat === null) return this.say({ kind: 'no', why: why ?? 'full' }, id)
+    if (!known) this.guests.set(seat, { id, heard: this.clock(), pose: null })
+    this.say({ kind: 'seat', seat, seed: this.seed }, id)
+  }
+
+  private serve(letter: Letter, from: string) {
+    if (letter.kind === 'join') return this.admit(letter, from)
+    const found = [...this.guests].find(([, guest]) => guest.id === from)
+    if (!found) return
+    const [seat, guest] = found
+    if (letter.kind === 'bye') return this.drop(seat)
+    if (letter.kind !== 'here' || !Number.isFinite(letter.sent)) return
+    guest.heard = this.clock()
+    const pose = readPose(letter.pose)
+    if (!pose) return
+    guest.pose = pose
+    this.track(seat).add(letter.sent, pose, guest.heard)
+  }
+
+  private follow(letter: Letter, from: string) {
+    if (this.host && from !== this.host) return
+    if (letter.kind === 'no' && this.seat === null && REASONS.includes(letter.why)) this.refused = letter.why
+    if (letter.kind === 'seat' && this.seat === null && seated(letter.seat) && Number.isSafeInteger(letter.seed)) {
+      this.seat = letter.seat
+      this.seed = letter.seed
+      this.host = from
+      this.heard = this.clock()
+    }
+    if (from !== this.host) return
+    if (letter.kind === 'bye') this.end()
+    if (letter.kind !== 'all' || !Number.isFinite(letter.sent) || !Array.isArray(letter.poses)) return
+    this.heard = this.clock()
+    const here = new Set<number>()
+    for (const [seat, given] of letter.poses.slice(0, SEATS)) {
+      const pose = readPose(given)
+      if (!seated(seat) || !pose || seat === this.seat) continue
+      here.add(seat)
+      this.track(seat).add(letter.sent, pose, this.heard)
+    }
+    for (const seat of this.tracks.keys()) if (!here.has(seat)) this.tracks.delete(seat)
+  }
+
+  private track(seat: number) {
+    if (!this.tracks.has(seat)) this.tracks.set(seat, new Track())
+    return this.tracks.get(seat)!
+  }
+
+  private drop(seat: number) {
+    this.guests.delete(seat)
+    this.tracks.delete(seat)
+  }
+
+  private end() {
+    this.over = true
+    this.tracks.clear()
+  }
+
+  beat(pose: Pose | null) {
+    if (this.over || this.refused) return
+    const now = this.clock()
+    if (this.hosting) {
+      for (const [seat, { heard }] of this.guests) if (now - heard > SILENT) this.drop(seat)
+      const poses = [...this.guests].flatMap(([seat, guest]): [number, Pose][] => (guest.pose ? [[seat, guest.pose]] : []))
+      if (this.guests.size) this.say({ kind: 'all', sent: now, poses: pose ? [[0, pose], ...poses] : poses })
+      return
+    }
+    if (this.seat !== null) {
+      if (now - this.heard > SILENT) return this.end()
+      return this.say({ kind: 'here', sent: now, pose }, this.host!)
+    }
+    if (now - this.asked < ASK) return
+    this.asked = now
+    this.say({ kind: 'join', town: this.town, edition: EDITION })
+  }
+
+  leave() {
+    if (this.over) return
+    this.say({ kind: 'bye' }, this.host ?? undefined)
+    this.end()
+    this.wire.close()
+  }
+}

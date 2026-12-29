@@ -174,6 +174,7 @@ export class Player {
   private wide = 1
   private turning = false
   private lift = 0
+  pace = 0
   private ground: Ground
   private walls: Walls
   readonly limit: number
@@ -337,6 +338,7 @@ export class Player {
     }
     if (!amount) this.going = [ease(this.going[0], 0, STOP, delta), ease(this.going[1], 0, STOP, delta)]
     const rush = Math.hypot(...this.going)
+    this.pace = rush
     if (rush > 0.05) {
       const steps = Math.ceil((rush * delta) / 0.25)
       for (let i = 0; i < steps; i++) this.walls.step(this.position, (this.going[0] * delta) / steps, (this.going[1] * delta) / steps, RADIUS)
