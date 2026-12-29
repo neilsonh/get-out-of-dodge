@@ -16,6 +16,7 @@ const LOOK = 1
 const TURNING = 26
 const [CHASE, PUSHING, SKID] = [22, 2, 9]
 const [CLOSE, FROM, UPTO] = [15, 80, 330]
+const [BESIDE, LEFT] = [3, 20]
 const [SLOW, REPLAN, AGE, ROLLED] = [5, 1, 45, 1.2]
 const SLEW = 0.55
 const OFFROAD = 45
@@ -39,7 +40,7 @@ export interface Mover {
   bold: number
   far: number
   harm?: number
-  chase?: { crew: number; age: number; slew: number; stopping: boolean; hits: number }
+  chase?: { crew: number; age: number; slew: number; stopping: boolean; hits: number; aim: { goal: Goal; from: { x: number; z: number } } | null }
 }
 
 export interface Bystander {
@@ -76,6 +77,7 @@ export class Traffic {
   onHonk: (mover: Mover) => void = () => undefined
   onStop: (mover: Mover) => void = () => undefined
   onArrive: (mover: Mover) => void = () => undefined
+  heel: () => [number, number] | null = () => null
   onLost: (crew: number) => void = () => undefined
   private goal: Goal | null = null
   private replan = 0
@@ -125,22 +127,27 @@ export class Traffic {
     this.movers.push({ id: this.count++, design, color: this.paints[this.pick(this.paints)], x, z, angle, ...this.designs[design], speed: way.pace * 0.7, braking: false, route: [spot.way], along: spot.along, hurry: 0.85 + this.chance() * 0.25, still: 0, honked: 0, bold: 0, far: 0 })
   }
 
+  private target({ x, z, driven }: Scene): [number, number] {
+    return (!driven && this.heel()) || [x, z]
+  }
+
   get chasing() {
     return this.movers.filter(({ chase }) => chase)
   }
 
-  dispatch(design: number, color: string, size: { long: number; half: number }, crew: number, scene: Scene) {
+  dispatch(design: number, color: string, size: { long: number; half: number }, crew: number, scene: Scene, toward: [number, number] | null = null): Mover | null {
     const { ways } = this.net
-    const goal = (this.goal = goalNear(ways, scene.x, scene.z))
-    if (!goal || goal.off > OFFROAD) return null
+    this.goal = goalNear(ways, ...this.target(scene))
+    const goal = toward ? goalNear(ways, ...toward) : this.goal
+    if (!goal || goal.off > OFFROAD) return toward && this.dispatch(design, color, size, crew, scene)
     const fair = (least: number) => this.spots.filter((spot) => {
       const away = Math.hypot(spot.x - scene.x, spot.z - scene.z)
       const left = remaining(ways, goal, spot.way, spot.along)
       return away > least && left > FROM && left < UPTO && scene.hidden(spot.x, spot.z) && !scene.blocked(spot.x, spot.z) && this.movers.every(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) > APART)
     })
     const spot = this.any(fair(FROM)) ?? this.any(fair(CLOSE * 3))
-    if (!spot) return null
-    const mover: Mover = { id: this.count++, design, color, ...along(ways[spot.way], spot.along), ...size, speed: ways[spot.way].pace, braking: false, route: [spot.way], along: spot.along, hurry: 1, still: 0, honked: 0, bold: 0, far: 0, chase: { crew, age: 0, slew: 0, stopping: false, hits: 0 } }
+    if (!spot) return toward && this.dispatch(design, color, size, crew, scene)
+    const mover: Mover = { id: this.count++, design, color, ...along(ways[spot.way], spot.along), ...size, speed: ways[spot.way].pace, braking: false, route: [spot.way], along: spot.along, hurry: 1, still: 0, honked: 0, bold: 0, far: 0, chase: { crew, age: 0, slew: 0, stopping: false, hits: 0, aim: toward && { goal, from: { x: scene.x, z: scene.z } } } }
     this.movers.push(mover)
     return mover
   }
@@ -153,11 +160,17 @@ export class Traffic {
     const { ways } = this.net
     const chase = mover.chase!
     chase.age += delta
-    const away = Math.hypot(scene.x - mover.x, scene.z - mover.z)
-    const left = this.goal ? remaining(ways, this.goal, mover.route[0], mover.along) : Infinity
+    if (chase.aim && (scene.driven || Math.hypot(chase.aim.from.x - scene.x, chase.aim.from.z - scene.z) > LEFT)) {
+      chase.aim = null
+      this.replan = 0
+    }
+    const goal = chase.aim?.goal ?? this.goal
+    const { x, z } = goal ?? scene
+    const away = Math.hypot(x - mover.x, z - mover.z)
+    const left = goal ? remaining(ways, goal, mover.route[0], mover.along) : Infinity
     const needs = (mover.speed * mover.speed) / (2 * SKID)
     const fleeing = scene.driven !== null && Math.abs(scene.driven.speed ?? 0) > SLOW
-    if (!chase.stopping && !fleeing && (away < CLOSE + needs || left < needs + 1)) {
+    if (!chase.stopping && !fleeing && (away < (chase.aim ? BESIDE : CLOSE) + needs || left < needs + 1)) {
       chase.stopping = true
       const turn = this.chance() < 0.5 ? SLEW : -SLEW
       chase.slew = [turn, -turn, 0].find((slew) => this.fits(mover, slew, needs, scene)) ?? 0
@@ -186,8 +199,9 @@ export class Traffic {
     while (far < 60) {
       const { next } = ways[mover.route[mover.route.length - 1]]
       if (!next.length) return
-      if (mover.chase && this.goal) {
-        const { toll } = this.goal
+      const goal = mover.chase?.aim?.goal ?? this.goal
+      if (mover.chase && goal) {
+        const { toll } = goal
         const best = next.reduce((a, b) => (toll[b] < toll[a] ? b : a))
         if (toll[best] === Infinity && far > 0) return
         mover.route.push(best)
@@ -293,7 +307,8 @@ export class Traffic {
     this.replan -= delta
     if (this.replan <= 0 && this.chasing.length) {
       this.replan = REPLAN
-      if (!this.goal || Math.hypot(this.goal.x - scene.x, this.goal.z - scene.z) > CLOSE / 3) this.goal = goalNear(this.net.ways, scene.x, scene.z)
+      const [x, z] = this.target(scene)
+      if (!this.goal || Math.hypot(this.goal.x - x, this.goal.z - z) > CLOSE / 3) this.goal = goalNear(this.net.ways, x, z)
       for (const mover of this.chasing) mover.route = mover.route.slice(0, this.net.ways[mover.route[0]].turn || mover.along > this.net.ways[mover.route[0]].long - 8 ? 2 : 1)
     }
     if (this.wait <= 0) {

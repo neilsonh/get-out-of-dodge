@@ -12,6 +12,7 @@ const BEHIND = 6
 const [TRAILING, PATIENCE, SURGE] = [24, 5, 4]
 const [STALE, AGAIN] = [6, 1.5]
 const WITNESS = 30
+const [CURB, WALK, NEARER] = [14, 160, 8]
 const KNOWN = 12
 
 export interface Order {
@@ -30,6 +31,7 @@ export interface Trooper {
   post: Point | null
   plated: boolean
   order: Order | null
+  tail?: object | null
   position: { x: number; z: number }
 }
 
@@ -51,6 +53,7 @@ export class Tactics {
   private think = 0
   private surge = 0
   private built = -1
+  private sent = -1
   private barred: number[] = []
   private learned: Point[] = []
   private work: { ways: Ways; steps: Generator<void> } | null = null
@@ -81,9 +84,22 @@ export class Tactics {
     return other.length ? other : spots
   }
 
+  doorway(spots: Point[], cops: Trooper[], level: number, luck = Math.random()): Point | null {
+    const { ways } = this
+    if (!ways || ways.entries.length < 2 || luck >= turning(level)) return null
+    const taken = ways.entries.map((_, way) => cops.filter(({ standing, order }) => standing && order?.way === way).length + (way === this.sent ? 1 : 0))
+    const quiet = taken.indexOf(Math.min(...taken))
+    const [best] = spots
+      .map((spot) => ({ spot, costs: ways.entries.map((_, way) => ways.distance(way, ...spot)) }))
+      .filter(({ costs }) => costs[quiet] > CURB && costs[quiet] < WALK && costs.every((cost, way) => way === quiet || cost > costs[quiet] + NEARER))
+      .sort((a, b) => a.costs[quiet] - b.costs[quiet])
+    if (best) this.sent = quiet
+    return best?.spot ?? null
+  }
+
   private drop(cops: Trooper[]) {
     this.ways = this.work = null
-    this.built = -1
+    this.built = this.sent = -1
     for (const cop of cops) cop.order = null
   }
 
@@ -120,8 +136,8 @@ export class Tactics {
     const least = Math.min(...costs)
     if (least === Infinity || ways.inside(x, z)) return
     const risky = [...wary].filter((way) => costs[way] < least + ROUND).sort((a, b) => taken[b] - taken[a] || costs[a] - costs[b])[0]
-    const lead = cop.plated && risky !== undefined
-    const way = lead ? risky : choose(costs, taken, Math.random(), level)
+    const lead = cop.plated && risky !== undefined && (!cop.tail || costs[risky] === least)
+    const way = lead ? risky : cop.tail ? costs.indexOf(least) : choose(costs, taken, Math.random(), level)
     taken[way]++
     cop.order = this.follow(ways, way, { turned: costs[way] !== least, lead, held: 0 })
   }

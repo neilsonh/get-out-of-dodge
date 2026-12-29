@@ -7,6 +7,7 @@ import type { Walls } from './player'
 import { guarded, noticed } from './spotted'
 import { lasting, swinging } from './swing'
 import type { Order } from './tactics'
+import type { Link } from './train'
 import { Tumble, type Fate, type Scene } from './tumble'
 import type { Ground, Point } from './town'
 
@@ -30,7 +31,7 @@ const VAULT = { pace: 4.5, high: 1.05, after: 1.2 }
 const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
-const [LED, LEADS, BRACED, WARY] = [9, 1.4, 1.6, 0.35]
+const [LED, LEADS, BRACED, WARY, CUT] = [9, 1.4, 1.6, 0.35, 5]
 const HURRY = { pace: 6.5, from: 16, spread: 20 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
@@ -127,6 +128,8 @@ export class Cop {
   post: Point | null = null
   notice = 0
   order: Order | null = null
+  tail: Link | null = null
+  tight = 1
   readonly shield = plate()
   readonly sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }))
   private plate = 0
@@ -206,7 +209,7 @@ export class Cop {
     this.post = post
     this.notice = this.alarm = this.pause = 0
     this.heard = null
-    this.order = null
+    this.order = this.tail = null
     this.plate = kind === 'shield' ? PLATE : 0
     this.shield.visible = kind === 'shield'
     this.sees = false
@@ -747,7 +750,7 @@ export class Cop {
       if (this.wait <= 0) this.swing(null)
     } else if (this.rooted <= 0) {
       const { order } = this
-      const led = order && !(this.sees && away < LED) ? order.next(this.position.x, this.position.z) : null
+      const led = order && !(this.sees && away < LED) ? order.next(this.position.x, this.position.z) : !(this.sees && away < CUT) ? (this.tail?.next(this.position.x, this.position.z) ?? null) : null
       const direct = !led && this.sees && (away < NEXT || field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER))
       let goal: Point | null = led ?? (direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null))
       const left = field.distance(this.position.x, this.position.z)
@@ -771,7 +774,7 @@ export class Cop {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
           if (this.wait <= 0) this.swing(board)
         } else {
-          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
+          const pace = (this.roam ? 1.8 : away > this.trail * this.tight ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
           this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
           walking = true
         }

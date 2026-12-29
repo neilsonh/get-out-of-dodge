@@ -2,18 +2,22 @@ export type Phase = 'prep' | 'round' | 'over'
 
 const FIRST_PREP = 45
 const PREP = 45
-const MOST = 16
+const [MOST, HARDER] = [16, 7]
 const RICHEST = 3
 const COUNTS = [6, 8, 13, 18, 24]
 
+export const crowd = (round: number) => MOST + Math.min(6, 2 * Math.max(0, round - HARDER))
+
 export function wave(round: number) {
+  const late = Math.max(0, round - HARDER)
   return {
-    count: COUNTS[round - 1] ?? 24 + (round - 5) * 3,
-    gap: Math.max(0.5, 2 * 0.93 ** (round - 1)),
+    count: COUNTS[round - 1] ?? 24 + (round - 5) * 3 + late * 2,
+    gap: Math.max(0.3, 2 * 0.93 ** (round - 1) * 0.88 ** late),
     health: Math.round(round < 10 ? 50 + round * 100 : 950 * 1.1 ** (round - 9)),
     runners: Math.min(0.75, Math.max(0, (round - 3) * 0.1)),
-    walk: Math.min(4.4, 2.5 + (round - 1) * 0.18),
-    run: Math.min(6.6, 4.6 + (round - 1) * 0.18),
+    walk: Math.min(4.8, 2.5 + (round - 1) * 0.18),
+    run: Math.min(6.8, 4.6 + (round - 1) * 0.18),
+    tight: Math.max(0.45, 1 - (round - 1) * 0.05),
     shield: round < 5 ? 0 : Math.min(0.25, 0.1 + (round - 5) * 0.03),
     strike: {
       share: Math.min(1, 0.5 + (round - 1) * 0.1),
@@ -73,7 +77,7 @@ export class Rounds {
       return 'survived'
     }
     this.gap -= delta
-    if (this.gap > 0 || !this.waiting || standing >= MOST) return null
+    if (this.gap > 0 || !this.waiting || standing >= crowd(this.level)) return null
     this.gap = wave(this.level).gap
     this.waiting--
     return 'send'

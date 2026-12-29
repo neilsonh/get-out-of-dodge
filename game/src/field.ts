@@ -86,16 +86,24 @@ export class Field {
     return true
   }
 
-  toward(x: number, z: number) {
+  toward(x: number, z: number, seeds: { spot: Point; cost: number }[] = []) {
     const { steps } = this
     const [c0, r0] = [Math.floor(x + this.half) - REACH, Math.floor(z + this.half) - REACH]
     if (this.ready && this.corner[0] === c0 && this.corner[1] === r0) return
     this.ready = true
     this.corner = [c0, r0]
     steps.fill(FAR)
+    const from = seeds.flatMap(({ spot, cost }) => {
+      const [c, r] = [Math.floor(spot[0] + this.half) - c0, Math.floor(spot[1] + this.half) - r0]
+      if (c < 0 || r < 0 || c >= WIDE || r >= WIDE || this.solid(...spot)) return []
+      steps[r * WIDE + c] = cost
+      return [r * WIDE + c]
+    })
+    if (from.length && this.spread(from) >= POCKET) return
+    steps.fill(FAR)
     const middle = REACH * WIDE + REACH
     steps[middle] = 0
-    let reached = this.spread(middle)
+    let reached = this.spread([middle])
     if (reached >= POCKET) return
     const around: [number, number][] = []
     for (let dr = -SLIP; dr <= SLIP; dr++) for (let dc = -SLIP; dc <= SLIP; dc++) if (Math.hypot(dc, dr) <= SLIP) around.push([dc, dr])
@@ -104,19 +112,17 @@ export class Field {
       const [c, r] = [REACH + dc + c0, REACH + dr + r0]
       if (steps[at] !== FAR || c < 0 || r < 0 || c >= this.side || r >= this.side || this.cells[r * this.side + c] & (WALL | CAR)) continue
       steps[at] = Math.ceil(Math.hypot(dc, dr))
-      reached += this.spread(at)
+      reached += this.spread([at])
       if (reached >= POCKET) return
     }
   }
 
-  private spread(from: number) {
+  private spread(late: number[]) {
     const { steps, queue } = this
     const c0 = this.corner[0]
     const r0 = this.corner[1]
     let head = 0
     let tail = 0
-    queue[tail++] = from
-    const late: number[] = []
     let slow = 0
     while (head < tail || slow < late.length) {
       const at = slow < late.length && (head >= tail || steps[late[slow]] <= steps[queue[head]]) ? late[slow++] : queue[head++]
