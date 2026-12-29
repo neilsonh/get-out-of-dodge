@@ -1,7 +1,7 @@
 import duckdb
 
 from endpoints import OVERTURE, OVERTURE_FILES, OVERTURE_RELEASE, OVERTURE_RELEASES
-from home import EXTENSIONS, quoted
+from home import CERTIFICATES, EXTENSIONS, quoted
 
 
 def opened(*extensions):
@@ -22,6 +22,8 @@ def connect():
     if not EXTENSIONS:
         db.execute("INSTALL httpfs; INSTALL spatial")
     db.execute("LOAD httpfs; LOAD spatial; SET s3_region='us-west-2'")
+    if CERTIFICATES:
+        db.execute(f"SET ca_cert_file = {quoted(CERTIFICATES)}")
     return db
 
 

@@ -5,6 +5,7 @@ PROGRAM = Path(__file__).parent.parent
 ROOT = Path(os.environ.get("DODGE_DATA") or PROGRAM)
 MODELS = Path(os.environ.get("DODGE_MODELS") or PROGRAM / ".venv" / "models")
 KEY = Path(os.environ.get("DODGE_KEY") or ROOT / ".env")
+CERTIFICATES = os.environ.get("SSL_CERT_FILE")
 EXTENSIONS = os.environ.get("DODGE_EXTENSIONS")
 
 

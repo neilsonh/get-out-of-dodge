@@ -48,10 +48,10 @@ def test_a_wheel_lands_where_python_looks_for_it(tmp_path):
     assert landed("a-1.data/platlib/a/c.pyd") == PurePosixPath("a/c.pyd")
     assert landed("a-1.data/scripts/a.exe") is None
     with zipfile.ZipFile(tmp_path / "a.whl", "w") as held:
-        for name in ("a/b.py", "a/tests/test_b.py", "a-1.data/purelib/a/d.py", "a-1.data/scripts/a.exe", "../out.py"):
+        for name in ("a/b.py", "a/lib/b.lib", "a/tests/test_b.py", "a-1.data/purelib/a/d.py", "a-1.data/scripts/a.exe", "../out.py"):
             held.writestr(name, "x")
     unpack(tmp_path / "a.whl", tmp_path / "site")
-    assert {str(file.relative_to(tmp_path / "site")) for file in (tmp_path / "site").rglob("*.py")} == {"a/b.py", "a/d.py"}
+    assert {str(file.relative_to(tmp_path / "site")) for file in (tmp_path / "site").rglob("*.*")} == {"a/b.py", "a/d.py"}
     assert not (tmp_path / "out.py").exists()
 
 

@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 export interface Home {
   app: boolean
@@ -29,6 +29,7 @@ export function findHome(told: NodeJS.ProcessEnv = process.env, windows = proces
         HF_HUB_OFFLINE: '1',
         PYTHONDONTWRITEBYTECODE: '1',
         PYTHONNOUSERSITE: '1',
+        ...(windows ? { SSL_CERT_FILE: win32.join(win32.dirname(told.DODGE_PYTHON ?? ''), 'Lib', 'site-packages', 'certifi', 'cacert.pem') } : {}),
       }
     : told
   return {

@@ -56,7 +56,7 @@ def unpack(wheel, site):
     with zipfile.ZipFile(wheel) as held:
         for item in held.infolist():
             path = None if item.is_dir() else landed(item.filename)
-            if path and belongs(Path(path)):
+            if path and path.suffix != ".lib" and belongs(Path(path)):
                 file = site / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(held.read(item))
