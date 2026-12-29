@@ -8,8 +8,10 @@ import { promisify } from 'node:util'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
 import { APART, endAll } from './ending.ts'
 import { sameSite } from './guard.ts'
+import { checkUp } from './health.ts'
 import type { Home } from './home.ts'
 import { checkKey, readKey, writeKey } from './key.ts'
+import { listen, openLog, type Note } from './log.ts'
 import { Painter, type Page } from './painter.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
@@ -22,7 +24,6 @@ const PLACES = 'https://photon.komoot.io/api/'
 const ADDRESSES = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress'
 const COUNTRY = '-125,24.4,-66.8,49.5'
 const WAIT = 6000
-const LONGEST = 2000
 const LISTED = 'photos.json'
 const KEPT = new Set([LISTED, 'seen', 'elevation.tif', 'height.npy'])
 const FARTHEST = 200
@@ -77,12 +78,20 @@ export function openDesk(home: Home, tell: (news: News) => void) {
   let ending = Promise.resolve()
   let wanted = 0
   const unfinished = join(home.data, UNFINISHED)
+  const note: Note = home.app ? openLog(home.log, () => readKey(home.key)) : (source, text) => source === 'builder' && console.error(text)
   const painter = new Painter(
-    (town) => spawn(home.python, ['-W', 'ignore', join(home.program, 'builder', 'follow.py'), town], { cwd: home.data, env: home.env, ...APART, stdio: ['pipe', 'pipe', 'ignore'] }),
+    (town) => {
+      const child = spawn(home.python, ['-W', 'ignore', join(home.program, 'builder', 'follow.py'), town], { cwd: home.data, env: home.env, ...APART, stdio: ['pipe', 'pipe', 'pipe'] })
+      listen(child.stderr, (line) => note('painter', line))
+      child.on('error', (error) => note('painter', error.message))
+      child.on('exit', (code) => code && note('painter', `ended with ${code}`))
+      return child
+    },
     tell,
   )
   for (const folder of [home.towns, home.raw]) mkdirSync(folder, { recursive: true })
   if (home.app) clearUnfinished(home)
+  const health = checkUp(home, note)
 
   function listPlaces(): Place[] {
     return readdirSync(home.towns)
@@ -131,13 +140,14 @@ export function openDesk(home: Home, tell: (news: News) => void) {
     job = mine
     last = build
     let heard = ''
-    let problem = ''
-    child.stderr.on('data', (piece) => (problem = (problem + piece).slice(-LONGEST)))
+    if (home.app) note('builder', `${id} started`)
+    listen(child.stderr, (line) => note('builder', line))
     child.stdout.on('data', (piece) => {
       const lines = (heard + piece).split('\n')
       heard = lines.pop()!
       for (const line of lines) {
         const step = line.trim().replace(/^\d+s /, '')
+        if (home.app) note('builder', `${id} ${line.trim()}`)
         if (step !== 'ready to play') build.done[step] = (Date.now() - build.started) / 1000
         else {
           writeFileSync(join(home.towns, id, 'place.json'), JSON.stringify(place))
@@ -145,14 +155,14 @@ export function openDesk(home: Home, tell: (news: News) => void) {
         }
       }
     })
-    child.on('error', (error) => (problem = error.message))
-    child.on('close', async () => {
+    child.on('error', (error) => note('builder', error.message))
+    child.on('close', async (code) => {
       await endAll(child)
       if (build.stage === 'building') {
         build.stage = 'failed'
+        if (last === build) note('builder', `${id} failed, ended with ${code}`)
         rmSync(join(home.towns, id), STUBBORN)
       }
-      if (problem) console.error(problem)
       const raw = join(home.raw, id)
       if (build.stage === 'failed') rmSync(raw, STUBBORN)
       else for (const name of readdirSync(raw)) if (!KEPT.has(name)) rmSync(join(raw, name), STUBBORN)
@@ -241,6 +251,7 @@ export function openDesk(home: Home, tell: (news: News) => void) {
       if (state === 'saved') writeKey(home.key, key)
       return send(reply, 200, { state })
     }
+    if (path === '/health') return send(reply, 200, health.read())
     if (path === '/credits') return send(reply, 200, await listCredits())
     if (path === '/places') return send(reply, 200, listPlaces())
     return send(reply, 404, null)
@@ -248,7 +259,11 @@ export function openDesk(home: Home, tell: (news: News) => void) {
 
   return {
     async answer(request: IncomingMessage, reply: ServerResponse) {
-      await answer(request, reply).catch(() => (reply.headersSent ? reply.destroy() : send(reply, 500, null)))
+      await answer(request, reply).catch((error: Error) => {
+        if (home.app && error.name !== 'AbortError') note('server', `${request.url?.split('?')[0]} ${error.message}${error.cause ? ` (${error.cause})` : ''}`)
+        if (reply.headersSent) reply.destroy()
+        else send(reply, 500, null)
+      })
     },
     async order(order: Order) {
       if (order.kind === 'stop') stop()
@@ -259,6 +274,7 @@ export function openDesk(home: Home, tell: (news: News) => void) {
       if (listPlaces().some(({ id }) => id === where.town && existsSync(join(home.raw, id, LISTED)))) painter.near(where, page)
     },
     async close() {
+      health.stop()
       await Promise.all([halt(), painter.stop()])
     },
   }

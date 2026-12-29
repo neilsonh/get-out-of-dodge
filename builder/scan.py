@@ -17,6 +17,7 @@ from shapely import wkb
 from cranes import without_cranes
 from endpoints import SCAN_INDEX, SCANS
 from home import ROOT, quoted
+from machine import team
 from overture import local
 from safely import clear, discard, swap
 from surface import utah
@@ -29,7 +30,7 @@ ATTEMPTS = 4
 STORE = "points"
 FEW = 10
 STANDING = 0.2
-TEAM = 8
+TEAM = team(8, 0.3)
 hired = {}
 
 

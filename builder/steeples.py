@@ -9,12 +9,13 @@ import shapely
 from scipy import ndimage
 
 from home import ROOT
+from machine import team
 from middles import middles
 from sections import guessed, shape, shaped
 
 
 CELL = 0.5
-TEAM = 6
+TEAM = team(6, 0.4)
 AROUND = 2.5
 RISES = 4
 STEP = 0.5

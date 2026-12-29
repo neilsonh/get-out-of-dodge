@@ -8,6 +8,7 @@ from camera import offset, shift
 from facade import squared, stretched
 from finder import BUILDING, GREEN, SKY
 from home import MODELS
+from machine import chip, plain
 from photos import DENSITY
 
 FINEST = 40
@@ -100,6 +101,7 @@ FLAT = 0.6
 STEEP = 2.0
 LEAST = 0.2
 SIDES = (128, 256, 512, 1024, 2048)
+MOST_AT_ONCE, STRIDE = 256 * 512, 8
 CONTEXT = 48
 HALF = 128
 
@@ -330,11 +332,16 @@ class Eraser:
         import torch.jit._serialization as scripted
 
         self.torch = torch
-        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.device = device or chip()
         self.model = scripted.load(str(ERASER), map_location="cpu").to(self.device).eval()
 
     def fill(self, colors, hidden):
         torch = self.torch
+        if plain() and hidden.size > MOST_AT_ONCE:
+            small = tuple(int(side * (MOST_AT_ONCE / hidden.size) ** 0.5) // STRIDE * STRIDE for side in hidden.shape)
+            covers = np.asarray(Image.fromarray(hidden).convert("L").resize(small[::-1], Image.BOX)) > 0
+            filled = self.fill(np.array(Image.fromarray(colors).resize(small[::-1], Image.BOX)), covers)
+            return np.where(hidden[..., None], np.asarray(Image.fromarray(filled).resize(hidden.shape[::-1], Image.BICUBIC)), colors)
         with torch.no_grad():
             given = torch.from_numpy(colors).to(self.device).permute(2, 0, 1)[None].float() / 255
             mask = torch.from_numpy(hidden).to(self.device)[None, None].float()

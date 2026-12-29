@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 
 from home import MODELS, weights
+from machine import chip
 
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
 WIDE = 518
@@ -21,7 +22,7 @@ class Depth:
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
         self.torch = torch
-        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.device = device or chip()
         ready = AutoImageProcessor.from_pretrained(weights(MODEL))
         self.model = AutoModelForDepthEstimation.from_pretrained(weights(MODEL)).to(self.device).eval()
         self.middle, self.spread = (torch.tensor(values, device=self.device).view(1, 3, 1, 1) for values in (ready.image_mean, ready.image_std))

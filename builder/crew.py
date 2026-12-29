@@ -12,12 +12,13 @@ from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
 
+from machine import plain, plenty
 from safely import swap
 from system import WINDOWS, end_quietly, limited, step_aside
 
 LIVES = 6
 MINDS = 2
-LOADING, PATIENCE, UNHURRIED = 40, 10, 40
+LOADING, PATIENCE, UNHURRIED = (240, 40, 60) if plain() else (40, 10, 40)
 SOON = 0.1
 WAITING = 16
 LATER = ("label",)
@@ -114,8 +115,8 @@ class Crew:
         self.idle, self.busy, self.people, self.lives = {}, {}, [], LIVES
         self.folder = tempfile.mkdtemp()
         self.minds = minds, quiet, UNHURRIED if quiet else PATIENCE
-        self.quiet, self.spare, self.leads = quiet, None, {}
-        doors = [str(Path(self.folder) / f"door{number}") for number in range(1 if quiet else MINDS)]
+        self.lean, self.spare, self.leads = quiet or not plenty(), None, {}
+        doors = [str(Path(self.folder) / f"door{number}") for number in range(1 if self.lean else MINDS)]
         turns = cycle(doors)
         before = {name: os.environ.get(name) for name in SINGLE}
         os.environ.update(dict.fromkeys(SINGLE, "1"))
@@ -143,7 +144,7 @@ class Crew:
         with suppress(OSError):
             turn.send(door)
         self.leads[mind.sentinel] = mind, door
-        self.spare = None if self.quiet else self.ready()
+        self.spare = None if self.lean else self.ready()
 
     def hire(self, work, *given):
         person = self.context.Process(target=work, args=given, daemon=True)

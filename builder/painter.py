@@ -12,6 +12,7 @@ from balance import balanced, correction, road_color
 from clean import BURNT, MOVING, daytime, glimpsed, grayed, larger, prepared, tidied, wall_below
 from facade import crowned, finish
 from finder import BROAD, BUILDING, GREEN, SKY, TALL
+from machine import plenty
 from photos import DENSITY, MARGIN, disagrees, guesswork, link
 from safely import discard, swap
 from seen import NOTHING, Seen, camera_of
@@ -29,7 +30,7 @@ BAY = 2
 USUAL, BLOWN = 66, 0.8
 LIFT, FEWEST = 0.6, 50
 SURE, OVER = 0.6, 1.0
-KEPT = 48
+KEPT = 48 if plenty() else 12
 QUALITY = 84
 
 

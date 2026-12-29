@@ -13,6 +13,8 @@ from album import Album
 from distant import spread
 from drift import Drift
 from home import ROOT
+from machine import team
+from painter import KEPT
 from photos import LISTED, REACH, survey
 from safely import discard
 from shelf import Shelf
@@ -20,7 +22,7 @@ from skyline import GROUND, SCAN
 from sweep import NEAR, Record, Sweep, key_of, middle, planned
 from system import calm, together
 
-TEAMS = {"fetch": (1, 8), "hang": (4, 1)}
+TEAMS = {"fetch": (1, 8), "hang": (team(4, 0.2 + KEPT * 0.018, 4), 1)}
 CALM = 10
 ROOM = 1, 2, 4
 AHEAD, FURTHEST = 10, 120

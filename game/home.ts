@@ -7,6 +7,7 @@ export interface Home {
   towns: string
   raw: string
   key: string
+  log: string
   shared: string
   built: string
   python: string
@@ -37,6 +38,7 @@ export function findHome(told: NodeJS.ProcessEnv = process.env, windows = proces
     towns: join(data, 'towns'),
     raw: join(data, 'raw'),
     key,
+    log: join(data, 'log.txt'),
     shared: join(program, 'towns', 'shared'),
     built: told.DODGE_BUILT ?? join(program, 'game', 'dist'),
     python: told.DODGE_PYTHON ?? join(program, '.venv', ...(windows ? ['Scripts', 'python.exe'] : ['bin', 'python'])),

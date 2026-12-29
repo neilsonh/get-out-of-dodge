@@ -6,6 +6,7 @@ import { showCredits } from './credits'
 import { SHOTS, TRADES, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
 import { fresh, headlines, promised, type Store } from './headlines'
+import { watch } from './health'
 import { badge, icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
@@ -539,6 +540,7 @@ addEventListener('keydown', (event) => {
   stop()
 })
 
+void watch(element('health'))
 const running = await orders.look()
 if (running?.stage === 'building' && !busy) {
   const join = () => void (busy || follow(running, orders.look()))
