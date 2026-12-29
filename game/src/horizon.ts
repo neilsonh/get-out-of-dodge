@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { print } from './darkroom'
 import { sectors } from './herd'
 import type { TownData } from './town'
 
@@ -49,8 +50,7 @@ export async function addHorizon(scene: THREE.Object3D, name: string, data: Town
   const reply = await fetch(`/${name}/horizon.bin`)
   if (!reply.ok || reply.headers.get('content-type')?.includes('html')) return null
   const heights = new Float32Array(await reply.arrayBuffer())
-  const map = await new THREE.TextureLoader().loadAsync(`/${name}/horizon.jpg`)
-  map.colorSpace = THREE.SRGBColorSpace
+  const map = await print(`/${name}/horizon.jpg`, { color: true }, false)
   map.wrapS = THREE.RepeatWrapping
   map.anisotropy = 8
   const around = heights.length / RINGS

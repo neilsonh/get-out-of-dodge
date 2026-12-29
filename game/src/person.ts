@@ -5,6 +5,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 import { bounded } from './bounded'
+import { print } from './darkroom'
 import { apart, jointed, swivel, type Bend, type Eye } from './elbow'
 import { Visage, type Feeling } from './face'
 import { armsOnly, grown, enliven, supple } from './flesh'
@@ -96,13 +97,15 @@ function drawn(from: THREE.Texture, paint: (pen: CanvasRenderingContext2D) => vo
   canvas.width = canvas.height = size
   const pen = canvas.getContext('2d')!
   pen.scale(size / 700, size / 700)
-  pen.drawImage(from.image as HTMLImageElement, 0, 0, 700, 700)
+  pen.save()
+  if (!from.flipY) pen.transform(1, 0, 0, -1, 0, 700)
+  pen.drawImage(from.image as CanvasImageSource, 0, 0, 700, 700)
+  pen.restore()
   paint(pen)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = from.colorSpace
   texture.anisotropy = 8
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.flipY = from.flipY
   return texture
 }
 
@@ -1193,14 +1196,7 @@ export class Person {
 
   static async load() {
     const loader = quietly()
-    const textures = new THREE.TextureLoader()
-    const skin = async (name: string, color: boolean) => {
-      const texture = await textures.loadAsync(`${FOLDER}/m017_${name}.webp`)
-      if (color) texture.colorSpace = THREE.SRGBColorSpace
-      texture.anisotropy = 8
-      texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-      return texture
-    }
+    const skin = (name: string, color: boolean) => print(`${FOLDER}/m017_${name}.webp`, { color, sharp: 8, tiled: true })
     const [body, moves, bodyColor, bodyNormal, bodyDetail, headColor, headNormal, headDetail, hair] = await Promise.all([
       loader.loadAsync(`${FOLDER}/player.fbx`),
       Promise.all(MOVES.map((move) => loader.loadAsync(`${FOLDER}/${move}.fbx`))),

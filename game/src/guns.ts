@@ -9,6 +9,9 @@ import { RIFLES } from './arsenal/rifles'
 import { BAKELITE as LEATHER, box, BRASS, DARK, dress, gilded, GREEN, HOLE, hoop, lathe, lenses, OLIVE, PARK, pin, plate, RED, rod, round, stamp, STEEL, strap, weld as fuse } from './arsenal/smith'
 import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
+import { fused } from './batches'
+import { finish } from './lazily'
+import { send, shapes, ship } from './ship'
 import { furnished, gripped, prop } from './mounts'
 import { clasped, drawn, grip, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
@@ -138,13 +141,36 @@ function modelOdd(gun: Odd, made = prop(gun)): Model {
 
 const LOW = 0.014
 
+const underway = new Map<Gun, Iterator<void, Model>>()
+
+function* started(gun: Gun): Generator<void, Model> {
+  dress()
+  const model = isOdd(gun) ? modelOdd(gun) : yield* modelled(gun, BUILD[gun]())
+  if (!isOdd(gun)) loosen(gun, [model.holds.R, model.holds.L])
+  for (const shape of shapes(model.body)) {
+    yield
+    ship(shape)
+  }
+  models.set(gun, model)
+  return model
+}
+
+function begun(gun: Gun) {
+  if (!underway.has(gun)) underway.set(gun, started(gun))
+  return underway.get(gun)!
+}
+
+export function advance(gun: Gun) {
+  if (!models.has(gun) && !begun(gun).next().done) return false
+  underway.delete(gun)
+  return true
+}
+
 export function modelGun(gun: Gun): Model {
   const known = models.get(gun)
   if (known) return known
-  dress()
-  const model = isOdd(gun) ? modelOdd(gun) : modelled(gun, BUILD[gun]())
-  if (!isOdd(gun)) loosen(gun, [model.holds.R, model.holds.L])
-  models.set(gun, model)
+  const model = finish(begun(gun))
+  underway.delete(gun)
   return model
 }
 
@@ -155,7 +181,12 @@ function loosen(gun: Gun, holds: Hold[]) {
   for (const hold of holds) hold.solid = undefined
 }
 
+async function built(gun: Gun) {
+  while (!advance(gun)) await pause()
+}
+
 export async function firm(gun: Gun) {
+  await built(gun)
   const holds = loose.get(gun) ?? []
   loose.delete(gun)
   await shaped(holds.map(({ hold, solid }) => ({ ...hold, solid })), pause)
@@ -165,18 +196,27 @@ export async function firm(gun: Gun) {
 const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
 const waiting = new Map<Gun, Model>()
 
+export const made = () => [...models.keys()]
+
+export function free(gun: Gun) {
+  for (const piece of plains.get(gun)?.pieces ?? models.get(gun)?.body.children ?? []) piece.traverse((node) => node instanceof THREE.Mesh && node.geometry.dispose())
+  for (const kept of [models, loose, plains, waiting]) kept.delete(gun)
+}
+
 function reforged(gun: Gun) {
   if (isOdd(gun)) return casting(gun) && modelOdd(gun, furnished(gun, casting(gun)))
   const build = forged(gun)
-  return build && modelled(gun, build)
+  return build && finish(modelled(gun, build))
 }
 
 export async function prepare(gun: Gun) {
+  await built(gun)
   await pause()
   const model = reforged(gun)
   if (!model) return
   await pause()
   await shaped([model.holds.R, model.holds.L, model.clasp?.hold], pause)
+  await send(model.body)
   waiting.set(gun, model)
 }
 
@@ -197,16 +237,20 @@ export function refit(gun: Gun) {
   }
 }
 
-function modelled(gun: Gun, build: Build): Model {
+function* modelled(gun: Gun, build: Build): Generator<void, Model> {
+  yield
   const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
-  const body = weld(build.dot ? [...parts, ...lenses(...build.dot)] : parts)
+  const pieces = build.dot ? [...parts, ...lenses(...build.dot)] : parts
+  const body = pieces[0]?.geometry.userData.forged ? weld(pieces) : yield* fused(pieces, fuse)
+  yield
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
   const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
   const [right, left] = (['R', 'L'] as const).map((side) => { const own = grip(gun, side); return own && clasped(own, side) })
   const main = right ?? handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
   const holds = { R: main, L: left ?? (!long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000)) }
+  yield
   const drum = hinged(body, build.drum)
   if (drum && moving) {
     moving.add(drum)
@@ -214,7 +258,9 @@ function modelled(gun: Gun, build: Build): Model {
   }
   const mag = build.mag ? weld(build.mag) : null
   if (mag) body.add(mag)
+  yield
   const [cover, trigger, hammer, link] = [build.lid, build.trigger, build.hammer, build.link].map((part) => hinged(body, part))
+  yield
   if (trigger && !right) {
     const reach = new THREE.Box3().setFromObject(trigger)
     main.trigger!.set(-0.001, reach.min.y * 0.45 + reach.max.y * 0.55, (reach.min.z + reach.max.z) / 2 + 0.0095)
@@ -238,6 +284,7 @@ function modelled(gun: Gun, build: Build): Model {
     action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag), tips: build.tips,
     holds, clasp: null,
   }
+  yield
   const { poses } = model
   Object.assign(poses, drawn(gun, build.pull?.[0] === 'L' || SHOTS[gun].racks === 'L' ? 'L' : 'R', model.stroke))
   const taken = feed === 'strip' ? model.strip : feed === 'top' ? round : null

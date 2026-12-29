@@ -6,6 +6,7 @@ import type { Person } from './person'
 import type { Walls } from './player'
 import { guarded, noticed } from './spotted'
 import { lasting, swinging } from './swing'
+import type { Order } from './tactics'
 import { Tumble, type Fate, type Scene } from './tumble'
 import type { Ground, Point } from './town'
 
@@ -29,6 +30,7 @@ const VAULT = { pace: 4.5, high: 1.05, after: 1.2 }
 const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
+const [LED, LEADS, BRACED, WARY] = [9, 1.4, 1.6, 0.35]
 const HURRY = { pace: 6.5, from: 16, spread: 20 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
@@ -124,6 +126,7 @@ export class Cop {
   kind: Kind = 'patrol'
   post: Point | null = null
   notice = 0
+  order: Order | null = null
   readonly shield = plate()
   readonly sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }))
   private plate = 0
@@ -203,6 +206,7 @@ export class Cop {
     this.post = post
     this.notice = this.alarm = this.pause = 0
     this.heard = null
+    this.order = null
     this.plate = kind === 'shield' ? PLATE : 0
     this.shield.visible = kind === 'shield'
     this.sees = false
@@ -348,6 +352,18 @@ export class Cop {
     const facing = this.person.body.rotation.y
     const away = Math.hypot(from.x - x, from.z - z) || 1
     return (Math.sin(facing) * (from.x - x) + Math.cos(facing) * (from.z - z)) / away < 0.1
+  }
+
+  get plated() {
+    return this.standing && this.plate > 0
+  }
+
+  braves({ x, z }: { x: number; z: number }) {
+    const facing = this.person.body.rotation.y
+    const [dx, dz] = [x - this.position.x, z - this.position.z]
+    if (!this.plated || this.dazed > 0 || (dx * Math.sin(facing) + dz * Math.cos(facing)) / (Math.hypot(dx, dz) || 1) < 0.5) return false
+    this.stagger(BRACED)
+    return true
   }
 
   stops(ray: THREE.Vector3, high: number, damage: number) {
@@ -730,8 +746,10 @@ export class Cop {
       this.turn(facing, delta)
       if (this.wait <= 0) this.swing(null)
     } else if (this.rooted <= 0) {
-      const direct = this.sees && (away < NEXT || field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER))
-      let goal: Point | null = direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null)
+      const { order } = this
+      const led = order && !(this.sees && away < LED) ? order.next(this.position.x, this.position.z) : null
+      const direct = !led && this.sees && (away < NEXT || field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER))
+      let goal: Point | null = led ?? (direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null))
       const left = field.distance(this.position.x, this.position.z)
       if (left < CHECKS.near) this.checked = true
       if (searching && left < 18 && (this.checked || Math.abs(this.lane) > CHECKS.share)) {
@@ -742,6 +760,10 @@ export class Cop {
         if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls, delta) : this.swerve(goal, direct, away, field)
         if (!goal && direct) this.turn(facing, delta)
       }
+      if (order?.hold && !this.sees) {
+        goal = null
+        this.turn(facing, delta)
+      }
       if (goal) {
         const long = Math.hypot(goal[0] - this.position.x, goal[1] - this.position.z) || 1
         const board: Point = [this.position.x + ((goal[0] - this.position.x) / long) * 0.9, this.position.z + ((goal[1] - this.position.z) / long) * 0.9]
@@ -749,7 +771,7 @@ export class Cop {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
           if (this.wait <= 0) this.swing(board)
         } else {
-          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed) * (this.flinch > 0 ? FLINCH.pace : 1)
+          const pace = (this.roam ? 1.8 : away > this.trail ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
           this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
           walking = true
         }
