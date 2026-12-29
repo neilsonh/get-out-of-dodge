@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BURST, down, faces, lean, PLANT, reached, spotFor, TRIP, tripped, type Lot } from './mines.ts'
+import { BURST, down, faces, lean, patient, PLANT, reached, spotFor, TRIP, tripped, type Lot } from './mines.ts'
 import { tread } from './tread.ts'
 
 const mine = { x: 10, y: 2, z: 20, way: [0, 1] as [number, number] }
@@ -18,6 +18,11 @@ test('the blast goes forward, never to the side or back', () => {
   const hit = (x: number, z: number) => faces(mine, x, z, BURST.far, BURST.half)
   assert.deepEqual([hit(10, 27), hit(13, 25), hit(10, 19.3), hit(12, 20), hit(10, 29)], [true, true, false, false, false])
   assert.ok(BURST.far > TRIP.far && BURST.half > TRIP.half)
+})
+
+test('it lets the head of a train come close when more are right behind, and never waits for one alone', () => {
+  const [lead, next, third, far] = [{ x: 10, z: 22.8 }, { x: 11, z: 24 }, { x: 9.5, z: 24.2 }, { x: 10, z: 27 }]
+  assert.deepEqual([[lead], [lead, far], [lead, next, third, far], [{ x: 10, z: 21.1 }, far]].map((train) => patient(mine, train)), [false, true, false, false])
 })
 
 test('it goes down ahead of the player, closer when there is less room, and nowhere it does not fit', () => {

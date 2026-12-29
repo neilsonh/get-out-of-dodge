@@ -42,6 +42,7 @@ import { handle, thingOf } from './tools'
 import { Claymores } from './claymores'
 import { BURST, faces, PLANT } from './mines'
 import { Tactics } from './tactics'
+import { FORMED, Train } from './train'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, toughness, type Car } from './fleet'
@@ -105,6 +106,7 @@ const OUT = 1
 const TAP = 0.15
 const CHOICES = 12
 const EXPOSED = 45
+const HEEL = 25
 const FUSE = 3.5
 const POWER = 30
 const SUPPLIES: Loot[] = ['boards', 'cash', 'ammo', 'boards', 'cash', 'boards', 'cash', 'ammo']
@@ -264,6 +266,7 @@ export class Game {
   readonly barriers: Barriers
   readonly claymores: Claymores
   readonly tactics: Tactics
+  readonly train: Train
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
@@ -435,6 +438,8 @@ export class Game {
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
     this.tactics = new Tactics(world.field)
+    this.train = new Train(world.field)
+    world.bustle.traffic.heel = () => (this.train.size >= FORMED ? this.train.behind(HEEL) : null)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
     world.bustle.onBail = (mover) => this.fleet.adopt(mover)
     world.bustle.onTow = (car) => {
@@ -1567,12 +1572,14 @@ export class Game {
       }
       if (this.searched > TIP) this.searched = this.unseen = 0
       if (this.unseen < 1.5) this.known = [player.position.x, player.position.z]
-      field.toward(...this.known)
+      field.toward(...this.known, this.unseen < 1.5 ? this.train.seeds() : [])
     }
     if (hunted) {
-      this.unseen = Math.min(FORGET, this.unseen + delta)
+      this.unseen = Math.min(this.train.hot && !player.low ? 1 : FORGET, this.unseen + delta)
       this.searched = this.hidden && !unknown ? this.searched + delta : 0
       this.tactics.update(delta, this.rounds.level, this.known, [player.position.x, player.position.z], this.cops, this.barriers.all.map(({ middle }) => middle))
+      if (this.driving) this.train.halt(this.cops)
+      else this.train.update(delta, [player.position.x, player.position.z], this.unseen < 1.5, this.cops)
     }
     for (const cop of this.cops) {
       if (!cop.active) continue
@@ -1671,7 +1678,7 @@ export class Game {
     this.passed = [position.x, position.z]
     this.drift = Math.hypot(mx, mz) > LEAP ? [0, 0] : [drift[0] + (mx - drift[0]) * DRAG, drift[1] + (mz - drift[1]) * DRAG]
     if (this.rounds.phase !== 'round' || this.driving || (this.turned -= 1) > 0) return
-    const late = this.cops.filter((cop) => cop.fresh && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
+    const late = this.cops.filter((cop) => cop.fresh && !cop.tail && outrun(this.drift, [-Math.sin(yaw), -Math.cos(yaw)], [cop.position.x - position.x, cop.position.z - position.z]))
     if (late.length < TRAIN) return
     this.turned = AROUND
     return late[0]
@@ -1685,7 +1692,7 @@ export class Game {
   }
 
   private enlist() {
-    const { health, runners, walk, run, shield, swat, strike } = wave(this.rounds.level)
+    const { health, runners, walk, run, shield, swat, strike, tight } = wave(this.rounds.level)
     const { due } = this.tactics
     const luck = due ? swat : Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
@@ -1700,6 +1707,7 @@ export class Game {
       arrive: (x: number, y: number, z: number) => {
         cop.arrive(x, y, z, health * (kind === 'swat' ? 1.7 : 1), (Math.random() < runners ? run : walk) * (kind === 'shield' ? 0.72 : 1), kind)
         cop.strike = strike
+        cop.tight = tight
       },
     }
   }
@@ -1711,7 +1719,7 @@ export class Game {
     if (chasing.length >= (level < 4 ? 1 : level < 8 ? 2 : 3) || (bustle.beacons.length >= PATROLS.parked && !bustle.retire(player.position.x, player.position.z, this.fleet.mine))) return false
     if (this.rolled && Math.random() > (this.driving ? PATROLS.chased : PATROLS.chance)) return false
     const crew = Math.min(1 + waiting, level < 5 ? 2 : 3)
-    if (!bustle.dispatch(player.position.x, player.position.z, crew)) return false
+    if (!bustle.dispatch(player.position.x, player.position.z, crew, this.tactics.doorway(this.street, this.cops, level))) return false
     this.rounds.waiting -= crew - 1
     this.rolled = true
     return true
@@ -1732,10 +1740,12 @@ export class Game {
     }).filter(fair)
     if (!near.length) return false
     const shuffled = near.map((spot) => ({ spot, order: Math.random() })).sort((a, b) => a.order - b.order)
-    const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
+    const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z) && !(this.train.size >= FORMED && this.train.ahead(at))) : []
     const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
     const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
-    const [sx, sz] = station[0] ?? this.tactics.from(hidden.length ? hidden : shuffled, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
+    const open = hidden.length ? hidden : shuffled
+    const back = this.train.size < FORMED ? [] : open.filter(({ spot }) => !this.train.ahead(spot))
+    const [sx, sz] = station[0] ?? this.tactics.from(back.length ? back : open, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
     const cop = this.enlist()
     if (!cop) return false
     cop.arrive(sx, ground.floor(sx, sz), sz)

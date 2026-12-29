@@ -128,8 +128,8 @@ export class Bustle {
     this.beams = beams(scene, 32)
   }
 
-  dispatch(x: number, z: number, crew: number) {
-    return this.traffic.dispatch(POLICE, '#eceae4', DESIGNED[POLICE], crew, { x, z, walkers: [], driven: null, blocked: this.blocked, hidden: this.hidden }) !== null
+  dispatch(x: number, z: number, crew: number, toward: Point | null = null) {
+    return this.traffic.dispatch(POLICE, '#eceae4', DESIGNED[POLICE], crew, { x, z, walkers: [], driven: null, blocked: this.blocked, hidden: this.hidden }, toward) !== null
   }
 
   retire(x: number, z: number, mine: Car | null) {
