@@ -32,11 +32,8 @@ const named = (seed: number, { name, lon, lat }: Store) => `${seed}|${name}|${lo
 const priced = (least: number, most: number) => RACK.filter(({ gun, price }) => LIGHT.includes(SHOTS[gun!].rack) && price >= least && price <= most).map(({ gun }) => gun!)
 
 function ordinary(trade: Trade, luck: () => number) {
-  const gun = boast(trade, luck)
-  if (!gun || SECRET.includes(trade)) return gun
-  const { price } = SHOTS[gun]
-  if (price >= PRICES.decent && price <= PRICES.ordinary) return gun
-  const decent = priced(PRICES.decent, PRICES.ordinary)
+  if (SECRET.includes(trade)) return boast(trade, luck)
+  const decent = priced(PRICES.decent, Math.min(PRICES.ordinary, ARMED[trade]?.to ?? 0))
   return decent[Math.floor(luck() * decent.length)]
 }
 
