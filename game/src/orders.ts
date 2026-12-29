@@ -1,3 +1,4 @@
+import { hear, say } from './line'
 import type { Build, Place } from './places'
 
 export type Order = { turn: number; kind: 'drop'; place: Omit<Place, 'id'> } | { turn: number; kind: 'stop' | 'look' }
@@ -6,7 +7,7 @@ export type Answer = { turn: number; build: Build | null }
 const waiting = new Map<number, (build: Build | null) => void>()
 let turn = 0
 
-import.meta.hot?.on('desk:answer', ({ turn, build }: Answer) => {
+hear<Answer>('desk:answer', ({ turn, build }) => {
   waiting.get(turn)?.(build)
   waiting.delete(turn)
 })
@@ -14,7 +15,7 @@ import.meta.hot?.on('desk:answer', ({ turn, build }: Answer) => {
 function send(order: Order) {
   return new Promise<Build | null>((done) => {
     waiting.set(order.turn, done)
-    import.meta.hot?.send('desk:order', order)
+    say('desk:order', order)
   })
 }
 

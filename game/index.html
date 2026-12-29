@@ -67,6 +67,29 @@
       <dl class="keys"></dl>
       <div class="choices"><button id="resume">Resume</button><button id="look" class="quiet">Town map</button><button id="leave" class="quiet">Quit</button></div>
     </dialog>
+    <dialog id="key" aria-labelledby="key-name">
+      <form id="key-form">
+        <h1 id="key-name">Mapillary key</h1>
+        <dl>
+          <dt>Gives</dt><dd>Street photos</dd>
+          <dt>Price</dt><dd>Free</dd>
+          <dt>Copy</dt><dd>Client Token</dd>
+          <dt>Kept</dt><dd>On this computer</dd>
+        </dl>
+        <input id="key-text" type="text" aria-labelledby="key-name" aria-describedby="key-state" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="MLY|" autofocus />
+        <p id="key-state" role="status"></p>
+        <div class="choices">
+          <button id="key-save">Save</button>
+          <button id="key-back" type="button" class="quiet">Map</button>
+          <a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noreferrer">Get a key</a>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="credits" aria-labelledby="credits-name">
+      <h1 id="credits-name">Credits</h1>
+      <div id="credits-list" tabindex="0"></div>
+      <div class="choices"><button id="credits-back">Map</button></div>
+    </dialog>
     <div id="atlas" hidden>
       <div id="chart"></div>
       <h1>Get Out of Dodge</h1>

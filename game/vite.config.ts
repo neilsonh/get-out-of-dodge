@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite'
-import { desk } from './desk.ts'
+import { desk } from './plugin.ts'
 
-export default defineConfig({ publicDir: '../towns', cacheDir: '.vite', plugins: [desk()], worker: { format: 'es' } })
+export default defineConfig({ publicDir: '../towns', cacheDir: '.vite', plugins: [desk()], build: { copyPublicDir: false }, worker: { format: 'es' } })

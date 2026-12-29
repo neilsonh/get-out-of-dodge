@@ -19,7 +19,7 @@ from align import CLOSE
 from area import Area
 from camera import upright
 from endpoints import PHOTO, PHOTOS
-from home import ROOT, quoted
+from home import KEY, ROOT, quoted
 from overture import local
 from walls import Walls
 
@@ -49,8 +49,7 @@ SATELLITE, SURVEY, EPOCH = 7912, 6319, 2020
 
 
 def read_token():
-    file = ROOT / ".env"
-    lines = file.read_text().splitlines() if file.exists() else []
+    lines = KEY.read_text().splitlines() if KEY.exists() else []
     for line in lines:
         name, _, value = line.partition("=")
         if name.strip() == "MAPILLARY_TOKEN" and value.strip():

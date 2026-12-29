@@ -1,6 +1,8 @@
 const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`
 
 export const ICONS = {
+  key: `${circle(7.5, 15.5, 4.5)}M11 12l9.5-9.5M16 7l3.5 3.5M13.500 9.500l2 2`,
+  credits: `${circle(12, 12, 9)}M12 11v6M12 7.500v.01`,
   guns: 'M2 7h19v4h-9l-1 3H8l-1.5 5H3l1.5-8H2zM11 14c1.6 0 2-1 2-3',
   outdoors: 'M2 20 9 7l4 7 2.5-4L22 20zM9 7v-.01M7 11l2 1.5 2-1.5',
   mart: 'M3 9l1.500-5h15L21 9M4 9v12h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 21v-6h6v6',
