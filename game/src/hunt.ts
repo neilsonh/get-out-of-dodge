@@ -21,10 +21,18 @@ export interface Self {
   swing: number
   vx: number
   vz: number
+  car: { gas: number; health: number; aimed: number } | null
+  riding: boolean
 }
 
 const KEEN = 0.7
 const real = (value: unknown, most: number) => (typeof value === 'number' && Math.abs(value) <= most ? value : 0)
+
+function wheel(given: unknown): Self['car'] {
+  if (typeof given !== 'object' || given === null) return null
+  const { gas, health, aimed } = given as Record<string, unknown>
+  return { gas: real(gas, 1000), health: real(health, 1000), aimed: real(aimed, 2) }
+}
 
 export function readSelf(given: unknown): Self {
   const self = (typeof given === 'object' && given !== null ? given : {}) as Record<string, unknown>
@@ -45,6 +53,8 @@ export function readSelf(given: unknown): Self {
     swing: real(self.swing, 1),
     vx: real(self.vx, 50),
     vz: real(self.vz, 50),
+    car: wheel(self.car),
+    riding: self.riding === true,
   }
 }
 

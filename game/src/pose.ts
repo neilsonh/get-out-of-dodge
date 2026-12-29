@@ -9,6 +9,7 @@ export interface Pose {
 }
 
 const [DELAY, SNAP, KEPT, RECENT, SHIFT] = [100, 6, 20, 40, 2]
+const WRONG = 60
 const [FAR, TOP] = [1e5, 80]
 
 const within = (value: unknown, most: number): value is number => typeof value === 'number' && Math.abs(value) <= most
@@ -26,6 +27,8 @@ function between(a: Pose, b: Pose, share: number): Pose {
   return { x: mix(a.x, b.x, share), y: mix(a.y, b.y, share), z: mix(a.z, b.z, share), facing: turned(a.facing, b.facing, share), speed: mix(a.speed, b.speed, share) }
 }
 
+const eased = (off: number) => (Math.abs(off) > WRONG ? off * 0.2 : Math.min(SHIFT, Math.max(-SHIFT, off)))
+
 export class Track {
   private kept: { sent: number; pose: Pose }[] = []
   private late: number | null = null
@@ -40,7 +43,7 @@ export class Track {
     this.lates.push(now - sent)
     if (this.lates.length > RECENT) this.lates.shift()
     const least = Math.min(...this.lates)
-    this.late = this.late === null ? least : this.late + Math.min(SHIFT, Math.max(-SHIFT, least - this.late))
+    this.late = this.late === null ? least : this.late + eased(least - this.late)
   }
 
   at(now: number): Pose | null {

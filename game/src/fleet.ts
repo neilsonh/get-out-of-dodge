@@ -43,7 +43,41 @@ export interface Car extends Parked {
   known: boolean
   body: Steered | null
   free: (() => void)[]
+  id: number
+  driver: number | null
+  riders: number[]
+  turns: number
+  lifted: boolean
+  far: number
 }
+
+export interface CarSight {
+  id: number
+  design: number
+  color: string
+  mark: number
+  x: number
+  z: number
+  angle: number
+  gas: number
+  health: number
+  locked: boolean
+  driver: number | null
+  riders: number[]
+  turns: number
+}
+
+export interface Parting {
+  x: number
+  z: number
+  angle: number
+  gas: number
+  health: number
+}
+
+const [FIRST, PLACES] = [100000, 4]
+const unused = () => ({ driver: null, riders: [], turns: 0, lifted: false, far: 0 })
+const neat = (value: number) => Math.round(value * 100) / 100
 
 function beam(color: string, tall: number, wide: number) {
   return new THREE.Mesh(new THREE.CylinderGeometry(wide, wide, tall, 12, 1, true).translate(0, tall / 2, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }))
@@ -74,6 +108,16 @@ export class Fleet {
   private aimed = 0
   private wait = 0
   private kept: Point = [0, 0]
+  private cars = new Map<number, Car>()
+  private touched = new Set<number>()
+  private count = FIRST
+  seat = 0
+  guest = false
+  full: () => boolean = () => true
+  waiting = false
+  riderOf: (seat: number) => Rider | null = () => null
+  onBoard: (car: Car) => void = () => undefined
+  onHarm: (car: Car, much: number) => void = () => undefined
 
   constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[], private tour: Tour | null = null) {
     this.ways = tour ? [tour.finish] : this.leads(exits(streets, size))
@@ -84,7 +128,7 @@ export class Fleet {
     }
     this.gates.visible = false
     scene.add(this.gates)
-    for (const car of parked) this.list({ ...car, gas: gasIn(Math.random()), health: TOUGH, locked: Math.random() < LOCKED, known: false, body: null, free: [] })
+    for (const [id, car] of parked.entries()) this.list({ ...car, ...unused(), id, gas: gasIn(Math.random()), health: TOUGH, locked: Math.random() < LOCKED, known: false, body: null, free: [] })
   }
 
   private leads(ends: Point[]) {
@@ -111,6 +155,7 @@ export class Fleet {
   private list(car: Car) {
     const key = this.key(car.x, car.z)
     this.grid.set(key, [...(this.grid.get(key) ?? []), car])
+    this.cars.set(car.id, car)
   }
 
   private unlist(car: Car) {
@@ -162,6 +207,8 @@ export class Fleet {
     const least = toughness(car.design) * SPARED
     if (car === this.driving || car.health <= least) return
     car.health = Math.max(least, car.health - much)
+    this.touched.add(car.id)
+    this.onHarm(car, much)
     this.show(car)
   }
 
@@ -193,13 +240,135 @@ export class Fleet {
   }
 
   private park(car: Car) {
+    car.lifted = false
     car.points = this.corners(car)
     this.field.block(car.points)
     car.free = car.points.map((spot, i) => this.walls.add(spot, car.points[(i + 1) % 4]))
     this.list(car)
   }
 
-  enter(car: Car) {
+  told(): CarSight[] {
+    return [...this.touched].flatMap((id) => {
+      const car = this.cars.get(id)
+      if (!car) return []
+      const { design, color, mark, x, z, angle, gas, health, locked, driver, riders, turns } = car
+      return [{ id, design, color, mark, x: neat(x), z: neat(z), angle: neat(angle), gas: neat(gas), health: neat(health), locked, driver, riders, turns }]
+    })
+  }
+
+  mirror(seen: CarSight[]) {
+    const here = new Set(seen.map(({ id }) => id))
+    for (const [id, car] of this.cars) if (id >= FIRST && !here.has(id)) this.tow(car)
+    for (const one of seen) {
+      let car = this.cars.get(one.id)
+      if (!car) {
+        const { long, half } = DESIGNED[one.design] ?? DESIGNED[0]
+        car = { ...one, ...unused(), long, half, points: [], known: true, body: null, free: [] }
+        this.park(car)
+        this.rest(car)
+      }
+      if (car.driver !== this.seat || one.driver !== this.seat) Object.assign(car, { gas: one.gas, health: one.health })
+      car.locked = one.locked
+      this.show(car)
+      if (one.turns !== car.turns) this.shift(car, one.driver, one.riders, one.turns, one)
+    }
+  }
+
+  private rest(car: Car) {
+    this.wear(car)
+    car.body!.position.set(car.x, this.tilt(car.x, car.z, car.angle, car.half, car.body!, 0), car.z)
+  }
+
+  private shift(car: Car, driver: number | null, riders: number[], turns: number, at: Point | { x: number; z: number; angle: number } | null = null) {
+    const steering = car.driver === this.seat
+    Object.assign(car, { driver, riders: [...riders], turns })
+    this.touched.add(car.id)
+    if (driver === null && car.lifted) {
+      if (at && !Array.isArray(at)) Object.assign(car, { x: at.x, z: at.z, angle: at.angle })
+      this.park(car)
+      this.rest(car)
+    }
+    if (driver !== null && !car.lifted) this.raise(car)
+    this.sit(car)
+    const aboard = driver === this.seat || riders.includes(this.seat)
+    if (aboard && this.driving !== car) {
+      this.enter(car)
+      this.onBoard(car)
+    } else if (aboard && driver === this.seat && !steering) this.motion = still()
+  }
+
+  private sit(car: Car) {
+    if (!car.body) return
+    for (let place = 0; place < PLACES; place++) {
+      const seat = place ? car.riders[place - 1] : car.driver
+      car.body.seat(seat === undefined || seat === null ? null : seat === this.seat ? this.driver() : this.riderOf(seat), place)
+    }
+  }
+
+  claim(id: number, seat: number) {
+    const car = this.cars.get(id)
+    if (!car || car.health <= 0 || [...this.cars.values()].some((other) => other.driver === seat || other.riders.includes(seat))) return
+    if (car.driver !== null && car.riders.length >= PLACES - 1) return
+    Object.assign(car, { locked: false, known: true })
+    if (car.driver === null) this.shift(car, seat, [], car.turns + 1)
+    else this.shift(car, car.driver, [...car.riders, seat], car.turns + 1)
+  }
+
+  release(id: number, seat: number, at: Parting | null = null) {
+    const car = this.cars.get(id)
+    if (!car) return
+    if (car.riders.includes(seat)) return this.shift(car, car.driver, car.riders.filter((one) => one !== seat), car.turns + 1)
+    if (car.driver !== seat) return
+    if (at) Object.assign(car, { x: at.x, z: at.z, angle: at.angle, gas: at.gas, health: at.health })
+    const [next = null, ...others] = car.riders
+    this.shift(car, next, others, car.turns + 1)
+  }
+
+  keep(seats: number[]) {
+    for (const car of this.cars.values()) for (const seat of [...car.riders, ...(car.driver === null ? [] : [car.driver])]) if (!seats.includes(seat)) this.release(car.id, seat)
+  }
+
+  bruise(id: number, much: number) {
+    const car = this.cars.get(id)
+    if (car && much > 0) this.harm(car, much)
+  }
+
+  ridden(x: number, z: number, touch = TOUCH) {
+    return [...this.cars.values()].find((car) => car.lifted && car !== this.driving && car.riders.length < PLACES - 1 && car.health > 0 && this.gap(car, x, z) < touch) ?? null
+  }
+
+  get others() {
+    return [...this.cars.values()].filter((car) => car.lifted && car !== this.driving)
+  }
+
+  get passenger() {
+    return this.driving !== null && this.driving.driver !== null && this.driving.driver !== this.seat
+  }
+
+  follow(delta: number, wheelOf: (seat: number) => { x: number; z: number; facing: number; speed: number; gas: number; health: number; aimed: number } | null) {
+    for (const car of this.cars.values()) {
+      if (!car.lifted || car.driver === null || car.driver === this.seat) continue
+      const pose = wheelOf(car.driver)
+      if (!pose) continue
+      Object.assign(car, { x: pose.x, z: pose.z, angle: pose.facing })
+      if (!this.guest) Object.assign(car, { gas: pose.gas, health: pose.health })
+      car.far += pose.speed * delta
+      this.rest(car)
+      car.body!.roll(car.far, pose.aimed)
+      this.show(car)
+      if (car !== this.driving) continue
+      this.at.copy(car.body!.position)
+      this.turn = pose.facing
+      this.speed = pose.speed
+      this.aimed = pose.aimed
+    }
+  }
+
+  get steering() {
+    return this.aimed
+  }
+
+  private raise(car: Car) {
     this.unlist(car)
     car.hide?.()
     car.hide = undefined
@@ -207,11 +376,18 @@ export class Fleet {
     this.field.unblock(car.points)
     for (const release of car.free) release()
     car.free = []
+    this.wear(car)
+    car.lifted = true
+  }
+
+  enter(car: Car) {
+    if (!car.lifted) this.raise(car)
     car.locked = false
     car.known = true
-    this.wear(car)
     this.driving = this.mine = car
-    car.body!.seat(this.driver())
+    this.touched.add(car.id)
+    if (car.driver === null) car.driver = this.seat
+    this.sit(car)
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
     this.speed = this.roll = 0
@@ -227,15 +403,18 @@ export class Fleet {
 
   adopt({ design, color, x, z, angle, long, half, id, harm = 0, chase }: Omit<Parked, 'points' | 'hide' | 'mark' | 'harm'> & Partial<Pick<Mover, 'id' | 'harm' | 'chase'>>) {
     const tough = toughness(design)
-    const car: Car = { design, color, mark: id === undefined ? Math.random() : markOf(id), x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: Math.max(tough * SPARED, tough - battered({ harm, chase })), locked: false, known: true, body: null, free: [] }
+    const car: Car = { ...unused(), id: this.count++, design, color, mark: id === undefined ? Math.random() : markOf(id), x, z, angle, long, half, points: [], gas: design === POLICE ? 60 : gasIn(Math.random()), health: Math.max(tough * SPARED, tough - battered({ harm, chase })), locked: false, known: true, body: null, free: [] }
     this.park(car)
     this.wear(car)
     car.body!.position.set(x, this.tilt(x, z, angle, half, car.body!, 0), z)
+    this.touched.add(car.id)
     return car
   }
 
   tow(car: Car) {
     if (car === this.driving) return
+    this.cars.delete(car.id)
+    this.touched.delete(car.id)
     this.unlist(car)
     this.field.unblock(car.points)
     for (const release of car.free) release()
@@ -252,11 +431,19 @@ export class Fleet {
     if (!car || !this.slow) return null
     const spot = this.beside(car)
     if (!spot) return null
+    if (this.passenger) {
+      car.riders = car.riders.filter((seat) => seat !== this.seat)
+      this.driving = null
+      this.gates.visible = false
+      this.sit(car)
+      return spot
+    }
     this.speed = this.roll = 0
     this.motion = still()
     this.settle(1)
     this.driving = null
-    car.body!.seat(null)
+    car.driver = null
+    this.sit(car)
     this.show(car)
     this.gates.visible = false
     this.park(car)
@@ -297,7 +484,7 @@ export class Fleet {
     })
     const found = spots.sort((a, b) => a.away - b.away).find(open)
     if (!found) return null
-    const car: Car = { x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], mark: mark ?? Math.random(), long, half, points: [], gas, health: health ?? toughness(design), locked: false, known: true, body: null, free: [] }
+    const car: Car = { ...unused(), id: this.count++, x: found.at[0], z: found.at[1], angle: found.angle, design, color: color || PAINTS[0], mark: mark ?? Math.random(), long, half, points: [], gas, health: health ?? toughness(design), locked: false, known: true, body: null, free: [] }
     this.wear(car)
     this.at.set(car.x, 0, car.z)
     this.turn = car.angle
@@ -305,6 +492,7 @@ export class Fleet {
     this.settle(1)
     this.driving = null
     this.park(car)
+    this.touched.add(car.id)
     this.mine = car
     return car
   }
@@ -394,8 +582,9 @@ export class Fleet {
     const limit = this.size / 2 - EDGE
     const over = Math.max(Math.abs(this.at.x), Math.abs(this.at.z)) > limit
     this.short = over && gas < LEAVE
+    this.waiting = over && !this.short && !this.full()
     if (!over) return
-    if (!this.short) {
+    if (!this.short && !this.waiting) {
       this.gone = true
       return
     }

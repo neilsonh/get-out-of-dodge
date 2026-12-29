@@ -545,10 +545,12 @@ if (party) {
   friends = new Friends(scene, friendly, party, ground, blades, (gun) => (GUNS.some((one) => one === gun) ? game.guns[gun as Gun] : null))
   const [x, z] = besides([start.x, start.z], [start.dx, start.dz], party.seat!)
   if (party.seat && !field.solid(x, z)) player.position.set(x, ground.floor(x, z), z)
-  own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: player.body.rotation.y, speed: player.pace }, game.self, () => game.news()]
+  const riders = friendly.map((mate) => riding(mate, undefined, true))
+  game.fleet.riderOf = (seat) => riders[(seat > party.seat! ? seat - 1 : seat)] ?? null
+  own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: game.driving ? game.fleet.turn : player.body.rotation.y, speed: game.driving ? game.fleet.speed : player.pace }, game.self, () => game.news()]
   const mates = () => [...party.tracks].flatMap(([seat, track]) => {
     const pose = track.at(performance.now())
-    return pose ? [{ seat, x: pose.x, y: pose.y, z: pose.z, self: readSelf(party.selves.get(seat)) }] : []
+    return pose ? [{ seat, x: pose.x, y: pose.y, z: pose.z, facing: pose.facing, speed: pose.speed, self: readSelf(party.selves.get(seat)) }] : []
   })
   game.partner({ hosting: party.hosting, seat: party.seat!, mates, tell: (deed, seat) => party.tell(deed, seat) })
   party.onNews = (news, sent, now) => game.hear(news as ReturnType<typeof game.news>, sent, now)

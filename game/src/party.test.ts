@@ -79,10 +79,7 @@ test('someone who leaves or goes quiet disappears, and their seat opens up', () 
   beat(next)
   assert.equal(next.seat, 1)
   cut('b')
-  pass(9000)
-  beat(next, host)
-  pass(2000)
-  beat(next, host)
+  for (let i = 0; i < 45; i++) (pass(500), beat(next, host))
   assert.deepEqual(host.others, [1])
 })
 
@@ -96,8 +93,10 @@ test('the game ends for friends when the host leaves or drops out', () => {
   const [silent, two] = [other.join('h', true), other.join('a')]
   two.beat(pose(0))
   other.cut('h')
-  other.pass(11000)
+  other.pass(60000)
   two.beat(pose(0))
+  assert.equal(two.over, false)
+  for (let i = 0; i < 45; i++) (other.pass(500), two.beat(pose(0)))
   assert.deepEqual([two.over, silent.over], [true, false])
   pass(0)
   cut('a')
@@ -144,4 +143,14 @@ test('friends start side by side', () => {
   const spots = [1, 2, 3].map((seat) => besides([10, 10], [0, 78], seat))
   assert.deepEqual(spots.map(([, z]) => z), [10, 10, 10])
   assert.deepEqual(spots.map(([x]) => x.toFixed(1)), ['8.6', '11.4', '7.2'])
+})
+
+test('a slow start is caught up within a second or two', () => {
+  const track = new Track()
+  const letters = Array.from({ length: 90 }, (_, i) => ({ sent: i * 50, at: Math.max(2000, i * 50 + 40) }))
+  let next = 0
+  for (let now = 2000; now < 4400; now += 16) {
+    while (next < letters.length && letters[next].at <= now) track.add(letters[next].sent, pose((letters[next++].sent / 1000) * 5, 5), now)
+  }
+  assert.ok(Math.abs(track.at(4400)!.x - (4400 - 140) / 200) < 0.4, `${track.at(4400)!.x}`)
 })

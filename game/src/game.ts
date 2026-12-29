@@ -51,7 +51,7 @@ import { BURST, faces, PLANT } from './mines'
 import { FORMED } from './train'
 import { Throws } from './thrown'
 import type { Person } from './person'
-import { Fleet, toughness, type Car, type Tour } from './fleet'
+import { Fleet, toughness, type Car, type CarSight, type Tour } from './fleet'
 import { overlaps } from './crowd'
 import { slotAt, steer, type Slot } from './wheel'
 import { DESIGNED, POLICE, type Parked } from './cars'
@@ -280,6 +280,8 @@ export interface Mate {
   x: number
   y: number
   z: number
+  facing: number
+  speed: number
   self: Self
 }
 
@@ -295,6 +297,7 @@ interface News {
   cops: [number, Seen][]
   loot: Told[]
   street: StreetNews
+  cars: CarSight[]
 }
 
 const three = ({ x, y, z }: THREE.Vector3): Spot3 => [x, y, z]
@@ -618,7 +621,12 @@ export class Game {
 
   partner(link: Link) {
     this.link = link
+    this.fleet.seat = link.seat
+    this.fleet.guest = !link.hosting
+    this.fleet.onBoard = (car) => this.aboardCar(car)
+    this.fleet.full = () => link.mates().every(({ seat, self }) => !self.alive || this.fleet.driving?.riders.includes(seat))
     if (link.hosting) return
+    this.fleet.onHarm = (car, much) => link.tell({ do: 'dent', car: car.id, much })
     this.world.bustle.follow((act) => link.tell({ do: 'street', act }))
     for (const [cop, one] of this.cops.entries()) {
       one.leave()
@@ -638,6 +646,8 @@ export class Game {
       noise: unknown ? 0 : this.driving ? 30 : player.feel.pace < 0.5 ? 0 : player.low ? 0 : player.moving ? 15 : 5,
       low: player.low,
       driving: this.driving,
+      riding: this.fleet.passenger,
+      car: this.fleet.driving && !this.fleet.passenger ? { gas: this.fleet.driving.gas, health: this.fleet.driving.health, aimed: this.fleet.steering } : null,
       unknown,
       alive: !this.down,
       gun: this.pockets.held,
@@ -657,6 +667,7 @@ export class Game {
       cops: this.cops.flatMap((cop, i): [number, Seen][] => (cop.active ? [[i, cop.told()]] : [])),
       loot: this.loot.told(),
       street: this.world.bustle.told(),
+      cars: this.fleet.told(),
     }
   }
 
@@ -671,6 +682,7 @@ export class Game {
     }
     this.loot.mirror(news.loot)
     this.world.bustle.mirror(news.street, sent, now)
+    this.fleet.mirror(news.cars)
     if (phase === this.rounds.phase) return
     if (this.rounds.phase === 'round') this.start()
     if (this.rounds.phase === 'prep') this.rest()
@@ -687,9 +699,20 @@ export class Game {
     if (!link || this.rounds.phase === 'over') return
     if (deed.do === 'up') return this.getUp(UP)
     if (deed.do === 'bang') return this.bang(deed)
+    if (deed.do === 'away') return this.skipTown()
     if (!link.hosting) return
     if (deed.do === 'begin') this.begin()
     if (deed.do === 'call') this.rounds.call()
+    if (deed.do === 'board') this.fleet.claim(deed.car, seat)
+    if (deed.do === 'alight') this.fleet.release(deed.car, seat, deed.at)
+    if (deed.do === 'dent') this.fleet.bruise(deed.car, deed.much)
+    if (deed.do === 'jack') {
+      const mover = this.world.bustle.traffic.movers.find(({ id, chase }) => id === deed.mover && !chase)
+      if (mover) {
+        this.world.bustle.pull(mover)
+        this.fleet.claim(this.fleet.adopt(mover).id, seat)
+      }
+    }
     if (deed.do === 'street') this.world.bustle.asked(deed.act)
     if (deed.do === 'nuke') link.tell({ do: 'earn', much: this.flatten(new THREE.Vector3(...deed.from)) }, seat)
     if (deed.do === 'grab') {
@@ -715,6 +738,7 @@ export class Game {
 
   told(deed: Deed) {
     if (deed.do === 'bang') return this.bang(deed)
+    if (deed.do === 'away') return this.skipTown()
     if (deed.do === 'up') return this.getUp(UP)
     if (deed.do === 'paid') this.credit(deed.reward, deed.dead)
     if (deed.do === 'struck' && !this.down) this.take(deed.harm, deed.share, new THREE.Vector3(...deed.from))
@@ -742,7 +766,8 @@ export class Game {
     this.mine.target.position = player.position
     this.hunts = this.hunts.filter(({ seat }) => !seat || mates.some((mate) => mate.seat === seat))
     this.rounds.players = this.hunts.length
-    return this.hunts.filter(({ self }) => self.alive)
+    this.fleet.keep([0, ...mates.map(({ seat }) => seat)])
+    return this.hunts.filter(({ self }) => self.alive && !self.riding)
   }
 
   private assign(hunts: Hunt[]) {
@@ -766,6 +791,8 @@ export class Game {
     const { player } = this.world
     this.down = true
     this.reviving = 0
+    if (this.driving) this.fleet.speed = 0
+    if (this.driving) this.alight()
     this.drop()
     this.stow()
     this.browse(false)
@@ -910,7 +937,9 @@ export class Game {
       return { key: driving ? 'R' : 'E', icons: [car ? 'gas' : 'can', 'close'], note: car ? `${Math.floor(car.gas)} / ${TANK} mi` : `${this.pockets.can} / ${CAN} mi`, label: 'Stop pumping' }
     }
     if (this.touring) return null
+    if (this.fleet.passenger) return this.fleet.slow ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
     if (driving) {
+      if (this.fleet.waiting) return { icons: ['way', 'car'], label: 'Everyone has to be in the car', lacking: true }
       if (this.fleet.short) return { icons: ['way', 'gas'], note: `${LEAVE} mi`, label: 'Not enough gas to leave', lacking: true }
       const pump = this.fleet.slow && this.world.pumps.near(x, z, ROLLED)
       if (pump && driving.gas + 1 <= TANK) return { key: 'R', icons: ['gas'], note: `$${this.mile} / mi`, label: 'Pump gas', lacking: this.pockets.money < this.mile }
@@ -931,6 +960,7 @@ export class Game {
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
     if (this.boxed && this.box.state === 'offer') return this.box.prize === 'uniform' ? { key: 'E', icons: ['cops'], note: 'Police uniform', label: 'Take uniform' } : { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
     if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
+    if (this.link && this.fleet.ridden(x, z)) return { key: 'E', icons: ['car'], label: 'Get in' }
     if (this.jackable) return { key: 'E', icons: ['car', 'cops'], label: 'Take car' }
     const car = this.fleet.near(x, z)
     if (car && car.health <= 0) return { icons: ['car', 'close'], label: 'Wrecked', lacking: true }
@@ -1103,7 +1133,13 @@ export class Game {
       this.forcing = { car, left: PRY }
       return sounds.crank()
     }
+    if (this.link && !this.link.hosting) return this.link.tell({ do: 'board', car: car.id })
+    if (this.link) return this.fleet.claim(car.id, this.link.seat)
     this.fleet.enter(car)
+    this.aboardCar(car)
+  }
+
+  private aboardCar(car: Car) {
     this.drop()
     this.leaving = false
     this.world.player.yaw = this.fleet.turn + Math.PI
@@ -1135,9 +1171,12 @@ export class Game {
   }
 
   private jack(mover: Mover) {
-    this.world.bustle.pull(mover)
     sounds.thud()
-    this.board(this.fleet.adopt(mover))
+    if (this.guest) this.link!.tell({ do: 'jack', mover: mover.id })
+    else {
+      this.world.bustle.pull(mover)
+      this.board(this.fleet.adopt(mover))
+    }
     this.call()
   }
 
@@ -1157,7 +1196,7 @@ export class Game {
     const { fleet } = this
     const { x, z } = player.position
     const cops = this.cops.filter(({ standing }) => standing).map(({ position }): Point => [position.x, position.z])
-    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera, mates: this.link?.mates().map((mate): Point => [mate.x, mate.z]) })
+    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera, mates: this.link?.mates().filter(({ self }) => !self.driving).map((mate): Point => [mate.x, mate.z]), rivals: this.link ? fleet.others : undefined })
     if (this.driving || !delta) return
     const struck = bustle.shove(player.position)
     if (!struck || this.dented > 0) return
@@ -1188,8 +1227,10 @@ export class Game {
   private alight() {
     this.leaving = !this.fleet.slow
     if (this.leaving) return
+    const { driving: car } = this.fleet
     const spot = this.fleet.leave()
     if (!spot) return sounds.empty()
+    if (this.link && car) this.quit(car)
     const { player, ground } = this.world
     this.filling = null
     player.seated = false
@@ -1201,9 +1242,44 @@ export class Game {
     this.think = 0
   }
 
+  private quit(car: Car) {
+    const { x, z, angle, gas, health, id } = car
+    if (this.guest) return this.link!.tell({ do: 'alight', car: id, at: { x, z, angle, gas, health } })
+    if (car.driver === null) car.driver = this.fleet.seat
+    this.fleet.release(id, this.fleet.seat)
+  }
+
+  private skipTown() {
+    if (this.fleet.gone) return
+    const { player } = this.world
+    this.fleet.gone = true
+    sounds.engine(null)
+    player.keys.clear()
+    player.frozen = true
+    this.towns++
+    this.onAway(this.pack(false))
+  }
+
+  private wheelOf(seat: number) {
+    const mate = this.link?.mates().find((one) => one.seat === seat)
+    return mate?.self.car ? { ...mate.self.car, x: mate.x, z: mate.z, facing: mate.facing, speed: mate.speed } : null
+  }
+
+  private passage(delta: number) {
+    const { fleet } = this
+    const { player } = this.world
+    this.firing = false
+    player.breathe(false, delta)
+    sounds.engine(delta && fleet.driving!.gas > 0 && fleet.driving!.health > 0 ? Math.abs(fleet.speed) / fleet.fast : null)
+    player.position.copy(fleet.at)
+    player.moving = false
+    if (this.leaving && fleet.slow) this.alight()
+  }
+
   private ride(delta: number) {
     const { fleet } = this
     const { player } = this.world
+    if (fleet.passenger) return this.passage(delta)
     this.firing = false
     player.breathe(false, delta)
     const dry = fleet.driving!.gas <= 0
@@ -1271,6 +1347,7 @@ export class Game {
     sounds.engine(null)
     player.keys.clear()
     player.frozen = true
+    if (this.link) this.link.tell({ do: 'away' }, EVERYONE)
     if (!this.touring) this.towns++
     this.onAway(this.pack(false))
   }
@@ -1470,6 +1547,8 @@ export class Game {
     const barrier = this.broken
     if (!barrier) {
       const car = this.fleet.near(x, z)
+      const ridden = this.link && this.fleet.ridden(x, z)
+      if (ridden) return this.board(ridden)
       const { jackable } = this
       if (jackable) return this.jack(jackable)
       return car ? this.board(car) : undefined
@@ -1912,6 +1991,7 @@ export class Game {
     for (const kind of this.loot.update(delta, player.position.x, player.position.z, (kind) => !this.down && (kind !== 'boards' || this.pockets.fits(1)), this.guest ? (piece) => this.link!.tell({ do: 'grab', piece }) : undefined)) this.deal(kind, 0)
     this.pour(delta)
     this.pry(delta)
+    if (this.link) this.fleet.follow(delta, (seat) => this.wheelOf(seat))
     this.mingle(delta)
     this.barriers.update(delta)
     this.nailing -= delta

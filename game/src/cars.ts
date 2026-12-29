@@ -567,7 +567,9 @@ function plain(design: Design): Model {
   return { levels, stages: [ROLLING], paint, glass, trim: spinning(trim, design.wheel), under: null, far: null, helm: seat(design) }
 }
 
-export type Steered = THREE.Group & { roll: (far: number, turn: number) => void; hurt: (stage: number) => void; seat: (rider: Rider | null) => void }
+export type Steered = THREE.Group & { roll: (far: number, turn: number) => void; hurt: (stage: number) => void; seat: (rider: Rider | null, place?: number) => void }
+
+const BEHIND = 0.85
 
 export function carBody(design: number, color: string, mark = 0) {
   const shape = DESIGNS[design] ?? DESIGNS[0]
@@ -593,24 +595,28 @@ export function carBody(design: number, color: string, mark = 0) {
     hold(1)
     body.add(mesh)
   }
-  let driver: THREE.Mesh | null = null
+  const aboard: (THREE.Mesh | null)[] = []
   body.roll = (far, turn) => {
     spun.setXY(0, (far / shape.wheel) % (Math.PI * 2), turn)
     spun.needsUpdate = true
-    if (driver?.morphTargetInfluences) leaning(turn * GEARED).forEach((share, i) => (driver!.morphTargetInfluences![i] = share))
+    const [driver] = aboard
+    if (driver?.morphTargetInfluences) leaning(turn * GEARED).forEach((share, i) => (driver.morphTargetInfluences![i] = share))
   }
   body.hurt = (stage) => {
     if (marks.getY(0) === stage) return
     marks.setY(0, stage)
     marks.needsUpdate = true
   }
-  body.seat = (rider) => {
-    if (driver) body.remove(driver)
-    driver = rider && new THREE.Mesh(rider.geometry, rider.materials)
-    if (!driver) return
-    driver.position.copy(model.helm)
-    driver.receiveShadow = true
-    body.add(driver)
+  body.seat = (rider, place = 0) => {
+    const before = aboard[place]
+    if (before) body.remove(before)
+    const sat = (aboard[place] = rider && new THREE.Mesh(rider.geometry, rider.materials))
+    if (!sat) return
+    sat.position.copy(model.helm)
+    if (place % 2) sat.position.x *= -1
+    if (place > 1) sat.position.z -= BEHIND
+    sat.receiveShadow = true
+    body.add(sat)
   }
   return body
 }

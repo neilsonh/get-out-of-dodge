@@ -1,6 +1,7 @@
 import type { Harm } from './harm'
 import type { Loot } from './loot'
 import type { StreetAct } from './bustle'
+import type { Parting } from './fleet'
 import type { Fate } from './tumble'
 import type { Point } from './town'
 
@@ -26,10 +27,15 @@ export type Deed =
   | { do: 'got'; loot: Loot }
   | { do: 'up' }
   | { do: 'street'; act: StreetAct }
+  | { do: 'board'; car: number }
+  | { do: 'jack'; mover: number }
+  | { do: 'alight'; car: number; at: Parting }
+  | { do: 'dent'; car: number; much: number }
+  | { do: 'away' }
   | { do: 'bang'; gun: string; quiet: boolean; from: Spot3; to: Spot3 }
 
 export const MOST = 1e9
-const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang', 'street'])
+const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang', 'street', 'board', 'jack', 'alight', 'dent', 'away'])
 
 const fine = (value: unknown): boolean => {
   if (typeof value === 'number') return Math.abs(value) <= MOST
@@ -71,6 +77,13 @@ const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
   street: ({ act }) => {
     const given = act as { act: StreetAct['act'] } & Record<string, unknown>
     return typeof act === 'object' && act !== null && Object.hasOwn(streets, given.act) && streets[given.act](given)
+  },
+  board: ({ car }) => number(car),
+  jack: ({ mover }) => number(mover),
+  dent: ({ car, much }) => number(car) && number(much),
+  alight: ({ car, at }) => {
+    const { x, z, angle, gas, health } = (at ?? {}) as Record<string, unknown>
+    return number(car) && [x, z, angle, gas, health].every(number)
   },
   grab: ({ piece }) => number(piece),
 }
