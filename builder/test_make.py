@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 import make
@@ -63,3 +66,10 @@ def test_every_step_comes_after_steps_of_the_plan():
     while ready := {label for label, step in plan.items() if label not in done and done.issuperset((*step.after, *step.held))}:
         done |= ready
     assert done == plan.keys()
+
+
+def test_the_loading_bar_knows_every_step_and_what_it_waits_for():
+    source = (Path(__file__).parent.parent / "game" / "src" / "places.ts").read_text()
+    rows = re.findall(r"^  '?([\w ]+)'?: \[\d+, '[^']+'((?:, '[^']+')*)\],$", source, re.MULTILINE)
+    known = {step: set(re.findall(r"'([^']+)'", needs)) for step, needs in rows}
+    assert known == {step: {*wanted.after, *wanted.held} for step, wanted in planned("x", -100, 40).items()}
