@@ -1,10 +1,9 @@
-import bpy
 import numpy as np
 
 from field import bump, noise, smoothstep
 
 CUFF, LAST = 4.4, 46.0
-GAP = 2.4
+GAP = 1.8
 INTO = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
 
 
@@ -49,6 +48,8 @@ def quads(rows, wide):
 
 
 def made(name, spots, faces):
+    import bpy
+
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata((spots.reshape(-1, 3) / 100 @ INTO).tolist(), [], faces.tolist())
     item = bpy.data.objects.new(name, mesh)
@@ -63,6 +64,8 @@ def limb(u, fore):
 
 
 def sleeve(wrist, elbow, shoulder, side, palm, steps=70, slack=0.17, seed=3, ROUND=64, LONG=92, heavy=8.0, spin=0.0, room=0.85):
+    import bpy
+
     fore = np.linalg.norm(elbow - wrist)
     u = np.concatenate([np.linspace(GAP, GAP + CUFF, 8)[:-1], np.linspace(GAP + CUFF, LAST, LONG - 7)])
     line = curve(wrist, elbow, shoulder, u)

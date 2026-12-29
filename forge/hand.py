@@ -72,7 +72,7 @@ class Hand:
             parts.append(self.segment(spots, digit, joint, [(x, w * size, d * size, y * size) for x, w, d, y in stations]))
         whole = parts[0]
         for part in parts[1:]:
-            whole = join(whole, part, 0.05)
+            whole = join(whole, part, 0.24 if thumb else 0.05)
         for joint, long in enumerate(longs):
             axes = self.frames[digit][joint]
             here = self.joints[digit][joint]
@@ -83,8 +83,8 @@ class Hand:
                 pad = here + axes[0] * long * 0.5 + axes[1] * 0.3 * size
                 whole = join(whole, egg(spots, pad, axes, np.array([long * 0.36, 0.62 * size, 0.72 * size])), 0.22)
             if joint:
-                crown = here - axes[1] * (0.33 if joint == 1 else 0.2) * size
-                whole = join(whole, egg(spots, crown, axes, np.array([0.66, 0.56, 0.76]) * size * (1 if joint == 1 else 0.84)), 0.2)
+                crown = here - axes[1] * (0.33 if joint == 1 else 0.2) * size * (0.7 if thumb else 1)
+                whole = join(whole, egg(spots, crown, axes, np.array([0.66, 0.56, 0.76]) * size * (1 if joint == 1 else 0.84)), 0.45 if thumb else 0.2)
         return whole
 
     def core(self, spots):

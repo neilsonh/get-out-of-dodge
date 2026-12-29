@@ -67,6 +67,7 @@ class Flesh(Hand):
         back = self.leaned(spots)
         whole = join(self.core(spots), self.arm(back), 1.3)
         whole = join(whole, egg(back, np.array([-2.2, -0.78, 2.15]), np.eye(3), np.array([1.3, 0.95, 0.95])), 0.7)
+        whole = join(whole, cone(spots, np.array([0.3, 0.35, -1.75]), self.joints[0][1] - self.frames[0][0][0] * 0.5, 1.2, 0.98), 0.9)
         fingers = None
         for digit in range(1, 5):
             one = self.digit(spots, digit)
@@ -77,7 +78,7 @@ class Flesh(Hand):
         whole = np.minimum(whole, fingers)
         thumb = self.digit(spots, 0)
         root = self.local(spots, 0, 1)[:, 0]
-        return np.maximum(join(whole, thumb, 0.06 + 0.8 * smoothstep(1.4, -1.2, root)), self.last - back[:, 0])
+        return np.maximum(join(whole, thumb, 0.12 + 0.9 * smoothstep(1.8, -1.2, root)), self.last - back[:, 0])
 
     def far(self, spots):
         return self.solid(spots) - self.relief(self.leaned(spots)) - 0.012

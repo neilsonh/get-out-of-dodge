@@ -11,6 +11,7 @@ FORGED = HERE.parent / 'game/src/arsenal/forged'
 CELL = 0.0015
 MARGIN = 0.012
 JOINTS = ('', '1', '2')
+SLIM = (0.9, 0.9)
 KINDS = {5120: np.int8, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
@@ -177,7 +178,7 @@ class Hand:
             for joint in JOINTS:
                 name = f'Finger{digit}{joint}'
                 spec = rig['rest'][side + name]
-                self.at.append(spec['at'])
+                self.at.append([value * (SLIM[0] if name == 'Finger02' else 1) for value in spec['at']])
                 x, y, z, w = spec['turn']
                 self.rest.append([w, x, y, z])
                 local = inverse[self.names.index(above)] @ self.home[self.names.index(name)]
@@ -228,6 +229,7 @@ class Hand:
         sign = (turn * self.bound).sum(-1, keepdim=True).sign()
         half = turn * sign + self.bound
         full, mid = spun(turn), spun(half)
+        slim = torch.diag(torch.tensor([*SLIM, SLIM[1], 1.0]))
         out = {name: torch.eye(4).expand(many, 4, 4) for name in ('Hand',)}
         row = torch.tensor([0.0, 0, 0, 1]).expand(many, 1, 4)
         for digit in range(5):
@@ -238,6 +240,8 @@ class Hand:
                 name = f'Finger{digit}{tail}'
                 out[name + 'Mid'] = above @ torch.cat([torch.cat([mid[:, k], at], -1), row], 1)
                 above = out[name] = above @ torch.cat([torch.cat([full[:, k], at], -1), row], 1)
+        for name in ('Finger01', 'Finger01Mid', 'Finger02', 'Finger02Mid'):
+            out[name] = out[name] @ slim
         return out
 
     def posed(self, angles, pick, fore=None):
@@ -255,8 +259,8 @@ class Hand:
 LEAST = torch.tensor([[-0.6, -0.55, -0.5], [-0.2, 0, 0], [-0.35, 0, 0]] + [[-0.45, -0.22, 0], [-0.25, 0, 0], [-0.25, 0, 0]] * 4)
 MOST = torch.tensor([[0.6, 0.55, 0.5], [0.75, 0, 0], [0.95, 0, 0]] + [[1.25, 0.22, 0], [1.6, 0, 0], [0.95, 0, 0]] * 4)
 FREE = torch.tensor([[1.0, 1, 1], [1, 0, 0], [1, 0, 0]] + [[1.0, 1, 0], [1, 0, 0], [1, 0, 0]] * 4)
-GIRTHS = ((1.05, 0.98, 0.9), (0.95, 0.86, 0.8), (0.97, 0.88, 0.82), (0.92, 0.83, 0.77), (0.82, 0.74, 0.68))
-TIPS = (2.3, 1.9, 2.0, 1.9, 1.6)
+GIRTHS = ((1.05, 0.88, 0.81), (0.95, 0.86, 0.8), (0.97, 0.88, 0.82), (0.92, 0.83, 0.77), (0.82, 0.74, 0.68))
+TIPS = (2.07, 1.9, 2.0, 1.9, 1.6)
 
 
 def unit(way):
@@ -391,6 +395,8 @@ class Fit:
         flex, side = torch.atan2(way[:, 1], way[:, 0]), torch.atan2(way[:, 2] * hand.flip, way[:, 0])
         most, lean = spec.get('wrist', (0.45, 0.3))
         total = total + torch.relu(flex.abs() - most) ** 2 * 30 + torch.relu(side.abs() - lean) ** 2 * 30
+        if 'thumb' in spec:
+            total = total + ((bend[:, :3] - torch.tensor(spec['thumb'])) ** 2).sum(1) * 4
         for digit, goal, pull in spec.get('goals', []):
             name = f'Finger{digit}2'
             tip = bones[name][:, :3, 3] + bones[name][:, :3, 0] * TIPS[digit] * 0.75 + bones[name][:, :3, 1] * GIRTHS[digit][2] * 0.8
