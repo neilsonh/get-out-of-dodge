@@ -4,12 +4,11 @@ import re
 import shutil
 import struct
 import sys
-import urllib.request
 import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from pack import NAME, OUT, SPARE_PYTHON, VERSION, belongs, build_game, checked, copy, guard, lay_program, lay_window, run
+from pack import NAME, OUT, SPARE_PYTHON, VERSION, belongs, build_game, copy, fetched, guard, lay_licences, lay_program, lay_window, run
 
 PARTS = json.loads((Path(__file__).parent / "windows.json").read_text())
 KEPT, WORK = OUT / "windows-parts", OUT / "windows"
@@ -28,17 +27,8 @@ BANNED = re.compile(r'[<>:"|?*\\\x00-\x1f]|[. ]$')
 SPARE_FOLDERS = "include", "libs", "tcl", "Scripts", "share"
 
 
-def fetched(part):
-    file = KEPT / part["kind"] / part["file"]
-    if not file.exists():
-        file.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(part["url"], timeout=60) as reply:
-            file.write_bytes(reply.read())
-    return checked(file, part["sha256"])
-
-
 def parts(kind):
-    return [fetched(part) for part in PARTS if part["kind"] == kind]
+    return [fetched(part, KEPT / kind) for part in PARTS if part["kind"] == kind]
 
 
 def suits(wheel):
@@ -179,6 +169,7 @@ def main():
     lay_python(resources / "program")
     lay_extensions(resources / "program")
     lay_window(resources)
+    lay_licences(resources, "windows")
     shorten(app)
     if found := troubles(app):
         raise SystemExit("\n".join(found[:40]))

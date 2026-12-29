@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.request
 from importlib import metadata
 from pathlib import Path
 
@@ -39,6 +40,19 @@ def checked(file, expected):
     if found != expected:
         raise SystemExit(f"{file.name} is not the file that was published")
     return file
+
+
+def fetched(part, folder):
+    file = folder / part["file"]
+    if not file.exists():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(part["url"], timeout=60) as reply:
+            file.write_bytes(reply.read())
+    return checked(file, part["sha256"])
+
+
+def shipped(texts, system):
+    return [text for text in texts if text.get("only", system) == system]
 
 
 def needed(names, unused=UNUSED, find=metadata.distribution):
@@ -143,6 +157,11 @@ def lay_window(resources):
         copy(found, resources / "licences" / f"{name}.txt")
 
 
+def lay_licences(resources, system):
+    for text in shipped(json.loads((HERE / "licences.json").read_text()), system):
+        copy(fetched({**text, "file": f"{text['name']}.txt"}, OUT / "licences"), resources / "licences" / f"{text['name']}.txt")
+
+
 def label(told, mac):
     dropped = {"NSAppTransportSecurity", "CFBundleIconFile", "CFBundleIconName", "ElectronAsarIntegrity"}
     kept = {key: value for key, value in told.items() if key not in dropped and not key.endswith("UsageDescription")}
@@ -201,6 +220,7 @@ def main():
     mac = lay_python(resources / "program")
     try_models(resources / "program")
     lay_window(resources)
+    lay_licences(resources, "mac")
     facts = contents / "Info.plist"
     facts.write_bytes(plistlib.dumps(label(plistlib.loads(facts.read_bytes()), mac)))
     guard(app)

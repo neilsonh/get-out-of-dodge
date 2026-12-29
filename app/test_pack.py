@@ -1,8 +1,10 @@
+import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pack import belongs, checked, label, leaks, needed, oldest_mac
+from pack import HERE, belongs, checked, fetched, label, leaks, needed, oldest_mac, shipped
 
 
 def test_only_what_the_builder_needs_is_packed():
@@ -60,3 +62,19 @@ def test_a_private_word_anywhere_in_the_app_is_found(tmp_path):
     (tmp_path / "deep" / "a.pyc").write_bytes(b"\x00/Users/someone/game\x00")
     (tmp_path / "b.txt").write_bytes(b"nothing here")
     assert leaks(tmp_path, [b"/Users/someone"]) == [tmp_path / "deep" / "a.pyc"]
+
+
+def test_a_part_that_was_fetched_before_is_checked_and_not_fetched_again(tmp_path):
+    (tmp_path / "a.txt").write_text("terms")
+    part = {"file": "a.txt", "url": "nowhere", "sha256": hashlib.sha256(b"terms").hexdigest()}
+    assert fetched(part, tmp_path) == tmp_path / "a.txt"
+    with pytest.raises(SystemExit):
+        fetched({**part, "sha256": "0"}, tmp_path)
+
+
+def test_every_model_and_system_gets_its_licence_texts():
+    texts = json.loads((HERE / "licences.json").read_text())
+    mac, windows = ({text["name"] for text in shipped(texts, system)} for system in ("mac", "windows"))
+    assert {"lama", "depth-anything-v2", "segformer", "rocketbox", "gdal", "tokenizers"} <= mac & windows
+    assert "nghttp2" in mac - windows and "postgresql" in windows - mac
+    assert all(len(text["sha256"]) == 64 and "/main/" not in text["url"] and "/master/" not in text["url"] for text in texts)
