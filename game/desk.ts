@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { closest, photoLines, tileOf, ZOOM } from './coverage.ts'
 import { endGroup } from './ending.ts'
-import { Painter } from './painter.ts'
+import { arriving, Painter } from './painter.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
 import type { Answer, Order } from './src/orders.ts'
@@ -223,8 +223,14 @@ export function desk(): Plugin {
         (town) => spawn(PYTHON, ['-W', 'ignore', join(ROOT, 'builder', 'follow.py'), town], { cwd: ROOT, detached: true, stdio: ['pipe', 'pipe', 'ignore'] }),
         (news) => server.ws.send('desk:walls', news),
       )
+      const paintable = (town: string) => listPlaces().some(({ id }) => id === town && existsSync(join(ROOT, 'raw', id, LISTED)))
+      server.middlewares.use((request, _, next) => {
+        const town = arriving(request.url ?? '')
+        if (town && paintable(town)) painter!.warm(town)
+        next()
+      })
       server.ws.on('desk:near', (where: Whereabouts, page) => {
-        if (listPlaces().some(({ id }) => id === where.town && existsSync(join(ROOT, 'raw', id, LISTED)))) painter!.near(where, page)
+        if (paintable(where.town)) painter!.near(where, page)
       })
       server.httpServer?.on('close', () => {
         void halt()

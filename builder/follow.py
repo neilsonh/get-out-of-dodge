@@ -5,7 +5,7 @@ import shutil
 import sys
 import time
 from collections import deque
-from threading import Thread
+from threading import Event, Thread
 
 import numpy as np
 
@@ -35,7 +35,7 @@ def aim(steps):
 
 class Player:
     def __init__(self, lines):
-        self.steps, self.room, self.gone = deque([(0, 0.0, 0.0)], maxlen=4), 0, False
+        self.steps, self.room, self.gone, self.heard = deque([(0, 0.0, 0.0)], maxlen=4), 0, False, Event()
         Thread(target=self.listen, args=(lines,), daemon=True).start()
 
     def listen(self, lines):
@@ -45,7 +45,9 @@ class Player:
             if not self.steps[0][0]:
                 self.steps.clear()
             self.steps.append((time.monotonic(), east, north))
+            self.heard.set()
         self.gone = True
+        self.heard.set()
 
     def away(self, spot):
         apart = float(np.hypot(*(spot - self.goal)))
@@ -75,6 +77,9 @@ def main():
         entry = record.walls.get(key_of(wall))
         if entry and "sharp" not in entry:
             sweep.blur(wall, entry)
+    player.heard.wait()
+    if player.gone:
+        return
     sweep.hire(True)
     saved, fresh = time.monotonic(), False
     while not (player.gone or sweep.finished):

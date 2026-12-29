@@ -21,6 +21,14 @@ interface Work {
   quiet?: NodeJS.Timeout
 }
 
+const STILL = ['bench', 'speed', 'eye', 'drawn', 'hand']
+
+export function arriving(url: string) {
+  const { pathname, searchParams } = new URL(url, 'http://desk')
+  const watched = searchParams.has('paint') && !['eye', 'drawn', 'hand'].some((name) => searchParams.has(name))
+  return pathname === '/' && (watched || !STILL.some((name) => searchParams.has(name))) ? searchParams.get('town') : null
+}
+
 export class Painter {
   private work: Work | null = null
   private closing = new Map<string, Promise<void>>()
@@ -35,16 +43,24 @@ export class Painter {
     this.silence = silence
   }
 
-  near({ town, x, z, room }: Whereabouts, page: Page) {
+  warm(town: string) {
     if (this.work && this.work.town !== town) void this.stop()
     this.work ??= this.begin(town)
-    const { work } = this
+    if (this.work) this.expire(this.work)
+    return this.work
+  }
+
+  near({ town, x, z, room }: Whereabouts, page: Page) {
+    const work = this.warm(town)
     if (!work) return
     if (!work.told.has(page)) {
       work.told.add(page)
       if (work.walls.size) page.send('desk:walls', { town, walls: [...work.walls.values()], tones: work.tones })
     }
     work.child.stdin?.write(`${x.toFixed(1)} ${(-z).toFixed(1)} ${room}\n`)
+  }
+
+  private expire(work: Work) {
     clearTimeout(work.quiet)
     work.quiet = setTimeout(() => void this.stop(), this.silence)
   }
