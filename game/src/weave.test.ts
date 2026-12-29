@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cells, noise } from './grain.ts'
+import { cells, noise } from './weave.ts'
 
 const rolled = () => {
   let state = 7

@@ -202,7 +202,7 @@ export class Locals {
 
   constructor(people: Person[], private stops: Stop[], private shops: Doorway[], private ground: Ground, private field: Field, private walls: Walls) {
     this.people = people.map((person) => new Local(person))
-    this.lively = Uint8Array.from(stops, ({ x, z }) => Number(shops.some(({ door }) => Math.hypot(door[0] - x, door[1] - z) < CLOSE)))
+    this.lively = Uint8Array.from(stops, ({ x, z }) => Number(shops.some(({ door }) => Math.abs(door[0] - x) < CLOSE && Math.abs(door[1] - z) < CLOSE && Math.hypot(door[0] - x, door[1] - z) < CLOSE)))
   }
 
   private look(x: number, z: number) {

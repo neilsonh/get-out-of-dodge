@@ -33,7 +33,8 @@ def sample(pixels, x, y, wrap):
     across, down = (x - 0.5 - left).astype("f4")[:, None], (y - 0.5 - top).astype("f4")[:, None]
     ends = [(left + step) % columns if wrap else np.clip(left + step, 0, columns - 1) for step in (0, 1)]
     lines = [np.clip(top + step, 0, rows - 1) for step in (0, 1)]
-    upper, lower = (pixels[line, ends[0]] * (1 - across) + pixels[line, ends[1]] * across for line in lines)
+    spots = pixels.reshape(-1, pixels.shape[2])
+    upper, lower = (spots.take(line * columns + ends[0], axis=0) * (1 - across) + spots.take(line * columns + ends[1], axis=0) * across for line in lines)
     return upper * (1 - down) + lower * down
 
 

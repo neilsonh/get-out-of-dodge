@@ -7,20 +7,22 @@ export const PART: Record<Part, { label: string; price: number }> = {
   suppressor: { label: 'Suppressor', price: 2400 },
   extended: { label: 'Extended magazine', price: 1600 },
   taped: { label: 'Taped magazines', price: 1400 },
+  quick: { label: 'Quick reload', price: 1400 },
 }
 
 export const SOFTER = 0.9
 export const HEAVIER = 1.15
+export const BRISK = 0.78
 export const [LOUD, QUIET] = [60, 16]
 const [BARE, AIMED] = [60, 42]
 
 const COUNTER: Partial<Record<Trade, Partial<Record<Part, number>>>> = {
-  guns: { scope: 0.85, suppressor: 0.2, extended: 0.7, taped: 0.4 },
+  guns: { scope: 0.85, suppressor: 0.2, extended: 0.7, taped: 0.4, quick: 0.6 },
   outdoors: { scope: 0.85 },
   mart: { scope: 0.4, extended: 0.3 },
-  pawn: { scope: 0.3, extended: 0.35, taped: 0.35 },
-  army: { scope: 0.5, suppressor: 1, extended: 0.9, taped: 0.9 },
-  surplus: { scope: 0.6, suppressor: 0.9, extended: 0.8, taped: 0.9 },
+  pawn: { scope: 0.3, extended: 0.35, taped: 0.35, quick: 0.35 },
+  army: { scope: 0.5, suppressor: 1, extended: 0.9, taped: 0.9, quick: 0.9 },
+  surplus: { scope: 0.6, suppressor: 0.9, extended: 0.8, taped: 0.9, quick: 0.9 },
 }
 
 const LAST: Trade[] = ['pawn', 'tools', 'outdoors', 'sport', 'garage']
@@ -30,7 +32,7 @@ export type Parts = Partial<Record<Gun, Part[]>>
 export const kindOf = (part: Part) => (Object.keys(FITTINGS) as Gun[]).find((gun) => FITTINGS[gun]![part])!
 export const takes = (gun: Gun) => PARTS.filter((part) => FITTINGS[gun]?.[part])
 export const fit = (worn: readonly Part[], part: Part) => [...worn.filter((other) => SLOT[other] !== SLOT[part]), part]
-export const wait = (parts: readonly Part[]) => (parts.includes('extended') ? HEAVIER : 1)
+export const wait = (parts: readonly Part[]) => (parts.includes('extended') ? HEAVIER : parts.includes('quick') ? BRISK : 1)
 export const held = (gun: Gun, parts: readonly Part[], clip: number, more: boolean) => Math.ceil(((parts.includes('extended') && FITTINGS[gun]?.extended?.rounds) || clip) * (more ? 1.5 : 1))
 export const sane = (gun: Gun, parts: readonly string[] = []) => takes(gun).filter((part) => parts.includes(part)).reduce<Part[]>(fit, [])
 
@@ -48,7 +50,7 @@ const rows = new Map<string, Good>()
 
 function row(part: Part, on: Gun) {
   const key = `${on} ${part}`
-  if (!rows.has(key)) rows.set(key, { ...PART[part], detail: '', part, on })
+  if (!rows.has(key)) rows.set(key, { ...PART[part], label: FITTINGS[on]![part]!.label ?? PART[part].label, detail: '', part, on })
   return rows.get(key)!
 }
 
@@ -70,7 +72,7 @@ export function counter(goods: Good[], guns: Gun[], held: Gun | null) {
   const kinds = goods.flatMap(({ part, on }) => (part && !on ? [part] : []))
   if (!kinds.length) return goods
   const mine = [...guns].sort((a, b) => Number(b === held) - Number(a === held)).flatMap((gun) => takes(gun).filter((part) => kinds.includes(part)).map((part) => row(part, gun)))
-  const idle = LOOSE.filter(({ part }) => kinds.includes(part!) && !mine.some((good) => good.part === part))
+  const idle = LOOSE.filter(({ part }) => kinds.includes(part!) && !mine.some((good) => SLOT[good.part!] === SLOT[part!]))
   const arms = goods.filter(({ gun }) => gun)
   return [...arms, ...mine, ...idle, ...goods.filter(({ gun, part }) => !gun && !part)]
 }

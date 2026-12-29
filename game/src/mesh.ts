@@ -85,7 +85,10 @@ export class Batch {
       larger.set(this.order[kind])
       this.order[kind] = larger
     }
-    this.order[kind].set(flip ? [a, c, b] : [a, b, c], from)
+    const order = this.order[kind]
+    order[from] = a
+    order[from + 1] = flip ? c : b
+    order[from + 2] = flip ? b : c
     this.note(kind, from)
     this.corners[kind] += 3
   }

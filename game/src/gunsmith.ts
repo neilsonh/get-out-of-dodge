@@ -7,6 +7,7 @@ import type { Flipped } from './flip'
 import { gild, type Model } from './guns'
 import { fingered, furnish, rolled, turned, type Magazine } from './magazines'
 import type { Parts } from './parts'
+import { send } from './ship'
 
 const WORN = 'parts'
 type Own = Pick<Model, 'mag' | 'rounds' | 'poses' | 'clasp'>
@@ -33,17 +34,24 @@ function build(fittings: Fitted[]) {
 
 export class Gunsmith {
   private coming = new Map<Piece, Promise<unknown>>()
+  private here = new Set<Piece>()
   private worn = new Map<Gun, string>()
   private swapped = new Map<Gun, { own: Own; now: Magazine }>()
 
   constructor(private guns: Record<Gun, Model>) {}
 
-  private fetch(gun: Gun, parts: Part[]) {
+  private async collect(piece: Piece) {
+    if (!(await bring(piece))) return
+    await send(casting(piece)!)
+    this.here.add(piece)
+  }
+
+  fetch(gun: Gun, parts: Part[]) {
     return parts.flatMap((part) => {
       const fitting = FITTINGS[gun]?.[part]
       if (!fitting || !shaped(fitting.piece)) return []
-      if (casting(fitting.piece)) return [{ part, fitting }]
-      if (!this.coming.has(fitting.piece)) this.coming.set(fitting.piece, bring(fitting.piece))
+      if (this.here.has(fitting.piece)) return [{ part, fitting }]
+      if (!this.coming.has(fitting.piece)) this.coming.set(fitting.piece, this.collect(fitting.piece))
       return []
     })
   }
@@ -57,9 +65,13 @@ export class Gunsmith {
     const { body: real, mag } = this.guns[gun]
     const body = real.clone()
     const fresh = fittings.find(feeds)
-    const old = body.children.filter((node, i) => node.name === WORN || (fresh && real.children[i] === mag))
+    const well = this.swapped.get(gun)?.now.well
+    const old = body.children.filter((node, i) => node.name === WORN || (fresh && (real.children[i] === mag || (well && real.children[i] === well))))
     body.remove(...old)
-    if (fresh && mag) body.add(furnish(gun, casting(fresh.fitting.piece)!, fresh.part, this.swapped.get(gun)?.own ?? this.guns[gun]).mag)
+    if (fresh && mag) {
+      const made = furnish(gun, casting(fresh.fitting.piece)!, fresh.part, this.swapped.get(gun)?.own ?? this.guns[gun])
+      body.add(made.mag, ...(made.well ? [made.well] : []))
+    }
     body.add(build(fittings))
     return { body, whole: fittings.length === parts.length }
   }
@@ -71,6 +83,7 @@ export class Gunsmith {
     const past = this.swapped.get(gun)
     if (!past) return
     body.remove(past.now.mag)
+    if (past.now.well) body.remove(past.now.well)
     if (past.own.mag) body.add(past.own.mag)
     Object.assign(this.guns[gun], past.own)
     this.swapped.delete(gun)
@@ -83,7 +96,7 @@ export class Gunsmith {
     const now = furnish(gun, casting(fitting.piece)!, part, model)
     this.swapped.set(gun, { own: { mag, rounds, poses, clasp }, now })
     model.body.remove(mag)
-    model.body.add(now.mag)
+    model.body.add(now.mag, ...(now.well ? [now.well] : []))
     Object.assign(model, { mag: now.mag, rounds: now.rounds, poses: now.poses, clasp: now.clasp })
     this.coming.set(fitting.piece, fingered(now, clasp, pause))
   }
@@ -108,9 +121,10 @@ export class Gunsmith {
     if (turn && poses.mag && poses.pulled) rolled(body, poses.mag.at, turn, poses.mag.at.y - poses.pulled.at.y, flipped, hand)
   }
 
-  dress(carried: Gun[], parts: Parts) {
+  dress(carried: Gun[], parts: Parts, busy: Gun | null = null) {
     const changed: Gun[] = []
     for (const gun of new Set([...carried, ...this.worn.keys()])) {
+      if (gun === busy) continue
       const fittings = this.fetch(gun, carried.includes(gun) ? (parts[gun] ?? []) : [])
       const key = fittings.map(({ part }) => part).join(' ')
       if (key === (this.worn.get(gun) ?? '')) continue

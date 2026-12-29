@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apart, circle, drive, milesApart, nameTown, nearestTown, outline, progress, readRequest } from './places.ts'
+import { apart, circle, drive, milesApart, nameTown, nearestTown, outline, progress, readRequest, STEPS } from './places.ts'
 
 test('a town name is safe to use as a folder', () => {
   assert.equal(nameTown({ label: 'Coeur d’Alene', lon: -116.7805, lat: 47.6777 }), 'coeur-d-alene-47678-116781')
@@ -21,17 +21,48 @@ test('the outline is as wide as the town', () => {
   assert.ok(Math.abs(apart({ lon: b[0], lat: b[1] }, { lon: c[0], lat: c[1] }) - 1600) < 2)
 })
 
-test('progress only moves forward and never finishes early', () => {
-  assert.equal(progress({}, 0).share, 0)
-  assert.ok(progress({}, 900).share < 0.05)
-  assert.ok(progress({ 'pull elevation': 10, 'pull building': 16 }, 40).share > progress({}, 900).share)
-  assert.equal(progress({ 'pull elevation': 10, 'pull building': 16, scan: 48, 'pull segment': 49, 'pull place': 50 }, 60).label, 'Aerial photo')
+function walk(took: (step: string, usual: number) => number, failing: string[] = []) {
+  const ends: Record<string, number> = {}
+  for (const [step, [usual, , ...after]] of Object.entries(STEPS)) ends[step] = Math.max(0, ...after.map((need) => ends[need])) + (failing.includes(step) ? 0.1 : took(step, usual))
+  const total = Math.max(...Object.values(ends))
+  const at = (seconds: number) => progress(Object.fromEntries(Object.entries(ends).filter(([, end]) => end <= seconds)), seconds)
+  return Array.from({ length: Math.floor(total * 2) }, (_, i) => at(i / 2).share)
+}
+
+const longest = (shares: number[]) => {
+  let [run, most] = [0, 0]
+  shares.forEach((share, i) => (most = Math.max(most, (run = Math.round(share * 100) === Math.round(shares[i - 1] * 100) ? run + 0.5 : 0))))
+  return most
+}
+
+test('progress always moves forward and never finishes early', () => {
+  const runs = [
+    walk((_, usual) => usual),
+    walk((_, usual) => usual / 4),
+    walk((step, usual) => (step === 'pull aerial' ? 150 : usual)),
+    walk((step, usual) => (step === 'photos' ? 2 : step === 'sweep' ? 0.1 : usual / 2)),
+    walk((_, usual) => usual, ['pull far', 'features', 'sweep', 'landmarks']),
+  ]
+  for (const shares of runs) {
+    assert.equal(shares[0], 0)
+    for (let i = 1; i < shares.length; i++) assert.ok(shares[i] > shares[i - 1])
+    assert.ok(shares.at(-1)! < 1 && shares.at(-1)! > 0.75)
+    assert.ok(longest(shares) < 8)
+  }
+  assert.ok(progress({}, 900).share < 0.95)
 })
 
-test('a slow step does not make the next one look nearly finished', () => {
-  const started = progress({ 'pull elevation': 200, 'pull building': 300 }, 301)
-  assert.ok(started.share < 0.1)
-  assert.ok(progress({ 'pull elevation': 200, 'pull building': 300 }, 340).share > started.share)
+test('the step shown is the one the rest is waiting for', () => {
+  const pulls = Object.fromEntries(Object.keys(STEPS).filter((step) => step.startsWith('pull ') && step !== 'pull far').map((step) => [step, 4]))
+  assert.equal(progress({}, 1).label, 'Aerial photo')
+  assert.equal(progress(pulls, 5).label, '3D scan')
+  assert.equal(progress(Object.fromEntries(Object.keys(STEPS).map((step) => [step, 50])), 50).label, 'Ready')
+})
+
+test('a place with few street photos is expected to be ready sooner', () => {
+  const pulled = { 'pull elevation': 2, 'pull building': 2 }
+  assert.ok(progress({ ...pulled, photos: 7 }, 10).share > progress(pulled, 10).share)
+  assert.equal(progress({ ...pulled, photos: 40 }, 45).share, progress({ ...pulled, photos: 44 }, 45).share)
 })
 
 test('a spot is named for the town it is in, not a tiny place next door', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
-import { pause } from '../breath'
+import { turn } from '../turns'
 import { settle } from '../closeup'
 import type { Build } from './build'
 import { assemble, cast, crisp, gather } from './forging'
@@ -49,7 +49,7 @@ async function dress(coat: Coat, from: Coat) {
   for (const [i, [slot]] of MAPS.entries()) {
     fill(coat[slot]!, sheets[i])
     show(coat[slot]!)
-    await pause()
+    await turn()
   }
 }
 

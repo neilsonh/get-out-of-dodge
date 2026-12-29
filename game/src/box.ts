@@ -3,6 +3,7 @@ import type { Field } from './field'
 import { GUNS, type Gun } from './goods'
 import { modelGun } from './guns'
 import { nooks } from './hiding'
+import { lazily } from './lazily'
 import type { Walls } from './player'
 import { NearRoads, type Ground, type Point, type Road } from './town'
 import { rough } from './trip'
@@ -12,8 +13,15 @@ const HOLD = 10
 const REACH = 2.6
 const [NEAR, FAR] = [30, 170]
 const SENSED = 40
+const NEARBY = 60
 const STREET = 11
 const [WIDE, DEEP] = [1.5, 0.7]
+const HAND = 8
+
+function dealt() {
+  const deck = [...GUNS]
+  return Array.from({ length: HAND }, () => deck.splice(Math.floor(Math.random() * deck.length), 1)[0])
+}
 
 function planks(text: string) {
   const canvas = document.createElement('canvas')
@@ -88,8 +96,10 @@ export class MysteryBox {
   at: Point = [0, 0]
   state: 'shut' | 'spin' | 'offer' = 'shut'
   prize: Gun = 'thompson'
+  luck = Math.random()
   clue: Point | null = null
   found = false
+  added: (copy: THREE.Object3D) => void = () => undefined
   readonly body: THREE.Group
   private aura = halo()
   private time = 0
@@ -97,24 +107,24 @@ export class MysteryBox {
   private left = 0
   private open = 0
   private tick = 0
-  private shown = 0
+  private shown: Gun = 'thompson'
+  readonly hand = dealt()
   private uses = 0
-  private guns: THREE.Object3D[]
+  private copies = lazily(GUNS, (gun) => {
+    const copy = modelGun(gun).body.clone()
+    copy.scale.setScalar(1.25)
+    this.body.add(copy)
+    this.added(copy)
+    return copy
+  })
   private light = new THREE.PointLight('#ffd58a', 0, 7)
   private free: (() => void)[] = []
   private streets: NearRoads
 
-  constructor(scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private roads: Road[], private trees: Point[], from: Point) {
+  constructor(scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private roads: Road[], private trees: Point[], from: Point, private ready: (gun: Gun) => boolean = () => true) {
     const { body, lid } = crate()
     this.body = body
     this.lid = lid
-    this.guns = GUNS.map((gun) => {
-      const copy = modelGun(gun).body.clone()
-      copy.visible = false
-      copy.scale.setScalar(1.25)
-      body.add(copy)
-      return copy
-    })
     this.light.position.set(0, 1.1, 0.3)
     this.aura.position.set(0, 0.9, 0)
     body.add(this.light, this.aura)
@@ -135,13 +145,24 @@ export class MysteryBox {
   }
 
   renew(gun: Gun) {
-    const copy = this.guns[GUNS.indexOf(gun)]
+    if (!this.copies.has(gun)) return
+    const copy = this.copies.made[gun]
     copy.clear()
     copy.add(...modelGun(gun).body.clone().children)
   }
 
+  drop(gun: Gun) {
+    if (!this.copies.has(gun)) return
+    this.copies.made[gun].removeFromParent()
+    this.copies.drop(gun)
+  }
+
   tip() {
     this.clue ??= rough(this.at, Infinity)
+  }
+
+  close(x: number, z: number) {
+    return this.body.visible && (this.state !== 'shut' || Math.hypot(this.at[0] - x, this.at[1] - z) < NEARBY)
   }
 
   sense(x: number, z: number) {
@@ -203,14 +224,19 @@ export class MysteryBox {
 
   spin(prize: Gun) {
     this.prize = prize
+    this.luck = Math.random()
     this.state = 'spin'
     this.left = SPIN
     this.tick = 0
     this.uses++
   }
 
-  take() {
+  private shut() {
     this.state = 'shut'
+  }
+
+  take() {
+    this.shut()
     return this.prize
   }
 
@@ -230,22 +256,26 @@ export class MysteryBox {
       if (this.left <= 0) {
         this.state = 'offer'
         this.left = HOLD
-        this.shown = GUNS.indexOf(this.prize)
+        this.shown = this.prize
         event = 'offer'
       } else if (this.tick <= 0) {
         this.tick = 0.07 + (1 - this.left / SPIN) ** 3 * 0.45
-        this.shown = (this.shown + 1 + Math.floor(Math.random() * (GUNS.length - 1))) % GUNS.length
+        const ready = GUNS.filter((gun) => gun !== this.shown && this.ready(gun))
+        const from = ready.length ? ready : this.hand.filter((gun) => gun !== this.shown)
+        this.shown = from[Math.floor(Math.random() * from.length)]
         event = 'tick'
       }
-    } else if (this.state === 'offer' && this.left <= 0) this.state = 'shut'
+    } else if (this.state === 'offer' && this.left <= 0) this.shut()
     if (this.state === 'shut' && this.open < 0.03 && this.uses >= 3 && Math.random() < 0.4) this.move(from)
     else if (this.state === 'shut' && this.open < 0.03) this.uses = Math.min(this.uses, 2)
     const rise = this.state === 'spin' ? 1 - (this.left / SPIN) ** 2 : this.state === 'offer' ? Math.min(1, this.left / HOLD + 0.25) : 0
-    this.guns.forEach((gun, i) => {
-      gun.visible = this.state !== 'shut' && i === this.shown
+    for (const gun of Object.values(this.copies.made)) gun.visible = false
+    if (this.state !== 'shut') {
+      const gun = this.copies.made[this.shown]
+      gun.visible = true
       gun.position.set(-0.22, 0.45 + rise * 0.55, 0)
       gun.rotation.set(0, Math.PI / 2, 0)
-    })
+    }
     return event
   }
 }

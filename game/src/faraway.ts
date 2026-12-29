@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { print } from './darkroom'
 import { patch, Shelves, type Tile } from './strip'
 import type { Point, WallPhoto } from './town'
 
@@ -18,15 +19,7 @@ export function paper(map: THREE.Texture, lift: number) {
 
 export const glow = ({ gain = 1 }: Pick<WallPhoto, 'gain'>, corners: number) => new Array<number>(corners * 3).fill(gain)
 
-export async function picture(file: string) {
-  const reply = await fetch(file)
-  if (!reply.ok) throw new Error('no picture')
-  const map = new THREE.Texture(await createImageBitmap(await reply.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
-  map.flipY = false
-  map.colorSpace = THREE.SRGBColorSpace
-  map.needsUpdate = true
-  return map
-}
+export const picture = (file: string) => print(file, { color: true }, false)
 
 export async function read<T>(file: string): Promise<T | null> {
   const reply = await fetch(file)

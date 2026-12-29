@@ -1,23 +1,75 @@
+import re
+from pathlib import Path
+
 import pytest
 
-from make import Steps
+import make
+from make import OPTIONAL, Step, Steps, planned
+
+SCRIPT = """
+import sys, time
+from pathlib import Path
+log = Path(__file__).with_name("log")
+name, *rest = sys.argv[1:]
+if "--wait" in rest:
+    log.open("a").write(f"{name} warm\\n")
+    if not sys.stdin.readline():
+        sys.exit()
+    log.open("a").write(f"{name} go\\n")
+    sys.stdin.read()
+if "slow" in rest:
+    time.sleep(0.4)
+if "bad" in rest:
+    print("one bad item", file=sys.stderr)
+    sys.exit(1)
+log.open("a").write(f"{name}\\n")
+"""
 
 
-class Job:
-    def __init__(self, returncode):
-        self.returncode = returncode
+@pytest.fixture
+def ran(tmp_path, monkeypatch):
+    (tmp_path / "work.py").write_text(SCRIPT)
+    monkeypatch.setattr(make, "HERE", tmp_path)
 
-    def communicate(self):
-        return "", "one bad item"
+    def run(plan, then={}):
+        Steps().run({label: Step("work", (label, *options), after, held) for label, (options, after, held) in plan.items()}, then)
+        return (tmp_path / "log").read_text().splitlines()
+
+    return run
 
 
-def test_a_town_goes_on_without_an_extra_that_failed(capsys):
-    Steps().finish(("objects", Job(1)), ("build", Job(0)))
+def test_a_town_goes_on_without_an_extra_that_failed(ran, capsys):
+    assert ran({"objects": (("bad",), (), ()), "street": ((), ("objects",), ())}) == ["street"]
     told = capsys.readouterr()
-    assert [line.split("s ")[1] for line in told.out.splitlines()] == ["objects", "build"]
+    assert [line.split("s ")[1] for line in told.out.splitlines()] == ["objects", "street"]
     assert "objects failed" in told.err and "one bad item" in told.err
 
 
-def test_a_town_stops_when_a_step_it_needs_fails():
+def test_a_town_stops_when_a_step_it_needs_fails(ran):
     with pytest.raises(SystemExit, match="build failed"):
-        Steps().finish(("build", Job(1)))
+        ran({"build": (("bad",), (), ()), "street": ((), ("build",), ())})
+
+
+def test_a_held_step_warms_up_early_and_works_until_it_is_the_last_one(ran):
+    done = []
+    order = ran({"depth": (("slow",), (), ()), "sweep": (("--wait",), (), ("depth",)), "street": (("slow",), ("depth",), ()), "distant": ((), ("sweep",), ())}, {"depth": lambda: done.append("depth")})
+    assert order == ["sweep warm", "depth", "sweep go", "street", "sweep", "distant"] and done == ["depth"]
+
+
+def test_a_held_step_that_broke_early_does_not_stop_the_town(ran):
+    assert ran({"depth": (("slow",), (), ()), "sweep": (("bad",), (), ("depth",))}) == ["depth"]
+
+
+def test_every_step_comes_after_steps_of_the_plan():
+    plan, done = planned("x", -100, 40), set()
+    assert set(OPTIONAL) <= plan.keys()
+    while ready := {label for label, step in plan.items() if label not in done and done.issuperset((*step.after, *step.held))}:
+        done |= ready
+    assert done == plan.keys()
+
+
+def test_the_loading_bar_knows_every_step_and_what_it_waits_for():
+    source = (Path(__file__).parent.parent / "game" / "src" / "places.ts").read_text()
+    rows = re.findall(r"^  '?([\w ]+)'?: \[\d+, '[^']+'((?:, '[^']+')*)\],$", source, re.MULTILINE)
+    known = {step: set(re.findall(r"'([^']+)'", needs)) for step, needs in rows}
+    assert known == {step: {*wanted.after, *wanted.held} for step, wanted in planned("x", -100, 40).items()}
