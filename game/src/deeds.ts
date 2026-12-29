@@ -24,9 +24,10 @@ export type Deed =
   | { do: 'grab'; piece: number }
   | { do: 'got'; loot: Loot }
   | { do: 'up' }
+  | { do: 'bang'; gun: string; quiet: boolean; from: Spot3; to: Spot3 }
 
 export const MOST = 1e9
-const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up'])
+const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang'])
 
 const fine = (value: unknown): boolean => {
   if (typeof value === 'number') return Math.abs(value) <= MOST
@@ -53,6 +54,7 @@ const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
   },
   hit: ({ cop, life, damage, reward, push, spot }) => number(cop) && number(life) && number(damage) && (damage as number) >= 0 && number(reward) && [push, spot].every((one) => one === undefined || long(one, 3)),
   nuke: ({ from }) => long(from, 3),
+  bang: ({ gun, from, to }) => typeof gun === 'string' && long(from, 3) && long(to, 3),
   grab: ({ piece }) => number(piece),
 }
 

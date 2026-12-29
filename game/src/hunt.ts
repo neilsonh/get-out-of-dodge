@@ -14,6 +14,13 @@ export interface Self {
   driving: boolean
   unknown: boolean
   alive: boolean
+  gun: string | null
+  melee: string
+  armed: boolean
+  sighted: boolean
+  swing: number
+  vx: number
+  vz: number
 }
 
 const KEEN = 0.7
@@ -31,6 +38,13 @@ export function readSelf(given: unknown): Self {
     driving: self.driving === true,
     unknown: self.unknown === true,
     alive: self.alive !== false,
+    gun: typeof self.gun === 'string' ? self.gun : null,
+    melee: typeof self.melee === 'string' ? self.melee : 'knife',
+    armed: self.armed === true,
+    sighted: self.sighted === true,
+    swing: real(self.swing, 1),
+    vx: real(self.vx, 50),
+    vz: real(self.vz, 50),
   }
 }
 

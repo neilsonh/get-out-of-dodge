@@ -3,6 +3,7 @@ import type { Wire } from './wire.ts'
 
 export const SEATS = 4
 export const EDITION = 1
+export const EVERYONE = -1
 const [ASK, SILENT] = [1000, 10000]
 
 export type Refusal = 'full' | 'town' | 'edition'
@@ -84,7 +85,7 @@ export class Party {
     if (!found) return
     const [seat, guest] = found
     if (letter.kind === 'bye') return this.drop(seat)
-    if (letter.kind === 'deed') return letter.to ? this.relay(letter.deed, letter.to, seat) : this.onDeed(letter.deed, seat)
+    if (letter.kind === 'deed') return this.pass(letter.deed, letter.to ?? 0, seat)
     if (letter.kind !== 'here' || !Number.isFinite(letter.sent)) return
     guest.heard = this.clock()
     const pose = readPose(letter.pose)
@@ -121,6 +122,12 @@ export class Party {
     if (letter.news !== undefined) this.onNews(letter.news, letter.sent, this.heard)
   }
 
+  private pass(deed: unknown, to: number, by: number) {
+    if (to <= 0) this.onDeed(deed, by)
+    if (to === EVERYONE) for (const seat of this.guests.keys()) if (seat !== by) this.relay(deed, seat, by)
+    if (to > 0) this.relay(deed, to, by)
+  }
+
   private relay(deed: unknown, to: number, by: number) {
     const guest = this.guests.get(to)
     if (guest) this.say({ kind: 'deed', deed, by }, guest.id)
@@ -129,7 +136,7 @@ export class Party {
   tell(deed: unknown, seat?: number) {
     if (this.over || this.seat === null) return
     if (!this.hosting) return this.say({ kind: 'deed', deed, to: seat || undefined }, this.host!)
-    for (const to of seat === undefined ? this.guests.keys() : [seat]) this.relay(deed, to, 0)
+    for (const to of seat === undefined || seat === EVERYONE ? this.guests.keys() : [seat]) this.relay(deed, to, 0)
   }
 
   private track(seat: number) {

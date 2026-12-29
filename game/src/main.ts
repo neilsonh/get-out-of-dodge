@@ -65,7 +65,7 @@ import { airy, drivable } from './roofs'
 import { stumps } from './stumps'
 import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
-import { Game, PATROL, RIOT, SWAT } from './game'
+import { blades, Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
 import { bounds, highway, roadAt } from './highway'
 import { addVerge } from './verge'
@@ -86,6 +86,7 @@ import { seeded } from './tally'
 import { bestStreet, seen, streets } from './view'
 
 const [SETTING, TESTING] = [24, 120]
+const JACKETS = ['#7d2f26', '#2f4d6b', '#a07a2c']
 
 const query = new URLSearchParams(location.search)
 const speed = query.has('speed')
@@ -251,7 +252,7 @@ const top = tread({ raised: laid ? ground.raised : null, road: (x, z, margin) =>
 const net = network(road?.carriageways ?? data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
 const walks = road ? [] : strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
-const friendly = party ? locals.splice(-3) : []
+const friendly = party ? person.mates(JACKETS) : []
 const bustle = new Bustle(scene, net, walks, locals, police.patrol, shops, ground, field, walls, road !== null)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
@@ -541,7 +542,7 @@ function report(now: number) {
 let friends: Friends | null = null
 if (party) {
   const [{ Friends }, { besides }] = await Promise.all([import('./friends'), import('./pose')])
-  friends = new Friends(scene, friendly, party)
+  friends = new Friends(scene, friendly, party, ground, blades, (gun) => (GUNS.some((one) => one === gun) ? game.guns[gun as Gun] : null))
   const [x, z] = besides([start.x, start.z], [start.dx, start.dz], party.seat!)
   if (party.seat && !field.solid(x, z)) player.position.set(x, ground.floor(x, z), z)
   own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: player.body.rotation.y, speed: player.pace }, game.self, () => game.news()]

@@ -268,6 +268,14 @@ export const sounds = {
     if (voice === 'rocket') burst(0.9, 1.1, 900, { type: 'bandpass', sweep: 260, after: 0.03, echo: 0.8 })
     else click(0.03, 3400, 0.08)
   },
+  bang: (gun: Gun, quiet: boolean, at: Spot) => {
+    const { kick } = SHOTS[gun]
+    const loud = quiet ? 0.5 : 3 + kick * 20
+    const [name, rate] = RECORDED[gun] ?? []
+    if (!quiet && name && clip(`gun-${name}`, { loud, rate: rate! * vary(0.02), echo: 0.4, at, near: 8 })) return
+    knock(loud * 2, 0.16, quiet ? 1500 : 3600, 180, at)
+    if (!quiet) knock(loud, 0.03, 5200, 5000, at, 0, 'highpass')
+  },
   volume: (level: number) => output?.gain.setTargetAtTime(level, output.context.currentTime, 0.02),
   hit: () => clip('punch', { loud: 0.8, rate: 1.15 * vary(0.06) }) ? note(210, 85, 0.06, 0.2) : (burst(1.5, 0.08, 1700, { sweep: 380 }), note(190, 70, 0.09, 0.8)),
   head: () => (burst(0.6, 0.06, 3200, { sweep: 700 }), note(1250, 760, 0.07, 0.2, 'triangle'), note(180, 60, 0.09, 0.4)),

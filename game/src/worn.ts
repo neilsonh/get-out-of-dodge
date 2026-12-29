@@ -115,6 +115,18 @@ export function rigged(names: string[], skeleton: THREE.Skeleton) {
   return own
 }
 
+export function refitted(from: THREE.SkinnedMesh, skeleton: THREE.Skeleton) {
+  const mesh = new THREE.SkinnedMesh(from.geometry, from.material)
+  mesh.name = from.name
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.position.copy(from.position)
+  mesh.quaternion.copy(from.quaternion)
+  mesh.scale.copy(from.scale)
+  mesh.bind(rigged(from.skeleton.bones.map(({ name }) => (HALF.test(name) ? name : tidy(name))), skeleton), new THREE.Matrix4())
+  return mesh
+}
+
 export function hidden({ geometry, skeleton }: THREE.SkinnedMesh) {
   const skin = skeleton.bones.map(({ name }) => COVERED.test(tidy(name)))
   const [bones, weights] = ['skinIndex', 'skinWeight'].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute)

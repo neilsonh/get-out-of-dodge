@@ -20,7 +20,7 @@ import { cap, shorn } from './shear'
 import { hung, tied } from './tail'
 import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
-import { bending, flexing, hidden, rigged, type Pair } from './worn'
+import { bending, flexing, hidden, refitted, rigged, type Pair } from './worn'
 import { refine } from './hands'
 import { leather } from './leather'
 import { articulate, flex } from './joints'
@@ -313,6 +313,16 @@ const LAG = 0.045
 const TUCKED = 0.24
 const ARMS = ['L', 'R'].flatMap((side) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand'].map((name) => side + name))
 
+function shown<Made extends THREE.Material>(material: Made, like: THREE.Material) {
+  const [key, compile] = [like.customProgramCacheKey(), like.onBeforeCompile]
+  material.customProgramCacheKey = () => key
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer)
+    shader.uniforms.armsOnly = { value: 0 }
+  }
+  return material
+}
+
 export class Person {
   readonly body: THREE.Object3D
   private clips: THREE.AnimationClip[]
@@ -340,6 +350,38 @@ export class Person {
 
   bone(name: string) {
     return this.bones.get(`Bip01${name}`)!
+  }
+
+  mates(colors: string[]) {
+    const pieces = ['jacket', 'sleeves', 'hands', 'belt'].flatMap((name) => this.body.getObjectByName(name) ?? []) as THREE.SkinnedMesh[]
+    const homes = pieces.map((piece) => piece.parent!)
+    for (const piece of pieces) piece.removeFromParent()
+    const mates = colors.map((color) => {
+      const made = new Map<THREE.Material, THREE.Material>()
+      const own = (material: THREE.Material) => {
+        const copy = made.get(material) ?? shown(material.clone(), material)
+        made.set(material, copy)
+        return copy
+      }
+      const body = clone(this.body)
+      body.traverse((node) => {
+        if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(own) : own(node.material)
+      })
+      const mate = new Person(body, this.clips)
+      const mesh = body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
+      for (const piece of pieces) {
+        if (piece.name === 'belt') continue
+        const worn = refitted(piece, mesh.skeleton)
+        const cut = this.cuts.get(piece.name)
+        const made = cut?.(mesh, worn)
+        worn.material = made ? shown(made, made) : own(piece.material as THREE.Material)
+        if (cut) (worn.material as THREE.MeshStandardMaterial).color.set(color)
+        mesh.parent!.add(worn)
+      }
+      return mate
+    })
+    pieces.forEach((piece, i) => homes[i].add(piece))
+    return mates
   }
 
   soldiers(count: number) {
@@ -442,6 +484,7 @@ export class Person {
   private jacket: THREE.MeshStandardMaterial | null = null
   private sleeves: THREE.MeshStandardMaterial | null = null
   private bare: THREE.BufferGeometry | null = null
+  private cuts = new Map<string, (mesh: THREE.SkinnedMesh, piece: THREE.SkinnedMesh) => THREE.MeshStandardMaterial>()
   private cloth: THREE.MeshStandardMaterial | null = null
   private head: THREE.MeshStandardMaterial | null = null
   private hair: THREE.Material | null = null
@@ -452,12 +495,17 @@ export class Person {
     this.weave = detail
     const armed = await this.armed(mesh, { color, normal, detail })
     const pair = armed ? (await wardrobe()).get('jacket') : undefined
-    this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
-    enliven(this.jacket, { detail, close: true, face: false })
     const frame = pair && rigged(pair.bones, mesh.skeleton)
-    if (pair?.geometry.hasAttribute('trait')) folded(this.jacket, [pair.material.map!, pair.material.normalMap!], flexing(mesh.skeleton), true, true)
-    else if (pair) folded(this.jacket, [pair.material.map!, pair.material.map!], [0, 0], true)
-    else sewn(this.jacket)
+    const cut = ({ skeleton }: THREE.SkinnedMesh) => {
+      const cloth = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
+      enliven(cloth, { detail, close: true, face: false })
+      if (pair?.geometry.hasAttribute('trait')) folded(cloth, [pair.material.map!, pair.material.normalMap!], flexing(skeleton), true, true)
+      else if (pair) folded(cloth, [pair.material.map!, pair.material.map!], [0, 0], true)
+      else sewn(cloth)
+      return cloth
+    }
+    this.cuts.set('jacket', cut)
+    this.jacket = cut(mesh)
     const { geometry, covered } = await tailor(mesh, this.cloth!, armed, Boolean(pair))
     const jacket = new THREE.SkinnedMesh(geometry ?? fitted(pair!.geometry), this.jacket)
     jacket.name = 'jacket'
@@ -490,8 +538,7 @@ export class Person {
     const pair = (await wardrobe()).get('sleeves')
     if (!pair) return false
     try {
-      const cloth = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, side: THREE.DoubleSide, roughness: 0.85 })
-      const sleeves = new THREE.SkinnedMesh(reached(sleeved(pair.geometry), mesh.skeleton), cloth)
+      const sleeves = new THREE.SkinnedMesh(reached(sleeved(pair.geometry), mesh.skeleton))
       sleeves.name = 'sleeves'
       sleeves.castShadow = sleeves.receiveShadow = true
       sleeves.frustumCulled = false
@@ -500,8 +547,15 @@ export class Person {
       sleeves.scale.copy(mesh.scale)
       sleeves.bind(rigged(pair.bones, mesh.skeleton), new THREE.Matrix4())
       limbs(sleeves.geometry, sleeves.skeleton)
-      enliven(cloth, { detail, close: true, face: false })
-      folded(cloth, [pair.material.map!, pair.material.normalMap!], bending(sleeves, pair.bend))
+      const cut = (_: THREE.SkinnedMesh, piece: THREE.SkinnedMesh) => {
+        const cloth = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, side: THREE.DoubleSide, roughness: 0.85 })
+        enliven(cloth, { detail, close: true, face: false })
+        folded(cloth, [pair.material.map!, pair.material.normalMap!], bending(piece, pair.bend))
+        return cloth
+      }
+      this.cuts.set('sleeves', cut)
+      const cloth = cut(mesh, sleeves)
+      sleeves.material = cloth
       mesh.parent!.add(sleeves)
       this.sleeves = cloth
       return true

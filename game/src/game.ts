@@ -1,6 +1,7 @@
 import type { Icon } from './icons'
 import * as THREE from 'three'
 import { Cop, type Blow, type Kind, type Seen, type Target } from './cops'
+import { EVERYONE } from './party'
 import { MOST, type Deed, type Spot3 } from './deeds'
 import { Hunt, quarry, type Self } from './hunt'
 import type { Shop } from './doors'
@@ -147,7 +148,7 @@ const BULKY = new Set<Gun>(['mg42', 'm60', 'chainsaw'])
 const cased = (name: string) => casting('melee')?.getObjectByName(name)?.clone()
 const holders = () => Object.fromEntries((['sheath', 'scabbard', 'loop'] as const).flatMap((name) => (cased(name) ? [[name, new THREE.Group().add(cased(name)!)]] : []))) as { [holder in Holder]?: THREE.Group }
 
-function blades(): Record<Exclude<Melee, Heavy>, THREE.Object3D> {
+export function blades(): Record<Exclude<Melee, Heavy>, THREE.Object3D> {
   const wood = new THREE.MeshStandardMaterial({ color: '#a5773f', roughness: 0.6 })
   const red = new THREE.MeshStandardMaterial({ color: '#8c2119', roughness: 0.5, metalness: 0.3 })
   const long = (radius: number, thin: number, length: number, material: THREE.Material) => new THREE.Mesh(new THREE.CylinderGeometry(radius, thin, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2 - 0.08), material)
@@ -192,7 +193,7 @@ const CUT = [
 ]
 const [STRIKE, FOLLOW] = [2, 3]
 
-function path(share: number) {
+export function path(share: number) {
   const next = Math.max(1, CUT.findIndex(({ at }) => at >= share))
   const [from, to] = [CUT[next - 1], CUT[next]]
   const part = (share - from.at) / (to.at - from.at)
@@ -637,6 +638,13 @@ export class Game {
       driving: this.driving,
       unknown,
       alive: !this.down,
+      gun: this.pockets.held,
+      melee: this.pockets.melee,
+      armed: player.armed,
+      sighted: player.sighting || player.aiming > 0,
+      swing: this.swing > 0 ? 1 - this.swing / this.long : 0,
+      vx: Math.round(player.drift[0] * 100) / 100,
+      vz: Math.round(player.drift[1] * 100) / 100,
     }
   }
 
@@ -674,6 +682,7 @@ export class Game {
     const { link } = this
     if (!link || this.rounds.phase === 'over') return
     if (deed.do === 'up') return this.getUp(UP)
+    if (deed.do === 'bang') return this.bang(deed)
     if (!link.hosting) return
     if (deed.do === 'begin') this.begin()
     if (deed.do === 'call') this.rounds.call()
@@ -691,7 +700,16 @@ export class Game {
     if (dead) this.spill(cop)
   }
 
+  private bang({ gun, quiet, from, to }: Extract<Deed, { do: 'bang' }>) {
+    if (!Object.hasOwn(SHOTS, gun)) return
+    const [muzzle, end] = [new THREE.Vector3(...from), new THREE.Vector3(...to)]
+    sounds.bang(gun as Gun, quiet, muzzle)
+    this.effects.muzzle(muzzle, end.clone().sub(muzzle).normalize(), !quiet)
+    if (!SHOTS[gun as Gun].launch) this.trace(muzzle, end)
+  }
+
   told(deed: Deed) {
+    if (deed.do === 'bang') return this.bang(deed)
     if (deed.do === 'up') return this.getUp(UP)
     if (deed.do === 'paid') this.credit(deed.reward, deed.dead)
     if (deed.do === 'struck' && !this.down) this.take(deed.harm, deed.share, new THREE.Vector3(...deed.from))
@@ -2308,6 +2326,7 @@ export class Game {
       if (i % 3 === 0) this.trace(muzzle, camera.position.clone().addScaledVector(this.ray, end), pockets.tuned.has(gun) ? '#ff9a1f' : '#ffe2a8')
     }
     camera.getWorldDirection(this.ray)
+    this.link?.tell({ do: 'bang', gun, quiet, from: three(muzzle), to: three(camera.position.clone().addScaledVector(this.ray, Math.min(shot.reach, 60))) }, EVERYONE)
     for (const [cop, { damage, head, spot }] of hits) this.wound(cop, damage, head ? REWARD.head : REWARD.kill, this.ray.clone().setY(0).normalize().multiplyScalar(Math.min(4.5, 0.4 + damage / 260)).setY(shot.pellets > 1 && damage > 250 ? 1.6 : 0), spot)
     this.jolt = 1
     player.feel.fire(shot.kick, model.long)
@@ -2829,6 +2848,7 @@ export class Game {
     const { x, z } = this.world.player.position
     if (box.close(x, z)) for (const gun of this.prize) wanted.add(gun)
     for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
+    for (const { self } of this.link?.mates() ?? []) if (self.gun && Object.hasOwn(SHOTS, self.gun)) wanted.add(self.gun as Arm)
     for (const { on, part, thrown } of this.shelf) {
       if (on && part) this.smith.fetch(on, [part])
       if (thrown === 'claymore') this.claymores.fetch()
