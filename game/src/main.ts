@@ -12,7 +12,11 @@ import { Bustle } from './bustle'
 import { riding } from './garage/riders'
 import { loadCast } from './cast'
 import { CHARACTERS, known as playable, untaken } from './characters'
+import { portrait } from './faces'
+import { Group } from './group'
+import { membership, quit } from './membership'
 import { SEATS } from './party'
+import { windows } from './wire'
 import { network } from './routes'
 import { pavement, raised, strolls } from './strolls'
 import { addSignals } from './signals'
@@ -120,10 +124,26 @@ const counting = (from: number, to: number) => {
 
 const known: Place[] = await fetch('/desk/places').then((reply) => (reply.ok ? reply.json() : [])).catch(() => [])
 const place = known.find(({ id }) => id === name) ?? null
+const packed = sessionStorage.getItem('pack')
+const pack = packed ? (JSON.parse(packed) as Pack) : null
+const mine = room && membership()?.code === room ? membership() : null
+const guest = mine?.hosting === false
 const label = place?.label ?? name
 const chance = Math.random
 let own: () => [pose: Pose | null, self?: unknown, news?: () => unknown] = () => [null]
-const party = room && !ends ? await gather(room, query.has('host'), name, () => own()) : null
+const party = room && !ends ? await gather(room, query.has('host'), name, pack?.seed ?? fresh(), () => own()) : null
+if (room && !party) {
+  location.assign('/')
+  await new Promise(() => undefined)
+}
+const trip = guest ? (mine.trip ?? null) : pack
+const group = mine?.hosting ? new Group(windows(`lobby:${mine.code}`, mine.id), true, () => settings.who) : null
+if (group) {
+  steady(500, () => {
+    group.stand = { at: 'town', town: name, label, full: party!.tracks.size >= SEATS - 1, trip: { here: pack?.here, promise: pack?.promise, start: pack?.start ?? pack?.from ?? undefined, stage: pack?.stage } }
+    group.beat()
+  })
+}
 const roll = (part: string) => {
   if (party) Math.random = luckOf(`${party.seed}|${part}`)
 }
@@ -229,14 +249,12 @@ shops.push(...posts.shops)
 if (!road && !query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
-const packed = sessionStorage.getItem('pack')
-const pack = packed ? (JSON.parse(packed) as Pack) : null
 if (!road && !shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
 if (speed) Math.random = seeded(1)
 const seed = party?.seed ?? pack?.seed ?? fresh()
 const spots = places(shops)
-const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
-const offers = road ? [] : pack?.here ?? (place ? holding(place, hidden(seed, startOf(pack, place)!, await stops())) : [])
+const keeper = shelve(shops, [start.x, start.z], reached, Math.random, trip?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
+const offers = road ? [] : trip?.here ?? (place ? holding(place, hidden(seed, trip?.start ?? startOf(guest ? null : pack, place)!, await stops())) : [])
 const punch = offers.includes('punch') ? counter(shops, reached, luckOf(`${seed}|punch|${name}`)) : null
 punch?.goods.push(TUNE)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
@@ -280,7 +298,7 @@ game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 game.seed = seed
 if (!offers.includes('box')) game.box.leave()
-if (pack) game.unpack(pack)
+if (pack) game.unpack(guest ? { ...pack, car: null, gas: 0 } : pack)
 if (road) game.depart(...road.lane(road.stretch.from), SETTING)
 await game.arms.load(person)
 look.closeup.casters = [player.body, game.arms.group, ...Object.values(game.guns).map(({ body }) => body)]
@@ -323,13 +341,12 @@ const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${n
 menu.querySelector<HTMLInputElement>(`[name=time][value=${night ? 'night' : 'day'}]`)!.checked = true
 if (pack?.first ?? settings.first) menu.querySelector<HTMLInputElement>('[name=view][value=first]')!.checked = true
 menu.addEventListener('cancel', (event) => event.preventDefault())
-const FACES = import.meta.glob('./faces/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 const cast = element('cast')
 cast.replaceChildren(...CHARACTERS.map(({ label }, who) => {
   const choice = document.createElement('label')
   const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'who', value: String(who), checked: who === person.guise.who })
   input.setAttribute('aria-label', label)
-  choice.append(input, Object.assign(document.createElement('img'), { src: FACES[`./faces/${who}.webp`], alt: '', width: 132, height: 176, draggable: false }))
+  choice.append(input, Object.assign(document.createElement('img'), { src: portrait(who), alt: '', width: 132, height: 176, draggable: false }))
   return choice
 }))
 const become = (who: number) => {
@@ -337,6 +354,15 @@ const become = (who: number) => {
   cast.querySelector<HTMLInputElement>(`[value="${who}"]`)!.checked = true
 }
 const spread = () => {
+  const lit = (party!.selves.get(0) as { night?: unknown } | undefined)?.night
+  if (!party!.hosting && typeof lit === 'boolean' && lit !== night) {
+    night = lit
+    setLight()
+  }
+  if (!party!.hosting) for (const input of menu.querySelectorAll<HTMLInputElement>('[name=time]')) {
+    input.disabled = true
+    input.checked = (input.value === 'night') === night
+  }
   const others = [...party!.tracks.keys()].map((seat) => ({ seat, who: readSelf(party!.selves.get(seat)).guise.who }))
   const taken = others.map(({ who }) => who)
   for (const input of cast.querySelectorAll('input')) input.disabled = taken.includes(Number(input.value))
@@ -344,7 +370,7 @@ const spread = () => {
   if (others.some((other) => other.who === who && other.seat < party!.seat!)) become(untaken(who, taken))
 }
 menu.addEventListener('change', () => {
-  night = picked('time') === 'night'
+  if (!party || party.hosting) night = picked('time') === 'night'
   become(Number(picked('who')))
   setLight()
 })
@@ -359,8 +385,8 @@ element('go').addEventListener('click', () => {
   element('hud').hidden = landing < 1
 })
 element('start-name').textContent = label
-const first = startOf(pack, place)
-if (!road && first && place) game.rounds.stage = Math.max(pack?.stage ?? 1, stageOf(first, place))
+const first = trip?.start ?? startOf(guest ? null : pack, place)
+if (!road && first && place) game.rounds.stage = Math.max(trip?.stage ?? 1, stageOf(first, place))
 if (!road && first && place) {
   const { crossing, miles } = nearest(first, place)
   game.border = Boolean(borderTown(first, place))
@@ -452,13 +478,23 @@ element('resume').addEventListener('click', () => {
   grab()
 })
 element('back').addEventListener('click', () => location.assign('/'))
+if (guest) {
+  element('again').hidden = true
+  element('elsewhere').textContent = 'Leave game'
+  element('back').textContent = 'Leave game'
+  for (const id of ['elsewhere', 'back']) element(id).addEventListener('click', quit, { capture: true })
+}
 const leave = element('leave')
 let sure = false
 const leaving = (now: boolean) => {
   sure = now
   leave.textContent = now ? 'Lose this run' : 'Quit'
 }
-leave.addEventListener('click', () => (sure ? location.assign('/') : leaving(true)))
+leave.addEventListener('click', () => {
+  if (!sure) return leaving(true)
+  if (guest) quit()
+  location.assign('/')
+})
 element('look').addEventListener('click', () => {
   map.show(true)
   pause.close()
@@ -566,6 +602,7 @@ function report(now: number) {
   since = now
 }
 
+let parted = false
 let friends: Friends | null = null
 if (party) {
   const [{ Friends }, { besides }] = await Promise.all([import('./friends'), import('./pose')])
@@ -579,7 +616,7 @@ if (party) {
   }
   setInterval(spread, 250)
   game.fleet.riderOf = (seat) => riders[(seat > party.seat! ? seat - 1 : seat)] ?? null
-  own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: game.driving ? game.fleet.turn : player.body.rotation.y, speed: game.driving ? game.fleet.speed : player.pace }, game.self, () => game.news()]
+  own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: game.driving ? game.fleet.turn : player.body.rotation.y, speed: game.driving ? game.fleet.speed : player.pace }, { ...game.self, night }, () => game.news()]
   const mates = () => [...party.tracks].flatMap(([seat, track]) => {
     const pose = track.at(performance.now())
     return pose ? [{ seat, x: pose.x, y: pose.y, z: pose.z, facing: pose.facing, speed: pose.speed, self: readSelf(party.selves.get(seat)) }] : []
@@ -620,7 +657,10 @@ const tick = (now: number) => {
       if (landing === 1) element('hud').hidden = false
     }
     friends?.update(step, performance.now())
-    if (party?.over && !game.stopped) game.lose()
+    if (party?.over && !game.fleet.gone && mine) {
+      if (!parted) location.assign('/')
+      parted = true
+    } else if (party?.over && !game.stopped) game.lose()
     hud.update()
     storefronts.shrink(player.position.x, player.position.z)
     if (map.open) map.draw({ x: player.position.x, z: player.position.z, yaw: player.yaw, loot: game.loot.pieces, box: game.box, trip: game.fleet })

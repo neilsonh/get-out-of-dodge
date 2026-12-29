@@ -92,3 +92,26 @@
 #find li.none { color: #b9bdc2; cursor: default; }
 @media (max-width: 960px) { #find { left: auto; right: 64px; width: min(380px, calc(100vw - 376px)); transform: none; } }
 @media (max-width: 640px) { #find { left: 24px; right: 64px; top: 92px; width: auto; } #tank { top: 146px; display: flex; flex-wrap: wrap; gap: 8px 12px; max-width: 287px; } #tank strong { font-size: 16px; } #tank em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+#together { position: absolute; right: 12px; bottom: 44px; height: 48px; padding: 0 20px; border: 0; border-radius: 6px; background: #e5a93b; color: #1b1405; font: 700 16px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 2px 10px #0008; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+#together:active { transform: scale(0.97); }
+#together:focus-visible { outline: 2px solid #f3efe6; outline-offset: 2px; }
+#lobby { left: auto; right: 12px; bottom: 44px; width: min(280px, calc(100vw - 48px)); }
+#lobby p { margin: 0; }
+#lobby .code { display: flex; align-items: center; justify-content: space-between; }
+#lobby-code { font: 700 30px/1 ui-monospace, monospace; letter-spacing: 0.12em; user-select: all; }
+#lobby button { background: #2b323a; color: #f3efe6; }
+#lobby #lobby-copy { width: auto; padding: 8px 14px; font-size: 14px; }
+#lobby-players { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 12px; padding: 0; list-style: none; }
+#lobby-players li { aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; background: #14181d; }
+#lobby-players img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#lobby #lobby-state { margin-bottom: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#lobby-state[data-ok='false'] { color: #f0806f; }
+[data-guest] :is(#drop, #cross) { display: none; }
+#meet { width: min(380px, 92vw); }
+#meet-host { width: 100%; height: 48px; margin: 20px 0; }
+#meet-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 20px; }
+#meet-form label { grid-column: 1 / -1; color: #b9bdc2; }
+#meet-form input { min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 700 20px/1 ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+#meet-form input:focus { outline: 2px solid #e5a93b; }
+@media (prefers-reduced-motion: reduce) { #together { transition: none; } }
+@media (max-width: 640px) { #lobby { bottom: auto; top: 210px; } }

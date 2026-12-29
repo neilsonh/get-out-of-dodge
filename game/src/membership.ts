@@ -1,0 +1,31 @@
+import { coin, type Trip } from './group'
+
+export interface Membership {
+  code: string
+  hosting: boolean
+  id: string
+  trip?: Trip
+}
+
+const KEPT = 'group'
+
+export function membership(): Membership | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(KEPT) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+export const enlist = (given: Pick<Membership, 'hosting'> & { code?: string }) => {
+  const dice = (most: number) => crypto.getRandomValues(new Uint32Array(1))[0] % most
+  sessionStorage.setItem(KEPT, JSON.stringify({ code: given.code ?? coin(dice), hosting: given.hosting, id: crypto.randomUUID() } satisfies Membership))
+}
+
+export const briefed = (trip: Trip | undefined) => sessionStorage.setItem(KEPT, JSON.stringify({ ...membership(), trip }))
+export const quit = () => sessionStorage.removeItem(KEPT)
+export const follows = () => membership()?.hosting === false
+export const doorway = () => {
+  const mine = membership()
+  return mine ? `&party=${mine.code}${mine.hosting ? '&host' : ''}` : ''
+}

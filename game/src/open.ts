@@ -1,11 +1,13 @@
 import { leave } from './breath'
 import { needKey } from './key'
+import { follows, quit } from './membership'
 
 const query = new URLSearchParams(location.search)
 const loading = document.getElementById('loading')!
 
 function turnBack() {
   leave()
+  if (follows()) quit()
   loading.dataset.left = 'true'
   window.stop()
   location.assign('/')

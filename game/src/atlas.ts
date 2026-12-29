@@ -18,6 +18,9 @@ import { apart, circle, drive, LEAST, MILE, milesApart, nameTown, nearestTown, o
 import { CLOSED, COUNTRIES, covered as share, DRIVES, NEEDED, ready, SHORTEST, townsFor } from './run'
 import { stops } from './stops'
 import { written } from './stretch'
+import { openLobby } from './lobby'
+import { briefed, doorway, follows } from './membership'
+import type { Group } from './group'
 import type { Pack } from './trip'
 import { GUNS, marks, nearby, VAGUE, vaguely } from './vague'
 import { squared, tally, WARES, within, type Listing } from './wares'
@@ -104,6 +107,8 @@ let entering = false
 let turn = 0
 let trip = 0
 let shown: Build | null = null
+let group: Group | null = null
+const guest = follows()
 
 function play({ id, label, lon, lat }: Place) {
   entering = true
@@ -114,7 +119,7 @@ function play({ id, label, lon, lat }: Place) {
     sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, here: moved ? holding(spot, offers) : pack.here, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
   const road = DRIVES && pack?.car && from && milesApart(from, { lon, lat }) >= SHORTEST ? `drive=${written(from, { lon, lat })}&` : ''
-  location.assign(`/?${road}town=${encodeURIComponent(id)}`)
+  location.assign(`/?${road}town=${encodeURIComponent(id)}${doorway()}`)
 }
 
 const pins = places.filter((place) => from && same(from, place)).map((place) => {
@@ -123,9 +128,9 @@ const pins = places.filter((place) => from && same(from, place)).map((place) => 
   pin.append(Object.assign(document.createElement('span'), { textContent: place.label }))
   pin.addEventListener('click', (event) => {
     event.stopPropagation()
-    if (!busy && reach(place).open) play(place)
+    if (!busy && !guest && reach(place).open) play(place)
   })
-  pin.disabled = !reach(place).open
+  pin.disabled = guest || !reach(place).open
   new Marker({ element: pin, anchor: 'left', offset: [-7, 0] }).setLngLat([place.lon, place.lat]).addTo(map)
   return { place, pin }
 })
@@ -603,6 +608,7 @@ function win() {
   const passed = CROSSINGS.find(({ name }) => name === pack?.crossed)
   if (!pack || !passed) return
   busy = true
+  if (group) group.stand = { at: 'crossed', label: passed.name }
   gate.hidden = panel.hidden = true
   const facts = { country: COUNTRIES[passed.country], crossing: passed.name, start: start?.label ?? '', towns: pack.towns, miles: (pack.driven ?? 0).toLocaleString('en-US'), rounds: pack.round, downed: pack.downed, money: `$${pack.money.toLocaleString('en-US')}` }
   for (const [name, fact] of Object.entries(facts)) element(`won-${name}`).textContent = String(fact)
@@ -616,11 +622,15 @@ element('restart').addEventListener('click', () => {
   location.assign('/')
 })
 element('cross').addEventListener('click', () => {
-  if (!pack || !leaves || out === null || busy) return
-  Object.assign(pack, { crossed: leaves.name, driven: (pack.driven ?? 0) + out, gas: pack.gas - out })
+  if (!pack || !leaves || out === null || busy || guest) return
+  cross(leaves.name, out)
+})
+function cross(name: string, far: number) {
+  if (!pack || pack.crossed) return
+  Object.assign(pack, { crossed: name, driven: (pack.driven ?? 0) + far, gas: pack.gas - far })
   remember()
   win()
-})
+}
 if (pack?.crossed) win()
 else offer()
 
@@ -707,6 +717,7 @@ function show(build: Build) {
   const { label } = now
   const share = (furthest = shown?.id === build.id && shown.stage === 'building' ? Math.max(furthest, now.share) : now.share)
   shown = build
+  if (group?.hosting && build.stage !== 'failed') group.stand = { at: 'building', label: build.label, share: build.stage === 'ready' ? 1 : share }
   element('making-name').textContent = build.label
   element('making-step').textContent = build.stage === 'failed' ? 'Could not build this spot' : build.stage === 'ready' ? 'Ready' : label
   element('making-share').textContent = build.stage === 'failed' ? '' : `${Math.round((build.stage === 'ready' ? 1 : share) * 100)}%`
@@ -716,6 +727,7 @@ function show(build: Build) {
 
 function release() {
   busy = false
+  if (group?.hosting) group.stand = { at: 'map' }
   making.hidden = true
   panel.dataset.back = 'true'
   panel.hidden = !chosen
@@ -767,7 +779,7 @@ function stop() {
 }
 
 go.addEventListener('click', () => {
-  if (!chosen || busy) return
+  if (!chosen || busy || guest) return
   const close = places.find((place) => apart(place, chosen!) < SAME)
   if (close) return play(close)
   void follow({ id: nameTown(chosen), ...chosen, done: {}, stage: 'building', started: Date.now() }, orders.drop(chosen))
@@ -779,10 +791,25 @@ addEventListener('keydown', (event) => {
   stop()
 })
 
+let heading = false
+group = openLobby((stand) => {
+  if (stand.at === 'crossed' && stand.label) return cross(stand.label, out ?? 0)
+  if (stand.at !== 'town' || heading || pack?.crossed) return
+  heading = true
+  void fetch('/desk/places').then((reply) => reply.json() as Promise<Place[]>).then((all) => {
+    const place = all.find(({ id }) => id === stand.town)
+    if (!place) return void setTimeout(() => (heading = false), POLL)
+    briefed(stand.trip)
+    play(place)
+  }).catch(() => (heading = false))
+})
+if (group?.hosting && pack?.crossed) group.stand = { at: 'crossed', label: pack.crossed }
+if (guest) document.body.dataset.guest = 'true'
+
 void watch(element('health'))
 void renew(element<HTMLButtonElement>('renewal'))
 const running = await orders.look()
-if (running?.stage === 'building' && !busy) {
+if (running?.stage === 'building' && !busy && !guest) {
   const join = () => void (busy || follow(running, orders.look()))
   if (map.getSource('box')) join()
   else map.once('load', join)
