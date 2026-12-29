@@ -24,6 +24,18 @@ test('every track runs forward, ends before the reload does and leaves both hand
   })
 })
 
+test('a taped first swap keeps its turn, is quicker, and ends with the same release as any other swap', () => {
+  each((gun, empty) => {
+    const [flip, usual] = [planned({ ...job(gun, empty), flip: true }), planned(job(gun, empty))]
+    assert.ok(flip.long < usual.long * 0.89, gun)
+    assert.deepEqual(flip.beats.slice(0, 3).map(([, beat]) => beat), ['out', 'turn', 'in'])
+    assert.ok(Math.abs(flip.beats[2][0] - SHOTS[gun].reload * 0.505) < 1e-9)
+    assert.deepEqual(flip.beats.slice(3).map(([, beat]) => beat), usual.beats.slice(4).map(([, beat]) => beat))
+    for (const track of [flip.left, flip.right, flip.travel, flip.handled!.moves, flip.handled!.kicks]) for (let i = 1; i < track.length; i++) assert.ok(track[i][0] >= track[i - 1][0], gun)
+    assert.deepEqual([flip.left.at(-1)![1], flip.right.at(-1)![1], level(flip.travel, flip.long)], ['home', 'home', 0])
+  })
+})
+
 test('only an empty gun is closed by hand, and the hand is there when it closes', () => {
   each((gun, empty) => {
     const { beats, left, right, long } = planned(job(gun, empty))

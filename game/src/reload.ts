@@ -1,3 +1,4 @@
+import { taped } from './families.ts'
 import { FLIP, FRESH } from './flip.ts'
 import { gated } from './gate.ts'
 import { mannered, type Handled, type Manner } from './handling.ts'
@@ -22,6 +23,7 @@ export interface Plan {
   beats: Track<Beat>
 }
 
+const FREED = 0.8
 export const STRIP = { time: 0.6, holds: 5, next: 1.3 }
 
 export interface Job {
@@ -52,10 +54,12 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
     return from + 0.82
   }
 
-  const manner = feed === 'mag' && !flip && way ? mannered(way) : undefined
+  const manner = feed === 'mag' && way ? mannered(way) : undefined
   if (manner) {
-    const handled = empty ? manner.none : manner.some
-    plan.long = empty && racks ? time * FRESH.seated + 0.82 : time * FRESH.end
+    const { seated, end } = flip ? FLIP : FRESH
+    plan.long = empty && racks ? time * seated + 0.82 : time * (flip && empty ? FREED : end)
+    const usual = empty ? manner.none : manner.some
+    const handled = flip ? taped(usual, (time * FLIP.beats[2][0]) / plan.long) : usual
     const timed = <T>(keys: readonly (readonly [number, T])[] = []) => keys.map(([at, value]): [number, T] => [at * plan.long, value])
     left.push(...timed(handled.left))
     right.push(...timed(handled.right))
