@@ -5,7 +5,7 @@ import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Hea
 import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import { serving } from './pantry.ts'
 import type { Feed } from './reload'
-import { DISHES, KITCHENS } from './run.ts'
+import { DISHES, KITCHENS, OUTFIT, OUTFIT_BREAK } from './run.ts'
 
 export const GUNS = [
   'm1911', 'p38', 'glock', 'luger', 'colt', 'beretta', 'python', 'eagle',
@@ -189,7 +189,7 @@ const SOLD: Record<Trade, Good[]> = {
   coffee: [],
   bar: [],
   food: [],
-  clothes: [PLAIN, { label: 'New outfit', price: 400, detail: `Disguise, ${DISGUISE} s, until you attack`, disguise: true }],
+  clothes: [PLAIN, { label: 'New outfit', price: OUTFIT, detail: `Disguise, ${DISGUISE} s, until you attack, +${OUTFIT_BREAK} s break`, disguise: true }],
   garage: [{ ...LUMBER, label: 'Old door' }, BAT, JERRY],
   stand: [],
   music: [],

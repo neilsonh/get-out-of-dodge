@@ -1,3 +1,5 @@
+export const WARDROBE = 'Clothes, one per town'
+
 export type Sales = Record<string, Record<string, string[]>>
 
 export function places<T extends { name: string }>(shops: T[]) {

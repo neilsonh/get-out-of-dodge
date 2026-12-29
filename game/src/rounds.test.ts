@@ -100,6 +100,31 @@ test('gas and pay rise together toward the border', () => {
   assert.equal(rounds.bonus, 2)
 })
 
+test('clothes in a break buy time and one easier round for as long as you stay', () => {
+  const [plain, dressed] = [new Rounds(), new Rounds()]
+  for (const rounds of [plain, dressed]) for (let i = 0; i < 5; i++) survive(rounds)
+  dressed.rest()
+  assert.equal(dressed.left, plain.left + 45)
+  assert.equal(dressed.round, plain.round)
+  const before = new Rounds()
+  for (let i = 0; i < 4; i++) survive(before)
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(dressed.wave, before.wave)
+    assert.ok(dressed.wave.count < plain.wave.count)
+    for (const rounds of [plain, dressed, before]) survive(rounds)
+  }
+  const back = new Rounds()
+  back.arrive(dressed.round, dressed.stayed, dressed.eased)
+  assert.equal(back.level, dressed.level)
+  back.arrive(dressed.round, 0, dressed.eased)
+  assert.equal(back.eased, 0)
+  dressed.begin()
+  const { left } = dressed
+  dressed.eased = 0
+  dressed.rest()
+  assert.deepEqual([dressed.left, dressed.eased], [left, 0])
+})
+
 test('alarms bring only so many extra cops a round', () => {
   const rounds = new Rounds()
   assert.equal(rounds.call(), false)

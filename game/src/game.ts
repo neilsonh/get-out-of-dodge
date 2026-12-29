@@ -13,7 +13,7 @@ import { bring, shaped, shed } from './arsenal/forge'
 import { flipping } from './flip'
 import { Handling } from './handling'
 import { Gunsmith } from './gunsmith'
-import { gone, places, sell, type Sales } from './pantry'
+import { gone, places, sell, WARDROBE, type Sales } from './pantry'
 import { CHEW, gasFor, JOLT } from './run'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
 import { firm, free, LIFT, made, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
@@ -509,12 +509,12 @@ export class Game {
   pack(night: boolean): Pack {
     const { money, melee, guns, held, loaded, spare, tuned, parts, perks, thrown, boards, bag, revive, can, room } = this.pockets
     const { driving } = this.fleet
-    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), sales: this.sales, revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, stage: this.rounds.stage, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
+    return { round: this.rounds.round, downed: this.downed, money, melee, guns: guns.map((gun) => ({ gun, loaded: loaded[gun], spare: spare[gun], tuned: tuned.has(gun), parts: parts[gun] })), held, thrown: { ...thrown }, boards, bag: bag.map(({ label }) => label), sales: this.sales, revive, perks: [...perks], can, room, gas: Math.floor(driving?.gas ?? 0), car: driving && { design: driving.design, color: driving.color, health: driving.health }, stayed: this.stayed, stage: this.rounds.stage, eased: this.rounds.eased, towns: this.towns, first: this.world.player.first, night, seed: this.seed }
   }
 
-  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, sales, revive, perks, gas, car, can, room, stayed, towns, first, seed }: Pack) {
+  unpack({ round, downed, money, melee, guns, held, thrown, boards, bag, sales, revive, perks, gas, car, can, room, stayed, eased, towns, first, seed }: Pack) {
     const { pockets } = this
-    this.rounds.arrive(round, stayed)
+    this.rounds.arrive(round, stayed, eased)
     this.downed = downed
     this.towns = towns
     this.seed = seed ?? this.seed
@@ -581,7 +581,7 @@ export class Game {
     if (!this.near) return []
     const { pockets, sales } = this
     const place = this.places.get(this.near)!
-    const goods = this.near.goods.map((good) => (gone(sales, this.world.town, place, good.label) ? { ...good, gone: true } : good))
+    const goods = this.near.goods.map((good) => (gone(sales, this.world.town, good.disguise ? WARDROBE : place, good.label) ? { ...good, gone: true } : good))
     return [...counter(stock(goods, pockets.guns), pockets.guns, pockets.held), ...(this.near.trade === 'pawn' ? this.pockets.sales : [])]
   }
 
@@ -1263,7 +1263,11 @@ export class Game {
     this.stow()
     this.queue = 0
     this.since = 9
-    if (good.disguise) this.vanish()
+    if (good.disguise) {
+      this.sales = sell(this.sales, this.world.town, WARDROBE, good.label)
+      this.rounds.rest()
+      this.vanish()
+    }
     if (good.tune) {
       this.raise = 0
       sounds.pickup()

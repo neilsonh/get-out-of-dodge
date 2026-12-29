@@ -1,4 +1,4 @@
-import { baton, breakFor, CALLED, CALLS, payFor, pressure, toughness } from './run.ts'
+import { baton, breakFor, CALLED, CALLS, OUTFIT_BREAK, OUTFIT_ROUNDS, payFor, pressure, toughness } from './run.ts'
 
 export type Phase = 'prep' | 'round' | 'over'
 
@@ -35,11 +35,12 @@ export class Rounds {
   waiting = 0
   stage = 1
   arrived = 0
+  eased = 0
   private gap = 0
   private calls = 0
 
   get level() {
-    return pressure(this.stage, this.stayed + 1)
+    return pressure(this.stage, this.pushed)
   }
 
   get stayed() {
@@ -51,14 +52,25 @@ export class Rounds {
   }
 
   get wave() {
-    const { level, stage, stayed } = this
+    const { level, stage, pushed } = this
     const now = wave(level)
-    return { ...now, health: wave(toughness(stage, stayed + 1)).health, strike: { ...now.strike, share: now.strike.share * baton(level) } }
+    return { ...now, health: wave(toughness(stage, pushed)).health, strike: { ...now.strike, share: now.strike.share * baton(level) } }
   }
 
-  arrive(round: number, stayed: number) {
+  private get pushed() {
+    return Math.max(1, this.stayed + 1 - this.eased)
+  }
+
+  rest() {
+    if (this.phase !== 'prep') return
+    this.left += OUTFIT_BREAK
+    this.eased = OUTFIT_ROUNDS
+  }
+
+  arrive(round: number, stayed: number, eased = 0) {
     this.round = round
     this.arrived = round - stayed
+    this.eased = stayed ? eased : 0
     this.left = this.break
   }
 

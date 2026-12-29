@@ -36,6 +36,7 @@ export interface Pack {
   room: number
   stayed: number
   stage?: number
+  eased?: number
   towns: number
   first: boolean
   night: boolean
