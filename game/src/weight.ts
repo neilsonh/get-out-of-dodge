@@ -9,7 +9,7 @@ const SEATED: Spot[] = ['mag', 'pushed', 'pressed', 'breech']
 
 export function paced(from: Spot, to: Spot, raw: number) {
   if (from === to) return raw
-  if (SEATED.includes(to) && from !== 'home' && from !== 'raised') return 0.84 * part(raw, 0, 0.7) + 0.16 * part(raw, 0.74, 1)
+  if (SEATED.includes(to) && from !== 'home' && from !== 'lid') return 0.84 * part(raw, 0, 0.7) + 0.16 * part(raw, 0.74, 1)
   if (SEATED.includes(from) && to !== 'home') return smooth(raw ** 1.3)
   if (from === 'pull' && to === 'back') return smooth(raw ** 1.25)
   if (from === 'back' && to === 'pull') return raw * raw

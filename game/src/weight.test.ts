@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { Spot } from './reload.ts'
 import { bowed, closing, joining, letting, paced, staggered, Weight } from './weight.ts'
 
-const SPOTS: Spot[] = ['home', 'raised', 'mag', 'pouch', 'pull', 'back', 'pushed', 'under', 'pressed', 'port', 'breech']
+const SPOTS: Spot[] = ['home', 'lid', 'mag', 'pouch', 'pull', 'back', 'pushed', 'under', 'pressed', 'port', 'breech']
 
 test('every reach starts and ends where its track says and never goes back', () => {
   for (const from of SPOTS) for (const to of SPOTS) {

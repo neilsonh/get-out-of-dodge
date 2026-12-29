@@ -90,6 +90,7 @@ export function folded(held: Grip, squeeze: number): [bend: number, spread: numb
   return rows
 }
 
+const FAR = 0.08
 const LEAVES = new THREE.Vector3(0.015, 0, 0.02)
 
 const posed = (held: Grip, side: 'L' | 'R') => {
@@ -97,14 +98,15 @@ const posed = (held: Grip, side: 'L' | 'R') => {
   return { hold, pose: { at: hold.palm, along: hold.along, across: hold.across, grip: held } }
 }
 
-export function taken(gun: string, spot: string, { mag, pulled }: Poses) {
+export function taken(gun: string, spot: string, { mag, pulled }: Poses, side: 'L' | 'R' = 'L') {
   const own = grip(gun, spot)
   if (!own) return null
-  const { hold, pose } = posed(own, 'L')
+  const { hold, pose } = posed(own, side)
   const down = mag && pulled ? mag.at.y - pulled.at.y : 0.12
-  const clear = { ...pose, at: pose.at.clone().add(LEAVES).setY(pose.at.y - down) }
+  const off = mag && pulled ? pulled.at.clone().sub(mag.at) : LEAVES
+  const clear = { ...pose, at: Math.abs(off.z) > FAR ? pose.at.clone().add(off) : pose.at.clone().add(LEAVES).setY(pose.at.y - down) }
   const tapped = { at: pose.at.clone().setY(pose.at.y - 0.045), along: pose.along, across: pose.across }
-  return { poses: { mag: pose, pulled: clear, tapped }, clasp: { side: 'L' as const, hold, off: pose.at.clone().negate() } }
+  return { poses: { mag: pose, pulled: clear, tapped }, clasp: { side, hold, off: pose.at.clone().negate() } }
 }
 
 export function drawn(gun: string, side: 'L' | 'R', stroke: number, turning = false): Poses {
@@ -117,5 +119,10 @@ export function drawn(gun: string, side: 'L' | 'R', stroke: number, turning = fa
 
 export function loosened(gun: string) {
   const held = grip(gun, 'round')
-  return held && { held, hold: clasped(held, SHOTS[gun as Gun].feed === 'shell' ? 'L' : 'R') }
+  return held && { held, hold: clasped(held, ['top', 'strip'].includes(SHOTS[gun as Gun].feed) ? 'R' : 'L') }
+}
+
+export function riding(gun: string, spot: string, rides?: 'action' | 'lid', side: 'L' | 'R' = 'L') {
+  const own = grip(gun, spot)
+  return own && { ...posed(own, side).pose, rides }
 }

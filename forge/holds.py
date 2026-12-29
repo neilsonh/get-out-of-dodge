@@ -62,6 +62,33 @@ def knob(tip, high, ahead):
     return {**spec, 'side': 'L' if out > 0 else 'R'}
 
 
+NO_PALM = dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)
+
+
+def topped(top, z):
+    return {**around([36, top + 20, z], [-0.9, -0.1, 0.42], [-0.3, 0.2, -0.93]), 'kind': 'hook', 'arm': [-0.4, 0.72, 0.56], 'goals': [(1, [0, top, z], 20), (2, [-4, top - 4, z + 6], 20), (0, [10, top - 2, z - 22], 20)], 'pads': NO_PALM, 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}}
+
+
+def propped(thumb):
+    return {**around([42, -34, 5], along=[-0.6, -0.2, 0.77], across=[0.1, 0.95, 0.3]), 'kind': 'support', 'gripped': True, 'arm': [-0.35, 0.58, 0.74], 'goals': [(0, list(thumb), 40), (4, [-30, -72, -16], 25), (3, [-32, -52, -8], 15)]}
+
+
+def heeled(bottom, z):
+    return {**around([29, bottom - 22, z], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [12, bottom + 4, z - 13], 40), (1, [-11, bottom + 4, z + 14], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': NO_PALM}
+
+
+def racking(top, z=-18):
+    return {**around([6, top + 22, z], [-0.95, -0.05, 0.3], [-0.28, 0.1, -0.95]), 'kind': 'over', 'arm': [-0.55, 0.55, 0.62], 'gripped': True}
+
+
+def dropped(piece, palm, goals):
+    return {**around(palm, along=[-0.5, -0.35, 0.79], across=[-0.7, 0.7, 0]), 'kind': 'pinch', 'loose piece': piece, 'arm': [-0.45, 0.35, 0.82], 'goals': goals, 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': NO_PALM}
+
+
+def lidded(middle, top, z=-50):
+    return {**racking(top, z), 'palm': [middle, top + 22, z], 'arm': [-0.5, 0.6, 0.62], 'gripped': False}
+
+
 CURVED = {'along': [-0.25, 0.35, 0.9], 'across': [0, 0.94, -0.34]}
 TWINNED = {'along': [-0.25, 0.12, 0.96]}
 SHELL = {**around([8, -46, -40], along=[-0.2, 0.3, 0.93], across=[0.97, 0.1, 0.18]), 'kind': 'pinch', 'loose piece': 'shell', 'arm': [-0.35, 0.5, 0.79], 'goals': [(0, [11, 2, -4], 40), (1, [-10, 2, 12], 40), (2, [-9, -5, 2], 15)], 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)}
@@ -172,7 +199,134 @@ GUNS = {
         'mag': {**around([44, -56, 100], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]},
         'pull': knob(-43, 56, 105),
     },
+    'famas': {
+        'L': under(172, 27, thumb=(24, 46), far=(-31, 24)), 'R': behind(), 'off': [-22, 20, 52], 'trigger': [3, -5, 34],
+        'mag': around([29, -100, -114]),
+        'extended': around([29, -150, -96]),
+        'taped': around([53, -110, -114], **TWINNED),
+        'pull': topped(92, 80),
+    },
+    'aug': {
+        'L': around([32, -26, 172], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-21, 18, 50], 'trigger': [3, -9, 32],
+        'mag': around([29, -108, -112]),
+        'extended': around([29, -150, -102]),
+        'taped': around([54, -112, -112], **TWINNED),
+        'pull': knob(41, 56, 85),
+    },
+    'mac10': {
+        'L': around([36, -34, 122], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-20, 34, 62], 'trigger': [3, 16, 42],
+        'mag': around([29, -140, 0]),
+        'extended': around([29, -200, 0]),
+        'taped': around([53, -160, 0], **TWINNED),
+        'pull': topped(97, 76),
+    },
+    'bar1918': {
+        'L': under(272, 38, thumb=(24, 56), far=(-24, 36)), 'R': behind(), 'off': [-20, 18, 54], 'trigger': [3, -7, 37],
+        'mag': around([29, -66, 114]),
+        'extended': around([29, -130, 114]),
+        'taped': around([54, -92, 114], **TWINNED),
+        'pull': knob(45, 56, 144),
+    },
+    'p90': {
+        'L': around([42, -42, 88], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-22, 18, 54], 'trigger': [3, -5, 36],
+        'mag': {**around([40, 80, -140], along=[-0.35, 0.75, 0.56], across=[0, 0.6, -0.8]), 'arm': [-0.35, 0.62, 0.7]},
+        'pull': knob(39, 54, 94),
+    },
+    'rpk': {
+        'L': under(274, 32, thumb=(25, 48), far=(-25, 34)), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 46],
+        'mag': {**around([46, -96, 118], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]},
+        'pull': knob(-43, 54, 130),
+    },
+    'dragunov': {
+        'L': under(290, 52, thumb=(23, 64), far=(-23, 50)), 'R': behind(), 'off': [-21, 24, 60], 'trigger': [3, -1, 45],
+        'mag': around([31, -52, 126], **CURVED),
+        'extended': around([31, -112, 148], **CURVED),
+        'taped': around([58, -78, 128], **TWINNED),
+        'pull': knob(-44, 54, 132),
+    },
+    'beretta': {
+        'R': behind((-29, -28, -38), thumb=(20, 4, 4)), 'off': [-20, 24, 60], 'trigger': [3, 1, 42],
+        'L': propped((19, 16, 42)), 'mag': heeled(-134, -46), 'extended': around([28, -170, -60]), 'quick': heeled(-146, -46),
+        'pull': racking(65), 'slap': {**flat([34, 34, 26], [0.04, 0.42, 0.9], [0, 1, -0.4], (-0.3, 0.62, 0.72)), 'gripped': True},
+    },
+    'luger': {
+        'R': behind((-28, -28, -48), thumb=(18, 4, -2)), 'off': [-18, 24, 56], 'trigger': [3, 2, 38],
+        'L': propped((17, 16, 40)), 'mag': heeled(-110, -65), 'extended': around([72, -150, -72]), 'quick': heeled(-122, -65),
+        'pull': racking(64, -30),
+    },
+    'p38': {
+        'R': behind((-28, -26, -22), thumb=(18, 6, 14)), 'off': [-18, 30, 62], 'trigger': [3, 8, 42],
+        'L': propped((17, 16, 46)), 'mag': heeled(-70, -20), 'extended': around([26, -112, -36]), 'quick': heeled(-86, -22),
+        'pull': racking(61),
+    },
+    'eagle': {
+        'R': behind((-29, -28, -38), thumb=(20, 4, 6)), 'off': [-22, 26, 64], 'trigger': [3, 1, 44],
+        'L': propped((20, 16, 44)), 'mag': heeled(-117, -40), 'extended': around([30, -148, -48]), 'quick': heeled(-129, -40),
+        'pull': racking(72),
+    },
+    'coach': {
+        'L': under(168, 24, thumb=(24, 42), far=(-24, 26)), 'R': stocked((-28, -4, -80), (17, 28, -50)), 'off': [-22, 2, 36], 'trigger': [3, -17, 22],
+        'round': dropped('pair', (34, 32, -44), [(0, [-14, 11, -14], 40), (1, [21, -3, 6], 40), (2, [19, -7, -8], 15)]),
+    },
+    'm79': {
+        'L': under(172, 23, thumb=(27, 44), far=(-27, 28)), 'R': stocked((-26, -4, -84), (14, 28, -54)), 'off': [-20, 4, 32], 'trigger': [3, -14, 15],
+        'round': dropped('grenade', (42, 36, -42), [(0, [-13, 16, -8], 40), (1, [20, -4, 10], 40), (2, [18, -9, -6], 15)]),
+    },
+    'mg42': {
+        'L': under(270, 62, thumb=(21, 60), far=(-21, 54), arm=[-0.2, 0.78, 0.6]), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 43],
+        'mag': {**around([132, -20, 98], along=[-0.2, -0.1, 0.97], across=[0.45, 0.89, 0]), 'arm': [-0.45, 0.45, 0.77]},
+        'pull': knob(-48, 51, 150), 'lid': lidded(14, 98),
+    },
+    'm60': {
+        'L': under(286, 31, thumb=(34, 44), far=(-29, 28), arm=[-0.2, 0.78, 0.6]), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 43],
+        'mag': {**around([112, -40, 98], along=[-0.2, 0.05, 0.98]), 'arm': [-0.45, 0.45, 0.77]},
+        'pull': knob(-47, 44, 160), 'lid': lidded(12, 98),
+    },
+    'aa12': {
+        'L': under(268, 29, thumb=(26, 44), far=(-26, 30)), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [3, -1, 43],
+        'mag': {**around([50, -60, 106], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]},
+        'pull': topped(100, 141),
+    },
+    'barrett': {
+        'L': under(232, 53, thumb=(28, 68), far=(-28, 50)), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 42],
+        'mag': around([32, -62, 124], **CURVED),
+        'pull': knob(-57, 62, 150),
+    },
+    'python': {
+        'R': behind((-30, -28, -34), thumb=(20, 6, 0)), 'off': [-19, 22, 52], 'trigger': [3, -3, 34],
+        'L': propped((20, 16, 38)),
+        'barrel': under(116, 42, thumb=(12, 54), far=(-12, 40)),
+        'round': {**SHELL, 'loose piece': 'loader', 'palm': [8, -52, -52], 'goals': [(0, [17, 3, -4], 40), (1, [-16, -3, 6], 40), (2, [-14, -9, -4], 15)]},
+    },
+    'colt': {
+        'R': behind((-28, -26, -34), thumb=(18, 6, -2)), 'off': [-17, 18, 46], 'trigger': [3, -5, 30],
+        'L': propped((17, 14, 34)),
+        'barrel': {**racking(60, 158), 'gripped': False, 'arm': [-0.5, 0.6, 0.62]},
+        'round': dropped('stub', (22, 34, -46), [(0, [-6, 4, -14], 40), (1, [6, 1, 2], 40), (2, [5, -4, -8], 10)]),
+    },
+    'winchester': {
+        'L': under(178, 26, thumb=(18, 42), far=(-18, 28)), 'R': stocked((-24, -4, -80), (14, 28, -50)), 'off': [-18, 0, 50], 'trigger': [3, -20, 34],
+        'round': {**SHELL, 'loose piece': 'cartridge', 'palm': [6, -42, -62], 'goals': [(0, [6, 2, -28], 40), (1, [-6, 1, -14], 40), (2, [-5, -3, -24], 15)]},
+    },
+    'remington': {
+        'L': under(236, 20, thumb=(23, 38), far=(-23, 24)), 'R': stocked((-27, -6, -92), (16, 24, -62)), 'off': [-21, -4, 30], 'trigger': [3, -25, 13],
+        'pull': knob(-72, 30, -36),
+    },
+    'garand': {
+        'L': under(218, 29, thumb=(21, 46), far=(-21, 32)), 'R': stocked((-26, -6, -88), (15, 26, -58)), 'off': [-21, -2, 32], 'trigger': [3, -22, 16],
+        'mag': {**around([-24, 72, 6], along=[0.4, -0.45, 0.8], across=[0.7, 0.7, 0]), 'kind': 'pinch', 'side': 'R', 'loose piece': 'mag', 'arm': [0.35, 0.4, 0.85], 'goals': [(0, [11, 30, 30], 40), (1, [-11, 26, 56], 40), (2, [-11, 22, 40], 15)], 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': NO_PALM},
+        'pull': knob(-44, 56, 92),
+    },
+    'bazooka': {
+        'L': around([32, -24, 174], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-19, 22, 56], 'trigger': [3, 1, 37],
+        'mag': {**around([32, 62, -580], along=[-0.6, 0.1, 0.8], across=[0.6, 0.8, 0]), 'loose piece': 'mag', 'arm': [-0.4, 0.45, 0.8]},
+    },
+    'rpg7': {
+        'L': around([30, -28, 146], along=[-0.35, 0.1, 0.93]), 'R': behind(), 'off': [-19, 22, 56], 'trigger': [3, 0, 37],
+        'mag': {**around([46, 72, 470], along=[-0.3, 0.35, 0.89], across=[0, 0.93, -0.37]), 'arm': [-0.4, 0.45, 0.8]},
+    },
 }
+GUNS['remington']['round'] = GUNS['kar98']['round']
 
 
 def rig():
@@ -204,11 +358,13 @@ def rod(low, high, wide, at=(0, 0), sides=20):
     return np.concatenate([np.stack([face for a, b in quads for i in range(sides) for face in ((a[i], a[i + 1], b[i + 1]), (a[i], b[i + 1], b[i]))])])
 
 
-ROUNDS = {'shell': [(-30, 34, 10.2)], 'cartridge': [(-46, 4, 5.4), (4, 23, 3.4)]}
+ROUNDS = {'shell': [(-30, 34, 10.2)], 'pair': [(-30, 34, 10.2, (11.5, 0)), (-30, 34, 10.2, (-11.5, 0))], 'grenade': [(-26, 34, 20), (34, 54, 13)], 'cartridge': [(-46, 4, 5.4), (4, 23, 3.4)], 'stub': [(-21, 11, 6), (11, 24, 4.4)], 'loader': [(-22, -8, 10), (-8, -2, 17), (-2, 46, 17)]}
 
 
 def solid(gun, worn, middle, reach, squeezed=0, held=None, loose=None):
     if loose:
+        if loose == 'mag':
+            return grasp.Solid(grasp.parts(gun)[0]['mag'], (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000)
         low, high = (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000
         return grasp.Solid(np.concatenate([rod(*one) for one in ROUNDS[loose]]), low, high)
     pieces, marks = grasp.parts(gun)

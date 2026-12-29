@@ -6,7 +6,7 @@ import { mannered, type Handled, type Manner } from './handling.ts'
 import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
 export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
-export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised' | 'poised' | 'slap' | 'tapped'
+export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'poised' | 'slap' | 'tapped'
 export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop' | 'turn'
 type Track<T> = [at: number, value: T][]
 
@@ -88,7 +88,7 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
   }
 
   if (feed === 'belt') {
-    left.push([time * 0.08, 'lid'], [time * 0.16, 'raised'], [time * 0.26, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.46, 'pouch'], [time * 0.6, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.84, 'raised'], [time * 0.9, 'lid'])
+    left.push([time * 0.08, 'lid'], [time * 0.115, 'lid'], [time * 0.25, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.46, 'pouch'], [time * 0.6, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.87, 'lid'], [time * 0.9, 'lid'])
     lid.push([time * 0.08, 0], [time * 0.16, 1], [time * 0.84, 1], [time * 0.9, 0])
     beats.push([time * 0.09, 'lift'], [time * 0.29, 'out'], [time * 0.38, 'drop'], [time * 0.455, 'fresh'], [time * 0.715, 'in'], [time * 0.895, 'close'])
     if (empty && racks) plan.long = rack(time * 0.9)

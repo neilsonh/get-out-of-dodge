@@ -5,13 +5,12 @@ import * as THREE from 'three'
 import { GRIPS } from './arsenal/grips.ts'
 import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
 import { clasped, clutch, folded, grip, POISED } from './grips.ts'
-import { SHOTS, type Gun } from './goods.ts'
 import { opened } from './page.ts'
 
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
 const PINCHED = ['Finger0', 'Finger1']
-const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED }
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
 const NEAR = 0.0015
 const CLOSE = 0.0035
 const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle'])
@@ -42,9 +41,15 @@ function triangles(file: string, left: string[] = []) {
   return found
 }
 
-const ROUNDS = { shell: [[-30, 34, 10.2]], top: [[-46, 4, 5.4], [4, 23, 3.4]] }
-const loose = (gun: string) => ROUNDS[SHOTS[gun as Gun].feed as keyof typeof ROUNDS].flatMap(([from, to, wide]) => {
-  const rod = new THREE.CylinderGeometry(wide / 1000, wide / 1000, (to - from) / 1000, 20).rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2000).toNonIndexed().getAttribute('position')
+const SHELL = [[-30, 34, 10.2]]
+const CARTRIDGE = [[-46, 4, 5.4], [4, 23, 3.4]]
+const ROUNDS: Record<string, number[][]> = {
+  trench: SHELL, spas12: SHELL, kar98: CARTRIDGE, remington: CARTRIDGE, winchester: CARTRIDGE,
+  coach: [[-30, 34, 10.2, 11.5], [-30, 34, 10.2, -11.5]], m79: [[-26, 34, 20], [34, 54, 13]],
+  colt: [[-21, 11, 6], [11, 24, 4.4]], python: [[-22, -8, 10], [-8, -2, 17], [-2, 46, 17]],
+}
+const loose = (gun: string) => ROUNDS[gun].flatMap(([from, to, wide, aside = 0]) => {
+  const rod = new THREE.CylinderGeometry(wide / 1000, wide / 1000, (to - from) / 1000, 20).rotateX(Math.PI / 2).translate(aside / 1000, 0, (from + to) / 2000).toNonIndexed().getAttribute('position')
   return Array.from({ length: rod.count / 3 }, (_, i) => new THREE.Triangle(...([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(rod, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])))
 })
 

@@ -16,7 +16,7 @@ from field import smoothstep
 
 HERE = Path(__file__).parent
 OUT = HERE.parent / 'game/src/reach'
-SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap', 'round'), 'R': ('R', 'pull', 'round')}
+SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap', 'round', 'lid', 'barrel'), 'R': ('R', 'mag', 'pull', 'round')}
 RELAXED = [[0.0, 0.15, 0.25], [0.15, 0, 0], [0.2, 0, 0]] + [[0.32, 0, 0], [0.42, 0, 0], [0.25, 0, 0]] * 4
 LEATHER = 0.075
 ROOM = (115, 125, 135)

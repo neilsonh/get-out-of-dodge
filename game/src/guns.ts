@@ -13,7 +13,7 @@ import { fused } from './batches'
 import { finish } from './lazily'
 import { send, shapes, ship } from './ship'
 import { furnished, gripped, prop } from './mounts'
-import { loosened, clasped, drawn, grip, taken as held, type Grip } from './grips'
+import { loosened, clasped, drawn, grip, riding, taken as held, type Grip } from './grips'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
 import { gaited } from './feeding'
@@ -98,9 +98,7 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
     placed.back = { at: [x, y, z - stroke], ...facing }
   }
   if (lid) {
-    const hinge = Math.max(-20, lid.pivot[1])
     placed.lid = { at: [20, 116, -20], ...ABOVE, rides: 'lid' }
-    placed.raised = { ...placed.lid, at: [20, 116, -20 + (hinge + 20) * 0.45] }
   }
   if (placed.mag) placed.tapped = { ...placed.mag, at: [placed.mag.at[0], placed.mag.at[1] - 45, placed.mag.at[2]] }
   const all = { ...placed, ...mannered(gun)?.spots, ...poses, ...gaited(gun)?.spots }
@@ -290,6 +288,13 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   yield
   const { poses } = model
   Object.assign(poses, drawn(gun, build.pull?.[0] === 'R' || SHOTS[gun].racks === 'R' ? 'R' : 'L', model.stroke, style === 'bolt'))
+  const barrel = style === 'break' ? riding(gun, 'L', 'action') : riding(gun, 'barrel')
+  if (barrel) poses.barrel = barrel
+  if (barrel && feed === 'gate') poses.back = { ...barrel, at: barrel.at.clone().setZ(barrel.at.z - 0.058) }
+  const lever = style === 'lever' && riding(gun, 'R', 'action', 'R')
+  if (lever) poses.pull = poses.back = lever
+  const top = riding(gun, 'lid', 'lid')
+  if (top) poses.lid = top
   const slap = grip(gun, 'slap')
   if (slap) {
     const { palm, along, across } = clasped(slap, 'L')
@@ -302,7 +307,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   const seat = (hold: Hold, spots: Partial<Record<Spot, readonly [number, number, number]>>, rides?: Pose['rides']) => {
     for (const [spot, at] of Object.entries(spots)) poses[spot as Spot] = { at: hold.palm.clone().add(metres(at)), along: hold.along.clone(), across: hold.across.clone(), rides, grip: loaded?.held }
   }
-  const own = mag && held(gun, 'mag', poses)
+  const own = mag && held(gun, 'mag', poses, feed === 'clip' ? 'R' : 'L')
   if (own) {
     Object.assign(poses, own.poses)
     model.clasp = own.clasp
