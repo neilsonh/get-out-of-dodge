@@ -4,7 +4,6 @@ import { brickOf, brightened, evened, finishOf } from './cladding'
 import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideSkin, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { airy } from './roofs'
-import { breathe } from './breath'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
 import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
 import { coatOf, Ledger, shade, Tint, wallOf, WHOLE, type Mark } from './ledger'
@@ -496,7 +495,7 @@ function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: 
   return found
 }
 
-export async function addBuildings(
+export function addBuildings(
   scene: THREE.Object3D,
   data: TownData,
   ground: Ground,
@@ -527,7 +526,6 @@ export async function addBuildings(
   const streets = new NearRoads(data.roads.filter((road) => road.width >= 4), 45)
   const distant = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), FAR)
   for (const [number, building] of data.buildings.entries()) {
-    await breathe()
     if (airy(building)) continue
     const own = (fronts.get(building.id) ?? []).filter((front) => !hung.has(edgeKey(building.id, front.edge)))
     const shop = shops.has(building)

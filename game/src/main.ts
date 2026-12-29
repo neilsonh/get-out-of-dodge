@@ -166,7 +166,7 @@ const colors = new Map(data.buildings.flatMap((building, number): [string, strin
 }))
 await loaded(0.53)
 performance.mark('streets')
-const { glow, detail, hang, recolor } = await addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
+const { glow, detail, hang, recolor } = addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
 await loaded(0.57)
 performance.mark('buildings')
 const faraway = new Faraway(renderer, (mesh) => {
