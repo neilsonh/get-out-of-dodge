@@ -1574,7 +1574,7 @@ export class Game {
       field.toward(...this.known, this.unseen < 1.5 ? this.train.seeds() : [])
     }
     if (hunted) {
-      this.unseen = Math.min(FORGET, this.unseen + delta)
+      this.unseen = Math.min(this.train.hot && !player.low ? 1 : FORGET, this.unseen + delta)
       this.searched = this.hidden && !unknown ? this.searched + delta : 0
       this.tactics.update(delta, this.rounds.level, this.known, [player.position.x, player.position.z], this.cops, this.barriers.all.map(({ middle }) => middle))
       if (this.driving) this.train.halt(this.cops)

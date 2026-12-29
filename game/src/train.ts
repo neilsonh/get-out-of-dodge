@@ -5,7 +5,9 @@ const PACE = 1
 const JUMP = 6
 const KEPT = 95
 const [JOIN, LATEST] = [5, 60]
-const LOOK = 3.2
+const [LOOK, REACHED, WIDE] = [3.2, 1.1, 1.7]
+const [SLOW, AGAIN] = [6, 8]
+const HOT = 45
 const [START, STOP, SPAN] = [7, 3, 2.5]
 const TICK = 0.25
 const [FROM, UPTO, EVERY] = [12, 72, 3]
@@ -14,7 +16,7 @@ export const FORMED = 3
 
 export interface Link {
   gap: () => number
-  next: (x: number, z: number) => Point | null
+  next: (x: number, z: number, lane?: number) => Point | null
 }
 
 export interface Follower {
@@ -27,7 +29,9 @@ export interface Follower {
 
 export class Train {
   moving = false
+  hot = false
   size = 0
+  private held = new Map<Follower, { at: Point; ticks: number }>()
   private path: Point[] = []
   private first = 0
   private end = 0
@@ -83,20 +87,19 @@ export class Train {
     let on = from
     return {
       gap: () => this.last - on,
-      next: (x, z) => {
+      next: (x, z, lane = 0) => {
         if (on < this.first) return null
-        for (let i = on; i <= Math.min(this.end, on + OFF); i++) {
-          const [a, b] = this.at(i)
-          if (Math.hypot(a - x, b - z) > LOOK || !this.field.clear(x, z, a, b, 3, 0)) {
-            if (i > on) break
-            continue
-          }
+        const off = (i: number) => Math.hypot(this.at(i)[0] - x, this.at(i)[1] - z)
+        for (let i = Math.min(this.end, on + OFF); i > on; i--) {
+          if (off(i) > LOOK || (off(i) > REACHED && !this.field.clear(x, z, ...this.at(i), 3))) continue
           on = i
+          break
         }
-        const [a, b] = this.at(on)
-        if (on >= this.end - 1 || Math.hypot(a - x, b - z) > OFF) return null
-        const [c, d] = this.at(Math.min(this.end, on + 1))
-        return [c, d]
+        if (on >= this.end - 1 || off(on) > OFF) return null
+        const [[a, b], [c, d]] = [this.at(on), this.at(Math.min(this.end, on + 2))]
+        const long = Math.hypot(c - a, d - b) || 1
+        const wide: Point = [c + ((d - b) / long) * lane * WIDE, d - ((c - a) / long) * lane * WIDE]
+        return !this.field.solid(...wide) && this.field.clear(x, z, ...wide, 3) ? wide : this.field.clear(x, z, c, d, 3) ? [c, d] : this.at(on + 1)
       },
     }
   }
@@ -121,7 +124,7 @@ export class Train {
 
   halt(cops: Follower[]) {
     for (const cop of cops) cop.tail = null
-    this.moving = false
+    this.moving = this.hot = false
     this.size = 0
     this.past = []
   }
@@ -134,18 +137,27 @@ export class Train {
     this.think = TICK
     this.judge(player)
     this.size = 0
+    this.hot = false
     for (const cop of cops) {
       if (!cop.standing || cop.post) {
         cop.tail = null
+        this.held.delete(cop)
         continue
       }
       const { x, z } = cop.position
-      if (cop.tail && !cop.tail.next(x, z)) cop.tail = null
-      if (!cop.tail && this.moving && !cop.order?.turned && !cop.order?.lead) {
+      const held = this.held.get(cop) ?? { at: [x, z] as Point, ticks: 0 }
+      this.held.set(cop, held)
+      const free = Math.hypot(x - held.at[0], z - held.at[1]) > 1
+      if (held.ticks < 0) held.ticks++
+      else if (free || !cop.tail) Object.assign(held, { at: [x, z], ticks: 0 })
+      else if (++held.ticks > SLOW) held.ticks = -AGAIN
+      if (cop.tail && (held.ticks < 0 || !cop.tail.next(x, z))) cop.tail = null
+      if (!cop.tail && held.ticks >= 0 && this.moving && !cop.order?.turned && !cop.order?.lead) {
         const on = this.nearest(x, z)
         if (on >= 0) cop.tail = this.link(on)
       }
       this.size += Number(cop.tail !== null)
+      this.hot ||= this.moving && cop.tail !== null && cop.tail.gap() < HOT
     }
   }
 }

@@ -32,7 +32,7 @@ const LANE = 1.8
 const LYING = 5
 const SINK = 0.4
 const [LED, LEADS, BRACED, WARY, CUT] = [9, 1.4, 1.6, 0.35, 5]
-const HURRY = { pace: 6.5, from: 16, spread: 20 }
+const HURRY = { pace: 6.5, from: 16, spread: 20, last: 35, most: 7.3 }
 const CHECKS = { share: 0.4, near: 3 }
 const TALL = 1.75
 const PLATE = 650
@@ -750,7 +750,7 @@ export class Cop {
       if (this.wait <= 0) this.swing(null)
     } else if (this.rooted <= 0) {
       const { order } = this
-      const led = order && !(this.sees && away < LED) ? order.next(this.position.x, this.position.z) : !(this.sees && away < CUT) ? (this.tail?.next(this.position.x, this.position.z) ?? null) : null
+      const led = order && !(this.sees && away < LED) ? order.next(this.position.x, this.position.z) : !(this.sees && away < CUT) ? (this.tail?.next(this.position.x, this.position.z, this.lane) ?? null) : null
       const direct = !led && this.sees && (away < NEXT || field.clear(this.position.x, this.position.z, target.position.x, target.position.z, WALL | CAR | BARRIER))
       let goal: Point | null = led ?? (direct ? [target.position.x, target.position.z] : field.next(this.position.x, this.position.z) ?? (away < LUNGE ? [target.position.x, target.position.z] : null))
       const left = field.distance(this.position.x, this.position.z)
@@ -760,7 +760,7 @@ export class Cop {
         goal = this.roam?.goal ?? null
       } else {
         this.roam = null
-        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls, delta) : this.swerve(goal, direct, away, field)
+        if (goal) goal = direct && away < RING.from ? this.close(target, away, others, field, walls, delta) : led && !order?.turned && !order?.lead ? goal : this.swerve(goal, direct, away, field)
         if (!goal && direct) this.turn(facing, delta)
       }
       if (order?.hold && !this.sees) {
@@ -774,7 +774,7 @@ export class Cop {
           this.turn(Math.atan2(goal[0] - this.position.x, goal[1] - this.position.z), delta)
           if (this.wait <= 0) this.swing(board)
         } else {
-          const pace = (this.roam ? 1.8 : away > this.trail * this.tight ? Math.max(this.speed, HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
+          const pace = (this.roam ? 1.8 : (this.tail?.gap() ?? away) > this.trail * this.tight ? Math.max(this.speed, (this.tail?.gap() ?? 0) > HURRY.last ? HURRY.most : HURRY.pace) : this.speed * (order?.lead && this.plate > 0 ? LEADS : 1)) * (order?.hold ? WARY : 1) * (this.flinch > 0 ? FLINCH.pace : 1)
           this.walk(goal, pace, delta, others, away > RING.from ? ELBOWS : 0)
           walking = true
         }
