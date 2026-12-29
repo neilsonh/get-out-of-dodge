@@ -9,11 +9,12 @@ import { fingered, furnish, rolled, turned, type Magazine } from './magazines'
 import type { Parts } from './parts'
 import { send } from './ship'
 
-const WORN = 'parts'
+const [WORN, LOOSE] = ['parts', 'round']
 type Own = Pick<Model, 'mag' | 'rounds' | 'poses' | 'clasp'>
+type Loose = Model['round']
 interface Fitted { part: Part; fitting: Fitting }
 
-const feeds = ({ part }: Fitted) => SLOT[part] === 'magazine'
+const feeds = ({ part, fitting }: Fitted) => SLOT[part] === 'magazine' && !fitting.fixed
 const MM = 0.001
 
 export const isPiece = (name: string) => (PIECES as readonly string[]).includes(name)
@@ -26,7 +27,7 @@ function build(fittings: Fitted[]) {
     whole.name = part
     whole.position.set(at[0], at[1], at[2]).multiplyScalar(MM)
     whole.scale.set(wide, wide, 1)
-    for (const node of casting(piece)!.children) for (const z of node.name === 'ring' ? rings : [0]) whole.add(node.clone().translateZ(z * MM))
+    for (const node of casting(piece)!.children) if (node.name !== LOOSE) for (const z of node.name === 'ring' ? rings : [0]) whole.add(node.clone().translateZ(z * MM))
     group.add(whole)
   }
   return group
@@ -37,6 +38,7 @@ export class Gunsmith {
   private here = new Set<Piece>()
   private worn = new Map<Gun, string>()
   private swapped = new Map<Gun, { own: Own; now: Magazine }>()
+  private carried = new Map<Gun, { own: Loose; now: THREE.Object3D }>()
 
   constructor(private guns: Record<Gun, Model>) {}
 
@@ -49,7 +51,7 @@ export class Gunsmith {
   fetch(gun: Gun, parts: Part[]) {
     return parts.flatMap((part) => {
       const fitting = FITTINGS[gun]?.[part]
-      if (!fitting || !shaped(fitting.piece)) return []
+      if (!fitting || fitting.unseen || !shaped(fitting.piece)) return []
       if (this.here.has(fitting.piece)) return [{ part, fitting }]
       if (!this.coming.has(fitting.piece)) this.coming.set(fitting.piece, this.collect(fitting.piece))
       return []
@@ -73,13 +75,20 @@ export class Gunsmith {
       body.add(made.mag, ...(made.well ? [made.well] : []))
     }
     body.add(build(fittings))
-    return { body, whole: fittings.length === parts.length }
+    return { body, whole: fittings.length === parts.filter((part) => !FITTINGS[gun]?.[part]?.unseen).length }
   }
 
   strip(gun: Gun) {
     const { body } = this.guns[gun]
     for (const old of body.children.filter(({ name }) => name === WORN)) body.remove(old)
     this.worn.delete(gun)
+    const loose = this.carried.get(gun)
+    if (loose) {
+      body.remove(loose.now)
+      if (loose.own) body.add(loose.own)
+      this.guns[gun].round = loose.own
+      this.carried.delete(gun)
+    }
     const past = this.swapped.get(gun)
     if (!past) return
     body.remove(past.now.mag)
@@ -99,6 +108,17 @@ export class Gunsmith {
     model.body.add(now.mag, ...(now.well ? [now.well] : []))
     Object.assign(model, { mag: now.mag, rounds: now.rounds, poses: now.poses, clasp: now.clasp })
     this.coming.set(fitting.piece, fingered(now, clasp, pause))
+  }
+
+  private hand(gun: Gun, { fitting }: Fitted) {
+    const now = casting(fitting.piece)!.getObjectByName(LOOSE)?.clone()
+    const model = this.guns[gun]
+    if (!now) return
+    now.visible = false
+    this.carried.set(gun, { own: model.round, now })
+    if (model.round) model.body.remove(model.round)
+    model.body.add(now)
+    model.round = now
   }
 
   refill(gun: Gun, full: boolean) {
@@ -131,6 +151,7 @@ export class Gunsmith {
       this.strip(gun)
       const fresh = fittings.find(feeds)
       if (fresh) this.swap(gun, fresh)
+      for (const one of fittings) if (one.fitting.fixed) this.hand(gun, one)
       this.guns[gun].body.add(build(fittings))
       if (key) this.worn.set(gun, key)
       changed.push(gun)

@@ -1354,7 +1354,7 @@ export class Game {
     const count = Math.min(clip - pockets.loaded[gun], pockets.spare[gun])
     this.drawn = gun
     this.cleared = Math.min(this.cleared, clip - pockets.loaded[gun])
-    this.loading = new Reload({ feed: strip && count > 0 && count % STRIP.holds === 0 ? 'strip' : usual, time: pockets.slow(gun), racks, count, flip: pockets.flips(gun), empty: !pockets.loaded[gun], way: gun, spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
+    this.loading = new Reload({ feed: strip && count > 0 && count % STRIP.holds === 0 ? 'strip' : usual, time: pockets.slow(gun), each: pockets.each(gun), racks, count, flip: pockets.flips(gun), empty: !pockets.loaded[gun], way: gun, spent: clip - pockets.loaded[gun] - this.cleared, live: pockets.loaded[gun] })
   }
 
   private stow() {

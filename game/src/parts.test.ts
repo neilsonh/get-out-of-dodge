@@ -25,14 +25,15 @@ const row = (pockets: Pockets, part: string, on: Gun) => shelf(pockets, town(['a
 test('a gun only takes parts that suit it', () => {
   assert.deepEqual(takes('m4'), ['scope', 'suppressor', 'extended', 'taped'])
   assert.deepEqual(takes('aug'), ['suppressor', 'extended', 'taped'])
-  for (const gun of ['python', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.deepEqual(takes(gun), [], gun)
+  for (const gun of ['python', 'colt', 'garand', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.ok(takes(gun).includes('quick') && !takes(gun).includes('extended'), gun)
+  for (const gun of GUNS) assert.ok(takes(gun).includes('quick') || takes(gun).includes('taped'), gun)
   for (const gun of GUNS) if (SHOTS[gun].scope) assert.ok(!takes(gun).includes('scope'), gun)
 })
 
 test('every part has a model and a sensible place on the gun', () => {
   for (const [gun, fittings] of Object.entries(FITTINGS)) {
-    for (const [part, { piece, at: [x, y, z], lens }] of Object.entries(fittings)) {
-      assert.ok(existsSync(new URL(`./arsenal/forged/${piece}.glb`, import.meta.url)), piece)
+    for (const [part, { piece, at: [x, y, z], lens, unseen }] of Object.entries(fittings)) {
+      assert.ok(unseen || existsSync(new URL(`./arsenal/forged/${piece}.glb`, import.meta.url)), piece)
       if (SLOT[part as Part] !== 'magazine') assert.ok(Math.abs(x) < 40 && y > 30 && y < 140 && Math.abs(z) < 800, gun)
       assert.ok(lens === undefined || (lens < 42 && lens > 14), gun)
     }
@@ -103,13 +104,13 @@ test('the counter lists parts for the guns carried, the held one first', () => {
   assert.deepEqual(shelf(pockets, goods).filter(({ part }) => part).map(({ part, on }) => `${on} ${part}`), (['mp5', 'ak47'] as Gun[]).flatMap((gun) => takes(gun).map((part) => `${gun} ${part}`)))
   const bare = armed('python')
   const rows = shelf(bare, goods).filter(({ part }) => part)
-  assert.deepEqual(rows.map((good) => bare.offer(good).blocked), PARTS.map(() => 'No gun'))
+  assert.deepEqual(rows.map((good) => [good.part, bare.offer(good).blocked]), [['quick', null], ['scope', 'No gun'], ['suppressor', 'No gun']])
   assert.deepEqual(counter([], ['ak47'], 'ak47'), [])
 })
 
 test('saved parts that no longer suit a gun are left out', () => {
   assert.deepEqual(sane('ak47', ['suppressor', 'wings']), ['suppressor'])
-  assert.deepEqual(sane('python', ['scope']), [])
+  assert.deepEqual(sane('python', ['scope', 'quick']), ['quick'])
   assert.deepEqual(sane('ak47'), [])
 })
 
@@ -133,7 +134,7 @@ test('a slot holds one part, and the screen shows each slot a gun has', () => {
   assert.equal(all.length, new Set(all.map((part) => SLOT[part])).size)
   assert.deepEqual(slots('ak47', ['scope'], 'suppressor').map(({ slot, state }) => `${slot} ${state}`), ['top worn', 'muzzle fresh', 'magazine bare'])
   assert.deepEqual(slots('ak47', [], null).map(({ state }) => state), ['bare', 'bare', 'bare'])
-  assert.deepEqual(slots('python', [], null), [])
+  assert.deepEqual(slots('python', [], null).map(({ slot }) => slot), ['magazine'])
 })
 
 test('every part has a picture', () => {
@@ -141,10 +142,11 @@ test('every part has a picture', () => {
   for (const part of PARTS) assert.ok(FITTINGS[kindOf(part)]![part])
 })
 
-test('each long magazine holds more and is only for guns fed by a magazine', () => {
+test('each bigger magazine, tube or belt holds more, and only magazines come in pairs', () => {
   for (const [gun, { extended, taped }] of Object.entries(FITTINGS) as [Gun, (typeof FITTINGS)[Gun] & {}][]) {
     if (extended) assert.ok(extended.rounds! > SHOTS[gun].clip, gun)
-    if (extended || taped) assert.equal(SHOTS[gun].feed, 'mag', gun)
+    if (extended) assert.ok(extended.fixed ? ['shell', 'top'].includes(SHOTS[gun].feed) : ['mag', 'belt'].includes(SHOTS[gun].feed), gun)
+    if (taped) assert.equal(SHOTS[gun].feed, 'mag', gun)
     if (taped) assert.notEqual(SHOTS[gun].rack, 'Pistols', gun)
   }
 })
@@ -207,4 +209,14 @@ test('without a gun store, a pawn shop, hardware or outdoors store sells parts b
   const [clothes, hardware] = town(['used', 'tools'], () => 0.99)
   assert.ok(hardware.goods.some(({ part }) => part === 'suppressor'))
   assert.ok(!clothes.goods.some(({ part }) => part))
+})
+
+test('a side holder loads two at a time, and a longer tube loads as fast as before', () => {
+  const pockets = armed('trench')
+  assert.equal(pockets.each('trench'), 1)
+  pockets.buy(row(pockets, 'quick', 'trench'))
+  assert.equal(pockets.each('trench'), 2)
+  assert.ok(pockets.slow('trench') > SHOTS.trench.reload && pockets.slow('trench') < SHOTS.trench.reload * 1.5)
+  pockets.buy(row(pockets, 'extended', 'trench'))
+  assert.deepEqual([pockets.each('trench'), pockets.slow('trench'), pockets.clip('trench')], [1, SHOTS.trench.reload, 9])
 })
