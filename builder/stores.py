@@ -21,7 +21,8 @@ MILE_NORTH = 69.0
 MILE_EAST = 44.0
 SAME = 0.003
 DEGREE = 111320
-KEY = f"""(taxonomy.primary IN {KINDS}
+HOME = "coalesce(addresses[1].country, 'US') = 'US'"
+KEY = f"""{HOME} AND (taxonomy.primary IN {KINDS}
             OR (taxonomy.primary IN {NAMED} AND regexp_matches(names.primary, '{NAMES}'))
             OR (taxonomy.primary IN {ARMY} AND regexp_matches(names.primary, '{POSTS}'))
             OR regexp_matches(names.primary, '{SURPLUS}'))"""
