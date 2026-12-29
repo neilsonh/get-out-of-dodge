@@ -15,3 +15,14 @@ test('work takes one turn a frame once the game is going', async () => {
     assert.deepEqual(done, expected)
   }
 })
+
+test('a turn comes by itself when no frame is drawn', async () => {
+  start()
+  const done: string[] = []
+  await Promise.all([turn().then(() => done.push('a')), turn().then(() => done.push('b'))])
+  assert.deepEqual(done, ['a', 'b'])
+  const last = turn().then(() => done.push('c'))
+  next()
+  await last
+  assert.equal(done.length, 3)
+})
