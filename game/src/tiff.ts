@@ -55,3 +55,11 @@ export function sampler({ wide, high, values }: Heights, span: number) {
     return (values[at] * (1 - u) + values[at + 1] * u) * (1 - v) + (values[at + wide] * (1 - u) + values[at + wide + 1] * u) * v
   }
 }
+
+type Height = (x: number, z: number) => number
+
+export function agreed(close: Height | null, wide: Height | null, whole: Height | null, made: Height) {
+  if (!whole) return { wild: made, nearby: made, distant: () => 0, surveyed: false }
+  const nearby = wide ?? whole
+  return { wild: close ?? nearby, nearby, distant: whole, surveyed: true }
+}

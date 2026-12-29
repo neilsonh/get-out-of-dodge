@@ -507,7 +507,7 @@ function report(now: number) {
   street.textContent = near.distance < 25 ? near.road.name : ''
   const rate = Math.round((frames * 1000) / (now - since))
   const feet = Math.round(player.position.y * 3.28084).toLocaleString()
-  stats.textContent = `${feet} ft · ${rate} fps`
+  stats.textContent = `${road && !road.surveyed ? '' : `${feet} ft · `}${rate} fps`
   signs.update(player.position.x, player.position.z)
   updateTrees(player.position.x, player.position.z)
   updateCars(player.position.x, player.position.z)

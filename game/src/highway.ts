@@ -3,6 +3,7 @@ import type { Far } from './horizon'
 import { inside } from './inside'
 import { banked, clipped, Corridor, spans, type Span } from './grade'
 import { forget, mapped, measured, photographed, rolling } from './land'
+import { agreed } from './tiff'
 import { along, laneCenters } from './routes'
 import { bare, candidates, flat, linesOf, SPAN, stretch, Track, type Line, type Spot, type Stretch } from './stretch'
 import type { Shape } from './tiles'
@@ -39,6 +40,7 @@ export interface Highway {
   carriageways: Road[]
   spans: Span[]
   corridor: Corridor
+  surveyed: boolean
   lane: (far: number) => [Point, number]
 }
 
@@ -304,21 +306,21 @@ export async function highway(from: Spot, to: Spot, step: (share: number) => voi
   const layers = picked?.layers ?? {}
   const lines = picked?.roads ?? []
   forget()
-  const elevation = (span: number, side: number, otherwise: (x: number, z: number) => number) => measured(near, span, side).catch(() => otherwise)
-  const fallen = (x: number, z: number) => rolling(x, z)
+  const elevation = (span: number, side: number) => measured(near, span, side).catch(() => null)
   let done = 0
   const count = <T>(job: Promise<T>) => job.then((value) => {
     step(0.25 + (++done / 6) * 0.6)
     return value
   })
-  const [wild, nearby, distant, photo, around, beyond] = await Promise.all([
-    count(elevation(SPAN + 200, 512, fallen)),
-    count(elevation(NEARBY, 400, fallen)),
-    count(elevation(DISTANT, 256, () => 0)),
+  const [close, wide, whole, photo, around, beyond] = await Promise.all([
+    count(elevation(SPAN + 200, 512)),
+    count(elevation(NEARBY, 400)),
+    count(elevation(DISTANT, 256)),
     count(photographed(near, SPAN, PHOTO, [13, 16])),
     count(photographed(near, NEARBY, 1024, [10, 13])),
     count(photographed(near, DISTANT, 1024, [7, 10])),
   ])
+  const { wild, nearby, distant, surveyed } = agreed(close, wide, whole, rolling)
   performance.mark('land')
   const divided = found.other !== null
   const width = divided ? LANE * 2 + INNER + OUTER : LANE * 2 + WAY * 2
@@ -362,7 +364,7 @@ export async function highway(from: Spot, to: Spot, step: (share: number) => voi
   const laid: Street = { walks: none(), corners: none(), paths: none(), trails: none(), crossings: [], trees: trees.filter(([x, z]) => open(x, z)), lights: [], objects: [], shrubs: shrubs.filter(([x, z]) => open(x, z)) }
   const sky = horizon(ground, nearby, distant, around, beyond)
   step(1)
-  return { data, ground, laid, lots: { stalls: [], signals: [], queue: [], parked: [] }, photo: texture(photo, true), cover: texture(covered(data.roads, hue, built), false), tint: texture(tinted, true), far: { ...sky, outskirts: { buildings: boxes, trees: [] }, on: (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < SPAN / 2 ? ground.at(x, z) : null) }, stretch: found, carriageways, spans: over, corridor, lane: laneOf(found, carriageways[0]) }
+  return { data, ground, laid, lots: { stalls: [], signals: [], queue: [], parked: [] }, photo: texture(photo, true), cover: texture(covered(data.roads, hue, built), false), tint: texture(tinted, true), far: { ...sky, outskirts: { buildings: boxes, trees: [] }, on: (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < SPAN / 2 ? ground.at(x, z) : null) }, stretch: found, carriageways, spans: over, corridor, surveyed, lane: laneOf(found, carriageways[0]) }
 }
 
 const laneOf = (path: Stretch, road: Road) => (far: number): [Point, number] => {

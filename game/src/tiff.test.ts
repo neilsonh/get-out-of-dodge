@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { patched, readHeights, sampler } from './tiff.ts'
+import { agreed, patched, readHeights, sampler } from './tiff.ts'
 
 function picture(values: number[], wide: number, high: number) {
   const tags = [[256, 3, wide], [257, 3, high], [258, 3, 32], [259, 3, 1], [273, 4, 8], [278, 3, high], [339, 3, 3]]
@@ -36,4 +36,16 @@ test('missing heights take the lowest known one', () => {
 
 test('anything else is refused', () => {
   assert.throws(() => readHeights(new TextEncoder().encode('<html>a page of text</html>').buffer))
+})
+
+test('the three height maps never disagree when one of them is missing', () => {
+  const [close, wide, whole, made] = [1, 2, 3, 4].map((height) => () => height)
+  const heights = (...given: [typeof close | null, typeof close | null, typeof close | null]) => {
+    const { wild, nearby, distant, surveyed } = agreed(...given, made)
+    return [wild(), nearby(), distant(), surveyed]
+  }
+  assert.deepEqual(heights(close, wide, whole), [1, 2, 3, true])
+  assert.deepEqual(heights(null, wide, whole), [2, 2, 3, true])
+  assert.deepEqual(heights(null, null, whole), [3, 3, 3, true])
+  assert.deepEqual(heights(close, wide, null), [4, 4, 0, false])
 })
