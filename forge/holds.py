@@ -23,9 +23,9 @@ CLOSED = [[0, 0, 0], [0.2, 0, 0], [0.2, 0, 0]] + [[0.7, 0, 0], [0.8, 0, 0], [0.4
 POINTED = CLOSED[:3] + [[0.1, 0, 0], [0, 0, 0], [0, 0, 0]] + CLOSED[6:]
 
 
-def under(z, y=2, thumb=(25, 42), far=(-26, 46), **more):
-    return {'kind': 'under', 'palm': [4, y, z], 'along': [-0.75, 0.12, 0.62], 'across': [0.6, 0, 0.79], 'arm': [-0.45, 0.35, 0.82],
-            'goals': [(0, [*thumb, z + 47], 25), (1, [*far, z + 47], 30), (4, [far[0], far[1] - 8, z - 23], 20)], 'firm': 3, 'loose': 0.7, **more}
+def under(z, middle=38, thumb=(18, 60), far=(-26, 40), **more):
+    return {'kind': 'under', 'palm': [26, middle - 28, z], 'along': [-0.72, -0.28, 0.63], 'across': [0.5, 0.4, 0.77], 'arm': [-0.5, 0.24, 0.83],
+            'goals': [(0, [*thumb, z + 30], 30), (1, [*far, z + 40], 20)], 'firm': 3, 'loose': 0.7, **more}
 
 
 def behind(palm=(-27, -26, -14), thumb=(17, -14, 12), **more):
@@ -39,7 +39,7 @@ def around(palm, along=(-0.25, 0.1, 0.96), across=(0, 1, 0), **more):
 
 GUNS = {
     'mp5': {
-        'L': under(245), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [-1, -1, 49],
+        'L': under(236), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [-1, -1, 49],
         'mag': around([28, -112, 112]),
         'extended': around([74, -76, 112], along=[-0.55, 0.05, 0.83]),
         'taped': around([50, -120, 112]),
@@ -100,7 +100,7 @@ def pointed(hand, body, pose, goal, fingers, pull=300, count=48):
     return best
 
 
-def dump(path, held, arms):
+def dump(path, held):
     out = []
     for hand, pose, arm in held:
         spots, _ = grasp.shaped(hand, pose, arm)
