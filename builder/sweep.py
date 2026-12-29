@@ -1,4 +1,5 @@
 import argparse
+import sys
 import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
@@ -113,6 +114,10 @@ class Record:
         replace(self.folder / "done.json", sorted(self.done))
 
 
+def hired(folder, labels, teams=TEAMS, quiet=False):
+    return Crew(start, (folder, labels), teams, minds, quiet)
+
+
 class Sweep:
     def __init__(self, jobs, scanned, record, shelf, drift, teams=TEAMS, tidy=False, sharp=SHARP):
         self.jobs, self.photos, self.faces, self.cells = defaultdict(list), {}, defaultdict(list), defaultdict(set)
@@ -132,8 +137,8 @@ class Sweep:
         self.teams, self.given, self.crew = teams, None, None
         self.tries, self.unreached, self.short = Counter(), set(), set()
 
-    def hire(self, covers, quiet=False):
-        self.crew = Crew(start, (self.record.folder, self.shelf.folder, covers), self.teams, minds, quiet)
+    def hire(self, quiet=False):
+        self.crew = hired(self.record.folder, self.shelf.folder, self.teams, quiet)
 
     def blur(self, wall, entry):
         self.blurry.setdefault(entry["photo"], []).append((wall, entry))
@@ -272,37 +277,40 @@ class Sweep:
         return {"walls": stamped(entries), "tones": {}}
 
 
-def covers_of(walls):
-    places = {building["id"]: number for number, building in enumerate(walls.town["buildings"])}
-    return {(places[name], edge): shape["covers"] for (name, edge), shape in walls.shapes_by_wall.items() if name in places and shape["covers"]}
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--radius", type=float, default=NEAR)
+    parser.add_argument("--reach", type=float, default=REACH)
     parser.add_argument("--seconds", type=float, default=0)
+    parser.add_argument("--wait", action="store_true")
     parser.add_argument("--start", type=float, nargs=2)
     parser.add_argument("--sharp", type=float, default=SHARP)
     parser.add_argument("--folder", default="walls")
     parser.add_argument("--labels", default="seen")
     args = parser.parse_args()
+    folder, labels = ROOT / "towns" / args.name / args.folder, ROOT / "raw" / args.name / args.labels
+    crew = hired(folder, labels)
+    if args.wait and not sys.stdin.readline():
+        crew.dismiss()
+        return
     began = time.time()
     lap = lambda what: print(f"{time.time() - began:5.1f}s {what}", flush=True)
     walls, photos = survey(args.name)
     lap(f"{len(photos)} photos")
     x, z = walls.town.get("start", (0, 0))
     start_at = args.start or (x, -z)
-    everyone = walls.near(*start_at, REACH if args.seconds else args.radius + 2 * BLOCK)
+    everyone = walls.near(*start_at, (max(args.radius, args.reach) if args.seconds else args.radius) + 2 * BLOCK)
     away = lambda spot: float(np.hypot(*(spot - start_at)))
     jobs = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")
-    record = Record(ROOT / "towns" / args.name / args.folder)
+    record = Record(folder)
     drift = Drift(record.folder / "drift.npz")
-    sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(ROOT / "raw" / args.name / args.labels), drift, sharp=args.sharp)
-    sweep.hire(covers_of(walls))
+    sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(labels), drift, sharp=args.sharp)
+    sweep.crew = crew
     saved = began
-    while sweep.step(lambda spot: away(spot) if away(spot) < args.radius or time.time() - began < args.seconds else np.inf) is not None:
+    wanted = lambda far: far < args.radius or far < args.reach and time.time() - began < args.seconds
+    while sweep.step(lambda spot: away(spot) if wanted(away(spot)) else np.inf) is not None:
         if time.time() - saved > 5:
             saved = time.time()
             record.save()

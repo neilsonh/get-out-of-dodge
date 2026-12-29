@@ -30,8 +30,8 @@ FIELDS = (
     "width,height,sequence,creator,thumb_original_url,thumb_2048_url"
 )
 ATTEMPTS = 4
-FULL = 500
-DEEPEST = 1
+FULL, NEARLY = 2000, 0.9
+DEEPEST = 2
 CAMERA_HEIGHT = 2.2
 DENSITY = 20
 MARGIN = 1.5
@@ -39,7 +39,7 @@ TRUSTED = 24
 SMALLEST = 0.4
 CLEAN, HOPELESS, ALONE = 0.65, 0.3, 0.5
 UNMOVED = 5e-7
-TILE = 90
+TILE = 180
 SIGHT = 60
 REACH = 1130
 LISTED = "photos.json"
@@ -75,12 +75,10 @@ def fetch(url, token=None):
     raise problem
 
 
-def list_photos(bounds, token, depth=0):
-    query = urllib.parse.urlencode(
-        {"fields": FIELDS, "bbox": ",".join(f"{v:.6f}" for v in bounds), "limit": FULL}
-    )
+def list_square(service, wanted, bounds, token, depth=0):
+    query = urllib.parse.urlencode({**wanted, "bbox": ",".join(f"{v:.6f}" for v in bounds), "limit": FULL})
     try:
-        found = json.loads(fetch(f"{PHOTOS}?{query}", token))["data"]
+        found = json.loads(fetch(f"{service}?{query}", token))["data"]
     except urllib.error.HTTPError as problem:
         if problem.code < 500:
             sys.exit(f"Mapillary refused ({problem.code}): {problem.read()[:300]}")
@@ -88,12 +86,12 @@ def list_photos(bounds, token, depth=0):
             print(f"skipped a map square the photo service would not list ({problem.code})")
             return []
         found = None
-    if found is not None and (len(found) < FULL or depth >= DEEPEST):
+    if found is not None and (len(found) < FULL * NEARLY or depth >= DEEPEST):
         return found
     west, south, east, north = bounds
     across, up = (west + east) / 2, (south + north) / 2
     quarters = [(west, south, across, up), (across, south, east, up), (west, up, across, north), (across, up, east, north)]
-    return [item for quarter in quarters for item in list_photos(quarter, token, depth + 1)]
+    return [item for quarter in quarters for item in list_square(service, wanted, quarter, token, depth + 1)]
 
 
 def lean_of(crs, lon, lat):
@@ -189,7 +187,7 @@ def listed(name, crs, center, middles):
     tiles = [to_world.transform_bounds(center[0] + west, center[1] + south, center[0] + west + step, center[1] + south + step) for west, south in squares]
     token = read_token()
     with ThreadPoolExecutor(12) as pool:
-        found = pool.map(lambda tile: list_photos(tile, token), tiles)
+        found = pool.map(lambda tile: list_square(PHOTOS, {"fields": FIELDS}, tile, token), tiles)
         raw = {item["id"]: item for batch in found for item in batch}
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps({"photos": raw}))

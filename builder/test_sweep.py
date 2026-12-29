@@ -6,7 +6,7 @@ import numpy as np
 from drift import Drift
 from shelf import Shelf
 from skyline import STEPS
-from sweep import BLOCK, KEYS, Record, Sweep, cell_of, covers_of, planned
+from sweep import BLOCK, KEYS, Record, Sweep, cell_of, planned
 
 TEAMS = {"fetch": (1, 2), "hang": (1, 1)}
 
@@ -199,14 +199,6 @@ def test_far_walls_only_get_photos_already_wanted_as_spares():
     jobs = planned(Album({1: [("a", 9), ("b", 8)], 2: [("c", 9), ("d", 8), ("e", 1)]}), walls, [True, False])
     assert [photo["id"] for _, photo in jobs[0]["views"]] == ["a", "b"]
     assert {photo["id"] for _, photo in jobs[1]["views"]} == {"c", "d"} and jobs[1]["spare"] == []
-
-
-def test_awnings_are_listed_by_building_number():
-    class Walls:
-        town = {"buildings": [{"id": "x"}, {"id": "y"}]}
-        shapes_by_wall = {("y", 3): {"covers": [1]}, ("y", 4): {"covers": []}, ("gone", 0): {"covers": [2]}}
-
-    assert covers_of(Walls) == {(1, 3): [1]}
 
 
 def test_a_block_is_as_wide_as_its_name():
