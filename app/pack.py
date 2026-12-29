@@ -17,7 +17,7 @@ from packaging.utils import canonicalize_name
 HERE = Path(__file__).parent
 REPO = HERE.parent
 OUT = REPO / "dist"
-NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.2.0"
+NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.2.1"
 BASE = 1
 LAYER = "builder", "game", "towns"
 PARTED = re.compile(r"(?!\.)[\w. -]+", re.ASCII)

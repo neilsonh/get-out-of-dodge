@@ -18,7 +18,7 @@ from system import together
 
 HERE = Path(__file__).parent
 PAINTING, PAINTED = 100, 300
-STREET = 70
+STREET = 50
 COUNTED = re.compile(r"done (\d+ of \d+)")
 LOOKING, HANGING = 120, 240
 BEYOND = "far", "outskirts"
