@@ -208,6 +208,8 @@ export async function measure({ town, renderer, game, player, look, supply, menu
 
   if (chosen.includes('box') && box.body.visible) {
     const { field } = game['world']
+    Math.random = seeded(4)
+    box['move']([player.position.x, player.position.z])
     const spokes = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8).map((angle) => {
       const off = (away: number): Point => [box.at[0] + Math.sin(angle) * away, box.at[1] + Math.cos(angle) * away]
       return { off, angle, solid: Array.from({ length: WALK }, (_, i) => off(i + 1)).filter(([x, z]) => field.solid(x, z)).length }
