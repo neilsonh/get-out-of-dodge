@@ -40,6 +40,7 @@ import { knee } from './toggle'
 import { handle, thingOf } from './tools'
 import { Claymores } from './claymores'
 import { BURST, faces, PLANT } from './mines'
+import { Tactics } from './tactics'
 import { Throws } from './thrown'
 import type { Person } from './person'
 import { Fleet, toughness, type Car } from './fleet'
@@ -261,6 +262,7 @@ export class Game {
   readonly loot: LootPile
   readonly barriers: Barriers
   readonly claymores: Claymores
+  readonly tactics: Tactics
   readonly powers = { instant: 0, double: 0 }
   downed = 0
   towns = 0
@@ -431,6 +433,7 @@ export class Game {
     this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z], (gun) => made().includes(gun))
     this.loot = new LootPile(scene, world.ground)
     this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
+    this.tactics = new Tactics(world.field)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
     world.bustle.onBail = (mover) => this.fleet.adopt(mover)
     world.bustle.onTow = (car) => {
@@ -666,7 +669,12 @@ export class Game {
       pockets.thrown.claymore--
       this.primed = null
     }
-    for (const mine of claymores.sprung(this.cops)) this.ruin(new THREE.Vector3(mine.x, mine.y, mine.z), BURST.far, BURST.most, false, ({ x, z }) => faces(mine, x, z, BURST.far, BURST.half))
+    for (const mine of claymores.sprung(this.cops)) {
+      const caught = ({ x, z }: { x: number; z: number }) => faces(mine, x, z, BURST.far, BURST.half)
+      const braced = this.cops.filter((cop) => caught(cop.position) && this.world.field.clear(mine.x, mine.z, cop.position.x, cop.position.z) && cop.braves(mine)).map(({ position }) => position)
+      this.ruin(new THREE.Vector3(mine.x, mine.y, mine.z), BURST.far, BURST.most, false, (spot) => caught(spot) && !braced.includes(spot))
+      this.tactics.heard([mine.x, mine.z], this.cops, this.rounds.level)
+    }
   }
 
   private get flinger() {
@@ -1563,6 +1571,7 @@ export class Game {
     if (hunted) {
       this.unseen = Math.min(FORGET, this.unseen + delta)
       this.searched = this.hidden && !unknown ? this.searched + delta : 0
+      this.tactics.update(delta, this.rounds.level, this.known, [player.position.x, player.position.z], this.cops, this.barriers.all.map(({ middle }) => middle))
     }
     for (const cop of this.cops) {
       if (!cop.active) continue
@@ -1676,13 +1685,15 @@ export class Game {
 
   private enlist() {
     const { health, runners, walk, run, shield, swat, strike } = wave(this.rounds.level)
-    const luck = Math.random()
+    const { due } = this.tactics
+    const luck = due ? swat : Math.random()
     const free = (cops: Cop[]) => cops.find(({ active }) => !active)
     const heavy = luck < swat ? free(this.cops.slice(PATROL + RIOT, PATROL + RIOT + SWAT)) : undefined
     const riot = !heavy && luck < swat + shield ? free(this.cops.slice(PATROL, PATROL + RIOT)) : undefined
     const cop = heavy ?? riot ?? free(this.cops.slice(0, PATROL))
     if (!cop) return null
     const kind: Kind = heavy ? 'swat' : riot ? 'shield' : 'patrol'
+    if (riot) this.tactics.due = false
     return {
       step: (from: Point, to: Point) => cop.step(from, to),
       arrive: (x: number, y: number, z: number) => {
@@ -1723,7 +1734,7 @@ export class Game {
     const station = Math.random() < FROM_STATION ? stations.filter((at) => fair(at) && !field.clear(at[0], at[1], x, z)) : []
     const others = this.cops.filter((other) => other.standing && !other.post).map(({ position }): Point => [position.x, position.z])
     const hidden = shuffled.filter(({ spot }) => Math.hypot(spot[0] - x, spot[1] - z) > EXPOSED || !field.clear(spot[0], spot[1], x, z))
-    const [sx, sz] = station[0] ?? (hidden.length ? hidden : shuffled).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
+    const [sx, sz] = station[0] ?? this.tactics.from(hidden.length ? hidden : shuffled, this.cops, this.rounds.level).slice(0, CHOICES).map(({ spot }) => ({ spot, wide: clearance([x, z], spot, others) })).sort((a, b) => b.wide - a.wide)[0].spot
     const cop = this.enlist()
     if (!cop) return false
     cop.arrive(sx, ground.floor(sx, sz), sz)

@@ -16,7 +16,8 @@ const OVER = 5
 export class Field {
   readonly cells: Uint8Array
   readonly side: number
-  private half: number
+  readonly half: number
+  changes = 0
   private steps = new Uint16Array(WIDE * WIDE).fill(FAR)
   private queue = new Int32Array(WIDE * WIDE)
   private corner: Point = [0, 0]
@@ -49,6 +50,7 @@ export class Field {
   }
 
   private trace(points: Point[], mark: number, clear = false) {
+    this.changes++
     points.forEach((a, i) => {
       const b = points[(i + 1) % points.length]
       const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
