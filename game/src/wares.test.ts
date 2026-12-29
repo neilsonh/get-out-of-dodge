@@ -8,10 +8,15 @@ const counts = (listings: Listing[]) => Object.fromEntries(tally(within(spot, li
 
 test('a place shows what it has and what it lacks', () => {
   const found = counts([{ ...store('pizza_restaurant'), kind: 'restaurant' }, store('gas_station'), store('gun_store', 'Far Guns', 0.02), store('dentist')])
-  assert.deepEqual(found, { Food: 1, Guns: 0, Outdoors: 0, Barricades: 0, Pharmacy: 0, Clothes: 0, 'Pawn shop': 0, 'Gas station': 1, 'Big store': 0 })
+  assert.deepEqual(found, { Guns: 0, Food: 1, Clothes: 0, Barricades: 0, Medicine: 0, Gas: 1 })
 })
 
 test('a big store counts for everything it sells', () => {
   const found = counts([store('department_store', 'Target')])
-  assert.deepEqual([found.Food, found.Guns, found.Barricades, found.Clothes, found['Big store'], found.Pharmacy], [1, 1, 1, 1, 1, 0])
+  assert.deepEqual([found.Food, found.Guns, found.Barricades, found.Clothes, found.Medicine], [1, 1, 1, 1, 0])
+})
+
+test('a pawn shop, a gun store and an army surplus each count once, and look the same', () => {
+  const each = [store('pawn_shop'), store('gun_store'), store('military_surplus_store')].map((one) => counts([one]))
+  assert.deepEqual(each, Array(3).fill({ Guns: 1, Food: 0, Clothes: 0, Barricades: 0, Medicine: 0, Gas: 0 }))
 })

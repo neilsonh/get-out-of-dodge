@@ -13,7 +13,7 @@ export interface Build extends Place {
 
 export const SIZE = 1600
 const COUNTRY = { west: -125.2, east: -66.5, south: 24.2, north: 49.6 }
-const METERS = 111320
+export const METERS = 111320
 
 export function nameTown({ label, lon, lat }: Omit<Place, 'id'>) {
   const word = label.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
@@ -109,7 +109,7 @@ export function nearestTown(spot: { lon: number; lat: number }, towns: { name: s
   return rank(towns.filter(({ kind }) => kind in PULL)) ?? rank(towns) ?? `${spot.lat.toFixed(3)}, ${spot.lon.toFixed(3)}`
 }
 
-const MILE = 1609.34
+export const MILE = 1609.34
 
 export const milesApart = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => apart(a, b) / MILE
 

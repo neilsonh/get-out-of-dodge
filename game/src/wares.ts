@@ -9,16 +9,13 @@ export interface Listing {
   lat: number
 }
 
-export const WARES: { icon: Trade; label: string; trades: Trade[] }[] = [
-  { icon: 'meals', label: 'Food', trades: ['meals', 'food', 'coffee', 'bar', 'mart'] },
+export const WARES: { icon: Trade; label: string; trades: (Trade | 'hospital')[] }[] = [
   { icon: 'guns', label: 'Guns', trades: ['guns', 'outdoors', 'pawn', 'mart', 'army', 'surplus'] },
-  { icon: 'outdoors', label: 'Outdoors', trades: ['outdoors', 'sport'] },
-  { icon: 'tools', label: 'Barricades', trades: ['tools', 'furniture', 'mart', 'used'] },
-  { icon: 'medicine', label: 'Pharmacy', trades: ['medicine'] },
+  { icon: 'meals', label: 'Food', trades: ['meals', 'food', 'coffee', 'bar', 'mart'] },
   { icon: 'clothes', label: 'Clothes', trades: ['clothes', 'mart'] },
-  { icon: 'pawn', label: 'Pawn shop', trades: ['pawn'] },
-  { icon: 'gas', label: 'Gas station', trades: ['gas'] },
-  { icon: 'mart', label: 'Big store', trades: ['mart'] },
+  { icon: 'tools', label: 'Barricades', trades: ['tools', 'furniture', 'mart', 'used'] },
+  { icon: 'medicine', label: 'Medicine', trades: ['medicine', 'hospital'] },
+  { icon: 'gas', label: 'Gas', trades: ['gas'] },
 ]
 
 export function squared(spot: { lon: number; lat: number }, { lon, lat }: { lon: number; lat: number }) {

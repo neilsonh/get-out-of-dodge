@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
 import { borderTown, CROSSINGS, isOpen, nearest, startOf, toward } from './borders'
 import { showCredits } from './credits'
-import { SHOTS, TRADES, tradeOf, type Headline, type Trade } from './goods'
+import { SHOTS, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
 import { fresh, headlines, promised, type Store } from './headlines'
 import { watch } from './health'
@@ -12,9 +12,10 @@ import { badge, icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
 import { ease, once } from './roaming'
-import { apart, circle, drive, LEAST, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
+import { apart, circle, drive, LEAST, MILE, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
 import type { Pack } from './trip'
+import { GUNS, marks, nearby, VAGUE, vaguely } from './vague'
 import { squared, tally, WARES, within, type Listing } from './wares'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/dark'
@@ -30,7 +31,9 @@ const [FINE, TIP] = [2, 7]
 const SAME = 350
 const GOAL = '#7fd08a'
 const POLL = 1000
-const SHOWN: Trade[] = ['outdoors', 'guns', 'mart', 'pawn', 'gas']
+const SHOWN: Trade[] = [...GUNS, 'gas']
+const MARKED = ['guns', 'gas'] as const
+const AROUND = VAGUE / MILE
 const ALWAYS: Trade[] = ['army', 'surplus']
 const WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 
@@ -158,6 +161,7 @@ map.on('load', () => {
   map.addSource('abroad', { type: 'geojson', data: '/shared/abroad.json' })
   map.addSource('towns', { type: 'vector', url: TILES, maxzoom: 10 })
   map.addSource('box', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  map.addSource('outside', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   map.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', minzoom: 11, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.85], 'raster-saturation': -0.35 } }, words)
   map.addLayer({ id: 'dots', type: 'circle', source: 'overview', 'source-layer': 'overview', maxzoom: LINES + 1, paint: { 'circle-color': '#e5a93b', 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 5, 1.4, LINES, 9], 'circle-blur': ['interpolate', ['linear'], ['zoom'], 5, 0, 6, 0.6], 'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.6, LINES, 0.45, LINES + 1, 0] } }, words)
   map.addLayer({ id: 'photos', type: 'line', source: 'photos', 'source-layer': 'sequence', minzoom: LINES, paint: { 'line-color': '#e5a93b', 'line-width': ['interpolate', ['linear'], ['zoom'], LINES, 1.2, 14, 2.5], 'line-opacity': 0.75 } }, words)
@@ -178,7 +182,8 @@ map.on('load', () => {
   }
   border()
   if (start) enclose(start)
-  map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 2 } })
+  map.addLayer({ id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.45 } }, words)
+  map.addLayer({ id: 'box', type: 'line', source: 'box', paint: { 'line-color': '#f3efe6', 'line-width': 3 } })
 })
 
 function rim(ring: [number, number][]) {
@@ -218,13 +223,19 @@ async function ask(center: { lon: number; lat: number }, miles: number): Promise
 }
 
 function plot(covered: Set<string> | null) {
+  const zones = marks(stores).filter(({ kind }) => kind === 'guns')
+  map.getSource<GeoJSONSource>('areas')?.setData({ type: 'FeatureCollection', features: zones.map((at) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circle(at, AROUND)] } })) })
+  map.getSource<GeoJSONSource>('stores')?.setData(sorted(covered))
+}
+
+function sorted(covered: Set<string> | null) {
   const seen = ({ trade, lon, lat }: (typeof stores)[number]) => !covered || trade === 'gas' || ALWAYS.includes(trade) || covered.has(`${lon},${lat}`)
   return {
     type: 'FeatureCollection' as const,
-    features: stores.filter(({ trade }) => SHOWN.includes(trade)).map((store) => ({
+    features: marks(stores).map(({ kind, lon, lat, store }) => ({
       type: 'Feature' as const,
-      properties: { trade: store.trade, badge: onWay(store) ? `${store.trade}-way` : store.trade, open: seen(store), order: SHOWN.indexOf(store.trade) + (seen(store) ? 0 : 10) },
-      geometry: { type: 'Point' as const, coordinates: [store.lon, store.lat] },
+      properties: { index: stores.indexOf(store), kind, badge: onWay({ lon, lat }) ? `${kind}-way` : kind, open: seen(store), order: seen(store) ? 0 : 10 },
+      geometry: { type: 'Point' as const, coordinates: [lon, lat] },
     })),
   }
 }
@@ -236,12 +247,12 @@ async function stock(center: { lon: number; lat: number }, miles: number) {
   const found = await ask(center, miles)
   if (!found) return void (dataset.state = 'failed')
   stores = found.filter((store) => milesApart(center, store) <= miles)
-  if (map.getSource('stores')) map.getSource<GeoJSONSource>('stores')!.setData(plot(null))
-  else shelveMap()
+  if (!map.getSource('stores')) shelveMap()
+  plot(null)
   const covered = await get<string[]>(`/desk/covered?lon=${center.lon}&lat=${center.lat}&miles=${miles}`)
   dataset.state = covered ? 'ready' : 'failed'
   const seen = new Set(covered)
-  if (covered) map.getSource<GeoJSONSource>('stores')!.setData(plot(seen))
+  if (covered) plot(seen)
   if (!pack || (!covered && ahead.length)) return
   ahead = pack.ahead = headlines(pack.seed!, stores.filter(({ trade, lon, lat }) => ALWAYS.includes(trade) || seen.has(`${lon},${lat}`)), pack)
   remember()
@@ -249,13 +260,16 @@ async function stock(center: { lon: number; lat: number }, miles: number) {
 }
 
 function shelveMap() {
-  for (const trade of SHOWN) {
-    for (const [name, picture] of [[trade, badge(trade)], [`${trade}-way`, badge(trade, GOAL, 11)]] as const) map.addImage(name, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
+  for (const kind of MARKED) {
+    for (const [name, picture] of [[kind, badge(kind)], [`${kind}-way`, badge(kind, GOAL, 11)]] as const) map.addImage(name, picture.getContext('2d')!.getImageData(0, 0, picture.width, picture.height), { pixelRatio: 4 })
   }
-  map.addSource('stores', { type: 'geojson', data: plot(null) })
+  const none = { type: 'FeatureCollection' as const, features: [] }
+  map.addSource('stores', { type: 'geojson', data: none })
   const layout = { 'icon-image': ['get', 'badge'], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.65, 11, 0.95] } as const
-  map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'trade'], 'gas'], layout: layout as never })
-  map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'trade'], 'gas'], layout: layout as never, paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.35] } })
+  map.addSource('areas', { type: 'geojson', data: none })
+  map.addLayer({ id: 'areas', type: 'fill', source: 'areas', minzoom: NEARBY - 1, paint: { 'fill-color': '#f3efe6', 'fill-opacity': 0.1 } })
+  map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'kind'], 'gas'], layout: layout as never })
+  map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'kind'], 'gas'], layout: layout as never, paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.35] } })
   if (map.getLayer('headlines')) for (const id of ['pumps', 'stores']) map.moveLayer(id, 'heads')
 }
 
@@ -301,7 +315,7 @@ async function flag() {
   }
   const data = {
     type: 'FeatureCollection' as const,
-    features: ahead.map(({ gun, lon, lat }) => ({ type: 'Feature' as const, properties: { gun: onWay({ lon, lat }) ? `${gun}-way` : gun, order: -SHOTS[gun].price }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
+    features: ahead.map((one, index) => ({ ...one, ...vaguely(one), index })).map(({ gun, lon, lat, index }) => ({ type: 'Feature' as const, properties: { index, gun: onWay({ lon, lat }) ? `${gun}-way` : gun, order: -SHOTS[gun].price }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
   }
   if (map.getSource('headlines')) map.getSource<GeoJSONSource>('headlines')!.setData(data)
   else {
@@ -350,10 +364,10 @@ function tank() {
   const cash = document.createElement('strong')
   cash.append(icon('cash'), `$${pack.money.toLocaleString('en-US')}`)
   const goal = start ? [aim(start, from)] : []
-  const kinds = SHOWN.map((trade) => {
+  const kinds = WARES.filter(({ icon: shape }) => (MARKED as readonly string[]).includes(shape)).map(({ icon: shape, label }) => {
     const row = document.createElement('span')
-    row.title = TRADES[trade].label
-    row.append(icon(trade), Object.assign(document.createElement('em'), { textContent: TRADES[trade].label }))
+    row.title = label
+    row.append(icon(shape), Object.assign(document.createElement('em'), { textContent: label }))
     return row
   })
   const again = retry(() => from && void stock(from, pack.gas))
@@ -365,11 +379,13 @@ function tank() {
 }
 tank()
 
-const draw = (spot: { lon: number; lat: number } | null) =>
+const draw = (spot: { lon: number; lat: number } | null) => {
+  map.getSource<GeoJSONSource>('outside')?.setData({ type: 'FeatureCollection', features: spot ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [WORLD, outline(spot.lon, spot.lat, SIZE)] } }] : [] })
   map.getSource<GeoJSONSource>('box')?.setData({
     type: 'FeatureCollection',
     features: spot ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outline(spot.lon, spot.lat, SIZE)] } }] : [],
   })
+}
 
 const settled = () => new Promise<void>((done) => (map.loaded() && !map.isMoving() ? done() : map.once('idle', () => done())))
 
@@ -387,6 +403,12 @@ const arrive = (view: EaseToOptions) => new Promise<void>((done) => {
 function around(spot: { lon: number; lat: number }) {
   const edge = outline(spot.lon, spot.lat, REACH * 2).map((corner) => map.project(corner))
   return [edge[0], edge[2]] as [(typeof edge)[0], (typeof edge)[0]]
+}
+
+function wide({ lon, lat }: { lon: number; lat: number }) {
+  if (map.getZoom() < SHARP) return CLOSE
+  const [[west, south], , [east, north]] = outline(lon, lat, SIZE)
+  return Math.max(SHARP, Math.min(map.getZoom(), map.cameraForBounds([west, south, east, north], { padding: 24 })?.zoom ?? CLOSE))
 }
 
 function named(spot: { lon: number; lat: number }) {
@@ -544,7 +566,21 @@ element('cross').addEventListener('click', () => {
 if (pack?.crossed) win()
 else offer()
 
-async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = false) {
+const looked = (spot: { lon: number; lat: number }) => {
+  const near = around(spot)
+  return { photographed: map.queryRenderedFeatures(near, { layers: ['photos'] }).length > 0, built: map.queryRenderedFeatures(near, { layers: ['structures'] }).length > 0 }
+}
+
+function settle(spot: { lon: number; lat: number }, goal: { lon: number; lat: number }) {
+  for (const other of nearby(spot)) {
+    if (!squared(other, goal)) continue
+    const { photographed, built } = looked(other)
+    if (photographed && built) return other
+  }
+  return spot
+}
+
+async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = false, goal: { lon: number; lat: number } | null = null): Promise<void> {
   const mine = ++turn
   const spot = { lon, lat }
   chosen = null
@@ -555,15 +591,15 @@ async function choose({ lng: lon, lat }: { lng: number; lat: number }, moved = f
   draw(spot)
   handle.setLngLat([lon, lat]).addTo(map)
   do {
-    await arrive({ center: [lon, lat], zoom: map.getZoom() < SHARP ? CLOSE : map.getZoom(), duration: still ? 0 : moved ? 300 : 900 })
+    await arrive({ center: [lon, lat], zoom: wide(spot), duration: still ? 0 : moved ? 300 : 900 })
     await settled()
     if (mine !== turn) return
   } while (map.getZoom() < SHARP)
-  const near = around(spot)
+  const better = goal ? settle(spot, goal) : spot
+  if (better !== spot) return choose({ lng: better.lon, lat: better.lat }, moved)
   const checks = {
+    ...looked(spot),
     scanned: !map.queryRenderedFeatures(map.project([lon, lat]), { layers: ['unscanned'] }).length,
-    photographed: map.queryRenderedFeatures(near, { layers: ['photos'] }).length > 0,
-    built: map.queryRenderedFeatures(near, { layers: ['structures'] }).length > 0,
   }
   const inside = !map.queryRenderedFeatures(map.project([lon, lat]), { layers: ['abroad'] }).length
   chosen = { label: named(spot), lon, lat }
@@ -584,6 +620,11 @@ roaming.onTap((event: MapMouseEvent) => {
   const [passage] = map.queryRenderedFeatures(event.point, { layers: ['crossings'] })
   if (leaves && passage?.properties.name === leaves.name) return leave()
   const [store] = map.queryRenderedFeatures(event.point, { layers: ['headlines', 'heads', 'crossings', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
+  if (store && store.layer.id !== 'crossings') {
+    const goal = (['stores', 'pumps'].includes(store.layer.id) ? stores : ahead)[store.properties.index]
+    const { lon, lat } = store.layer.id === 'pumps' ? goal : vaguely(goal)
+    return void choose({ lng: lon, lat }, false, goal)
+  }
   if (store?.geometry.type === 'Point') return void choose({ lng: store.geometry.coordinates[0], lat: store.geometry.coordinates[1] })
   if (map.getZoom() < REGION - 1) map.easeTo({ center: event.lngLat, zoom: REGION, duration: still ? 0 : 700 })
   else void choose(event.lngLat)
