@@ -333,7 +333,7 @@ class Eraser:
 
         self.torch = torch
         self.device = device or chip()
-        self.model = scripted.load(str(ERASER), map_location="cpu").to(self.device).eval()
+        self.model = scripted.load(str(ERASER), map_location="cpu").float().to(self.device).eval()
 
     def fill(self, colors, hidden):
         torch = self.torch

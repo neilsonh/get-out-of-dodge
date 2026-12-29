@@ -8,7 +8,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from pack import NAME, OUT, SPARE_PYTHON, VERSION, belongs, build_game, copy, fetched, guard, lay_licences, lay_program, lay_window, run
+from pack import NAME, OUT, SPARE_PYTHON, VERSION, belongs, build_game, copy, fetched, guard, lay_licences, lay_program, lay_window, run, used
 
 PARTS = json.loads((Path(__file__).parent / "windows.json").read_text())
 KEPT, WORK = OUT / "windows-parts", OUT / "windows"
@@ -46,7 +46,7 @@ def unpack(wheel, site):
     with zipfile.ZipFile(wheel) as held:
         for item in held.infolist():
             path = None if item.is_dir() else landed(item.filename)
-            if path and path.suffix != ".lib" and belongs(Path(path)):
+            if path and path.suffix != ".lib" and belongs(Path(path)) and used(Path(path)):
                 file = site / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(held.read(item))

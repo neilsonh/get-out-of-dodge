@@ -24,7 +24,7 @@ class Depth:
         self.torch = torch
         self.device = device or chip()
         ready = AutoImageProcessor.from_pretrained(weights(MODEL))
-        self.model = AutoModelForDepthEstimation.from_pretrained(weights(MODEL)).to(self.device).eval()
+        self.model = AutoModelForDepthEstimation.from_pretrained(weights(MODEL), dtype=torch.float32).to(self.device).eval()
         self.middle, self.spread = (torch.tensor(values, device=self.device).view(1, 3, 1, 1) for values in (ready.image_mean, ready.image_std))
 
     def near(self, picture):

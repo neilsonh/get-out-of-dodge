@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pack import HERE, belongs, checked, fetched, label, leaks, needed, oldest_mac, shipped
+from pack import HERE, belongs, checked, fetched, label, leaks, needed, oldest_mac, shipped, used
 
 
 def test_only_what_the_builder_needs_is_packed():
@@ -78,3 +78,9 @@ def test_every_model_and_system_gets_its_licence_texts():
     assert {"lama", "depth-anything-v2", "segformer", "rocketbox", "gdal", "tokenizers"} <= mac & windows
     assert "nghttp2" in mac - windows and "postgresql" in windows - mac
     assert all(len(text["sha256"]) == 64 and "/main/" not in text["url"] and "/master/" not in text["url"] for text in texts)
+
+
+def test_only_the_code_of_the_models_that_run_is_packed():
+    kept = lambda path: used(Path("transformers/models") / path)
+    assert kept("__init__.py") and kept("dpt/modeling_dpt.py") and used(Path("torch/nn/a.py"))
+    assert not kept("bert/modeling_bert.py")

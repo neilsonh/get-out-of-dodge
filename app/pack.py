@@ -28,6 +28,8 @@ MODELS = {
     "Depth-Anything-V2-Small-hf": "models--depth-anything--Depth-Anything-V2-Small-hf",
 }
 MODEL_FILES = "config.json", "preprocessor_config.json", "model.safetensors"
+HALVED = {"Depth-Anything-V2-Small-hf"}
+MODEL_CODE = {"auto", "depth_anything", "dinov2", "dpt", "encoder_decoder", "segformer"}
 SPARE_PYTHON = "ensurepip", "idlelib", "tkinter", "turtledemo", "lib2to3", "test", "site-packages"
 
 
@@ -85,6 +87,29 @@ def belongs(path):
     return path.name not in {"direct_url.json", "RECORD", "INSTALLER", "REQUESTED"}
 
 
+def used(path):
+    parts = path.parts
+    return parts[:2] != ("transformers", "models") or len(parts) == 3 or parts[2] in MODEL_CODE
+
+
+def halve(source, to):
+    from safetensors.torch import load_file, save_file
+
+    to.parent.mkdir(parents=True, exist_ok=True)
+    save_file({name: layer.half() if layer.is_floating_point() else layer for name, layer in load_file(source).items()}, to, {"format": "pt"})
+
+
+def halve_layers(source, to):
+    import torch.jit._serialization as scripted
+
+    model = scripted.load(str(source), map_location="cpu")
+    for layer in model.parameters():
+        if layer.dim() == 4:
+            layer.data = layer.data.half()
+    to.parent.mkdir(parents=True, exist_ok=True)
+    scripted.save(model, str(to))
+
+
 def copy(source, to):
     to.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, to)
@@ -111,7 +136,7 @@ def lay_python(program):
     for package in packages.values():
         tags += re.findall(r"^Tag: (.*)$", package.read_text("WHEEL") or "", re.M)
         for file in package.files:
-            if belongs(Path(file)):
+            if belongs(Path(file)) and used(Path(file)):
                 copy(package.locate_file(file), site / file)
     (site / "torch" / "bin" / TORCH_NEEDS).chmod(0o755)
     run(program / "python" / "bin" / "python3", "-I", "-B", "-m", "compileall", "-q", "-j", "4", "--invalidation-mode", "unchecked-hash", "-s", program, library, program / "builder")
@@ -136,8 +161,9 @@ def lay_program(program):
     kept = REPO / ".venv" / "models"
     for name, folder in MODELS.items():
         for file in MODEL_FILES:
-            copy(next((kept / "hub" / folder / "snapshots").glob(f"*/{file}")), program / "models" / name / file)
-    copy(kept / "lama" / "big-lama.pt", program / "models" / "lama" / "big-lama.pt")
+            lay = halve if name in HALVED and file.endswith(".safetensors") else copy
+            lay(next((kept / "hub" / folder / "snapshots").glob(f"*/{file}")), program / "models" / name / file)
+    halve_layers(kept / "lama" / "big-lama.pt", program / "models" / "lama" / "big-lama.pt")
 
 
 def lay_extensions(program):
