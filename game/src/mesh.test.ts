@@ -33,15 +33,3 @@ test('the working copy of a town is let go once it is drawn', () => {
   chunks.addTo(scene, new THREE.MeshBasicMaterial(), false)
   assert.equal(scene.children.length, 1)
 })
-
-test('a copy of one level leaves out the others and keeps to its own block', () => {
-  const [scene, chunks] = [new THREE.Group(), new Chunks(undefined, null, BOLD, [0, 0])]
-  for (const [x, level] of [[0, FINE], [4, BOLD], [8, THIN], [-3, BOLD], [203, BOLD]]) {
-    const batch = chunks.at(x, 0)
-    batch.level = level
-    batch.quad(...square(x), UP, WHITE, 1, 0, 1)
-  }
-  chunks.addTo(scene, new THREE.MeshBasicMaterial(), false)
-  assert.equal(scene.children.length, 1)
-  assert.equal((scene.children[0] as THREE.Mesh).geometry.index!.count, 18)
-})

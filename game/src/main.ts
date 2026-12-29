@@ -166,9 +166,7 @@ const colors = new Map(data.buildings.flatMap((building, number): [string, strin
 }))
 await loaded(0.53)
 performance.mark('streets')
-const [startX, startZ] = data.start ?? [0, 0]
-const asked: Point = [Number(query.get('x') ?? startX), Number(query.get('z') ?? startZ)]
-const { glow, detail, settled: built, hang, recolor } = await addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos, asked)
+const { glow, detail, hang, recolor } = await addBuildings(town, data, ground, matches, colors, fronts, shapes, materials, sheet, wallPhotos)
 await loaded(0.57)
 performance.mark('buildings')
 const faraway = new Faraway(renderer, (mesh) => {
@@ -189,7 +187,8 @@ const storefronts = new Storefronts(scene, shops, ground)
 scene.add(player.body)
 
 const streetsOnly = data.roads.filter(drivable)
-let start = nearestRoad(streetsOnly.length ? streetsOnly : data.roads, ...asked)
+const [startX, startZ] = data.start ?? [0, 0]
+let start = nearestRoad(streetsOnly.length ? streetsOnly : data.roads, Number(query.get('x') ?? startX), Number(query.get('z') ?? startZ))
 const reached = field.reachable(start.x, start.z)
 const posts = addPosts(scene, data, ground, walls, field, roads, reached)
 shops.push(...posts.shops)
@@ -511,7 +510,6 @@ const tick = (now: number) => {
   frames++
   if (now - since > 400) report(now)
 }
-await built(player.position.x, player.position.z)
 renderer.setAnimationLoop(tick)
 signs.update(player.position.x, player.position.z)
 updateTrees(player.position.x, player.position.z)

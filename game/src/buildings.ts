@@ -4,15 +4,12 @@ import { brickOf, brightened, evened, finishOf } from './cladding'
 import { alleyEdges, alleyOpenings, alleyWall, NARROW, sideSkin, streetFronts } from './alleys'
 import { blanks, guessFront, usual, type Blank } from './guess'
 import { airy } from './roofs'
+import { breathe } from './breath'
 import { houseStyle, isShop, openings, pick, roll, stories, townColors, type House, type Opening } from './houses'
 import { addPorches, buildFront, Frame, SHOP, skinOf, type Layers } from './kit'
 import { coatOf, Ledger, shade, Tint, wallOf, WHOLE, type Mark } from './ledger'
 import { roomGlass, SURFACES, type Materials, type Surface } from './materials'
-import { Blocks, type Block, type Raised } from './blocks'
-import { breathe } from './breath'
-import { CHUNK, Chunks, type Batch, type Vec } from './mesh'
-import { send } from './ship'
-import { turn } from './turns'
+import { Chunks, type Batch, type Vec } from './mesh'
 import { reachOver } from './strip'
 import { inside, nearestOnSegment, NearRoads, type Building, type Front, type Ground, type Paint, type PaintSheet, type Place, type Point, type Section, type Shape, type Shell, type TownData, type WallPhoto } from './town'
 
@@ -499,21 +496,6 @@ function chooseFronts(data: TownData, shops: Set<Building>, colorOf: (building: 
   return found
 }
 
-function blocksOf(buildings: Building[]) {
-  const blocks = new Map<string, Block>()
-  for (const [number, { points }] of buildings.entries()) {
-    const key = points[0].map((at) => Math.floor(at / CHUNK)).join()
-    const block = blocks.get(key) ?? { home: [Math.floor(points[0][0] / CHUNK) * CHUNK, Math.floor(points[0][1] / CHUNK) * CHUNK], low: [Infinity, Infinity], high: [-Infinity, -Infinity], buildings: [] }
-    blocks.set(key, block)
-    block.buildings.push(number)
-    for (const point of points) for (const axis of [0, 1]) {
-      block.low[axis] = Math.min(block.low[axis], point[axis])
-      block.high[axis] = Math.max(block.high[axis], point[axis])
-    }
-  }
-  return [...blocks.values()]
-}
-
 export async function addBuildings(
   scene: THREE.Object3D,
   data: TownData,
@@ -524,14 +506,15 @@ export async function addBuildings(
   shapes: Shape[],
   materials: Materials,
   paint: PaintSheet | null,
-  photos: WallPhoto[],
-  start: Point,
+  photos: WallPhoto[] = [],
 ) {
   const hung: Hung = new Map(photos.map((view) => [edgeKey(data.buildings[view.building].id, view.edge), view]))
+  const ledger = new Ledger()
   const plainer = new Map<number, Set<number>>()
   const painted = new Map((paint?.walls ?? []).map((wall) => [edgeKey(wall.id, wall.edge), wall]))
   const sheet = paint?.size ?? [1, 1]
   const surfaces: Surface[] = [...SURFACES, 'trim']
+  const layers = Object.fromEntries([...surfaces, 'glass', 'pane'].map((name) => [name, new Chunks(name === 'trim' ? DETAILED : undefined, ledger)])) as Layers
   const shops = findShops(data, matches)
   const measuredFor = (shop: boolean) => data.buildings.filter((building) => shops.has(building) === shop && colors.has(building.id)).map((building) => colors.get(building.id)!)
   const palettes = { shop: townColors(measuredFor(true), SHOP_WALLS), house: townColors(measuredFor(false), HOUSE_WALLS) }
@@ -543,9 +526,9 @@ export async function addBuildings(
   const yards = new Yards(data.buildings)
   const streets = new NearRoads(data.roads.filter((road) => road.width >= 4), 45)
   const distant = new NearRoads(data.roads.filter((road) => road.name && road.width >= 7), FAR)
-  const put = (number: number, layers: Layers, ledger: Ledger) => {
-    const building = data.buildings[number]
-    if (airy(building)) return
+  for (const [number, building] of data.buildings.entries()) {
+    await breathe()
+    if (airy(building)) continue
     const own = (fronts.get(building.id) ?? []).filter((front) => !hung.has(edgeKey(building.id, front.edge)))
     const shop = shops.has(building)
     const row = !sloped(building)
@@ -578,7 +561,7 @@ export async function addBuildings(
     const alleys = shop && row ? alleyEdges(building, data.buildings) : new Set<number>()
     const base = style === 'home' || own.length ? skin : skin === 'wood' ? 'stucco' : skin
     const plains = new Set([tint.key])
-    if (!plainer.has(number)) plainer.set(number, plains)
+    plainer.set(number, plains)
     const faces = building.points.map((_, edge): Face => {
       const coat = coatOf(wallOf(number, edge))
       const seen = hung.get(edgeKey(building.id, edge))?.color
@@ -632,43 +615,22 @@ export async function addBuildings(
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHome;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vHome;')
   }
   pane.customProgramCacheKey = () => 'window'
-  const raise = async ({ buildings, home }: Block, level: number, rest: () => Promise<void>): Promise<Raised> => {
-    const [body, ledger] = [new THREE.Group(), new Ledger()]
-    const layers = Object.fromEntries([...surfaces, 'glass', 'pane'].map((name) => [name, new Chunks(name === 'trim' ? DETAILED : undefined, ledger, level, home)])) as Layers
-    for (const number of buildings) {
-      put(number, layers, ledger)
-      await rest()
-    }
-    const sharpen: Raised['sharpen'][] = []
-    for (const [name, material, casts] of [...surfaces.map((name) => [name, materials[name], true] as const), ['glass', glass, false], ['pane', pane, false]] as const) {
-      sharpen.push(layers[name].addTo(body, material, casts))
-      await rest()
-    }
-    return { body, ledger, sharpen: (x, z) => sharpen.forEach((each) => each(x, z)) }
-  }
-  const blocks = new Blocks(blocksOf(data.buildings), scene, raise, send, turn)
-  await blocks.fill(...start, breathe)
+  const sharpen = [...surfaces.map((name) => layers[name].addTo(scene, materials[name], true)), layers.glass.addTo(scene, glass, false), layers.pane.addTo(scene, pane, false)]
   const glow = (night: boolean) => {
     lit.value = night ? 1 : 0
     pane.emissiveIntensity = night ? 0.35 : 0
   }
-  const detail = (x: number, z: number) => blocks.update(x, z)
-  const settled = (x: number, z: number) => blocks.fill(x, z, breathe)
+  const detail = (x: number, z: number) => sharpen.forEach((each) => each(x, z))
   const hang = (photo: WallPhoto) => {
     const { building, edge, span, bottom, color, shades } = photo
     const wall = wallOf(building, edge)
+    ledger.swap(wall, span, (from, to) => bottom + reachOver(photo, from, to) - data.buildings[building].floor)
     plainer.get(building)?.delete(coatOf(wall))
-    blocks.change(building, `wall ${wall}`, (ledger) => {
-      ledger.swap(wall, span, (from, to) => bottom + reachOver(photo, from, to) - data.buildings[building].floor)
-      ledger.paint(coatOf(wall), evened(color))
-      for (const [i, shade] of shades.entries()) if (shade) ledger.paint(coatOf(wall, i + 1), brightened(shade, photo.gain ?? 1))
-    })
+    ledger.paint(coatOf(wall), evened(color))
+    for (const [i, shade] of shades.entries()) if (shade) ledger.paint(coatOf(wall, i + 1), brightened(shade, photo.gain ?? 1))
   }
   const recolor = (building: number, color: string) => {
-    const coats = [...(plainer.get(building) ?? [])]
-    blocks.change(building, 'color', (ledger) => {
-      for (const coat of coats) ledger.paint(coat, color)
-    })
+    for (const coat of plainer.get(building) ?? []) ledger.paint(coat, color)
   }
-  return { glow, detail, settled, hang, recolor }
+  return { glow, detail, hang, recolor }
 }

@@ -4,7 +4,7 @@ import { COLOR, Tint, type Ledger, type Mark, type Span, type Stain } from './le
 export type Vec = [number, number, number]
 
 export const [BOLD, THIN, FINE] = [0, 1, 2]
-export const CHUNK = 200
+const CHUNK = 200
 const CLOSE = 110
 const MIDDLE = 300
 const STRIDE = 13
@@ -32,20 +32,10 @@ export class Batch {
   private marks: (Span & { mark: Mark; kind: number })[] = []
   private stains: Stain[] = []
   private ledger: Ledger | null
-  private only: number | null
   level = BOLD
 
-  constructor(ledger: Ledger | null = null, only: number | null = null) {
+  constructor(ledger: Ledger | null = null) {
     this.ledger = ledger
-    this.only = only
-  }
-
-  get filled() {
-    return this.count > 0
-  }
-
-  keeps(level: number) {
-    return this.only === null || level === this.only
   }
 
   private vertex(at: Vec, normal: Vec, color: THREE.Color, u: number, v: number, s: number, t: number) {
@@ -104,7 +94,6 @@ export class Batch {
   }
 
   triangle(a: Vec, b: Vec, c: Vec, facing: Vec, color: THREE.Color, uvs: number[] = ZERO, paints: number[] = ZERO) {
-    if (!this.keeps(this.level)) return
     const found = normalOf(a, b, c, facing)
     if (!found) return
     const [normal, flip] = found
@@ -115,7 +104,6 @@ export class Batch {
   }
 
   quad(a: Vec, b: Vec, c: Vec, d: Vec, facing: Vec, color: THREE.Color, u = 0, v0 = 0, v1 = 0, paints: number[] = ZERO) {
-    if (!this.keeps(this.level)) return
     const one = normalOf(a, b, c, facing)
     const two = normalOf(a, c, d, facing)
     const flat = one && two && one[1] === two[1] && one[0][0] * two[0][0] + one[0][1] * two[0][1] + one[0][2] * two[0][2] > 0.99999
@@ -154,42 +142,34 @@ export class Chunks {
 
   private size: number
   private ledger: Ledger | null
-  private only: number | null
-  private home: [number, number] | null
 
-  constructor(size = CHUNK, ledger: Ledger | null = null, only: number | null = null, home: [number, number] | null = null) {
+  constructor(size = CHUNK, ledger: Ledger | null = null) {
     this.size = size
     this.ledger = ledger
-    this.only = only
-    this.home = home
   }
 
   at(x: number, z: number) {
-    const { size, home } = this
-    const cell = (at: number, axis: number) => Math.floor((home ? Math.min(Math.max(at, home[axis]), home[axis] + CHUNK - 1) : at) / size)
-    const key = `${cell(x, 0)},${cell(z, 1)}`
+    const key = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`
     let batch = this.batches.get(key)
-    if (!batch) this.batches.set(key, (batch = new Batch(this.ledger, this.only)))
+    if (!batch) this.batches.set(key, (batch = new Batch(this.ledger)))
     return batch
   }
 
   addTo(scene: THREE.Object3D, material: THREE.Material, castShadow: boolean) {
-    const placed = [...this.batches.values()].filter((batch) => batch.filled).map((batch) => {
+    const placed = [...this.batches.values()].map((batch) => {
       const { mesh, starts } = batch.mesh(material)
       mesh.castShadow = castShadow
       mesh.receiveShadow = true
       scene.add(mesh)
-      return { mesh, geometry: mesh.geometry, starts }
+      return { geometry: mesh.geometry, starts }
     })
     this.batches.clear()
     const detailed = placed.filter(({ geometry, starts }) => starts[THIN] < geometry.index!.count)
     for (const { geometry } of detailed) geometry.computeBoundingBox()
     return (x: number, z: number) => {
-      for (const { mesh, geometry, starts } of detailed) {
+      for (const { geometry, starts } of detailed) {
         const away = gap(geometry.boundingBox!, x, z)
-        const shown = away < CLOSE ? Infinity : starts[away < MIDDLE ? FINE : THIN]
-        geometry.setDrawRange(0, shown)
-        mesh.visible = shown > 0
+        geometry.setDrawRange(0, away < CLOSE ? Infinity : starts[away < MIDDLE ? FINE : THIN])
       }
     }
   }
