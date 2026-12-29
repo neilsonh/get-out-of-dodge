@@ -12,7 +12,7 @@ from photos import list_square, read_token
 from shelf import read, replace
 
 ROOT = Path(__file__).parent.parent
-TILE = 400
+TILE = 200
 ASKED = "features.json"
 SEARCH = 4
 KINDS = {
