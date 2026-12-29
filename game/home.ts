@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 export interface Home {
   app: boolean
@@ -7,6 +7,7 @@ export interface Home {
   towns: string
   raw: string
   key: string
+  log: string
   shared: string
   built: string
   python: string
@@ -28,6 +29,7 @@ export function findHome(told: NodeJS.ProcessEnv = process.env, windows = proces
         HF_HUB_OFFLINE: '1',
         PYTHONDONTWRITEBYTECODE: '1',
         PYTHONNOUSERSITE: '1',
+        ...(windows ? { SSL_CERT_FILE: win32.join(win32.dirname(told.DODGE_PYTHON ?? ''), 'Lib', 'site-packages', 'certifi', 'cacert.pem') } : {}),
       }
     : told
   return {
@@ -37,6 +39,7 @@ export function findHome(told: NodeJS.ProcessEnv = process.env, windows = proces
     towns: join(data, 'towns'),
     raw: join(data, 'raw'),
     key,
+    log: join(data, 'log.txt'),
     shared: join(program, 'towns', 'shared'),
     built: told.DODGE_BUILT ?? join(program, 'game', 'dist'),
     python: told.DODGE_PYTHON ?? join(program, '.venv', ...(windows ? ['Scripts', 'python.exe'] : ['bin', 'python'])),

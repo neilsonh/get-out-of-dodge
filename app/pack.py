@@ -110,6 +110,10 @@ def try_models(program):
         run(program / "python" / "bin" / "python3", "-B", "-W", "ignore", "-c", TRY, env=settings, cwd=empty)
 
 
+def build_game():
+    run(REPO / "game" / "node_modules" / ".bin" / "vite", "build", "--outDir", "dist", "--emptyOutDir", cwd=REPO / "game")
+
+
 def lay_program(program):
     program.mkdir(parents=True)
     shutil.copytree(REPO / "builder", program / "builder", ignore=shutil.ignore_patterns("test_*", "__pycache__", ".*"))
@@ -120,6 +124,9 @@ def lay_program(program):
         for file in MODEL_FILES:
             copy(next((kept / "hub" / folder / "snapshots").glob(f"*/{file}")), program / "models" / name / file)
     copy(kept / "lama" / "big-lama.pt", program / "models" / "lama" / "big-lama.pt")
+
+
+def lay_extensions(program):
     extensions = Path(f".duckdb/extensions/v{metadata.version('duckdb')}/osx_arm64")
     for file in (Path.home() / extensions).glob("*.duckdb_extension"):
         copy(file, program / "extensions" / Path(*extensions.parts[2:]) / file.name)
@@ -162,6 +169,11 @@ def leaks(folder, words):
     return [file for file in folder.rglob("*") if file.is_file() and not file.is_symlink() and any(word in file.read_bytes() for word in words)]
 
 
+def guard(folder):
+    if found := leaks(folder, private()):
+        raise SystemExit("\n".join(["private words found in", *map(str, found[:20])]))
+
+
 def sign(app):
     inside = app / "Contents" / "Frameworks"
     for part in [*inside.glob("*.framework"), *inside.glob("*.app"), app]:
@@ -183,15 +195,15 @@ def main():
         copy(work / file, resources / "licences" / f"electron-{file}")
         (work / file).unlink()
     (work / "version").unlink(missing_ok=True)
-    run(REPO / "game" / "node_modules" / ".bin" / "vite", "build", "--outDir", "dist", "--emptyOutDir", cwd=REPO / "game")
+    build_game()
     lay_program(resources / "program")
+    lay_extensions(resources / "program")
     mac = lay_python(resources / "program")
     try_models(resources / "program")
     lay_window(resources)
     facts = contents / "Info.plist"
     facts.write_bytes(plistlib.dumps(label(plistlib.loads(facts.read_bytes()), mac)))
-    if found := leaks(app, private()):
-        raise SystemExit("\n".join(["private words found in", *map(str, found[:20])]))
+    guard(app)
     sign(app)
     zipped = work / f"{NAME} {VERSION} Mac.zip"
     run("ditto", "-c", "-k", "--keepParent", app, zipped)

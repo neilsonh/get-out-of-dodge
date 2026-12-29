@@ -20,3 +20,9 @@ test('the app keeps the player\'s files out of the program and borrows no other 
   assert.equal(home.env.PROJ_LIB, undefined)
   assert.deepEqual([home.env.DODGE_DATA, home.env.DODGE_KEY, home.env.HF_HUB_OFFLINE, home.env.PYTHONDONTWRITEBYTECODE], ['/mine', home.key, '1', '1'])
 })
+
+test('on Windows the builder brings its own list of trusted sites', () => {
+  const told = { DODGE_DATA: 'C:\\mine', DODGE_PYTHON: 'C:\\app files\\python\\python.exe' }
+  assert.equal(findHome(told, true).env.SSL_CERT_FILE, 'C:\\app files\\python\\Lib\\site-packages\\certifi\\cacert.pem')
+  assert.equal(findHome(told, false).env.SSL_CERT_FILE, undefined)
+})

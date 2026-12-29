@@ -6,7 +6,7 @@ import { label as keyLabel } from './pad'
 import { BLOWS, kitchen, SHOTS, THROWN, TRADES, type Good } from './goods'
 import { isOdd } from './oddments'
 import { FITTINGS } from './fittings'
-import { slots, stats } from './parts'
+import { slots, stats, takes } from './parts'
 import { TALL, WIDE, type Showcase } from './showcase'
 import { LEAVE } from './trip'
 import { Swipe } from './swipe'
@@ -171,19 +171,20 @@ export class Hud {
     canvas.hidden = !gun
     card.append(Object.assign(document.createElement('h3'), { textContent: name }), canvas)
     if (still) card.append(profile(still, [288, 96]))
-    if (!gun) return card
-    void this.showcase.show(gun, parts, part, gold)
+    const shown = gun ?? still
+    if (!shown || (still && !(isOdd(still) && takes(still).length))) return card
+    if (gun) void this.showcase.show(gun, parts, part, gold)
     const row = document.createElement('div')
     row.className = 'slots'
-    for (const { part: kind, state, out } of slots(gun, parts, part)) {
+    for (const { part: kind, state, out } of slots(shown, parts, part)) {
       const slot = document.createElement('span')
       slot.dataset.state = state
-      slot.append(...(out ? [out, kind] : [kind]).map((one) => pieced(one, gun, [78, 26])))
+      slot.append(...(out ? [out, kind] : [kind]).map((one) => pieced(one, shown, [78, 26])))
       row.append(slot)
     }
     card.append(row)
     const list = document.createElement('dl')
-    for (const { icon: shape, label, now, then, better } of stats(gun, parts, part, SHOTS[gun], gold ? 2 : 1, SHOTS[gun].feed === 'mag')) {
+    for (const { icon: shape, label, now, then, better } of stats(shown, parts, part, SHOTS[shown], gold ? 2 : 1, SHOTS[shown].feed === 'mag').slice(gun ? 0 : -1)) {
       const row = document.createElement('div')
       const [title, from, to] = ['dt', 'dd', 'dd'].map((tag) => document.createElement(tag))
       title.append(icon(shape), label)

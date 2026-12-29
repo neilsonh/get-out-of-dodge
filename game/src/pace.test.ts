@@ -23,6 +23,21 @@ test('slow frames shrink the picture within a second, but never below sixty perc
   assert.equal(heavy.scale, 0.6)
 })
 
+test('a computer that draws three frames a second gets a smaller picture too', () => {
+  const pace = new Pace()
+  run(pace, 333, 8)
+  assert.equal(pace.scale, 0.6)
+})
+
+test('coming back from another window changes nothing', () => {
+  const pace = new Pace()
+  for (let time = 0; time < 10; time++) {
+    pace.update(60_000)
+    run(pace, 16.7, 1)
+  }
+  assert.deepEqual([pace.scale, pace.easy], [1, false])
+})
+
 test('some late frames thin out the shadows first and keep the picture sharp', () => {
   const pace = new Pace()
   for (let i = 0; i < 30; i++) pace.update(i % 4 ? 16.7 : 30)

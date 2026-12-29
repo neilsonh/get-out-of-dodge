@@ -1,4 +1,5 @@
 const [WINDOW, LATE, IDLE] = [30, 21, 250]
+const [SLOWEST, FEWEST, AWAY] = [2000, 5, 900]
 const [OFTEN, SELDOM] = [0.15, 0.05]
 const [STEP, LEAST] = [0.1, 0.6]
 const [HEAVY, WORSE, STUCK, TRIAL] = [0.7, 1.1, 6, 2]
@@ -19,30 +20,34 @@ export class Pace {
   private trial: number[] | null = null
   private usual = 0
   private resting = 0
+  private idle = false
 
   update(gap: number) {
-    if (gap > IDLE) {
+    const first = gap > AWAY || (gap > IDLE && !this.idle)
+    this.idle = gap > IDLE
+    if (first) {
       this.gaps = []
       return
     }
     this.gaps.push(gap)
-    if (this.gaps.length < WINDOW) return
-    const late = this.gaps.filter((one) => one > LATE).length / WINDOW
     const long = this.gaps.reduce((sum, one) => sum + one, 0)
+    if (this.gaps.length < WINDOW && (long < SLOWEST || this.gaps.length < FEWEST)) return
+    const late = this.gaps.filter((one) => one > LATE).length / this.gaps.length
+    const usual = long / this.gaps.length
     this.gaps = []
     this.raised += long
     this.resting = Math.max(0, this.resting - long)
     if (this.trial) {
-      this.trial.push(long)
+      this.trial.push(usual)
       if (this.trial.length < TRIAL) return
-      if (long > this.usual * WORSE) this.scale = LEAST
+      if (usual > this.usual * WORSE) this.scale = LEAST
       this.trial = null
       this.resting = SETTLED
       return
     }
     if (late > OFTEN) {
       if (this.scale === 1 && this.resting) return
-      if (this.scale === LEAST && !this.resting) this.stuck.push(long)
+      if (this.scale === LEAST && !this.resting) this.stuck.push(usual)
       if (this.stuck.length === STUCK) {
         this.usual = this.stuck.reduce((sum, one) => sum + one, 0) / STUCK
         this.stuck = []

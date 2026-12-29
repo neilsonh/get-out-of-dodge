@@ -14,6 +14,7 @@ export const PART: Record<Part, { label: string; price: number }> = {
 export const SOFTER = 0.9
 export const HEAVIER = 1.15
 export const BRISK = 0.78
+export const PAIR = 1.3
 export const [LOUD, QUIET] = [60, 16]
 const [BARE, AIMED] = [60, 42]
 
@@ -33,7 +34,11 @@ export type Parts = Partial<Record<Gun, Part[]>>
 export const kindOf = (part: Part) => (Object.keys(FITTINGS) as Gun[]).find((gun) => FITTINGS[gun]![part])!
 export const takes = (gun: Gun) => PARTS.filter((part) => FITTINGS[gun]?.[part])
 export const fit = (worn: readonly Part[], part: Part) => [...worn.filter((other) => SLOT[other] !== SLOT[part]), part]
-export const wait = (parts: readonly Part[]) => (parts.includes('extended') ? HEAVIER : parts.includes('quick') ? BRISK : 1)
+export const each = (gun: Gun, parts: readonly Part[]) => (parts.includes('quick') && FITTINGS[gun]?.quick?.each) || 1
+export const wait = (gun: Gun, parts: readonly Part[]) => {
+  if (parts.includes('extended')) return FITTINGS[gun]?.extended?.fixed ? 1 : HEAVIER
+  return each(gun, parts) > 1 ? PAIR : parts.includes('quick') ? BRISK : 1
+}
 export const held = (gun: Gun, parts: readonly Part[], clip: number, more: boolean) => Math.ceil(((parts.includes('extended') && FITTINGS[gun]?.extended?.rounds) || clip) * (more ? 1.5 : 1))
 export const sane = (gun: Gun, parts: readonly string[] = []) => takes(gun).filter((part) => parts.includes(part)).reduce<Part[]>(fit, [])
 
@@ -94,8 +99,8 @@ export function stats(gun: Gun, worn: Part[], next: Part | null, shot: { damage:
     damage: shot.damage * punch * (parts.includes('suppressor') ? SOFTER : 1),
     heard: parts.includes('suppressor') ? QUIET : LOUD,
     rounds: held(gun, parts, shot.clip, punch > 1 && mag),
-    reload: shot.reload * wait(parts),
-    quick: shot.reload * wait(parts) * (parts.includes('taped') ? (shot.racks ? FLIP.end : FREED) : 1),
+    reload: (shot.reload * wait(gun, parts)) / each(gun, parts),
+    quick: ((shot.reload * wait(gun, parts)) / each(gun, parts)) * (parts.includes('taped') ? (shot.racks ? FLIP.end : FREED) : 1),
   })
   const now = read(worn)
   const then = read(next ? fit(worn, next) : worn)

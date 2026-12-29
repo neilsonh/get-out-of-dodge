@@ -12,7 +12,8 @@ from clean import larger, voted
 from crew import Crew
 from drift import Drift
 from home import ROOT
-from painter import minds, start
+from machine import plenty, team
+from painter import KEPT, minds, start
 from photos import REACH, surveyed
 from shelf import Shelf, read, replace
 from skyline import SCAN
@@ -25,7 +26,7 @@ SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
 BLOCK = 40
 SHARP, LATER, READY, TRIES = 75, 60, 2, 20
-TEAMS = {"fetch": (3, 8), "hang": (8, 1)}
+TEAMS = {"fetch": (3 if plenty() else 1, 8), "hang": (team(8, 0.2 + KEPT * 0.018, 3.5), 1)}
 KEYS = ("id", "east", "north", "up", "kind", "around", "lens", "compass", "rotation", "trip", "credit", "size")
 
 

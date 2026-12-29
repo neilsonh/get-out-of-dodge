@@ -3,6 +3,7 @@ import os
 import numpy as np
 
 from home import MODELS, weights
+from machine import chip
 
 MODEL = "nvidia/segformer-b2-finetuned-cityscapes-1024-1024"
 TALL, BROAD = 384, 512
@@ -41,7 +42,7 @@ class Finder:
         from transformers import AutoImageProcessor, SegformerForSemanticSegmentation
 
         self.torch = torch
-        self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.device = device or chip()
         self.number = torch.float16 if self.device == "mps" else torch.float32
         self.ready = AutoImageProcessor.from_pretrained(weights(MODEL))
         self.model = SegformerForSemanticSegmentation.from_pretrained(weights(MODEL)).to(self.device).eval().to(self.number)
