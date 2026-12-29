@@ -3,6 +3,7 @@ import { GRIPS } from './arsenal/grips.ts'
 import type { Hold } from './fingers.ts'
 import type { Poses } from './guns.ts'
 import type { Spot } from './reload.ts'
+import { SHOTS, type Gun } from './goods.ts'
 import { closing, letting } from './weight.ts'
 
 export interface Grip {
@@ -67,8 +68,8 @@ export interface Fist {
   tight: number
 }
 
-export function clutch(poses: Poses, from: Spot, to: Spot, raw: number, carrying: boolean): Fist | null {
-  const [a, b] = carrying ? [poses.mag?.grip, poses.mag?.grip] : [poses[from]?.grip, poses[to]?.grip]
+export function clutch(poses: Poses, from: Spot, to: Spot, raw: number, carrying: Grip | null): Fist | null {
+  const [a, b] = carrying ? [carrying, carrying] : [poses[from]?.grip, poses[to]?.grip]
   const near = raw < 0.5 ? a : b
   if (!near) return null
   return { from: near, to: near, share: 0, tight: a === b ? 1 : raw < 0.5 ? letting(raw) : closing(raw) }
@@ -106,9 +107,15 @@ export function taken(gun: string, spot: string, { mag, pulled }: Poses) {
   return { poses: { mag: pose, pulled: clear, tapped }, clasp: { side: 'L' as const, hold, off: pose.at.clone().negate() } }
 }
 
-export function drawn(gun: string, side: 'L' | 'R', stroke: number): Poses {
+export function drawn(gun: string, side: 'L' | 'R', stroke: number, turning = false): Poses {
   const own = grip(gun, 'pull')
   if (!own) return {}
   const { pose } = posed(own, side)
+  if (turning) return { pull: { ...pose, rides: 'action' }, back: { ...pose, rides: 'action' } }
   return { pull: pose, back: { ...pose, at: pose.at.clone().setZ(pose.at.z - stroke) } }
+}
+
+export function loosened(gun: string) {
+  const held = grip(gun, 'round')
+  return held && { held, hold: clasped(held, SHOTS[gun as Gun].feed === 'shell' ? 'L' : 'R') }
 }

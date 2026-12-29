@@ -172,6 +172,7 @@ export interface Clasp {
   side: 'L' | 'R'
   hold: Hold
   off: THREE.Vector3
+  grip?: Grip
 }
 
 export function beside(mag: THREE.Object3D, at: THREE.Vector3, high = at.y + 0.02, low = at.y - 0.02, middle = 0, most = 0.022): Hold | null {
