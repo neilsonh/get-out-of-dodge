@@ -1,6 +1,7 @@
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -64,6 +65,7 @@ PLANTS = 8
 FILLET = 14
 MIDDLE = 26
 WIDE_ROAD = 12
+TEAM = 4
 
 
 def local_grid(size):
@@ -142,18 +144,31 @@ def meetings(driven):
     return found
 
 
-def walks(town, green, grid, bright):
+def widened(roads, keep=lambda road: True):
+    return shapely.union_all([line.buffer(road["width"] / 2) for line, road in roads if keep(road)])
+
+
+def without(shapes, taken, pool):
+    shares = [shapes[turn::TEAM] for turn in range(TEAM)]
+    result = [None] * len(shapes)
+    for turn, cut in enumerate(pool.map(lambda some: shapely.difference(some, taken) if some else [], shares)):
+        result[turn::TEAM] = cut
+    return result
+
+
+def walks(town, green, grid, bright, feet, pool):
     driven = lines(town["roads"], lambda r: r["width"] >= DRIVEN and r["kind"] not in WALKED | RAILS)
-    road = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven])
-    islands = split(driven)
-    joined = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven if r["kind"] in MAINS])
+    asphalt = pool.submit(widened, driven)
+    main = pool.submit(widened, driven, lambda r: r["kind"] in MAINS)
+    streets = pool.submit(widened, driven, lambda r: r["kind"] in STREETS)
+    built = pool.submit(shapely.union_all, feet)
+    mapped = pool.submit(lambda: shapely.union_all([line.buffer(HALF_WALK) for line, _ in lines(town["roads"], lambda r: r.get("use") == "sidewalk")]))
+    islands = split(driven, pool.map)
     centers = shapely.union_all([spot.buffer(MIDDLE) for spot in meetings(driven)])
-    road = road.union(joined.buffer(FILLET).buffer(-FILLET).intersection(centers).difference(shapely.union_all(islands)))
+    asphalt, main, streets, built, mapped = (part.result() for part in (asphalt, main, streets, built, mapped))
     dividers = shapely.union_all(islands)
+    road = asphalt.union(main.buffer(FILLET).buffer(-FILLET).intersection(centers).difference(dividers))
     curbed = road.buffer(CORNER).buffer(-CORNER).difference(dividers)
-    built = shapely.union_all(
-        [footprint(b) for b in town["buildings"]]
-    )
     strips = []
     for line, r in driven:
         if r["kind"] not in MAINS:
@@ -161,37 +176,32 @@ def walks(town, green, grid, bright):
         for start in np.arange(0, line.length, PIECE):
             part = substring(line, start, min(line.length, start + PIECE))
             for side in (1, -1):
-                strip = part.buffer(side * (r["width"] / 2 + WALK), single_sided=True)
-                strip = strip.difference(curbed)
-                if not strip.is_empty and share(green, strip, grid) < GRASSY:
-                    strips.append(strip)
-    main = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven if r["kind"] in MAINS])
-    mapped = shapely.union_all(
-        [line.buffer(HALF_WALK) for line, _ in lines(town["roads"], lambda r: r.get("use") == "sidewalk")]
-    )
+                strips.append(part.buffer(side * (r["width"] / 2 + WALK), single_sided=True))
+    strips = [strip for strip in without(strips, curbed, pool) if not strip.is_empty and share(green, strip, grid) < GRASSY]
     solid = shapely.union_all([built, curbed, mapped, dividers])
-    fills = []
-    for gap, around in ((GAP, curbed), (WIDE_GAP, main)):
+
+    def filled(gap, around):
         closed = solid.buffer(gap).buffer(-gap)
         fill = closed.intersection(around.buffer(NEAR)).difference(solid)
-        fills += [p for p in pieces(fill) if p.area > SMALLEST and share(green, p, grid) < GRASSY]
+        return [p for p in pieces(fill) if p.area > SMALLEST and share(green, p, grid) < GRASSY]
+
+    fills = [piece for found in pool.map(filled, (GAP, WIDE_GAP), (curbed, main)) for piece in found]
     walk = shapely.union_all([mapped, *strips, *fills]).difference(curbed).difference(built).difference(dividers)
     walk = walk.buffer(-0.05).buffer(0.05)
-    solid = shapely.union_all([walk, curbed, built])
-    streets = shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven if r["kind"] in STREETS])
+    taken = pool.submit(shapely.union_all, [walk, curbed, built])
     soft = [piece for piece in islands if share(green, piece, grid) > GROWS]
     hard = [piece for piece in islands if share(green, piece, grid) <= GROWS]
-    crossed = crossings(town, streets, main, bright)
-    return {
-        "walks": triangles(walk),
-        "corners": triangles(curbed.difference(shapely.union_all([line.buffer(r["width"] / 2) for line, r in driven])).difference(built)),
-        "paths": triangles(trails(town, PAVED, solid)),
-        "trails": triangles(trails(town, DIRT, solid)),
-        "crossings": crossed,
-        "medians": triangles(shapely.union_all(hard)),
-        "lawns": triangles(shapely.union_all(soft)),
-        "shrubs": [spot for piece in soft for spot in planted(piece, PLANTS)],
-    }, curbed, walk
+    drawn = {
+        "walks": lambda: walk,
+        "corners": lambda: curbed.difference(asphalt).difference(built),
+        "paths": lambda: trails(town, PAVED, taken.result()),
+        "trails": lambda: trails(town, DIRT, taken.result()),
+        "crossings": lambda: crossings(town, streets, main, bright),
+        "medians": lambda: shapely.union_all(hard),
+        "lawns": lambda: shapely.union_all(soft),
+    }
+    found = pool.map(lambda name: drawn[name]() if name == "crossings" else triangles(drawn[name]()), drawn)
+    return dict(zip(drawn, found)) | {"shrubs": [spot for piece in soft for spot in planted(piece, PLANTS)]}, curbed, walk
 
 
 def trails(town, kinds, solid):
@@ -241,9 +251,9 @@ def curbside(road, x, z):
     return round(x + (edge.x - x) * far, 1), round(z + (-edge.y - z) * far, 1)
 
 
-def roofed(town, side, grid):
+def roofed(feet, side, grid):
     return rasterize(
-        [footprint(b).buffer(0.75) for b in town["buildings"]],
+        [foot.buffer(0.75) for foot in feet],
         (side, side),
         transform=grid,
         all_touched=True,
@@ -293,7 +303,7 @@ def lights(target, height, built):
     return result
 
 
-def shore(town, curbed, walk, grid, side):
+def shore(town, curbed, walk, grid, side, each=map):
     asphalt = [curbed]
     concrete = [walk]
     for line, r in lines(town["roads"], lambda r: r["kind"] not in DIRT and not r.get("use")):
@@ -304,8 +314,7 @@ def shore(town, curbed, walk, grid, side):
 
     road = drawn(asphalt)
     solid = road | drawn(concrete)
-    inward = ndimage.distance_transform_edt(solid) - 0.5
-    outward = ndimage.distance_transform_edt(~road) - 0.5
+    inward, outward = (away - 0.5 for away in each(ndimage.distance_transform_edt, (solid, ~road)))
     far = np.where(solid, -inward, outward) * CELL
     half = side // COARSE
     blocks = far[: half * COARSE, : half * COARSE].reshape(half, COARSE, half, COARSE).mean(axis=(1, 3))
@@ -378,15 +387,21 @@ def main():
     height = np.load(scan) if scan.exists() else None
     lawn = green & (np.nan_to_num(height.astype("f4"), nan=0) < LOW) if scan.exists() else green
     colors = np.stack([red, middle, blue])
-    tint(colors, height).save(target / "tint.jpg", quality=90)
-    paved, road, walk = walks(town, lawn, grid, colors.mean(axis=0))
-    edge = shore(town, road, walk, grid, colors.shape[1])
+    feet = [footprint(building) for building in town["buildings"]]
     terrain = np.fromfile(target / "terrain.bin", "<f4").reshape(town["side"], town["side"])
-    cover(colors, green, height, edge, terrain, town["grid"]).save(target / "cover.png")
+    with ThreadPoolExecutor(TEAM) as pool:
+        shaded = pool.submit(lambda: tint(colors, height).save(target / "tint.jpg", quality=90))
+        found, lit = None, None
+        if height is not None:
+            built = pool.submit(roofed, feet, height.shape[0], grid)
+            found = pool.submit(lambda: trees(height, green, built.result()))
+            lit = pool.submit(lambda: lights(target, height, built.result()))
+        paved, road, walk = walks(town, lawn, grid, colors.mean(axis=0), feet, pool)
+        edge = shore(town, road, walk, grid, colors.shape[1], pool.map)
+        cover(colors, green, height, edge, terrain, town["grid"]).save(target / "cover.png")
+        shaded.result()
+        found, lit = (part and part.result() for part in (found, lit))
     shapely.prepare(road)
-    built = roofed(town, height.shape[0], grid) if scan.exists() else None
-    found = trees(height, green, built) if scan.exists() else None
-    lit = lights(target, height, built) if scan.exists() else None
     for things in (found or [], lit or []):
         for thing in things:
             thing[:2] = curbside(road, *thing[:2])
