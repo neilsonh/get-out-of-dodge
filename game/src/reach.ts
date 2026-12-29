@@ -11,7 +11,7 @@ import type { Person } from './person'
 
 const FILES = import.meta.glob('./reach/*.bin', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 const SIDES = ['L', 'R'] as const
-const SLOTS = ['relaxed', 'L', 'R', 'mag', 'extended', 'taped', 'pull', 'slap']
+const SLOTS = ['relaxed', 'L', 'R', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap']
 const TWISTS = [6.4, 12, 18, 24]
 const FOLLOWS = 0.55
 const PARTING = 3

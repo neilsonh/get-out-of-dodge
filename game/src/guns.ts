@@ -289,6 +289,11 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   yield
   const { poses } = model
   Object.assign(poses, drawn(gun, build.pull?.[0] === 'L' || SHOTS[gun].racks === 'L' ? 'L' : 'R', model.stroke))
+  const slap = grip(gun, 'slap')
+  if (slap) {
+    const { palm, along, across } = clasped(slap, 'L')
+    poses.slap = { at: palm, along, across, grip: slap }
+  }
   const taken = feed === 'strip' ? model.strip : feed === 'top' ? round : null
   const foot = build.low && mag ? new THREE.Box3().setFromObject(mag).min.y : null
   const box = feed === 'mag' && mag && poses.mag && !grip(gun, 'mag') ? (foot === null ? beside(mag, poses.mag.at) : beside(mag, poses.mag.at, foot + 0.034, foot + 0.014)) : null

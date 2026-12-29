@@ -102,7 +102,8 @@ export function taken(gun: string, spot: string, { mag, pulled }: Poses) {
   const { hold, pose } = posed(own, 'L')
   const down = mag && pulled ? mag.at.y - pulled.at.y : 0.12
   const clear = { ...pose, at: pose.at.clone().add(LEAVES).setY(pose.at.y - down) }
-  return { poses: { mag: pose, pulled: clear }, clasp: { side: 'L' as const, hold, off: pose.at.clone().negate() } }
+  const tapped = { at: pose.at.clone().setY(pose.at.y - 0.045), along: pose.along, across: pose.across }
+  return { poses: { mag: pose, pulled: clear, tapped }, clasp: { side: 'L' as const, hold, off: pose.at.clone().negate() } }
 }
 
 export function drawn(gun: string, side: 'L' | 'R', stroke: number): Poses {
