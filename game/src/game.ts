@@ -2632,7 +2632,7 @@ export class Game {
   private along(from: THREE.Vector3, ray: THREE.Vector3, reach: number, passed: Set<Cop>) {
     const { field, ground, player } = this.world
     const flat = Math.hypot(ray.x, ray.z) || 0.001
-    const past = player.position.distanceTo(from) * 0.7
+    const past = Math.hypot(player.position.x - from.x, player.position.z - from.z) * 0.7
     const shut = (t: number) => field.solid(from.x + ray.x * t, from.z + ray.z * t, 1) || ground.at(from.x + ray.x * t, from.z + ray.z * t) + 0.14 > from.y + ray.y * t
     let stop = reach + past
     let wall = false
