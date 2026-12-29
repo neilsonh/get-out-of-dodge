@@ -81,7 +81,9 @@ export class Frame {
 
   face(batch: Batch, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, paints?: number[]) {
     if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return
-    batch.level = Math.max(u1 - u0, v1 - v0) < SLIM ? FINE : Math.min(u1 - u0, v1 - v0) < SLIM ? THIN : BOLD
+    const level = Math.max(u1 - u0, v1 - v0) < SLIM ? FINE : Math.min(u1 - u0, v1 - v0) < SLIM ? THIN : BOLD
+    if (!batch.keeps(level)) return
+    batch.level = level
     batch.quad(this.at(u0, v0, d), this.at(u1, v0, d), this.at(u1, v1, d), this.at(u0, v1, d), this.way(0, 0, 1), color, u1 - u0, v0, v1, paints)
     batch.level = BOLD
   }
@@ -102,12 +104,13 @@ export class Frame {
     const depth = d1 - d0
     this.face(batch, u0, u1, v0, v1, d1, color)
     const levelOf = (size: number) => (size < SHALLOW ? FINE : size < DEEP ? THIN : BOLD)
-    batch.level = levelOf(Math.min(depth, v1 - v0))
-    for (const [u, side] of [[u0, -1], [u1, 1]]) {
+    const [sides, ends] = [levelOf(Math.min(depth, v1 - v0)), levelOf(Math.min(depth, u1 - u0))]
+    batch.level = sides
+    if (batch.keeps(sides)) for (const [u, side] of [[u0, -1], [u1, 1]]) {
       batch.quad(this.at(u, v0, d0), this.at(u, v0, d1), this.at(u, v1, d1), this.at(u, v1, d0), this.way(side, 0, 0), color, depth, v0, v1)
     }
-    batch.level = levelOf(Math.min(depth, u1 - u0))
-    for (const [v, side] of [[v0, -1], [v1, 1]]) {
+    batch.level = ends
+    if (batch.keeps(ends)) for (const [v, side] of [[v0, -1], [v1, 1]]) {
       batch.quad(this.at(u0, v, d0), this.at(u1, v, d0), this.at(u1, v, d1), this.at(u0, v, d1), this.way(0, side, 0), color, u1 - u0, 0, depth)
     }
     batch.level = BOLD

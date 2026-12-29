@@ -89,8 +89,15 @@ function guessedHeight({ road, distance }: { road: Road; distance: number }) {
 }
 
 export function addLamps(scene: THREE.Object3D, data: TownData, ground: Ground, index: RoadIndex, mapped: { x: number; z: number }[], measured: [number, number, number][] | null) {
+  const known = new Map<string, ReturnType<typeof nearestRoad>>()
+  const roadBy = (x: number, z: number) => {
+    const key = `${x},${z}`
+    const road = known.get(key) ?? nearestRoad(data.roads, x, z)
+    known.set(key, road)
+    return road
+  }
   const guessed = mapped.length ? mapped : alongside(data, index, 26, (road) => road.width / 2 + 0.6, 0.5)
-  const spots = measured ? measured.filter((light) => light[2] > 0).map(([x, z, height]) => ({ x, z, height })) : guessed.map(({ x, z }) => ({ x, z, height: guessedHeight(nearestRoad(data.roads, x, z)) }))
+  const spots = measured ? measured.filter((light) => light[2] > 0).map(([x, z, height]) => ({ x, z, height })) : guessed.map(({ x, z }) => ({ x, z, height: guessedHeight(roadBy(x, z)) }))
   const posts = spots.filter(({ height }) => height < MAST)
   const masts = spots.filter(({ height }) => height >= MAST)
   const post = mergeGeometries([
@@ -122,7 +129,7 @@ export function addLamps(scene: THREE.Object3D, data: TownData, ground: Ground, 
         dummy.position.set(x, ground.at(x, z) + (part === 'top' ? height : tall ? 0 : 0.2), z)
         dummy.scale.set(1, part === 'pole' ? height : 1, 1)
         if (tall) {
-          const road = nearestRoad(data.roads, x, z)
+          const road = roadBy(x, z)
           dummy.rotation.y = Math.atan2(road.x - x, road.z - z)
         } else dummy.rotation.y = 0
         dummy.updateMatrix()
@@ -141,7 +148,7 @@ export function addLamps(scene: THREE.Object3D, data: TownData, ground: Ground, 
   place(lens, glow, masts, true, 'top')
   const glows = spots.map(({ x, z, height }) => {
     if (height < MAST) return { x, z, reach: 13, bright: 0.9 }
-    const road = nearestRoad(data.roads, x, z)
+    const road = roadBy(x, z)
     const turn = Math.atan2(road.x - x, road.z - z)
     return { x: x + Math.sin(turn) * 2.4, z: z + Math.cos(turn) * 2.4, reach: 21, bright: 1.1 }
   })
