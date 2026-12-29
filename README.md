@@ -14,6 +14,7 @@ Pick a real town in the US and drop into a 3D version of it. Then survive the co
 |---|---|
 | ![Fight](pictures/fight.webp) | ![Gun store](pictures/shop.webp) |
 | ![Times Square](pictures/times-square.jpg) Times Square | ![Hollywood](pictures/hollywood.jpg) Hollywood |
+| ![Golden Gate Bridge](pictures/golden-gate.jpg) Golden Gate Bridge | ![TCL Chinese Theatre](pictures/chinese-theatre.jpg) TCL Chinese Theatre |
 
 **Download:** [Mac](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge.dmg) · [Windows](https://github.com/neilsonh/get-out-of-dodge/releases/latest/download/Get-Out-of-Dodge-Setup.exe)
 
