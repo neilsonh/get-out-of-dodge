@@ -8,7 +8,11 @@ const BOARDS = 5
 const TOUCH = 2.4
 const SPLINTER = 0.8
 
+export type Fence = [id: number, x: number, z: number, yaw: number, up: number]
+
 interface Barrier {
+  id: number
+  from: [x: number, z: number, yaw: number]
   a: Point
   b: Point
   middle: Point
@@ -21,15 +25,41 @@ interface Barrier {
 
 export class Barriers {
   readonly all: Barrier[] = []
+  private count = 0
   private wood = new THREE.MeshStandardMaterial({ color: '#a98552', roughness: 0.85 })
   private frame = new THREE.MeshStandardMaterial({ color: '#6f5434', roughness: 0.9 })
 
   constructor(private scene: THREE.Scene, private field: Field, private walls: Walls, private ground: Ground) {}
 
+  told(): Fence[] {
+    return this.all.map(({ id, from, up }) => [id, ...from, up])
+  }
+
+  mirror(seen: Fence[], broke: (at: Point) => void) {
+    const here = new Map(seen.map((one) => [one[0], one]))
+    for (const barrier of [...this.all]) if (!here.has(barrier.id)) (broke(barrier.middle), this.fell(barrier))
+    for (const [id, x, z, yaw, up] of seen) {
+      const barrier = this.all.find((one) => one.id === id) ?? this.build(x, z, yaw, id)
+      if (up < barrier.up) broke(barrier.middle)
+      barrier.up = up
+      barrier.boards.forEach((board, i) => (board.visible = i < up))
+    }
+  }
+
+  fits(x: number, z: number, yaw: number) {
+    const middle: Point = [x - Math.sin(yaw) * 1.5, z - Math.cos(yaw) * 1.5]
+    return !this.field.solid(...middle) && !this.all.some((other) => Math.hypot(other.middle[0] - middle[0], other.middle[1] - middle[1]) < 1.5)
+  }
+
   place(x: number, z: number, yaw: number) {
+    if (!this.fits(x, z, yaw)) return false
+    this.build(x, z, yaw, ++this.count)
+    return true
+  }
+
+  private build(x: number, z: number, yaw: number, id: number) {
     const middle: Point = [x - Math.sin(yaw) * 1.5, z - Math.cos(yaw) * 1.5]
     const side: Point = [Math.cos(yaw), -Math.sin(yaw)]
-    if (this.field.solid(...middle) || this.all.some((other) => Math.hypot(other.middle[0] - middle[0], other.middle[1] - middle[1]) < 1.5)) return false
     const [a, b] = [-HALF, HALF].map((far): Point => [middle[0] + side[0] * far, middle[1] + side[1] * far])
     const body = new THREE.Group()
     const [ya, yb] = [this.ground.at(...a), this.ground.at(...b)]
@@ -55,8 +85,9 @@ export class Barriers {
     })
     this.scene.add(body)
     this.field.bar(a, b, true)
-    this.all.push({ a, b, middle, boards, up: BOARDS, since: 9, body, free: this.walls.add(a, b) })
-    return true
+    const barrier: Barrier = { id, from: [x, z, yaw], a, b, middle, boards, up: BOARDS, since: 9, body, free: this.walls.add(a, b) }
+    this.all.push(barrier)
+    return barrier
   }
 
   near(x: number, z: number) {
@@ -77,7 +108,10 @@ export class Barriers {
     const { barrier } = hit
     barrier.since = 0
     barrier.boards[--barrier.up].visible = false
-    if (barrier.up > 0) return
+    if (barrier.up <= 0) this.fell(barrier)
+  }
+
+  private fell(barrier: Barrier) {
     barrier.free()
     this.scene.remove(barrier.body)
     barrier.body.traverse((node) => {

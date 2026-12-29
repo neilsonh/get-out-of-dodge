@@ -94,7 +94,21 @@ function halo() {
   return sprite
 }
 
+export interface BoxSight {
+  at: Point | null
+  turn: number
+  moves: number
+  beat: number
+  state: MysteryBox['state']
+  prize: Prize
+  user: number
+}
+
 export class MysteryBox {
+  user = 0
+  guest = false
+  private moves = 0
+  private beat = 0
   at: Point = [0, 0]
   state: 'shut' | 'spin' | 'offer' = 'shut'
   prize: Prize = 'thompson'
@@ -204,12 +218,20 @@ export class MysteryBox {
     const spots = hidden.length ? hidden : this.spots(from)
     this.clue = null
     this.found = false
+    this.moves++
     if (!spots.length) {
       this.body.visible = false
       this.at = [Infinity, Infinity]
       return
     }
     const { at, turn } = spots[Math.floor(Math.random() * spots.length)]
+    this.settle(at, turn)
+  }
+
+  private settle(at: Point, turn: number) {
+    this.clue = null
+    this.found = false
+    this.body.visible = true
     this.at = at
     this.uses = 0
     this.body.position.set(at[0], this.ground.floor(...at), at[1])
@@ -219,6 +241,27 @@ export class MysteryBox {
     const [w, d] = [WIDE / 2, DEEP / 2]
     const corners = [corner(-w, -d), corner(w, -d), corner(w, d), corner(-w, d)]
     this.free = corners.map((spot, i) => this.walls.add(spot, corners[(i + 1) % 4]))
+  }
+
+  told(): BoxSight {
+    return { at: this.body.visible ? this.at : null, turn: this.body.rotation.y, moves: this.moves, beat: this.beat, state: this.state, prize: this.prize, user: this.user }
+  }
+
+  mirror({ at, turn, moves, beat, state, prize, user }: BoxSight) {
+    if (moves !== this.moves) {
+      this.moves = moves
+      if (at) this.settle(at, turn)
+      else this.leave()
+    }
+    if (beat <= this.beat) return
+    if (state === 'spin') this.spin(prize, user)
+    if (state === 'offer') {
+      Object.assign(this, { prize, shown: prize, user })
+      if (this.state !== 'offer') this.left = HOLD
+      this.state = 'offer'
+    }
+    if (state === 'shut') this.state = 'shut'
+    this.beat = beat
   }
 
   leave() {
@@ -234,7 +277,9 @@ export class MysteryBox {
     return this.body.visible && Math.hypot(this.at[0] - x, this.at[1] - z) < REACH
   }
 
-  spin(prize: Prize) {
+  spin(prize: Prize, user = 0) {
+    this.user = user
+    this.beat = Math.floor(this.beat / 3) * 3 + 4
     this.copies.made.uniform.visible = false
     this.prize = prize
     this.luck = Math.random()
@@ -246,6 +291,7 @@ export class MysteryBox {
 
   private shut() {
     this.state = 'shut'
+    this.beat = Math.floor(this.beat / 3) * 3 + 3
   }
 
   take() {
@@ -268,6 +314,7 @@ export class MysteryBox {
       this.tick -= delta
       if (this.left <= 0) {
         this.state = 'offer'
+        this.beat = Math.floor(this.beat / 3) * 3 + 2
         this.left = HOLD
         this.shown = this.prize
         event = 'offer'
@@ -279,7 +326,7 @@ export class MysteryBox {
         event = 'tick'
       }
     } else if (this.state === 'offer' && this.left <= 0) this.shut()
-    if (this.state === 'shut' && this.open < 0.03 && this.uses >= 3 && Math.random() < 0.4) this.move(from)
+    if (!this.guest && this.state === 'shut' && this.open < 0.03 && this.uses >= 3 && Math.random() < 0.4) this.move(from)
     else if (this.state === 'shut' && this.open < 0.03) this.uses = Math.min(this.uses, 2)
     const rise = this.state === 'spin' ? 1 - (this.left / SPIN) ** 2 : this.state === 'offer' ? Math.min(1, this.left / HOLD + 0.25) : 0
     for (const gun of Object.values(this.copies.made)) gun.visible = false

@@ -6,7 +6,7 @@ import { MOST, type Deed, type Spot3 } from './deeds'
 import { Hunt, quarry, type Self } from './hunt'
 import type { Shop } from './doors'
 import { WALL, type Field } from './field'
-import { Barriers } from './barriers'
+import { Barriers, type Fence } from './barriers'
 import { BLOWS, BOX, CAN, GUNS, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
 import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
@@ -28,7 +28,7 @@ import { eased, hold, stood, type Away } from './hold'
 import { Passing } from './passing'
 import { Reach } from './reach'
 import { between, level, raised, Reload, STRIP, type Beat, type Spot } from './reload'
-import { MysteryBox } from './box'
+import { MysteryBox, type BoxSight } from './box'
 import { BRASS, COPPER } from './arsenal/smith'
 import { Effects, type Brass } from './effects'
 import { draw as archery, pluck as plucked, strung } from './archer'
@@ -298,6 +298,8 @@ interface News {
   loot: Told[]
   street: StreetNews
   cars: CarSight[]
+  fences: Fence[]
+  box: BoxSight
 }
 
 const three = ({ x, y, z }: THREE.Vector3): Spot3 => [x, y, z]
@@ -332,6 +334,7 @@ export class Game {
   gains: number[] = []
   link: Link | null = null
   down = false
+  private prowl = 0
   reviving = 0
   private hunts: Hunt[]
   private mine: Hunt
@@ -496,6 +499,7 @@ export class Game {
     this.hunts = [this.mine]
     world.bustle.traffic.heel = () => (this.train.size >= FORMED ? this.train.behind(HEEL) : null)
     this.barriers = new Barriers(scene, world.field, world.walls, world.ground)
+    world.bustle.onButt = (mover) => ++mover.chase!.hits >= BATTERED && this.unload(mover)
     world.bustle.onBail = (mover) => this.fleet.adopt(mover)
     world.bustle.onTow = (car) => {
       if (car === this.fleet.mine) return
@@ -621,6 +625,8 @@ export class Game {
 
   partner(link: Link) {
     this.link = link
+    this.box.guest = !link.hosting
+    this.claymores.onLaid = (id, at, turn) => link.tell({ do: 'laid', id, at: three(at), turn: [turn.x, turn.y, turn.z, turn.w] }, EVERYONE)
     this.fleet.seat = link.seat
     this.fleet.guest = !link.hosting
     this.fleet.onBoard = (car) => this.aboardCar(car)
@@ -668,6 +674,8 @@ export class Game {
       loot: this.loot.told(),
       street: this.world.bustle.told(),
       cars: this.fleet.told(),
+      fences: this.barriers.told(),
+      box: this.box.told(),
     }
   }
 
@@ -683,6 +691,9 @@ export class Game {
     this.loot.mirror(news.loot)
     this.world.bustle.mirror(news.street, sent, now)
     this.fleet.mirror(news.cars)
+    this.world.bustle.beacons = this.fleet.patrols
+    this.box.mirror(news.box)
+    this.barriers.mirror(news.fences, ([x, z]) => sounds.flop(new THREE.Vector3(x, this.world.ground.at(x, z) + 1, z), 0.6))
     if (phase === this.rounds.phase) return
     if (this.rounds.phase === 'round') this.start()
     if (this.rounds.phase === 'prep') this.rest()
@@ -700,9 +711,19 @@ export class Game {
     if (deed.do === 'up') return this.getUp(UP)
     if (deed.do === 'bang') return this.bang(deed)
     if (deed.do === 'away') return this.skipTown()
-    if (!link.hosting) return
+    if (this.friendly(deed, seat) || !link.hosting) return
     if (deed.do === 'begin') this.begin()
     if (deed.do === 'call') this.rounds.call()
+    if (deed.do === 'build') this.barriers.place(deed.x, deed.z, deed.yaw)
+    if (deed.do === 'mend') {
+      const fence = this.barriers.all.find(({ id }) => id === deed.fence)
+      if (fence) this.barriers.mend(fence)
+    }
+    if (deed.do === 'spin' && (deed.prize === 'uniform' || Object.hasOwn(SHOTS, deed.prize))) {
+      if (this.box.state === 'shut') this.box.spin(deed.prize, seat)
+      else link.tell({ do: 'earn', much: BOX }, seat)
+    }
+    if (deed.do === 'claimed' && this.box.user === seat && this.box.state === 'offer') this.box.take()
     if (deed.do === 'board') this.fleet.claim(deed.car, seat)
     if (deed.do === 'alight') this.fleet.release(deed.car, seat, deed.at)
     if (deed.do === 'dent') this.fleet.bruise(deed.car, deed.much)
@@ -736,7 +757,23 @@ export class Game {
     if (!SHOTS[gun as Gun].launch) this.trace(muzzle, end)
   }
 
-  told(deed: Deed) {
+  private friendly(deed: Deed, seat: number) {
+    if (deed.do === 'toss' && deed.kind in this.pockets.thrown) this.throws.toss(deed.kind, new THREE.Vector3(...deed.from), new THREE.Vector3(...deed.toward), false)
+    else if (deed.do === 'launch' && Object.hasOwn(SHOTS, deed.gun) && SHOTS[deed.gun as Gun].launch) {
+      const { speed, drop } = SHOTS[deed.gun as Gun].launch!
+      this.throws.launch(deed.gun as Gun, new THREE.Vector3(...deed.from), new THREE.Vector3(...deed.toward), speed, drop, false)
+    } else if (deed.do === 'raid') this.bomb(new THREE.Vector3(...deed.at), deed.from, false)
+    else if (deed.do === 'boom') this.glow(new THREE.Vector3(...deed.from))
+    else if (deed.do === 'laid') this.claymores.show(`${seat} ${deed.id}`, new THREE.Vector3(...deed.at), new THREE.Quaternion(...deed.turn))
+    else if (deed.do === 'sprung') {
+      this.claymores.clear(`${seat} ${deed.id}`)
+      this.burstAt(new THREE.Vector3(...deed.at))
+    } else return false
+    return true
+  }
+
+  told(deed: Deed, by = 0) {
+    if (this.friendly(deed, by)) return
     if (deed.do === 'bang') return this.bang(deed)
     if (deed.do === 'away') return this.skipTown()
     if (deed.do === 'up') return this.getUp(UP)
@@ -958,7 +995,7 @@ export class Game {
     if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
     if (this.near) return { key: 'E', icons: [this.near.trade], label: `Open shop, ${this.near.name}` }
     if (this.boxed && this.box.state === 'shut') return { key: 'E', icons: ['box'], note: `$${BOX}`, label: 'Mystery box' }
-    if (this.boxed && this.box.state === 'offer') return this.box.prize === 'uniform' ? { key: 'E', icons: ['cops'], note: 'Police uniform', label: 'Take uniform' } : { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
+    if (this.boxed && this.box.state === 'offer' && this.box.user === (this.link?.seat ?? 0)) return this.box.prize === 'uniform' ? { key: 'E', icons: ['cops'], note: 'Police uniform', label: 'Take uniform' } : { key: 'E', icons: ['guns'], note: SHOTS[this.box.prize].label, label: 'Take gun' }
     if (this.broken) return { key: 'E', icons: ['mend'], note: this.rebuilt < PAID ? `+$${REWARD.hit}` : undefined, label: 'Rebuild barricade' }
     if (this.link && this.fleet.ridden(x, z)) return { key: 'E', icons: ['car'], label: 'Get in' }
     if (this.jackable) return { key: 'E', icons: ['car', 'cops'], label: 'Take car' }
@@ -1001,6 +1038,7 @@ export class Game {
       this.primed = null
     }
     for (const mine of claymores.sprung(this.cops)) {
+      this.link?.tell({ do: 'sprung', id: mine.id, at: [mine.x, mine.y, mine.z] }, EVERYONE)
       const caught = ({ x, z }: { x: number; z: number }) => faces(mine, x, z, BURST.far, BURST.half)
       const braced = this.cops.filter((cop) => caught(cop.position) && this.world.field.clear(mine.x, mine.z, cop.position.x, cop.position.z) && cop.braves(mine)).map(({ position }) => position)
       this.ruin(new THREE.Vector3(mine.x, mine.y, mine.z), BURST.far, BURST.most, false, (spot) => caught(spot) && !braced.includes(spot))
@@ -1031,24 +1069,36 @@ export class Game {
     const { camera, person } = this.world
     this.gripped = null
     camera.getWorldDirection(this.ray)
-    this.throws.toss(kind, person.palm(this.flinger), this.ray)
+    const palm = person.palm(this.flinger)
+    this.throws.toss(kind, palm, this.ray)
+    this.link?.tell({ do: 'toss', kind, from: three(palm), toward: three(this.ray) }, EVERYONE)
     sounds.swing()
+  }
+
+  private burstAt(at: THREE.Vector3, big: boolean | 'heat' = false) {
+    const { player } = this.world
+    player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - player.position.distanceTo(at) / 34))
+    if (big === 'heat') scald(this.effects, at)
+    else this.effects[big ? 'bomb' : 'blast'](at)
+    this.effects.scorch(at)
+    if (big === 'heat') sounds.scald()
+    else sounds.blast()
+    this.flash.position.copy(at).setY(at.y + 1)
+    this.flash.intensity = 260
+  }
+
+  private bomb(at: THREE.Vector3, from: Point, mine = true) {
+    const { turn, spots } = line([at.x, at.z], from, (x, z) => this.world.field.solid(x, z))
+    this.raids.call(at, turn, spots, mine)
   }
 
   private ruin(at: THREE.Vector3, range: number, most: number, big: boolean | 'heat' = false, reaches: (spot: THREE.Vector3) => boolean = () => true) {
     const { player, field } = this.world
     const away = player.position.distanceTo(at)
-    player.shake = Math.max(player.shake, 6 * Math.max(0, 1 - away / 34))
-    if (big === 'heat') scald(this.effects, at)
-    else this.effects[big ? 'bomb' : 'blast'](at)
-    this.effects.scorch(at)
+    this.burstAt(at, big)
     if (this.world.bustle.scare(at.x, at.z, EARSHOT * 1.5)) this.call()
     for (const local of this.world.bustle.locals.people) if (local.standing && local.position.distanceTo(at) < range && reaches(local.position)) this.strike(local, local.position.clone().sub(at).setY(0).normalize())
     this.rouse(at, HEARD * 1.5)
-    if (big === 'heat') sounds.scald()
-    else sounds.blast()
-    this.flash.position.copy(at).setY(at.y + 1)
-    this.flash.intensity = 260
     for (const cop of this.cops) {
       const gap = cop.position.distanceTo(at)
       if (!cop.standing || gap > range || !reaches(cop.position) || !field.clear(at.x, at.z, cop.position.x, cop.position.z)) continue
@@ -1059,18 +1109,20 @@ export class Game {
     if (away < range * 0.7 && reaches(player.position) && field.clear(at.x, at.z, player.position.x, player.position.z)) this.take('blast', 1 - away / (range * 0.7), at)
   }
 
-  private explode(kind: Thrown, at: THREE.Vector3) {
+  private explode(kind: Thrown, at: THREE.Vector3, mine = true) {
     const { player, field } = this.world
-    if (kind === 'frag') return this.ruin(at, BLAST, 1150)
+    if (!mine && kind === 'strike') return
+    if (kind === 'frag') return mine ? this.ruin(at, BLAST, 1150) : this.burstAt(at)
     if (kind === 'strike') {
-      const { turn, spots } = line([at.x, at.z], [player.position.x, player.position.z], (x, z) => field.solid(x, z))
-      return this.raids.call(at, turn, spots)
+      const from: Point = [player.position.x, player.position.z]
+      this.link?.tell({ do: 'raid', at: three(at), from }, EVERYONE)
+      return this.bomb(at, from)
     }
     const reached = (spot: THREE.Vector3, range: number) => spot.distanceTo(at) < range && field.clear(at.x, at.z, spot.x, spot.z)
     player.shake = Math.max(player.shake, 5 * Math.max(0, 1 - player.position.distanceTo(at) / 30))
     this.effects.dazzle(at)
     sounds.flash()
-    for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
+    if (mine) for (const cop of this.cops) if (cop.standing && reached(cop.position, DAZZLE)) cop.stagger(6)
   }
 
   private siren(loud: number) {
@@ -1097,14 +1149,19 @@ export class Game {
     this.say('Nuke', 'nuke')
   }
 
+  private glow(far: THREE.Vector3) {
+    this.effects.mushroom(far)
+    this.white = 1
+    this.world.player.shake = 9
+    sounds.nuke()
+  }
+
   private melt() {
     const { player, camera, bustle, ground } = this.world
     camera.getWorldDirection(this.ray).setY(0).normalize()
-    const far = player.position.clone().addScaledVector(this.ray, 420)
-    this.effects.mushroom(far.setY(ground.at(player.position.x, player.position.z)))
-    this.white = 1
-    player.shake = 9
-    sounds.nuke()
+    const far = player.position.clone().addScaledVector(this.ray, 420).setY(ground.at(player.position.x, player.position.z))
+    this.glow(far)
+    this.link?.tell({ do: 'boom', from: three(far) }, EVERYONE)
     const push = (at: THREE.Vector3) => at.clone().sub(far).setY(0).normalize().multiplyScalar(6).setY(3)
     for (const local of bustle.locals.people) if (local.standing) this.strike(local, push(local.position).normalize())
     if (this.guest) return this.link!.tell({ do: 'nuke', from: three(far) })
@@ -1196,7 +1253,7 @@ export class Game {
     const { fleet } = this
     const { x, z } = player.position
     const cops = this.cops.filter(({ standing }) => standing).map(({ position }): Point => [position.x, position.z])
-    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera, mates: this.link?.mates().filter(({ self }) => !self.driving).map((mate): Point => [mate.x, mate.z]), rivals: this.link ? fleet.others : undefined })
+    bustle.update(delta, { x, z, calm: this.rounds.phase === 'prep' && !this.standing && !this.aboard, driven: fleet.driving && { car: fleet.driving, x: fleet.at.x, z: fleet.at.z, angle: fleet.turn, speed: fleet.speed }, cops, camera, mates: this.link?.mates().filter(({ self }) => !self.driving).map((mate): Point => [mate.x, mate.z]), rivals: this.link ? fleet.others : undefined, prey: this.link?.hosting ? (this.quarried() ?? undefined) : undefined })
     if (this.driving || !delta) return
     const struck = bustle.shove(player.position)
     if (!struck || this.dented > 0) return
@@ -1478,11 +1535,11 @@ export class Game {
     const hard = Math.hypot(vx, vz)
     if (hard < 1.5) return
     fleet.speed += (vx * Math.sin(fleet.turn) + vz * Math.cos(fleet.turn)) * 0.4
-    hit.speed *= 0.6
+    bustle.slow(hit, hit.speed * 0.6)
     player.shake = Math.max(player.shake, Math.min(2, hard / 8))
     sounds.smash(Math.min(1, 0.35 + hard / 18))
     this.damage(3 + hard * 0.7)
-    if (++hit.chase!.hits >= BATTERED) this.unload(hit)
+    bustle.butt(hit)
   }
 
   private unload(mover: Mover) {
@@ -1529,6 +1586,8 @@ export class Game {
     if (this.near) return this.browse(true)
     if (this.boxed) {
       if (this.box.state === 'offer') {
+        if (this.box.user !== (this.link?.seat ?? 0)) return sounds.empty()
+        if (this.guest) this.link!.tell({ do: 'claimed' })
         const prize = this.box.take()
         if (prize === 'uniform') this.enroll()
         else this.pockets.take(prize)
@@ -1539,7 +1598,8 @@ export class Game {
         const prize = this.pockets.mystery(this.box.luck)
         if (!prize) return sounds.empty()
         this.unmask()
-        this.box.spin(prize)
+        this.box.spin(prize, this.link?.seat ?? 0)
+        if (this.guest) this.link!.tell({ do: 'spin', prize })
         sounds.rise()
       }
       return
@@ -1556,7 +1616,8 @@ export class Game {
     if (this.nailing > 0) return
     this.nailing = NAIL
     this.undress()
-    this.barriers.mend(barrier)
+    if (this.guest) this.link!.tell({ do: 'mend', fence: barrier.id })
+    else this.barriers.mend(barrier)
     if (this.rebuilt++ < PAID) this.gain(REWARD.hit)
     sounds.thud()
   }
@@ -1746,7 +1807,9 @@ export class Game {
   build() {
     const { player } = this.world
     if (this.driving || this.stopped) return
-    if (!this.pockets.boards || !this.barriers.place(player.position.x, player.position.z, player.yaw)) return
+    const spot = [player.position.x, player.position.z, player.yaw] as const
+    if (!this.pockets.boards || !(this.guest ? this.barriers.fits(...spot) : this.barriers.place(...spot))) return
+    if (this.guest) this.link!.tell({ do: 'build', x: spot[0], z: spot[1], yaw: spot[2] })
     this.pockets.boards--
     this.undress()
     this.think = 0
@@ -1976,10 +2039,11 @@ export class Game {
     const heard = this.box.update(delta, [player.position.x, player.position.z])
     if (heard === 'tick' && this.box.near(player.position.x, player.position.z)) sounds.tick()
     if (heard === 'offer') sounds.pickup()
-    for (const { kind, at } of this.throws.update(delta)) this.explode(kind, at)
+    for (const { kind, at, mine } of this.throws.update(delta)) this.explode(kind, at, mine)
     const touches = (at: THREE.Vector3) => this.cops.some((cop) => cop.standing && Math.hypot(cop.position.x - at.x, cop.position.z - at.z) < 0.45 && at.y > cop.position.y && at.y < cop.position.y + 1.9)
-    for (const { gun, at } of this.throws.fly(delta, touches, (spot, kind) => (kind === 'heater' ? wake(this.effects, spot) : this.effects.trail(spot, kind !== 'm79')))) this.ruin(at, SHOTS[gun].launch!.reach, this.pockets.force(gun), gun === 'heater' && 'heat')
-    for (const at of this.raids.update(delta, (spot) => this.effects.flare(spot), sounds.jet)) this.ruin(at, 9, 1800, true)
+    for (const { gun, at, mine } of this.throws.fly(delta, touches, (spot, kind) => (kind === 'heater' ? wake(this.effects, spot) : this.effects.trail(spot, kind !== 'm79')))) if (!mine) this.burstAt(at, gun === 'heater' && 'heat')
+    else this.ruin(at, SHOTS[gun].launch!.reach, this.pockets.force(gun), gun === 'heater' && 'heat')
+    for (const { at, mine } of this.raids.update(delta, (spot) => this.effects.flare(spot), sounds.jet)) mine ? this.ruin(at, 9, 1800, true) : this.burstAt(at, true)
     if (this.fuse > 0 && (this.fuse -= delta) <= 0) this.melt()
     this.white = Math.max(0, this.white - delta / 2.2)
     this.finish()
@@ -2212,15 +2276,27 @@ export class Game {
     }
   }
 
+  private quarried() {
+    const living = this.hunts.filter(({ self }) => self.alive && !self.riding)
+    if (!living.length) return null
+    if (!living.some(({ seat }) => seat === this.prowl) || !this.world.bustle.traffic.chasing.length) this.prowl = living[Math.floor(Math.random() * living.length)].seat
+    const { at: [x, z], seat, self } = living.find((hunt) => hunt.seat === this.prowl)!
+    const { fleet } = this
+    const car = seat ? fleet.others.find(({ driver }) => driver === seat) : fleet.driving
+    return { x, z, driven: self.driving && car ? { x: car.x, z: car.z, angle: car.angle, long: car.long, half: car.half, speed: seat ? this.wheelOf(seat)?.speed : fleet.speed } : null }
+  }
+
   private roll() {
     const { bustle, player } = this.world
     const { level, waiting } = this.rounds
     const { chasing } = bustle.traffic
-    if (this.link) return false
-    if (chasing.length >= (level < 4 ? 1 : level < 8 ? 2 : 3) || (bustle.beacons.length >= PATROLS.parked && !bustle.retire(player.position.x, player.position.z, this.fleet.mine))) return false
+    const prey = this.link && this.quarried()
+    if (this.link && !prey) return false
+    const { x, z } = prey || player.position
+    if (chasing.length >= (level < 4 ? 1 : level < 8 ? 2 : 3) || (bustle.beacons.length >= PATROLS.parked && !bustle.retire(x, z, this.fleet.mine))) return false
     if (this.rolled && Math.random() > (this.driving ? PATROLS.chased : PATROLS.chance)) return false
     const crew = Math.min(1 + waiting, level < 5 ? 2 : 3)
-    if (!bustle.dispatch(player.position.x, player.position.z, crew, this.tactics.doorway(this.street, this.cops, level))) return false
+    if (!bustle.dispatch(x, z, crew, prey ? null : this.tactics.doorway(this.street, this.cops, level))) return false
     this.rounds.waiting -= crew - 1
     this.rolled = true
     return true
@@ -2972,6 +3048,7 @@ export class Game {
     const aim = camera.position.clone().addScaledVector(this.ray, Math.max(away, reach)).sub(muzzle)
     aim.y += (drop * (aim.length() / speed) ** 2) / 2
     this.throws.launch(gun, muzzle, aim.normalize(), speed, drop)
+    this.link?.tell({ do: 'launch', gun, from: three(muzzle), toward: three(aim) }, EVERYONE)
     if (SHOTS[gun].voice !== 'rocket') return
     const rear = new THREE.Vector3(0, 0, -1).transformDirection(body.matrixWorld)
     this.effects.backblast(body.localToWorld(new THREE.Vector3(0, 0.086, gun === 'rpg7' ? -0.46 : -0.7)), rear)

@@ -1,4 +1,6 @@
 import type { Harm } from './harm'
+import type { Prize } from './rare'
+import type { Thrown } from './goods'
 import type { Loot } from './loot'
 import type { StreetAct } from './bustle'
 import type { Parting } from './fleet'
@@ -32,14 +34,24 @@ export type Deed =
   | { do: 'alight'; car: number; at: Parting }
   | { do: 'dent'; car: number; much: number }
   | { do: 'away' }
+  | { do: 'build'; x: number; z: number; yaw: number }
+  | { do: 'mend'; fence: number }
+  | { do: 'spin'; prize: Prize }
+  | { do: 'claimed' }
+  | { do: 'toss'; kind: Thrown; from: Spot3; toward: Spot3 }
+  | { do: 'launch'; gun: string; from: Spot3; toward: Spot3 }
+  | { do: 'raid'; at: Spot3; from: Point }
+  | { do: 'boom'; from: Spot3 }
+  | { do: 'laid'; id: number; at: Spot3; turn: [number, number, number, number] }
+  | { do: 'sprung'; id: number; at: Spot3 }
   | { do: 'bang'; gun: string; quiet: boolean; from: Spot3; to: Spot3 }
 
 export const MOST = 1e9
-const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang', 'street', 'board', 'jack', 'alight', 'dent', 'away'])
+const HOST = new Set(['cop', 'hit', 'begin', 'call', 'nuke', 'grab', 'up', 'bang', 'street', 'board', 'jack', 'alight', 'dent', 'away', 'build', 'mend', 'spin', 'claimed', 'toss', 'launch', 'raid', 'boom', 'laid', 'sprung'])
 
 const fine = (value: unknown): boolean => {
   if (typeof value === 'number') return Math.abs(value) <= MOST
-  if (Array.isArray(value)) return value.length <= 3 && value.every((one) => typeof one === 'number' && fine(one))
+  if (Array.isArray(value)) return value.length <= 4 && value.every((one) => typeof one === 'number' && fine(one))
   if (typeof value === 'object' && value !== null) return Object.values(value).every(fine)
   return value === undefined || typeof value === 'string' || typeof value === 'boolean'
 }
@@ -58,6 +70,7 @@ const acts: Record<Act['act'], (act: Record<string, unknown>) => boolean> = {
 const streets: Record<StreetAct['act'], (act: Record<string, unknown>) => boolean> = {
   scare: ({ x, z, reach }) => [x, z, reach].every(number),
   harm: ({ mover, much }) => number(mover) && number(much) && (much as number) >= 0,
+  butt: ({ mover }) => number(mover),
   slow: ({ mover, speed }) => number(mover) && number(speed),
   local: ({ who, life, fall }) => {
     if (!number(who) || !number(life) || typeof fall !== 'object' || fall === null) return false
@@ -78,6 +91,15 @@ const shaped: Record<string, (deed: Record<string, unknown>) => boolean> = {
     const given = act as { act: StreetAct['act'] } & Record<string, unknown>
     return typeof act === 'object' && act !== null && Object.hasOwn(streets, given.act) && streets[given.act](given)
   },
+  build: ({ x, z, yaw }) => [x, z, yaw].every(number),
+  mend: ({ fence }) => number(fence),
+  spin: ({ prize }) => typeof prize === 'string',
+  toss: ({ kind, from, toward }) => typeof kind === 'string' && long(from, 3) && long(toward, 3),
+  launch: ({ gun, from, toward }) => typeof gun === 'string' && long(from, 3) && long(toward, 3),
+  raid: ({ at, from }) => long(at, 3) && long(from, 2),
+  boom: ({ from }) => long(from, 3),
+  laid: ({ id, at, turn }) => number(id) && long(at, 3) && long(turn, 4),
+  sprung: ({ id, at }) => number(id) && long(at, 3),
   board: ({ car }) => number(car),
   jack: ({ mover }) => number(mover),
   dent: ({ car, much }) => number(car) && number(much),

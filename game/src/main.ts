@@ -31,7 +31,7 @@ import { addProps, sortObjects, updateProps } from './props'
 import { loadTones, loadWallPhotos, WallPhotos, type Tones } from './wallphotos'
 import { roadside } from './roadside'
 import type { Friends } from './friends'
-import { gather } from './gather'
+import { gather, steady } from './gather'
 import { readDeed, type Deed } from './deeds'
 import { readSelf } from './hunt'
 import type { Pose } from './pose'
@@ -556,7 +556,7 @@ if (party) {
   party.onNews = (news, sent, now) => game.hear(news as ReturnType<typeof game.news>, sent, now)
   party.onDeed = (given, seat) => {
     const deed = party.hosting ? readDeed(given) : (given as Deed)
-    if (deed) party.hosting ? game.asked(deed, seat) : game.told(deed)
+    if (deed) party.hosting ? game.asked(deed, seat) : game.told(deed, seat)
   }
   Math.random = chance
   if (bench) Object.assign(window, { party, friends })
@@ -593,6 +593,7 @@ const tick = (now: number) => {
     storefronts.shrink(player.position.x, player.position.z)
     if (map.open) map.draw({ x: player.position.x, z: player.position.z, yaw: player.yaw, loot: game.loot.pieces, box: game.box, trip: game.fleet })
   }
+  if (document.hidden && party) return
   camera.getWorldDirection(ahead)
   sounds.field(camera.position, ahead, open)
   sounds.air(night, game.driving ? Math.abs(game.fleet.speed) : 0, held() || game.stopped)
@@ -607,6 +608,7 @@ const tick = (now: number) => {
   if (now - since > 400) report(now)
 }
 renderer.setAnimationLoop(tick)
+if (party) steady(33, () => document.hidden && tick(performance.now()))
 signs.update(player.position.x, player.position.z)
 updateTrees(player.position.x, player.position.z)
 updateCars(player.position.x, player.position.z)

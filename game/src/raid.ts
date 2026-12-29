@@ -34,6 +34,7 @@ function jet() {
 }
 
 interface Run {
+  mine: boolean
   at: THREE.Vector3
   turn: number
   spots: Point[]
@@ -58,12 +59,12 @@ export class Raids {
     this.floor = floor
   }
 
-  call(at: THREE.Vector3, turn: number, spots: Point[]) {
-    this.runs.push({ at: at.clone(), turn, spots, clock: 0, dropped: 0, jets: [], bombs: [], smoke: 0, loud: false })
+  call(at: THREE.Vector3, turn: number, spots: Point[], mine = true) {
+    this.runs.push({ at: at.clone(), turn, spots, clock: 0, dropped: 0, jets: [], bombs: [], smoke: 0, loud: false, mine })
   }
 
   update(delta: number, smoke: (at: THREE.Vector3) => void, roar: () => void) {
-    const landed: THREE.Vector3[] = []
+    const landed: { at: THREE.Vector3; mine: boolean }[] = []
     for (const run of [...this.runs]) {
       run.clock += delta
       run.smoke -= delta
@@ -103,7 +104,7 @@ export class Raids {
         if (bomb.left > 0) continue
         this.scene.remove(bomb.body)
         run.bombs.splice(run.bombs.indexOf(bomb), 1)
-        landed.push(bomb.to)
+        landed.push({ at: bomb.to, mine: run.mine })
       }
       if (along < FAR * 1.5 || run.bombs.length) continue
       this.scene.remove(...run.jets)

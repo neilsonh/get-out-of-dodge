@@ -10,7 +10,7 @@ import type { Walls } from './player'
 import type { Network } from './routes'
 import type { Stop } from './strolls'
 import type { Ground, Point } from './town'
-import { apart, battered, ROAD, Traffic, type Bystander, type Mover, type Sight } from './traffic'
+import { apart, battered, ROAD, Traffic, type Bystander, type Mover, type Scene as TrafficScene, type Sight } from './traffic'
 
 const [BODY, HIT] = [0.45, 3.5]
 const SOLID = 60
@@ -34,6 +34,7 @@ export interface Setting {
   camera: THREE.Camera
   mates?: Point[]
   rivals?: Pick<Mover, 'x' | 'z' | 'angle' | 'long' | 'half'>[]
+  prey?: TrafficScene['prey']
 }
 
 export type StreetAct =
@@ -41,6 +42,7 @@ export type StreetAct =
   | { act: 'scare'; x: number; z: number; reach: number }
   | { act: 'harm'; mover: number; much: number }
   | { act: 'slow'; mover: number; speed: number }
+  | { act: 'butt'; mover: number }
 
 export interface StreetNews {
   time: number
@@ -126,7 +128,7 @@ export class Bustle {
   private alarm = 0
   private look = new THREE.Vector3()
   private left: Car[] = []
-  readonly beacons: Car[] = []
+  beacons: Car[] = []
   private hidden: (x: number, z: number) => boolean = () => true
   private clock = 0
   private pace = 0
@@ -172,6 +174,7 @@ export class Bustle {
     }
     const mover = this.traffic.movers.find(({ id }) => id === act.mover)
     if (!mover) return
+    if (act.act === 'butt') return this.butt(mover)
     if (act.act === 'harm') mover.harm = (mover.harm ?? 0) + act.much
     else mover.speed = Math.max(0, act.speed)
   }
@@ -181,7 +184,14 @@ export class Bustle {
     this.far?.({ act: 'harm', mover: mover.id, much })
   }
 
-  private slow(mover: Mover, speed: number) {
+  onButt: (mover: Mover) => void = () => undefined
+
+  butt(mover: Mover) {
+    if (this.far) return this.far({ act: 'butt', mover: mover.id })
+    if (mover.chase) this.onButt(mover)
+  }
+
+  slow(mover: Mover, speed: number) {
     mover.speed = Math.max(0, speed)
     this.far?.({ act: 'slow', mover: mover.id, speed: mover.speed })
   }
@@ -226,7 +236,7 @@ export class Bustle {
     return this.locals.scare(x, z, reach)
   }
 
-  update(delta: number, { x, z, calm, driven, cops, camera, mates = [], rivals = [] }: Setting) {
+  update(delta: number, { x, z, calm, driven, cops, camera, mates = [], rivals = [], prey }: Setting) {
     if (!delta) return
     this.alarm = Math.max(0, this.alarm - delta)
     this.traffic.calm = calm && !this.alarm
@@ -245,7 +255,7 @@ export class Bustle {
     if (!driven) walkers.push({ x, z, wide: 0.7 })
     for (const [mx, mz] of mates) walkers.push({ x: mx, z: mz, wide: 0.7 })
     if (this.far) this.traffic.shadow(delta, performance.now())
-    else this.traffic.update(delta, { x, z, others: mates, rivals, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half, speed: driven.speed }, blocked: this.blocked, hidden })
+    else this.traffic.update(delta, { x, z, others: mates, rivals, prey, walkers, driven: driven && { x: driven.x, z: driven.z, angle: driven.angle, long: driven.car.long, half: driven.car.half, speed: driven.speed }, blocked: this.blocked, hidden })
     if (this.far) this.locals.calm = calm
     else if (!calm) {
       for (const mover of this.traffic.movers.filter(({ still, chase }) => still > BAIL && !chase)) {

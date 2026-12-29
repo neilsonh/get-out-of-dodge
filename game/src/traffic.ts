@@ -72,6 +72,7 @@ export interface Scene {
   z: number
   others?: [number, number][]
   rivals?: Box[]
+  prey?: Pick<Scene, 'x' | 'z' | 'driven'>
   walkers: Bystander[]
   driven: { x: number; z: number; angle: number; long: number; half: number; speed?: number } | null
   blocked: (x: number, z: number) => boolean
@@ -188,7 +189,8 @@ export class Traffic {
     this.movers.push({ id: this.count++, design, color: this.paints[this.pick(this.paints)], x, z, angle, ...this.designs[design], speed: way.pace * this.reach.rolling, braking: false, route: [spot.way], along: spot.along, hurry: 0.85 + this.chance() * 0.25, still: 0, honked: 0, bold: 0, far: 0 })
   }
 
-  private target({ x, z, driven }: Scene): [number, number] {
+  private target({ prey, x, z, driven }: Scene): [number, number] {
+    if (prey) return [prey.x, prey.z]
     return (!driven && this.heel()) || [x, z]
   }
 
@@ -392,7 +394,7 @@ export class Traffic {
     }
     for (const mover of this.movers) if (!mover.loose) this.move(mover, delta, scene)
     for (const mover of chasing) {
-      const end = mover.route.length ? this.pursue(mover, delta, scene) : 'lost'
+      const end = mover.route.length ? this.pursue(mover, delta, scene.prey ? { ...scene, ...scene.prey } : scene) : 'lost'
       if (!end) continue
       this.remove(mover)
       if (end === 'arrived') this.onArrive(mover)

@@ -341,6 +341,10 @@ export class Fleet {
     return [...this.cars.values()].filter((car) => car.lifted && car !== this.driving)
   }
 
+  get patrols() {
+    return [...this.cars.values()].filter(({ id, design, lifted }) => id >= FIRST && design === POLICE && !lifted)
+  }
+
   get passenger() {
     return this.driving !== null && this.driving.driver !== null && this.driving.driver !== this.seat
   }

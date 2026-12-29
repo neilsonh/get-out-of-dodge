@@ -25,6 +25,7 @@ const WRIST = 0.75
 const ASIDE = 0.42
 
 interface Laid extends Mine {
+  id: number
   body: THREE.Object3D
   age: number
 }
@@ -41,6 +42,9 @@ const stood = (up: THREE.Vector3, ahead: THREE.Vector3) => {
 
 export class Claymores {
   readonly all: Laid[] = []
+  readonly friends = new Map<string, THREE.Object3D>()
+  onLaid: (id: number, at: THREE.Vector3, turn: THREE.Quaternion) => void = () => undefined
+  private count = 0
   private coming: Promise<unknown> | null = null
   private clock = PLANT.long
   private side: 'L' | 'R' = 'L'
@@ -66,7 +70,7 @@ export class Claymores {
   fetch() {
     this.coming ??= bring(CLAYMORE).then(async (here) => {
       if (here) await send(casting(CLAYMORE)!)
-      for (const holder of [this.held, ...this.all.map(({ body }) => body)]) this.dress(holder)
+      for (const holder of [this.held, ...this.all.map(({ body }) => body), ...this.friends.values()]) this.dress(holder)
     })
   }
 
@@ -129,8 +133,24 @@ export class Claymores {
     body.quaternion.copy(turn)
     this.dress(body)
     this.scene.add(body)
-    this.all.push({ x, y, z, way, body, age: 0 })
+    this.all.push({ id: ++this.count, x, y, z, way, body, age: 0 })
+    this.onLaid(this.count, at, turn)
     return 'set'
+  }
+
+  show(name: string, at: THREE.Vector3, turn: THREE.Quaternion) {
+    const body = new THREE.Group()
+    body.position.copy(at)
+    body.quaternion.copy(turn)
+    this.friends.set(name, body)
+    this.fetch()
+    this.dress(body)
+    this.scene.add(body)
+  }
+
+  clear(name: string) {
+    this.friends.get(name)?.removeFromParent()
+    this.friends.delete(name)
   }
 
   private pose(person: Person, player: Player, camera: THREE.Camera, ahead: THREE.Vector3, left: THREE.Vector3): Pose {
