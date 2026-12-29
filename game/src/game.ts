@@ -251,6 +251,7 @@ const X = new THREE.Vector3(1, 0, 0)
 const CHAMBER: { [gun in Gun]?: THREE.Vector3 } = { coach: new THREE.Vector3(0, -0.003, 0.044), m79: new THREE.Vector3(0, -0.002, 0.0405) }
 const NEAR = 0.97
 const HIP = { right: -0.01, up: -0.03, ahead: -0.015, dips: -0.09, turns: 0.07 }
+const RUN = { ahead: 0.03, right: 0.055, up: -0.022, across: 0.9, lift: 0.26, roll: 0.1 }
 const SETTLE = 15
 const READY = 0.8
 const BARE = 'bare'
@@ -1381,7 +1382,7 @@ export class Game {
     const { body, mag, port } = this.guns[gun]
     const { clip, feed } = SHOTS[gun]
     if (beat === 'in') this.pockets.reload(gun, this.loading?.job.feed === 'strip' ? STRIP.holds : undefined)
-    if (beat === 'load') this.pockets.reload(gun, this.loading?.job.each)
+    if (beat === 'load') this.pockets.reload(gun, this.loading?.handful ?? 1)
     if (feed === 'gate') this.cleared += Number(beat === 'eject') - Number(beat === 'load')
     if (beat === 'start') this.saw.start()
     if (beat === 'stop') this.saw.stop()
@@ -2851,15 +2852,15 @@ export class Game {
       const mix = (hip: number, eyed: number) => hip + (eyed - hip) * zoom
       const calmly = (1 - sights) * (1 - busy) * (1 - rush)
       const near = camera.position.clone()
-        .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) - rush * 0.06 + busy * (long ? 0.05 : 0.04) + lidded * 0.13 + calmly * HIP.ahead + cocking * COCKED.ahead)
-        .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush - rush * 0.03 + calmly * HIP.right)
-        .addScaledVector(over, calmly * HIP.up + cocking * COCKED.up + mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 - rush * 0.05 - lidded * 0.05 - feel.dip * (0.1 + load * 0.3))
+        .addScaledVector(this.ray, mix(long ? 0.2 : 0.33, long ? 0.27 : 0.45) + rush * RUN.ahead + busy * (long ? 0.05 : 0.04) + lidded * 0.13 + calmly * HIP.ahead + cocking * COCKED.ahead)
+        .addScaledVector(right, mix(long ? 0.088 : 0.105, eye) + (stepSide * 0.02 * gait + airSide * 0.003) * hush + rush * RUN.right + calmly * HIP.right)
+        .addScaledVector(over, calmly * HIP.up + cocking * COCKED.up + mix(long ? -0.128 : -0.118, -sight) + (stepLift * 0.018 * gait + airLift * 0.003) * hush + busy * (long ? 0.022 : 0.04) + busy * shown * ((long ? 0.03 : 0.02) - low) - bare * 0.012 - draw * 0.22 + rush * RUN.up - lidded * 0.05 - feel.dip * (0.1 + load * 0.3))
       const turning = tilt < 0 ? 4 * busy * (1 - busy) : 0
       const reach = raised(model.holds.R.palm, this.loading?.job.feed === 'mag' ? model.poses.mag?.at : null, style === 'bolt' ? model.stroke : 0, model.mag?.name === 'extended' ? model.poses.pulled?.at.y : 0)
       near.addScaledVector(this.ray, busy * reach.out + zoom * raised(model.holds.R.palm).out).addScaledVector(over, busy * reach.up)
       if (tilt) near.addScaledVector(this.ray, busy * (tilt > 0 ? 0.2 : 0.3)).addScaledVector(right, busy * (tilt > 0 ? 0.07 : 0.36)).addScaledVector(over, busy * (tilt > 0 ? -0.03 : -0.1) - turning * 0.14)
       at.lerp(near, eyes)
-      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * 0.75).addScaledVector(over, busy * 0.25 * (1 - cocking * COCKED.level) - draw * 0.7 - rush * 0.12).normalize()
+      const facing = this.ray.clone().multiplyScalar(1 - busy * (tilt < 0 ? 1.12 : tilt > 0 ? 0.4 : 0)).addScaledVector(over, busy * (tilt < 0 ? -0.2 : 0) + turning * 0.5).addScaledVector(right, busy * (tilt < 0 ? 1.3 : tilt > 0 ? -0.42 : 0) - busy * 0.3 - rush * RUN.across).addScaledVector(over, busy * 0.25 * (1 - cocking * COCKED.level) - draw * 0.7 + rush * RUN.lift).normalize()
       toward.lerp(facing, eyes).addScaledVector(over, calmly * eyes * HIP.dips).addScaledVector(right, calmly * eyes * HIP.turns).normalize()
     }
     const loose = 1 - sights * 0.7
@@ -2876,7 +2877,7 @@ export class Game {
     const pulled = Number(this.firing || this.since < 0.28) * (1 - busy)
     person.squeeze += (Math.max(pulled, READY * player.zoom * (1 - busy)) - person.squeeze) * (1 - Math.exp(-this.lapse * (pulled ? 38 : 9)))
     person.lapse = this.lapse
-    const roll = (this.loading?.job.feed === 'gate' ? GATED : model.tips ? TOPPED.roll : flat ? 0.12 : -0.35 + shown * 0.85) * busy * (1 - cocking) + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * 0.25 + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55 + swayed.roll * eyes
+    const roll = (this.loading?.job.feed === 'gate' ? GATED : model.tips ? TOPPED.roll : flat ? 0.12 : -0.35 + shown * 0.85) * busy * (1 - cocking) + bare * 0.14 + feel.roll * loose + feel.lean * 0.8 * hush + feel.across * 0.6 * hush - rush * (0.25 + (RUN.roll - 0.25) * eyes) + weight.cant * loose + drift.roll * 0.009 * calmed + stepSide * (0.014 * gait * hush + 0.05 * sprint) + draw * 0.55 + swayed.roll * eyes
     const reaching = eyes > NEAR && this.arms.has(held, model)
     if (reaching) stood(model.body, at, toward, roll)
     const away = { L: this.throwing > 0 ? this.lob(person, ahead, left) : this.away(person, 'L', model, ahead, left) ?? this.join(person, left), R: this.away(person, 'R', model, ahead, left) }

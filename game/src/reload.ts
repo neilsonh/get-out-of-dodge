@@ -1,4 +1,5 @@
 import { taped } from './families.ts'
+import { gaited, stepping } from './feeding.ts'
 import { FLIP, FRESH } from './flip.ts'
 import { gated } from './gate.ts'
 import { mannered, type Handled, type Manner } from './handling.ts'
@@ -39,7 +40,13 @@ export interface Job {
   way?: string
 }
 
-export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip, each = 1, way }: Job): Plan {
+export function planned(job: Job): Plan {
+  const plan = timed(job)
+  const gait = plan.handled ? undefined : gaited(job.way)
+  return gait ? { ...plan, handled: stepping(gait, plan) } : plan
+}
+
+function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip, each = 1, way }: Job): Plan {
   if (isOddFeed(feed)) return reloading(feed, time)
   if (feed === 'gate') return gated(time, count, spent, live)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
@@ -60,12 +67,12 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
     plan.long = empty && racks ? time * seated + 0.82 : time * (flip && empty ? FREED : end)
     const usual = empty ? manner.none : manner.some
     const handled = flip ? taped(usual, (time * FLIP.beats[2][0]) / plan.long) : usual
-    const timed = <T>(keys: readonly (readonly [number, T])[] = []) => keys.map(([at, value]): [number, T] => [at * plan.long, value])
-    left.push(...timed(handled.left))
-    right.push(...timed(handled.right))
-    beats.push(...timed(handled.beats))
-    if (handled.travel) plan.travel = timed(handled.travel)
-    return { ...plan, manner, handled, slide: [[0, 0], ...timed(handled.slide)], lean: [[0, 0], ...timed(handled.lean)] }
+    const spread = <T>(keys: readonly (readonly [number, T])[] = []) => keys.map(([at, value]): [number, T] => [at * plan.long, value])
+    left.push(...spread(handled.left))
+    right.push(...spread(handled.right))
+    beats.push(...spread(handled.beats))
+    if (handled.travel) plan.travel = spread(handled.travel)
+    return { ...plan, manner, handled, slide: [[0, 0], ...spread(handled.slide)], lean: [[0, 0], ...spread(handled.lean)] }
   }
 
   if (feed === 'mag') {
@@ -99,8 +106,8 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
       at = 0.42
     }
     for (let i = 0; i < Math.ceil(count / each); i++) {
-      hand.push([at + time * 0.32, 'pouch'], [at + time * 0.4, 'pouch'], [at + time * 0.78, near], [at + time * 0.92, deep])
-      beats.push([at + time * 0.4, 'round'], [at + time * 0.9, 'load'])
+      hand.push([at + time * 0.37, 'pouch'], [at + time * 0.8, near], [at + time * 0.92, deep])
+      beats.push([at + time * 0.38, 'round'], [at + time * 0.9, 'load'])
       at += time
     }
     if (feed === 'top') {
@@ -127,9 +134,9 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
   }
 
   if (feed === 'cylinder') {
-    left.push([time * 0.1, 'barrel'], [time * 0.3, 'barrel'], [time * 0.42, 'pouch'], [time * 0.48, 'pouch'], [time * 0.63, 'breech'], [time * 0.7, 'pressed'], [time * 0.73, 'pressed'], [time * 0.81, 'barrel'], [time * 0.88, 'barrel'], [time, 'home'])
-    travel.push([time * 0.1, 0], [time * 0.19, 1], [time * 0.8, 1], [time * 0.87, 0])
-    beats.push([time * 0.11, 'open'], [time * 0.26, 'eject'], [time * 0.45, 'round'], [time * 0.7, 'in'], [time * 0.86, 'close'])
+    left.push([time * 0.09, 'barrel'], [time * 0.25, 'barrel'], [time * 0.34, 'pouch'], [time * 0.36, 'pouch'], [time * 0.52, 'breech'], [time * 0.56, 'breech'], [time * 0.65, 'pressed'], [time * 0.7, 'pressed'], [time * 0.79, 'barrel'], [time * 0.86, 'barrel'], [time, 'home'])
+    travel.push([time * 0.1, 0], [time * 0.17, 1], [time * 0.79, 1], [time * 0.85, 0])
+    beats.push([time * 0.1, 'open'], [time * 0.225, 'eject'], [time * 0.35, 'round'], [time * 0.67, 'in'], [time * 0.84, 'close'])
   }
 
   if (feed === 'clip') {
@@ -155,8 +162,8 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
     travel.push([0.22 * pace, 0], [0.38 * pace, 1], [last + 1.88 * pace, 1], [last + 2.04 * pace, 0])
     beats.push([0.34 * pace, 'open'])
     for (let at = 0; at <= last + 1e-6; at += step) {
-      right.push([at + 0.42 * pace, at ? 'pressed' : 'back'], [at + 0.82 * pace, 'pouch'], [at + 0.92 * pace, 'pouch'], [at + 1.3 * pace, 'port'], [at + 1.55 * pace, 'pressed'], [at + 1.64 * pace, 'pressed'])
-      beats.push([at + 0.87 * pace, 'round'], [at + 1.54 * pace, 'in'])
+      right.push([at + 0.42 * pace, at ? 'pressed' : 'back'], [at + 0.7 * pace, 'pouch'], [at + 1.06 * pace, 'port'], [at + 1.2 * pace, 'port'], [at + 1.55 * pace, 'pressed'], [at + 1.64 * pace, 'pressed'])
+      beats.push([at + 0.71 * pace, 'round'], [at + 1.54 * pace, 'in'])
     }
     right.push([last + 1.88 * pace, 'back'], [last + 2.04 * pace, 'pull'], [last + 2.26 * pace, 'home'])
     beats.push([last + 2.02 * pace, 'close'])
@@ -241,10 +248,13 @@ export class Reload {
     return ['shell', 'top', 'gate'].includes(this.job.feed)
   }
 
+  get handful() {
+    return this.job.each ?? 1
+  }
+
   finish() {
     if (!this.stoppable) return
-    const { each = 1 } = this.job
-    const count = Math.min(this.job.count, (this.loaded + Number(this.carrying === 'round')) * each)
+    const count = Math.min(this.job.count, (this.loaded + Number(this.carrying === 'round')) * this.handful)
     if (count === this.job.count) return
     const since = this.clock
     this.job = { ...this.job, count }

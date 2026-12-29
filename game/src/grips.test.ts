@@ -8,7 +8,9 @@ import { clasped, clutch, folded, grip, POISED } from './grips.ts'
 import { opened } from './page.ts'
 
 type Spot = [number, number, number]
-const WORN: Record<string, string> = { extended: 'long', taped: 'taped' }
+const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
+const PINCHED = ['Finger0', 'Finger1']
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED }
 const NEAR = 0.0015
 const REACH = 0.02
 
@@ -76,7 +78,7 @@ for (const gun of Object.keys(GRIPS)) {
       if (side === 'R' && slot !== 'R') continue
       const faces = WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
       const digits = gloved(gun, side, slot)
-      for (const name of slot === 'pull' ? ['Finger0', 'Finger1', 'Finger2'] : [...digits.keys()]) {
+      for (const name of TOUCHING[`${gun} ${slot}`] ?? TOUCHING[slot] ?? [...digits.keys()]) {
         const off = gap(digits.get(name)!, faces)
         assert.ok(off < NEAR, `${slot} ${name} ${off}`)
       }

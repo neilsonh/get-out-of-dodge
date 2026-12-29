@@ -6,7 +6,7 @@ import type { Beat, Spot } from './reload.ts'
 type Keys<T> = readonly (readonly [at: number, value: T])[]
 export type Sway = readonly [at: number, side: number, lift: number, push: number, pitch: number, yaw: number, roll: number]
 export type Placing = Placed
-type Way = 'm4' | 'ak47' | 'm1911' | 'uzi' | keyof typeof FAMILIES
+type Way = 'mp5' | 'm4' | 'ak47' | 'm1911' | 'uzi' | keyof typeof FAMILIES
 
 export interface Handled {
   left: Keys<Spot>
@@ -32,6 +32,25 @@ export interface Manner {
 const HOOK = -0.62
 
 export const MANNERS: Record<Way, Manner> = {
+  mp5: {
+    falls: [0, -1, -0.12],
+    toss: [0.15, -0.8, 0.1],
+    some: {
+      left: [[0.02, 'home'], [0.17, 'pouch'], [0.21, 'pouch'], [0.43, 'pulled'], [0.48, 'pulled'], [0.61, 'mag'], [0.74, 'mag'], [0.95, 'home']],
+      beats: [[0.13, 'out'], [0.21, 'drop'], [0.215, 'fresh'], [0.64, 'in']],
+      slide: [[0.13, 0], [0.21, 1]],
+      moves: [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.016, 0.014, 0, 0.12, -0.04, 0.3], [0.21, -0.024, 0.034, 0, 0.2, -0.02, 0.16], [0.35, -0.034, 0.024, -0.014, 0.12, 0.06, -0.04], [0.48, -0.042, 0.034, 0, 0.16, -0.02, 0.34], [0.58, -0.038, 0.018, 0.004, 0.08, -0.02, 0.28], [0.68, -0.03, 0.022, 0, 0.09, 0, 0.12], [0.76, -0.018, 0.008, 0, 0.02, 0.02, 0.04], [0.9, 0, 0, 0, 0, 0, 0]],
+      kicks: [[0.21, 0, 0.007, 0, 0.03, 0, -0.06], [0.62, 0.002, 0.024, 0, 0.08, 0.01, -0.1]],
+    },
+    none: {
+      left: [[0.02, 'home'], [0.14, 'pouch'], [0.17, 'pouch'], [0.34, 'pulled'], [0.38, 'pulled'], [0.48, 'mag'], [0.53, 'mag'], [0.67, 'pull'], [0.7, 'pull'], [0.765, 'back'], [0.785, 'back'], [0.82, 'pull'], [0.97, 'home']],
+      beats: [[0.1, 'out'], [0.17, 'drop'], [0.175, 'fresh'], [0.51, 'in'], [0.755, 'open'], [0.815, 'close']],
+      travel: [[0.7, 0], [0.765, 1], [0.787, 1], [0.815, 0]],
+      slide: [[0.1, 0], [0.17, 1]],
+      moves: [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.018, 0.018, 0, 0.14, -0.05, 0.34], [0.17, -0.026, 0.038, 0, 0.24, -0.02, 0.16], [0.28, -0.034, 0.026, -0.016, 0.12, 0.07, -0.06], [0.38, -0.042, 0.036, 0, 0.17, -0.02, 0.36], [0.47, -0.038, 0.016, 0.004, 0.07, -0.02, 0.28], [0.57, -0.03, -0.014, 0.015, -0.04, 0, -0.14], [0.67, -0.024, -0.062, 0.05, -0.1, 0, -0.42], [0.82, -0.02, -0.056, 0.045, -0.08, 0, -0.36], [0.95, 0, 0, 0, 0, 0, 0]],
+      kicks: [[0.17, 0, 0.007, 0, 0.03, 0, -0.06], [0.495, 0.002, 0.026, 0, 0.09, 0.01, -0.1], [0.755, 0, 0.005, -0.022, 0.06, 0, 0], [0.815, 0, 0, 0.02, -0.06, 0, 0.05]],
+    },
+  },
   ...FAMILIES,
   m4: {
     falls: [0, -1, -0.06],
@@ -130,11 +149,10 @@ export class Handling {
   private past = 0
 
   step(delta: number, handled: Handled | null, clock: number, long: number) {
-    const at = handled ? clock / long : 0
-    if (at < this.past) this.past = 0
-    for (const [when, ...peaks] of handled?.kicks ?? []) if (when > this.past && when <= at) peaks.forEach((peak, i) => this.springs[i].push(peak))
-    this.past = at
-    const goal = handled ? swayed(handled.moves, at) : null
+    if (!handled || clock < this.past) this.past = 0
+    for (const [when, ...peaks] of handled?.kicks ?? []) if (when * long > this.past && when * long <= clock) peaks.forEach((peak, i) => this.springs[i].push(peak))
+    this.past = handled ? clock : 0
+    const goal = handled ? swayed(handled.moves, clock / long) : null
     this.springs.forEach((spring, i) => spring.step(delta, goal?.[i] ?? 0))
     const [side, lift, push, pitch, yaw, roll] = this.springs.map(({ value }) => value)
     return { side, lift, push, pitch, yaw, roll }

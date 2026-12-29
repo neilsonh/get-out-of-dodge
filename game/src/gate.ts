@@ -18,8 +18,8 @@ export function gated(time: number, count: number, spent: number, live: number):
   }
   if (count && live) turn!.push([at + time * 0.3, spent], [at + time * 0.3 + Math.min(live * 0.06, time * 0.6), spent + live])
   for (let i = 0; i < count; i++) {
-    left.push([at + time * 0.3, 'pouch'], [at + time * 0.36, 'pouch'], [at + time * 0.74, 'breech'], [at + time * 0.92, 'pressed'])
-    beats.push([at + time * 0.36, 'round'], [at + time * 0.9, 'load'])
+    left.push([at + time * 0.39, 'pouch'], [at + time * 0.77, 'breech'], [at + time * 0.92, 'pressed'])
+    beats.push([at + time * 0.4, 'round'], [at + time * 0.9, 'load'])
     turn!.push([at + time * 0.96, spent + live + i], [at + time * 1.2, spent + live + i + 1])
     at += time
   }

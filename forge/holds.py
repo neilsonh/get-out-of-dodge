@@ -18,13 +18,18 @@ KEYS = {
     'behind': ['mounts', 'middle', 'web'] + [(digit, joint) for digit in range(2, 5) for joint in (1, 2)] + [(0, 2)],
     'around': ['mounts'] + [(digit, joint) for digit in range(1, 5) for joint in (1, 2)] + [(0, 2)],
     'hook': [(1, 2), (2, 2), (0, 2)],
+    'flat': ['mounts', 'middle'],
+    'pinch': [(0, 2), (1, 2)],
+    'over': ['mounts'] + [(digit, 2) for digit in range(1, 5)],
+    'support': ['mounts', 'middle'] + [(digit, 2) for digit in range(1, 5)] + [(0, 2)],
 }
 CLOSED = [[0, 0, 0], [0.2, 0, 0], [0.2, 0, 0]] + [[0.7, 0, 0], [0.8, 0, 0], [0.4, 0, 0]] * 4
+OPEN = [[0, 0, 0], [0.1, 0, 0], [0.1, 0, 0]] + [[0.12, 0, 0], [0.18, 0, 0], [0.1, 0, 0]] * 4
 POINTED = CLOSED[:3] + [[0.1, 0, 0], [0, 0, 0], [0, 0, 0]] + CLOSED[6:]
 
 
 def under(z, middle=38, thumb=(18, 60), far=(-26, 40), **more):
-    return {'kind': 'under', 'palm': [26, middle - 28, z], 'along': [-0.72, -0.28, 0.63], 'across': [0.5, 0.4, 0.77], 'arm': [-0.5, 0.24, 0.83],
+    return {'kind': 'under', 'palm': [26, middle - 28, z], 'along': [-0.72, -0.28, 0.63], 'across': [0.5, 0.4, 0.77], 'arm': [-0.3, 0.67, 0.68],
             'goals': [(0, [*thumb, z + 30], 30), (1, [*far, z + 40], 20)], 'firm': 3, 'loose': 0.7, **more}
 
 
@@ -41,6 +46,10 @@ def hooked(palm, along, across, goals, arm=(-0.45, 0.3, 0.84)):
     return {**around(palm, along, across), 'kind': 'hook', 'arm': list(arm), 'goals': goals, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0), 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}}
 
 
+def flat(palm, along, across, arm):
+    return {**around(palm, along, across), 'kind': 'flat', 'arm': list(arm), 'digits': OPEN, 'pads': {'mounts': 1.0, 'middle': 1.0, 'heel': 0, 'ball': 0}, 'fingers': {digit: (0, 0, 0) for digit in range(1, 5)}, 'loose': 0.2}
+
+
 GUNS = {
     'mp5': {
         'L': under(236), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [3, -1, 47],
@@ -48,6 +57,35 @@ GUNS = {
         'extended': around([70, -92, 112], along=[-0.6, 0.25, 0.76], across=[0.2, 0.95, -0.2]),
         'taped': around([52, -94, 114], along=[-0.25, 0.12, 0.96], goals=[(0, [34, -72, 92], 25)]),
         'pull': hooked([70, 66, 318], [-0.68, 0.28, 0.68], [0.05, 0.95, -0.3], [(0, [34, 80, 297], 30), (1, [18, 82, 316], 15), (2, [24, 70, 316], 15)], arm=(-0.3, 0.62, 0.72)),
+    },
+    'm4': {
+        'L': under(232, 44, thumb=(27, 58), far=(-28, 44)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, 0, 43],
+        'mag': around([29, -95, 104]),
+        'extended': around([39, -105, 108]),
+        'taped': around([53, -95, 110], goals=[(0, [35, -72, 88], 25)]),
+        'slap': flat([33, 32, 54], [0.04, 0.42, 0.9], [0, 1, -0.4], (-0.3, 0.62, 0.72)),
+    },
+    'ak47': {
+        'L': under(240, 32, thumb=(23, 48), far=(-23, 34)), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 48],
+        'mag': around([32, -105, 148], along=[-0.25, 0.35, 0.9], across=[0, 0.94, -0.34]),
+        'extended': around([32, -125, 158], along=[-0.25, 0.35, 0.9], across=[0, 0.94, -0.34]),
+        'taped': around([61, -120, 155], along=[-0.25, 0.12, 0.96]),
+        'pull': {**hooked([-66, 46, 128], [0.68, 0.28, 0.68], [-0.05, 0.95, -0.3], [(0, [-32, 66, 116], 30), (1, [-28, 62, 141], 15), (2, [-30, 48, 139], 15)], arm=(0.3, 0.62, 0.72)), 'side': 'R'},
+    },
+    'uzi': {
+        'L': under(126, 30, thumb=(24, 50), far=(-24, 32)), 'R': behind((-31, -26, -6), thumb=(23, -14, 18)), 'off': [-25, 22, 68], 'trigger': [3, -1, 53],
+        'mag': around([29, -150, -2]),
+        'extended': around([29, -190, -2]),
+        'taped': around([54, -165, 2], goals=[(0, [36, -145, -20], 25)]),
+        'pull': {**around([36, 112, 92], [-0.9, -0.1, 0.42], [-0.3, 0.2, -0.93]), 'kind': 'hook', 'arm': [-0.4, 0.72, 0.56], 'goals': [(1, [0, 92, 95], 20), (2, [-4, 88, 97], 20), (0, [10, 90, 70], 20)], 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0), 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}},
+    },
+    'm1911': {
+        'R': behind((-27, -28, -36), thumb=(17, 4, 6)), 'off': [-17, 24, 58], 'trigger': [3, 0, 39],
+        'L': {**around([42, -34, 6], along=[-0.6, -0.2, 0.77], across=[0.1, 0.95, 0.3]), 'kind': 'support', 'gripped': True, 'arm': [-0.4, 0.2, 0.9], 'goals': [(0, [17, 16, 44], 40)]},
+        'mag': {**around([26, -130, -36], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [9, -104, -48], 40), (1, [-6, -104, -22], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
+        'extended': around([24, -158, -56]),
+        'quick': {**around([28, -144, -38], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [9, -119, -52], 40), (1, [-6, -119, -22], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
+        'pull': {**around([6, 84, -18], [-0.95, -0.05, 0.3], [-0.28, 0.1, -0.95]), 'kind': 'over', 'arm': [-0.55, 0.55, 0.62], 'gripped': True},
     },
 }
 
@@ -73,16 +111,20 @@ def rig():
     return {**{key: np.concatenate(rows) for key, rows in out.items()}, 'names': [side + bone for side in 'LR' for bone in bones], **held}
 
 
-def solid(gun, worn, middle, reach, squeezed=0):
+def solid(gun, worn, middle, reach, squeezed=0, held=None):
     pieces, marks = grasp.parts(gun)
     if worn:
         pieces = {**{key: rows for key, rows in pieces.items() if key not in ('mag', 'rounds')}, **{f'worn {key}': rows for key, rows in grasp.parts(f'{gun}-{worn}')[0].items()}}
     if squeezed and 'trigger' in pieces:
         turn, pivot = grasp.rodrigues(torch.tensor([[squeezed, 0.0, 0.0]]))[0].numpy(), marks['trigger']
         pieces['trigger'] = (pieces['trigger'] - pivot) @ turn.T + pivot
-    faces = list(pieces.values())
+    faces = list(pieces.values()) + ([held] if held is not None else [])
     low, high = (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000
     return grasp.Solid(np.concatenate(faces), low, high)
+
+
+def filled(hand, pose):
+    return grasp.shaped(hand, pose)[0][hand.faces]
 
 
 def fitted(hand, body, spec, keys, count=24):
@@ -141,7 +183,19 @@ WORN = {'extended': 'long', 'taped': 'taped', 'quick': 'quick'}
 SQUEEZED = 0.26
 
 
-def made(gun, only=()):
+def unpacked(row):
+    row = np.array(row, float)
+    x, y, z, w = row[3:7] / np.linalg.norm(row[3:7])
+    turn = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    digits = np.zeros((15, 3))
+    digits[0], digits[1, 0], digits[2, 0] = row[10:13] / 1000, row[13] / 1000, row[14] / 1000
+    for digit in range(1, 5):
+        a, b, c, d = row[11 + digit * 4:15 + digit * 4] / 1000
+        digits[digit * 3, :2], digits[digit * 3 + 1, 0], digits[digit * 3 + 2, 0] = (a, b), c, d
+    return {'at': row[:3] / 1e4, 'turn': turn, 'digits': digits, 'arm': grasp.unit(row[7:10])}
+
+
+def made(gun, only=(), known=None):
     torch.set_num_threads(5)
     held = rig()
     hands = {side: grasp.Hand(held, side) for side in 'LR'}
@@ -151,7 +205,8 @@ def made(gun, only=()):
             continue
         side = one.get('side', 'R' if spot == 'R' else 'L')
         print(gun, spot, flush=True)
-        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135))
+        held = filled(hands['R'], poses['R'][1] if 'R' in poses else unpacked(known['R'])) if one.get('gripped') else None
+        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135), held=held)
         pose = fitted(hands[side], body, one, KEYS[one['kind']])
         poses[spot] = (side, pose, one['arm'])
         rows[spot] = whole(pose, one['arm'])
@@ -169,7 +224,7 @@ def made(gun, only=()):
 def main():
     gun, *only = sys.argv[1:]
     known = json.loads(MADE.read_text()).get(gun, {}) if MADE.exists() else {}
-    hands, rows, poses = made(gun, only or [spot for spot in GUNS[gun] if spot not in known])
+    hands, rows, poses = made(gun, only or [spot for spot in GUNS[gun] if spot not in known], known)
     written({gun: {**known, **rows}})
 
 
