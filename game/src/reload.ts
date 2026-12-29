@@ -1,9 +1,10 @@
 import { FLIP, FRESH } from './flip.ts'
 import { gated } from './gate.ts'
+import { mannered, type Handled, type Manner } from './handling.ts'
 import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
 export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
-export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
+export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised' | 'poised' | 'slap' | 'tapped'
 export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop' | 'turn'
 type Track<T> = [at: number, value: T][]
 
@@ -14,6 +15,10 @@ export interface Plan {
   travel: Track<number>
   lid: Track<number>
   turn?: Track<number>
+  slide?: Track<number>
+  lean?: Track<number>
+  handled?: Handled
+  manner?: Manner
   beats: Track<Beat>
 }
 
@@ -29,9 +34,10 @@ export interface Job {
   live?: number
   flip?: boolean
   each?: number
+  way?: string
 }
 
-export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip, each = 1 }: Job): Plan {
+export function planned({ feed, time, count, empty, racks, spent = count, live = 0, flip, each = 1, way }: Job): Plan {
   if (isOddFeed(feed)) return reloading(feed, time)
   if (feed === 'gate') return gated(time, count, spent, live)
   const plan: Plan = { long: time, left: [[0, 'home']], right: [[0, 'home']], travel: [[0, 0]], lid: [[0, 0]], beats: [] }
@@ -44,6 +50,18 @@ export function planned({ feed, time, count, empty, racks, spent = count, live =
     travel.push([from + 0.3, travel[travel.length - 1][1]], [from + 0.42, 1], [from + 0.47, 1], [from + 0.53, 0])
     beats.push([from + 0.4, 'open'], [from + 0.52, 'close'])
     return from + 0.82
+  }
+
+  const manner = feed === 'mag' && !flip && way ? mannered(way) : undefined
+  if (manner) {
+    const handled = empty ? manner.none : manner.some
+    plan.long = empty && racks ? time * FRESH.seated + 0.82 : time * FRESH.end
+    const timed = <T>(keys: readonly (readonly [number, T])[] = []) => keys.map(([at, value]): [number, T] => [at * plan.long, value])
+    left.push(...timed(handled.left))
+    right.push(...timed(handled.right))
+    beats.push(...timed(handled.beats))
+    if (handled.travel) plan.travel = timed(handled.travel)
+    return { ...plan, manner, handled, slide: [[0, 0], ...timed(handled.slide)], lean: [[0, 0], ...timed(handled.lean)] }
   }
 
   if (feed === 'mag') {
@@ -204,6 +222,7 @@ export class Reload {
   }
 
   get bare() {
+    if (this.plan.manner) return 0
     const when = (beat: Beat) => this.plan.beats.find(([, name]) => name === beat)?.[0]
     const [out, back] = [when('out'), when('in')]
     if (out === undefined || back === undefined) return 0
@@ -234,7 +253,7 @@ export class Reload {
     const passed: Beat[] = []
     while (this.heard < this.plan.beats.length && this.plan.beats[this.heard][0] <= this.clock) {
       const beat = this.plan.beats[this.heard++][1]
-      if (beat === 'out' || beat === 'fresh') this.carrying = 'mag'
+      if (beat === 'fresh' || (beat === 'out' && !this.plan.handled?.slide)) this.carrying = 'mag'
       if (beat === 'drop') this.carrying = 'nothing'
       if (beat === 'round') this.carrying = 'round'
       if (beat === 'in' || beat === 'load') this.carrying = null
