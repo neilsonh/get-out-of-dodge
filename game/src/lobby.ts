@@ -5,6 +5,7 @@ import { steady } from './gather'
 import { enlist, membership, quit } from './membership'
 import { SEATS } from './party'
 import { settings } from './settings'
+import { openTalk } from './talk'
 import { windows } from './wire'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -57,6 +58,7 @@ export function openLobby(onStand: (stand: Stand, group: Group, say: (text: stri
     if (!mine.hosting) sessionStorage.removeItem('pack')
     location.reload()
   })
+  openTalk(mine.code, element('lobby-talk'), null)
   let drawn = ''
   let said: string | null = null
   const show = () => {

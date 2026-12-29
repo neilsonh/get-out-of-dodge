@@ -52,6 +52,7 @@ import { icon } from './icons'
 import { keep, settings } from './settings'
 import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
+import { openTalk } from './talk'
 import { addRim } from './rim'
 import { GUNS, shelve, TUNE, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
@@ -554,6 +555,13 @@ addEventListener('keydown', (event) => {
     setLight()
   }
 })
+
+if (room && party) {
+  const { flip } = openTalk(room, element('talk'), 'Y')
+  addEventListener('keydown', (event) => {
+    if (event.code === 'KeyY' && !event.repeat && !(event.target instanceof HTMLInputElement)) void flip()
+  })
+}
 
 const supply = new Supply({ made, advance, free: (gun) => game.retire(gun) })
 

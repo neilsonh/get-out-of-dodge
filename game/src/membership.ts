@@ -7,7 +7,7 @@ export interface Membership {
   trip?: Trip
 }
 
-const KEPT = 'group'
+const [KEPT, MIC] = ['group', 'mic']
 
 export function membership(): Membership | null {
   try {
@@ -23,7 +23,9 @@ export const enlist = (given: Pick<Membership, 'hosting'> & { code?: string }) =
 }
 
 export const briefed = (trip: Trip | undefined) => sessionStorage.setItem(KEPT, JSON.stringify({ ...membership(), trip }))
-export const quit = () => sessionStorage.removeItem(KEPT)
+export const quit = () => [KEPT, MIC].forEach((name) => sessionStorage.removeItem(name))
+export const micKept = () => sessionStorage.getItem(MIC) === 'on'
+export const keepMic = (on: boolean) => sessionStorage.setItem(MIC, on ? 'on' : 'off')
 export const follows = () => membership()?.hosting === false
 export const doorway = () => {
   const mine = membership()

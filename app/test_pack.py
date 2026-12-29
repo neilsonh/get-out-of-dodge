@@ -57,6 +57,7 @@ def test_the_app_goes_by_its_own_name_and_asks_for_no_camera():
     assert told["LSMinimumSystemVersion"] == "14.0"
     assert told["CFBundlePackageType"] == "APPL"
     assert "NSCameraUsageDescription" not in told
+    assert told["NSMicrophoneUsageDescription"] == "Voice chat"
 
 
 def test_a_private_word_anywhere_in_the_app_is_found(tmp_path):

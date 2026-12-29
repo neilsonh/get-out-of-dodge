@@ -95,7 +95,7 @@
 #together { position: absolute; right: 12px; bottom: 44px; height: 48px; padding: 0 20px; border: 0; border-radius: 6px; background: #e5a93b; color: #1b1405; font: 700 16px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 2px 10px #0008; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
 #together:active { transform: scale(0.97); }
 #together:focus-visible { outline: 2px solid #f3efe6; outline-offset: 2px; }
-#lobby { left: auto; right: 12px; bottom: 44px; width: min(280px, calc(100vw - 48px)); }
+#lobby { left: auto; right: 64px; bottom: 44px; width: min(280px, calc(100vw - 48px)); }
 #lobby p { margin: 0; }
 #lobby .code { display: flex; align-items: center; justify-content: space-between; }
 #lobby-code { font: 700 30px/1 ui-monospace, monospace; letter-spacing: 0.12em; user-select: all; }
@@ -115,3 +115,5 @@
 #meet-form input:focus { outline: 2px solid #e5a93b; }
 @media (prefers-reduced-motion: reduce) { #together { transition: none; } }
 @media (max-width: 640px) { #lobby { bottom: auto; top: 210px; } }
+#lobby-talk { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 12px; }
+#lobby #lobby-talk .mic { width: auto; padding: 10px 14px; font-size: 14px; }

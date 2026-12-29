@@ -228,3 +228,11 @@ body:has(#map:not([hidden])) :is(#street, #body, #kit, #aim, #round, #prompt, #h
 body:has(#map:not([hidden])) #top { padding: 8px 16px; border-radius: 6px; background: #12161be6; }
 [data-loose] #view { cursor: none; }
 body[data-tour] :is(#top, #round, #body, #perks, #kit, #low) { display: none; }
+#talk { position: fixed; right: 24px; top: 52px; flex-direction: row-reverse; pointer-events: none; text-shadow: 0 1px 3px #000c; zoom: var(--size, 1); display: flex; align-items: center; gap: 10px; }
+#talk[hidden] { display: none; }
+.mic { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: #f3efe6; font: 600 15px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.mic svg { width: 20px; height: 20px; }
+.mic:not([data-mic='on']) { opacity: 0.6; }
+.mic[data-mic='blocked'] { color: #f0806f; opacity: 1; }
+.talking { display: flex; gap: 6px; }
+.talking img { width: 36px; height: 48px; border-radius: 6px; object-fit: cover; outline: 2px solid #e5a93b; }

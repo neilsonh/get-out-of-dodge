@@ -210,6 +210,7 @@ def label(told, mac):
         "CFBundleIdentifier": IDENTITY,
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
+        "NSMicrophoneUsageDescription": "Voice chat",
         "LSApplicationCategoryType": "public.app-category.action-games",
         "LSMinimumSystemVersion": ".".join(map(str, lowest)),
     }

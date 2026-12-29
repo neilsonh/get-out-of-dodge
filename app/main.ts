@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { cpus, freemem, release, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
@@ -57,8 +58,15 @@ async function start() {
   if (MAC) systemPreferences.registerDefaults({ [NATURAL]: true })
   const menu: MenuItemConstructorOptions[] = [...(MAC ? [{ role: 'appMenu' } as const] : []), { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }, { label: 'Log file', click: () => shell.showItemInFolder(home.log) }] }]
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu))
-  session.defaultSession.setPermissionRequestHandler((_, asked, answer) => answer(ALLOWED.includes(asked)))
-  session.defaultSession.setPermissionCheckHandler((_, asked) => ALLOWED.includes(asked))
+  const mic = !MAC || readFileSync(join(process.resourcesPath, '..', 'Info.plist')).includes('NSMicrophoneUsageDescription')
+  session.defaultSession.setPermissionRequestHandler((_, asked, answer, details) => {
+    if (asked !== 'media') return answer(ALLOWED.includes(asked))
+    const kinds = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
+    if (!mic || kinds.length !== 1 || kinds[0] !== 'audio') return answer(false)
+    if (!MAC) return answer(true)
+    void systemPreferences.askForMediaAccess('microphone').then(answer, () => answer(false))
+  })
+  session.defaultSession.setPermissionCheckHandler((_, asked, __, { mediaType }) => ALLOWED.includes(asked) || (asked === 'media' && mic && mediaType === 'audio'))
   const again = () => {
     app.relaunch()
     app.quit()
