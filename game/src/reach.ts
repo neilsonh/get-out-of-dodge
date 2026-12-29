@@ -11,7 +11,7 @@ import type { Person } from './person'
 
 const FILES = import.meta.glob('./reach/*.bin', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 const SIDES = ['L', 'R'] as const
-const SLOTS = ['relaxed', 'L', 'R', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap']
+const SLOTS = ['relaxed', 'L', 'R', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap', 'round']
 const TWISTS = [6.4, 12, 18, 24]
 const FOLLOWS = 0.55
 const PARTING = 3
@@ -114,7 +114,10 @@ export interface Reaching {
   away: Record<Side, Away | null>
   squeeze: number
   camera: THREE.Camera
+  slip: number
 }
+
+const slid = (held: Grip, slip: number): Grip => ({ ...held, wrist: held.wrist.clone().setZ(held.wrist.z + slip) })
 
 export class Reach {
   readonly group = new THREE.Group()
@@ -200,7 +203,7 @@ export class Reach {
     return palmed(side, wrist, turn).applyMatrix4(this.group.matrix)
   }
 
-  pose(gun: string, { model, away, squeeze, camera }: Reaching) {
+  pose(gun: string, { model, away, squeeze, camera, slip }: Reaching) {
     const { group } = this
     if (this.gun !== gun) {
       this.gun = gun
@@ -224,7 +227,7 @@ export class Reach {
       const shoulder = new THREE.Vector3(-out * SHOULDER.x, SHOULDER.y, -SHOULDER.z).applyMatrix4(view)
       const { x, y, z } = poled(side)
       const pole = new THREE.Vector3(-x, y, -z).transformDirection(view)
-      const stance = this.stand(side, model.holds[side].grip!, away[side], into, shoulder, pole, squeeze)
+      const stance = this.stand(side, side === 'L' && slip ? slid(model.holds.L.grip!, slip) : model.holds[side].grip!, away[side], into, shoulder, pole, squeeze)
       arm.stance = stance
       arm.limb.pose(stance, shoulder)
       arm.limb.bones.forEach((bone, i) => arm.hand.skeleton.bones[i].matrixWorld.copy(bone))

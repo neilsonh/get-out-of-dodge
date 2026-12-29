@@ -5,13 +5,16 @@ import * as THREE from 'three'
 import { GRIPS } from './arsenal/grips.ts'
 import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
 import { clasped, clutch, folded, grip, POISED } from './grips.ts'
+import { SHOTS, type Gun } from './goods.ts'
 import { opened } from './page.ts'
 
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
 const PINCHED = ['Finger0', 'Finger1']
-const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED }
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED }
 const NEAR = 0.0015
+const CLOSE = 0.0035
+const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle'])
 const REACH = 0.02
 
 function triangles(file: string, left: string[] = []) {
@@ -38,6 +41,12 @@ function triangles(file: string, left: string[] = []) {
   }
   return found
 }
+
+const ROUNDS = { shell: [[-30, 34, 10.2]], top: [[-46, 4, 5.4], [4, 23, 3.4]] }
+const loose = (gun: string) => ROUNDS[SHOTS[gun as Gun].feed as keyof typeof ROUNDS].flatMap(([from, to, wide]) => {
+  const rod = new THREE.CylinderGeometry(wide / 1000, wide / 1000, (to - from) / 1000, 20).rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2000).toNonIndexed().getAttribute('position')
+  return Array.from({ length: rod.count / 3 }, (_, i) => new THREE.Triangle(...([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(rod, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])))
+})
 
 const page = (name: string) => {
   const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./reach/${name}.bin`, import.meta.url))
@@ -71,16 +80,18 @@ function gap(spots: THREE.Vector3[], faces: THREE.Triangle[]) {
   return least
 }
 
+const nearest = (spots: THREE.Vector3[], others: THREE.Vector3[]) => Math.sqrt(Math.min(...spots.map((spot) => others.reduce((least, other) => Math.min(least, spot.distanceToSquared(other)), Infinity))))
+
 for (const gun of Object.keys(GRIPS)) {
   test(`every gloved finger on the ${gun} touches it`, () => {
     const { slots } = page(gun).head
     for (const side of ['L', 'R'] as const) for (const slot of slots[side]) {
-      if (side === 'R' && slot !== 'R') continue
-      const faces = WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
+      const faces = slot === 'round' ? loose(gun) : WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
       const digits = gloved(gun, side, slot)
       for (const name of TOUCHING[`${gun} ${slot}`] ?? TOUCHING[slot] ?? [...digits.keys()]) {
         const off = gap(digits.get(name)!, faces)
-        assert.ok(off < NEAR, `${slot} ${name} ${off}`)
+        const other = BOTH.has(gun) && side === 'L' && (slot === 'L' || slot === 'pull') ? nearest(digits.get(name)!, [...gloved(gun, 'R', 'R').values()].flat()) : Infinity
+        assert.ok(off < NEAR || other < CLOSE, `${slot} ${name} ${off} ${other}`)
       }
     }
   })
@@ -127,8 +138,8 @@ test('the trigger finger moves smoothly from the frame to the trigger', () => {
 test('a hand closes on what it reaches and opens as it leaves', () => {
   const hold = clasped(grip('mp5', 'mag')!, 'L')
   const mag = { at: hold.palm, along: hold.along, across: hold.across, grip: hold.grip }
-  assert.equal(clutch({ mag }, 'mag', 'mag', 0.3, false)!.tight, 1)
-  assert.equal(clutch({ mag }, 'pouch', 'pouch', 0.5, true)!.tight, 1)
-  assert.equal(clutch({ mag }, 'home', 'pouch', 0.3, false), null)
-  assert.ok(clutch({ mag }, 'home', 'mag', 1, false)!.tight > 0.99)
+  assert.equal(clutch({ mag }, 'mag', 'mag', 0.3, null)!.tight, 1)
+  assert.equal(clutch({ mag }, 'pouch', 'pouch', 0.5, hold.grip)!.tight, 1)
+  assert.equal(clutch({ mag }, 'home', 'pouch', 0.3, null), null)
+  assert.ok(clutch({ mag }, 'home', 'mag', 1, null)!.tight > 0.99)
 })

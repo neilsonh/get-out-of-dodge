@@ -34,8 +34,12 @@ def under(z, middle=38, thumb=(18, 60), far=(-26, 40), **more):
 
 
 def behind(palm=(-27, -26, -14), thumb=(17, -14, 12), **more):
-    return {'kind': 'behind', 'palm': list(palm), 'along': [-0.45, -0.18, 0.87], 'across': [0, 0.97, 0.25], 'arm': [0.1, 0.2, 0.95], 'digits': POINTED,
-            'goals': [(0, list(thumb), 60)], 'pads': {'web': 1.0, 'ball': 0.6, 'heel': 0.3}, 'fingers': {1: (0, 0, 0)}, 'loose': 0.7, **more}
+    return {**{'kind': 'behind', 'palm': list(palm), 'along': [-0.45, -0.18, 0.87], 'across': [0, 0.97, 0.25], 'arm': [0.1, 0.2, 0.95], 'digits': POINTED,
+            'goals': [(0, list(thumb), 60)], 'pads': {'web': 1.0, 'ball': 0.6, 'heel': 0.3}, 'fingers': {1: (0, 0, 0)}, 'loose': 0.7}, **more}
+
+
+def stocked(palm, thumb):
+    return behind(palm, thumb, along=[0.25, -0.42, 0.87], across=[0.1, 0.88, 0.46], arm=[0.1, 0.3, 0.95], pads={'web': 0.4, 'mounts': 1.0, 'middle': 1.0, 'heel': 0, 'ball': 0})
 
 
 def around(palm, along=(-0.25, 0.1, 0.96), across=(0, 1, 0), **more):
@@ -48,6 +52,19 @@ def hooked(palm, along, across, goals, arm=(-0.45, 0.3, 0.84)):
 
 def flat(palm, along, across, arm):
     return {**around(palm, along, across), 'kind': 'flat', 'arm': list(arm), 'digits': OPEN, 'pads': {'mounts': 1.0, 'middle': 1.0, 'heel': 0, 'ball': 0}, 'fingers': {digit: (0, 0, 0) for digit in range(1, 5)}, 'loose': 0.2}
+
+
+def knob(tip, high, ahead):
+    out = 1 if tip > 0 else -1
+    size = abs(tip)
+    place = lambda x, y, z: [out * (size + x), high + y, ahead + z]
+    spec = hooked(place(23, -12, -1), [-0.68 * out, 0.28, 0.68], [0.05 * out, 0.95, -0.3], [(0, place(-11, 8, -13), 30), (1, place(-15, 4, 12), 15), (2, place(-13, -10, 10), 15)], arm=(-0.3 * out, 0.62, 0.72))
+    return {**spec, 'side': 'L' if out > 0 else 'R'}
+
+
+CURVED = {'along': [-0.25, 0.35, 0.9], 'across': [0, 0.94, -0.34]}
+TWINNED = {'along': [-0.25, 0.12, 0.96]}
+SHELL = {**around([8, -46, -40], along=[-0.2, 0.3, 0.93], across=[0.97, 0.1, 0.18]), 'kind': 'pinch', 'loose piece': 'shell', 'arm': [-0.35, 0.5, 0.79], 'goals': [(0, [11, 2, -4], 40), (1, [-10, 2, 12], 40), (2, [-9, -5, 2], 15)], 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)}
 
 
 GUNS = {
@@ -81,11 +98,79 @@ GUNS = {
     },
     'm1911': {
         'R': behind((-27, -28, -36), thumb=(17, 4, 6)), 'off': [-17, 24, 58], 'trigger': [3, 0, 39],
-        'L': {**around([42, -34, 6], along=[-0.6, -0.2, 0.77], across=[0.1, 0.95, 0.3]), 'kind': 'support', 'gripped': True, 'arm': [-0.4, 0.2, 0.9], 'goals': [(0, [17, 16, 44], 40)]},
+        'L': {**around([42, -34, 6], along=[-0.6, -0.2, 0.77], across=[0.1, 0.95, 0.3]), 'kind': 'support', 'gripped': True, 'arm': [-0.35, 0.58, 0.74], 'goals': [(0, [17, 16, 44], 40)]},
         'mag': {**around([26, -130, -36], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [9, -104, -48], 40), (1, [-6, -104, -22], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
         'extended': around([24, -158, -56]),
         'quick': {**around([28, -144, -38], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [9, -119, -52], 40), (1, [-6, -119, -22], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
         'pull': {**around([6, 84, -18], [-0.95, -0.05, 0.3], [-0.28, 0.1, -0.95]), 'kind': 'over', 'arm': [-0.55, 0.55, 0.62], 'gripped': True},
+    },
+    'glock': {
+        'R': behind((-25, -28, -40), thumb=(16, 4, 4)), 'off': [-16, 24, 58], 'trigger': [3, 1, 40],
+        'L': {**around([42, -34, 4], along=[-0.6, -0.2, 0.77], across=[0.1, 0.95, 0.3]), 'kind': 'support', 'gripped': True, 'arm': [-0.35, 0.58, 0.74], 'goals': [(0, [16, 16, 42], 40), (4, [-30, -72, -16], 25), (3, [-32, -52, -8], 15)]},
+        'mag': {**around([30, -141, -50], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [14, -115, -62], 40), (1, [-13, -115, -34], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
+        'extended': around([28, -178, -62]),
+        'quick': {**around([32, -150, -50], along=[-0.35, 0.3, 0.89]), 'kind': 'pinch', 'goals': [(0, [14, -126, -64], 40), (1, [-14, -126, -34], 40)], 'fingers': {3: (0, 0.2, 0.4), 4: (0, 0.1, 0.2)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
+        'pull': {**around([6, 87, -18], [-0.95, -0.05, 0.3], [-0.28, 0.1, -0.95]), 'kind': 'over', 'arm': [-0.55, 0.55, 0.62], 'gripped': True},
+    },
+    'trench': {
+        'L': under(240, 17, thumb=(22, 34), far=(-22, 20)), 'R': stocked((-24, -4, -84), (14, 30, -52)), 'off': [-19, 4, 36], 'trigger': [3, -16, 21],
+        'round': SHELL,
+    },
+    'spas12': {
+        'L': under(268, 13, thumb=(25, 28), far=(-25, 14)), 'R': behind((-25, -28, -30), thumb=(18, -12, 0)), 'off': [-20, 20, 60], 'trigger': [3, -6, 45],
+        'round': SHELL,
+    },
+    'kar98': {
+        'L': under(232, 36, thumb=(21, 50), far=(-21, 38)), 'R': stocked((-26, -4, -80), (15, 26, -50)), 'off': [-22, -2, 38], 'trigger': [3, -24, 23],
+        'round': {**around([-44, 48, -30], along=[0.72, -0.45, 0.52], across=[-0.5, 0.1, -0.86]), 'kind': 'pinch', 'side': 'R', 'loose piece': 'cartridge', 'arm': [0.35, 0.5, 0.79], 'goals': [(0, [-6, 2, -34], 40), (1, [6, 2, -10], 40)], 'fingers': {3: (0, 0.3, 0.5), 4: (0, 0.3, 0.5)}, 'pads': dict.fromkeys(('mounts', 'middle', 'heel', 'ball'), 0)},
+        'pull': {**hooked([-82, -4, -72], [0.55, 0.3, 0.78], [-0.05, 0.95, -0.3], [(0, [-44, 16, -46], 25), (1, [-46, 14, -24], 25), (2, [-52, -2, -26], 15)], arm=(0.3, 0.62, 0.72)), 'side': 'R'},
+    },
+    'm16': {
+        'L': under(254, 46, thumb=(26, 58), far=(-26, 44)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, 0, 43],
+        'mag': around([29, -95, 100]),
+        'extended': around([29, -115, 104]),
+        'taped': around([53, -95, 104], goals=[(0, [35, -72, 84], 25)]),
+        'slap': flat([33, 32, 54], [0.04, 0.42, 0.9], [0, 1, -0.4], (-0.3, 0.62, 0.72)),
+    },
+    'fal': {
+        'L': under(280, 53, thumb=(25, 66), far=(-25, 52)), 'R': behind(), 'off': [-20, 24, 62], 'trigger': [3, 0, 47],
+        'mag': around([31, -72, 122]),
+        'extended': around([32, -108, 124]),
+        'taped': around([60, -84, 118], **TWINNED),
+        'pull': knob(47, 54, 150),
+    },
+    'stg44': {
+        'L': under(246, 50, thumb=(21, 64), far=(-21, 50)), 'R': behind(), 'off': [-21, 22, 58], 'trigger': [3, -2, 44],
+        'mag': around([29, -108, 116], **CURVED),
+        'extended': around([29, -125, 110], **CURVED),
+        'taped': around([55, -112, 112], **TWINNED),
+        'pull': knob(44, 64, 108),
+    },
+    'thompson': {
+        'L': under(226, 34, thumb=(21, 50), far=(-21, 36)), 'R': behind(), 'off': [-20, 20, 60], 'trigger': [3, -3, 46],
+        'mag': around([26, -98, 84]),
+        'extended': around([96, -92, 88], along=[-0.6, 0.25, 0.76], across=[0.2, 0.95, -0.2]),
+        'taped': around([49, -112, 86], **TWINNED),
+        'pull': knob(-44, 61, 72),
+    },
+    'mp40': {
+        'L': under(208, 46, thumb=(20, 62), far=(-20, 48)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, -1, 44],
+        'mag': around([28, -112, 128]),
+        'extended': around([29, -135, 128]),
+        'taped': around([53, -112, 128], **TWINNED),
+        'pull': knob(46, 57, 122),
+    },
+    'sten': {
+        'L': under(208, 52, thumb=(20, 66), far=(-20, 52)), 'R': behind(), 'off': [-18, 22, 58], 'trigger': [3, 0, 44],
+        'mag': {**around([128, 20, 106], along=[-0.1, 0.12, 0.98], across=[0.98, 0.05, 0.1]), 'arm': [-0.4, 0.62, 0.68]},
+        'extended': {**around([150, 20, 106], along=[-0.1, 0.12, 0.98], across=[0.98, 0.05, 0.1]), 'arm': [-0.4, 0.62, 0.68]},
+        'quick': {**around([128, 20, 106], along=[-0.1, 0.12, 0.98], across=[0.98, 0.05, 0.1]), 'arm': [-0.4, 0.62, 0.68]},
+        'pull': knob(-51, 60, 86),
+    },
+    'ppsh': {
+        'L': under(244, 48, thumb=(22, 62), far=(-18, 50)), 'R': stocked((-28, -8, -74), (17, 22, -46)), 'off': [-22, 8, 42], 'trigger': [3, -9, 28],
+        'mag': {**around([44, -56, 100], along=[-0.2, 0.12, 0.97]), 'arm': [-0.35, 0.6, 0.72]},
+        'pull': knob(-43, 56, 105),
     },
 }
 
@@ -111,7 +196,21 @@ def rig():
     return {**{key: np.concatenate(rows) for key, rows in out.items()}, 'names': [side + bone for side in 'LR' for bone in bones], **held}
 
 
-def solid(gun, worn, middle, reach, squeezed=0, held=None):
+def rod(low, high, wide, at=(0, 0), sides=20):
+    turn = np.linspace(0, 2 * np.pi, sides + 1)
+    ring = lambda z, size=wide: np.stack([at[0] + np.cos(turn) * size, at[1] + np.sin(turn) * size, np.full(sides + 1, z)], 1) / 1000
+    near, far, first, last = ring(low), ring(high), ring(low, 0), ring(high, 0)
+    quads = [(near, far), (first, near), (far, last)]
+    return np.concatenate([np.stack([face for a, b in quads for i in range(sides) for face in ((a[i], a[i + 1], b[i + 1]), (a[i], b[i + 1], b[i]))])])
+
+
+ROUNDS = {'shell': [(-30, 34, 10.2)], 'cartridge': [(-46, 4, 5.4), (4, 23, 3.4)]}
+
+
+def solid(gun, worn, middle, reach, squeezed=0, held=None, loose=None):
+    if loose:
+        low, high = (np.array(middle) - reach) / 1000, (np.array(middle) + reach) / 1000
+        return grasp.Solid(np.concatenate([rod(*one) for one in ROUNDS[loose]]), low, high)
     pieces, marks = grasp.parts(gun)
     if worn:
         pieces = {**{key: rows for key, rows in pieces.items() if key not in ('mag', 'rounds')}, **{f'worn {key}': rows for key, rows in grasp.parts(f'{gun}-{worn}')[0].items()}}
@@ -206,7 +305,7 @@ def made(gun, only=(), known=None):
         side = one.get('side', 'R' if spot == 'R' else 'L')
         print(gun, spot, flush=True)
         held = filled(hands['R'], poses['R'][1] if 'R' in poses else unpacked(known['R'])) if one.get('gripped') else None
-        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135), held=held)
+        body = solid(gun, WORN.get(spot), one['palm'], (115, 125, 135), held=held, loose=one.get('loose piece'))
         pose = fitted(hands[side], body, one, KEYS[one['kind']])
         poses[spot] = (side, pose, one['arm'])
         rows[spot] = whole(pose, one['arm'])
