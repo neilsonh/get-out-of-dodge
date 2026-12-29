@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { turn } from './turns'
 
 let renderer: THREE.WebGLRenderer | null = null
 const target = new THREE.WebGLRenderTarget(1, 1)
@@ -25,6 +26,13 @@ export function ship(geometry: THREE.BufferGeometry) {
   renderer.render(scene, camera)
   renderer.setRenderTarget(before)
   renderer.autoClear = clear
+}
+
+export async function send(body: THREE.Object3D) {
+  for (const shape of shapes(body)) {
+    await turn()
+    ship(shape)
+  }
 }
 
 export function shipping(drawn: THREE.WebGLRenderer) {

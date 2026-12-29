@@ -2372,7 +2372,11 @@ export class Game {
     const { x, z } = this.world.player.position
     if (box.close(x, z)) wanted.add(this.prize)
     for (const good of this.shelf) for (const arm of [good.gun, good.melee]) if (arm && ((this.browsing && good === this.good && arm === good.gun) || isOdd(arm) || isHeavy(arm))) wanted.add(arm as Arm)
-    this.smith.dress(pockets.guns, pockets.parts).forEach((gun) => this.smith.gild(gun, pockets.tuned.has(gun)))
+    for (const { on, part, thrown } of this.shelf) {
+      if (on && part) this.smith.fetch(on, [part])
+      if (thrown === 'claymore') this.claymores.fetch()
+    }
+    this.smith.dress(pockets.guns, pockets.parts, this.loading ? this.drawn : null).forEach((gun) => this.smith.gild(gun, pockets.tuned.has(gun)))
     this.armory.update(wanted, this.loading ? this.drawn : this.swing > 0 && isHeavy(pockets.melee) ? pockets.melee : null, seconds)
   }
 

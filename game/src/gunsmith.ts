@@ -7,6 +7,7 @@ import type { Flipped } from './flip'
 import { gild, type Model } from './guns'
 import { fingered, furnish, rolled, turned, type Magazine } from './magazines'
 import type { Parts } from './parts'
+import { send } from './ship'
 
 const WORN = 'parts'
 type Own = Pick<Model, 'mag' | 'rounds' | 'poses' | 'clasp'>
@@ -33,17 +34,24 @@ function build(fittings: Fitted[]) {
 
 export class Gunsmith {
   private coming = new Map<Piece, Promise<unknown>>()
+  private here = new Set<Piece>()
   private worn = new Map<Gun, string>()
   private swapped = new Map<Gun, { own: Own; now: Magazine }>()
 
   constructor(private guns: Record<Gun, Model>) {}
 
-  private fetch(gun: Gun, parts: Part[]) {
+  private async collect(piece: Piece) {
+    if (!(await bring(piece))) return
+    await send(casting(piece)!)
+    this.here.add(piece)
+  }
+
+  fetch(gun: Gun, parts: Part[]) {
     return parts.flatMap((part) => {
       const fitting = FITTINGS[gun]?.[part]
       if (!fitting || !shaped(fitting.piece)) return []
-      if (casting(fitting.piece)) return [{ part, fitting }]
-      if (!this.coming.has(fitting.piece)) this.coming.set(fitting.piece, bring(fitting.piece))
+      if (this.here.has(fitting.piece)) return [{ part, fitting }]
+      if (!this.coming.has(fitting.piece)) this.coming.set(fitting.piece, this.collect(fitting.piece))
       return []
     })
   }
@@ -108,9 +116,10 @@ export class Gunsmith {
     if (turn && poses.mag && poses.pulled) rolled(body, poses.mag.at, turn, poses.mag.at.y - poses.pulled.at.y, flipped, hand)
   }
 
-  dress(carried: Gun[], parts: Parts) {
+  dress(carried: Gun[], parts: Parts, busy: Gun | null = null) {
     const changed: Gun[] = []
     for (const gun of new Set([...carried, ...this.worn.keys()])) {
+      if (gun === busy) continue
       const fittings = this.fetch(gun, carried.includes(gun) ? (parts[gun] ?? []) : [])
       const key = fittings.map(({ part }) => part).join(' ')
       if (key === (this.worn.get(gun) ?? '')) continue

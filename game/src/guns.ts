@@ -11,8 +11,7 @@ import { SMGS } from './arsenal/smgs'
 import { isOdd, type Odd } from './oddments'
 import { fused } from './batches'
 import { finish } from './lazily'
-import { shapes, ship } from './ship'
-import { turn } from './turns'
+import { send, shapes, ship } from './ship'
 import { furnished, gripped, prop } from './mounts'
 import { rigged, type Motion } from './rigs'
 import { SHOTS, type Gun, type Thrown } from './goods'
@@ -215,10 +214,7 @@ export async function prepare(gun: Gun) {
   if (!model) return
   await pause()
   await shaped([model.holds.R, model.holds.L, model.clasp?.hold], pause)
-  for (const shape of shapes(model.body)) {
-    await turn()
-    ship(shape)
-  }
+  await send(model.body)
   waiting.set(gun, model)
 }
 
