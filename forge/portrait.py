@@ -12,6 +12,7 @@ TURN, DROP = math.radians(13), math.radians(9)
 LAID = {'bow': math.radians(-90)}
 LEANT = math.radians(14)
 FACED = {'sten-long': math.radians(72), 'sten-quick': math.radians(72), 'claymore': math.radians(58)}
+SWUNG = ('melee-bat', 'melee-crowbar', 'sword', 'guitar', 'golf')
 COPIES = {'glass': {'ring': (-32, 38)}}
 LAMPS = [((-0.55, 0.35, 0.95), 0.75, 6.2), ((-0.9, -0.75, 0.15), 0.35, 1.9), ((0.35, 0.2, 1), 0.35, 4.6), ((-0.5, 0.9, -0.35), 0.4, 1.0)]
 
@@ -56,8 +57,13 @@ def leaning(spots):
 
 def shoot(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(path))
+    group, _, only = path.stem.partition('-')
+    single = group == 'melee' and only
+    bpy.ops.import_scene.gltf(filepath=str(path.with_name('melee.glb') if single else path))
     scene = bpy.context.scene
+    if single:
+        for item in [item for item in scene.objects if item.type == 'MESH' and item.name != only]:
+            bpy.data.objects.remove(item)
     for name, spots in COPIES.get(path.stem, {}).items():
         first = bpy.data.objects[name]
         for spot in spots[1:]:
@@ -78,7 +84,7 @@ def frame(path):
     items = [item for item in scene.objects if item.type == 'MESH']
     held = path.stem.endswith(('-long', '-taped', '-quick')) and path.stem not in FACED
     turn = Matrix.Rotation(-math.pi / 2 + TURN + FACED.get(path.stem, 0), 3, 'Z') @ Matrix.Rotation(math.pi / 2 - DROP, 3, 'X') @ Matrix.Rotation(LAID.get(path.stem, 0), 3, 'Z')
-    if held:
+    if held or path.stem in SWUNG:
         turn = turn @ Matrix.Rotation(leaning(np.array([turn.transposed() @ (item.matrix_world @ vert.co) for item in items for vert in item.data.vertices])), 3, 'Z')
     spots = np.array([turn.transposed() @ (item.matrix_world @ vert.co) for item in items for vert in item.data.vertices])
     low, high = spots.min(axis=0), spots.max(axis=0)

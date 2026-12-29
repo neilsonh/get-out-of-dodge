@@ -2,7 +2,7 @@ import { FITTINGS, type Part } from './fittings.ts'
 import { BLEED, force, HARM, REST, type Harm } from './harm.ts'
 import type { Icon } from './icons'
 import { HEAVY_BLOWS, isHeavy, isOdd, ODD, ODD_NAMES, ODD_SHOTS, oddly, type Heavy } from './oddments.ts'
-import { fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
+import { each, fit, held, lay, PART, SOFTER, wait, type Parts } from './parts.ts'
 import type { Feed } from './reload'
 
 export const GUNS = [
@@ -842,7 +842,11 @@ export class Pockets {
   }
 
   slow(gun: Gun) {
-    return SHOTS[gun].reload * wait(this.parts[gun] ?? [])
+    return SHOTS[gun].reload * wait(gun, this.parts[gun] ?? [])
+  }
+
+  each(gun: Gun) {
+    return each(gun, this.parts[gun] ?? [])
   }
 
   flips(gun: Gun) {

@@ -77,10 +77,18 @@ export function profile(gun: Gun, size: readonly [number, number] = [WIDE, TALL]
 
 export const pieced = (part: Part, gun: Gun | undefined, size: readonly [number, number]) => framed(portrait(FITTINGS[gun ?? kindOf(part)]![part]!.piece), size)
 
+const SHOWN: Record<string, string> = {
+  'Light trigger': 'gear-trigger', 'Speed loader': 'python-quick', 'Running shoes': 'gear-shoes', 'Big pack': 'gear-pack', 'Gas can': 'gear-can', Lumber: 'gear-lumber',
+  'Old door': 'gear-door', 'Table and shelves': 'gear-table', 'Body armor': 'gear-armor', 'First aid kit': 'gear-aid',
+  Bat: 'melee-bat', Crowbar: 'melee-crowbar',
+}
+
 const shape = (good: Good): Icon =>
   good.icon ?? good.thrown ?? good.perk ?? good.melee ?? (good.tune ? 'tools' : good.revive ? 'revive' : good.boards ? 'boards' : good.disguise ? 'clothes' : good.heal ? 'meals' : 'buy')
 
+const framedOr = (source: string | undefined, good: Good) => (source ? framed(source, LARGE) : icon(shape(good)))
+
 export function picture(good: Good) {
   const gun = good.gun ?? good.sold
-  return good.part ? pieced(good.part, good.on, LARGE) : gun ? profile(gun, LARGE) : good.thrown && portrait(good.thrown) ? framed(portrait(good.thrown), LARGE) : icon(shape(good))
+  return good.part ? pieced(good.part, good.on, LARGE) : gun ? profile(gun, LARGE) : framedOr(portrait(good.thrown ?? SHOWN[good.label] ?? good.melee ?? ''), good)
 }
