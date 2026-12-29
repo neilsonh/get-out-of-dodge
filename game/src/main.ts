@@ -13,6 +13,7 @@ import { riding } from './garage/riders'
 import { loadCast } from './cast'
 import { CHARACTERS, known as playable, untaken } from './characters'
 import { portrait } from './faces'
+import { deliver, stamp } from './delivery'
 import { Group } from './group'
 import { membership, quit } from './membership'
 import { SEATS } from './party'
@@ -139,8 +140,10 @@ if (room && !party) {
 const trip = guest ? (mine.trip ?? null) : pack
 const group = mine?.hosting ? new Group(windows(`lobby:${mine.code}`, mine.id), true, () => settings.who) : null
 if (group) {
+  deliver(group, name)
+  const sealed = await stamp(name)
   steady(500, () => {
-    group.stand = { at: 'town', town: name, label, full: party!.tracks.size >= SEATS - 1, trip: { here: pack?.here, promise: pack?.promise, start: pack?.start ?? pack?.from ?? undefined, stage: pack?.stage } }
+    group.stand = { at: 'town', town: name, label, full: party!.tracks.size >= SEATS - 1, stamp: sealed ?? undefined, trip: { here: pack?.here, promise: pack?.promise, start: pack?.start ?? pack?.from ?? undefined, stage: pack?.stage } }
     group.beat()
   })
 }

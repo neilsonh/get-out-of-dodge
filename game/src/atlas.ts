@@ -19,6 +19,7 @@ import { CLOSED, COUNTRIES, covered as share, DRIVES, NEEDED, ready, SHORTEST, t
 import { stops } from './stops'
 import { written } from './stretch'
 import { openLobby } from './lobby'
+import { fetchTown, stamp } from './delivery'
 import { briefed, doorway, follows } from './membership'
 import type { Group } from './group'
 import type { Pack } from './trip'
@@ -792,16 +793,28 @@ addEventListener('keydown', (event) => {
 })
 
 let heading = false
-group = openLobby((stand) => {
+async function head(town: string, group: Group, say: (text: string | null) => void) {
+  const { stand } = group
+  if (stand.stamp && (await stamp(town)) !== stand.stamp) {
+    const got = await fetchTown(group, town, (share) => say(`${stand.label} ${Math.floor(share * 100)}%`))
+    if (!got) return false
+  }
+  const all: Place[] = await fetch('/desk/places').then((reply) => reply.json())
+  const place = all.find(({ id }) => id === town)
+  if (!place || group.stand.town !== town || group.stand.at !== 'town') return false
+  briefed(group.stand.trip)
+  play(place)
+  return true
+}
+group = openLobby((stand, group, say) => {
   if (stand.at === 'crossed' && stand.label) return cross(stand.label, out ?? 0)
   if (stand.at !== 'town' || heading || pack?.crossed) return
   heading = true
-  void fetch('/desk/places').then((reply) => reply.json() as Promise<Place[]>).then((all) => {
-    const place = all.find(({ id }) => id === stand.town)
-    if (!place) return void setTimeout(() => (heading = false), POLL)
-    briefed(stand.trip)
-    play(place)
-  }).catch(() => (heading = false))
+  void head(stand.town!, group, say).catch(() => false).then((off) => {
+    if (off) return
+    say(null)
+    setTimeout(() => (heading = false), POLL)
+  })
 })
 if (group?.hosting && pack?.crossed) group.stand = { at: 'crossed', label: pack.crossed }
 if (guest) document.body.dataset.guest = 'true'

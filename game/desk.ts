@@ -13,6 +13,7 @@ import type { Home } from './home.ts'
 import { checkKey, readKey, writeKey } from './key.ts'
 import { listen, openLog, type Note } from './log.ts'
 import { Painter, type Page } from './painter.ts'
+import { HEAVIEST, isTown, SENT, settle, stampOf, wrap } from './parcel.ts'
 import type { openRenewal } from './renew.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
@@ -65,6 +66,17 @@ async function readLetter(request: IncomingMessage) {
   return letter
 }
 
+async function readParcel(request: IncomingMessage) {
+  const pieces: Buffer[] = []
+  let size = 0
+  for await (const piece of request) {
+    size += piece.length
+    if (size > HEAVIEST) throw new RangeError('too heavy')
+    pieces.push(piece)
+  }
+  return Buffer.concat(pieces)
+}
+
 function clearUnfinished({ data, towns, raw }: Home) {
   const note = join(data, UNFINISHED)
   const id = existsSync(note) ? readFileSync(note, 'utf8').trim() : ''
@@ -97,6 +109,8 @@ export function openDesk(home: Home, tell: (news: News) => void, renewal?: Retur
   )
   for (const folder of [home.towns, home.raw]) mkdirSync(folder, { recursive: true })
   if (home.app) clearUnfinished(home)
+  const arriving = join(home.data, 'arriving')
+  rmSync(arriving, STUBBORN)
   const health = checkUp(home, note)
 
   function listPlaces(): Place[] {
@@ -246,6 +260,28 @@ export function openDesk(home: Home, tell: (news: News) => void, renewal?: Retur
       reply.setHeader('cache-control', searchParams.has('v') ? 'max-age=31536000, immutable' : 'no-store')
       return reply.end(found)
     }
+    const parcel = path.match(/^\/(parcel|stamp)\/([a-z0-9-]+)$/)
+    if (parcel) {
+      const [, kind, id] = parcel
+      if (kind === 'parcel' && request.method === 'POST') {
+        if (!sameSite(request.headers)) return send(reply, 403, null)
+        if (!isTown(id)) return send(reply, 400, null)
+        const heard = await readParcel(request)
+        if (job?.build.id === id) return send(reply, 409, null)
+        try {
+          return send(reply, 200, settle(heard, id, home.towns, arriving))
+        } catch (error) {
+          rmSync(arriving, STUBBORN)
+          note('server', `${id} did not arrive: ${(error as Error).message}`)
+          return send(reply, 400, null)
+        }
+      }
+      if (!isTown(id) || !existsSync(join(home.towns, id, 'place.json'))) return send(reply, 404, null)
+      if (kind === 'stamp') return send(reply, 200, stampOf(join(home.towns, id)))
+      reply.setHeader('content-type', 'application/octet-stream')
+      reply.setHeader('cache-control', 'no-store')
+      return reply.end(wrap(join(home.towns, id)))
+    }
     if (path === '/stores' || path === '/covered') {
       const gone = new AbortController()
       reply.on('close', () => gone.abort())
@@ -289,7 +325,7 @@ export function openDesk(home: Home, tell: (news: News) => void, renewal?: Retur
       return { turn: order.turn, build }
     },
     near(where: Whereabouts, page: Page) {
-      if (listPlaces().some(({ id }) => id === where.town && existsSync(join(home.raw, id, LISTED)))) painter.near(where, page)
+      if (listPlaces().some(({ id }) => id === where.town && existsSync(join(home.raw, id, LISTED)) && !existsSync(join(home.towns, id, SENT)))) painter.near(where, page)
     },
     async close() {
       health.stop()

@@ -1,4 +1,5 @@
 import { known } from './characters.ts'
+import type { Ask, Piece } from './courier.ts'
 import { EDITION, SEATS } from './party.ts'
 import type { Pack } from './trip.ts'
 import type { Wire } from './wire.ts'
@@ -11,6 +12,7 @@ export interface Stand {
   share?: number
   town?: string
   full?: boolean
+  stamp?: string
   trip?: Trip
 }
 
@@ -23,6 +25,8 @@ type Letter =
   | { kind: 'hello'; who: number; edition: number }
   | { kind: 'stand'; stand: Stand; members: Member[]; edition: number }
   | { kind: 'bye' }
+  | Ask
+  | Piece
 
 export type State = 'seeking' | 'missing' | 'full' | 'edition' | 'lost' | 'in'
 
@@ -37,6 +41,8 @@ export const typed = (text: string) => [...text.toUpperCase()].filter((letter) =
 export class Group {
   stand: Stand = { at: 'map' }
   members: Member[] = []
+  onWant: (town: string, part: number, from: string) => void = () => undefined
+  onPiece: (piece: Piece) => void = () => undefined
   readonly hosting: boolean
   private wire: Wire
   private who: () => number
@@ -70,12 +76,14 @@ export class Group {
 
   private serve(letter: Letter, from: string) {
     if (letter.kind === 'bye') return void this.guests.delete(from)
+    if (letter.kind === 'want' && this.guests.has(from) && typeof letter.town === 'string') return this.onWant(letter.town, letter.part, from)
     if (letter.kind !== 'hello' || letter.edition !== EDITION) return
     if (!this.guests.has(from) && this.guests.size >= SEATS - 1) return
     this.guests.set(from, { who: known(letter.who) ? letter.who : 0, heard: this.clock() })
   }
 
   private follow(letter: Letter, from: string) {
+    if (letter.kind === 'piece' && from === this.host) return this.onPiece(letter)
     if (letter.kind !== 'stand' || (this.host && from !== this.host)) return
     this.wrong = letter.edition !== EDITION
     if (this.wrong || typeof letter.stand !== 'object' || letter.stand === null || !PLACES.includes(letter.stand.at) || !Array.isArray(letter.members)) return
@@ -91,6 +99,14 @@ export class Group {
     for (const [id, { heard }] of this.guests) if (now - heard > AWAY) this.guests.delete(id)
     this.members = [{ id: this.wire.id, who: this.who() }, ...[...this.guests].map(([id, { who }]) => ({ id, who }))]
     this.wire.say({ kind: 'stand', stand: this.stand, members: this.members, edition: EDITION } satisfies Letter)
+  }
+
+  want(town: string, part: number) {
+    if (this.host) this.wire.say({ kind: 'want', town, part } satisfies Letter, this.host)
+  }
+
+  send(piece: Piece, to: string) {
+    this.wire.say(piece satisfies Letter, to)
   }
 
   leave() {

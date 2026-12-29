@@ -17,7 +17,7 @@ function doing({ at, label, share }: Stand, hosting: boolean) {
   return hosting ? 'Pick a town' : 'Host is picking a town'
 }
 
-export function openLobby(onStand: (stand: Stand) => void): Group | null {
+export function openLobby(onStand: (stand: Stand, group: Group, say: (text: string | null) => void) => void): Group | null {
   const mine = membership()
   const [door, panel, dialog] = [element<HTMLButtonElement>('together'), element('lobby'), element<HTMLDialogElement>('meet')]
   door.hidden = mine !== null
@@ -58,9 +58,10 @@ export function openLobby(onStand: (stand: Stand) => void): Group | null {
     location.reload()
   })
   let drawn = ''
+  let said: string | null = null
   const show = () => {
     const { state, members, stand } = group
-    element('lobby-state').textContent = state === 'in' ? doing(stand, mine.hosting) : TROUBLE[state]
+    element('lobby-state').textContent = state === 'in' ? (said ?? doing(stand, mine.hosting)) : TROUBLE[state]
     element('lobby-state').dataset.ok = String(state === 'in' || state === 'seeking')
     const now = JSON.stringify(members)
     if (now !== drawn) {
@@ -72,7 +73,10 @@ export function openLobby(onStand: (stand: Stand) => void): Group | null {
         return spot
       }))
     }
-    if (!mine.hosting && state === 'in') onStand(stand)
+    if (!mine.hosting && state === 'in') onStand(stand, group, (text) => {
+      said = text
+      show()
+    })
   }
   const beat = () => {
     group.beat()
