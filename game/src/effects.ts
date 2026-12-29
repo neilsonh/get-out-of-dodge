@@ -160,7 +160,7 @@ export class Effects {
     for (let i = 0; i < 9; i++) this.puff(at, { color: '#d9dbdd', from: 0.5, to: 2.2, life: 1.4, strong: 0.5, wild: 3, rise: 0.8 })
   }
 
-  eject(at: THREE.Vector3, away: THREE.Vector3, kind: Brass) {
+  eject(at: THREE.Vector3, away: THREE.Vector3, kind: Brass, pace = 1) {
     if (this.casings.length > 60) this.drop(this.casings[0])
     const mesh = (kind === 'shell' ? this.shell : this.brass).clone()
     if (kind === 'pistol') mesh.scale.set(0.9, 0.5, 0.9)
@@ -169,7 +169,7 @@ export class Effects {
     mesh.position.copy(at)
     mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0)
     this.scene.add(mesh)
-    this.casings.push({ mesh, speed: away.clone().multiplyScalar(1.6 + Math.random()).add(new THREE.Vector3(random(0.5), 1.8 + Math.random(), random(0.5))), spin: new THREE.Vector3(14 + random(10), random(16), 0), left: 6, rest: 0.006, kind, landed: false })
+    this.casings.push({ mesh, speed: away.clone().multiplyScalar(1.6 + Math.random()).add(new THREE.Vector3(random(0.5), 1.8 + Math.random(), random(0.5))).multiplyScalar(pace), spin: new THREE.Vector3(14 + random(10), random(16), 0), left: 6, rest: 0.006, kind, landed: false })
   }
 
   discard(part: THREE.Object3D, speed: THREE.Vector3, kind: Casing['kind'] = 'mag') {

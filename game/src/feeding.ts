@@ -1,7 +1,7 @@
 import type { Placing, Sway } from './handling.ts'
 import type { Beat, Plan, Spot } from './reload.ts'
 
-type Way = 'colt' | 'python' | 'kar98' | 'remington' | 'trench' | 'spas12' | 'winchester' | 'coach' | 'm79' | 'rpg7' | 'bazooka' | 'mg42' | 'm60'
+type Way = 'colt' | 'python' | 'kar98' | 'remington' | 'trench' | 'spas12' | 'winchester' | 'garand' | 'coach' | 'm79' | 'rpg7' | 'bazooka' | 'mg42' | 'm60'
 type Lean = readonly [side: number, lift: number, push: number, pitch: number, yaw: number, roll: number]
 type Turn = readonly [early: number, ...Lean]
 
@@ -75,6 +75,16 @@ export const GAITS: Record<Way, Gait> = {
     rest: [-0.03, 0.01, 0, 0.06, 0.02, 0.05],
     turns: { round: [[0, -0.034, 0, -0.006, 0.02, 0.08, -0.1]], load: [[-0.09, -0.03, 0.008, 0, 0.09, 0.03, 0.12], [0.02, -0.026, 0.01, 0.01, 0.1, 0, 0.16]], open: [[-0.1, -0.04, 0.01, 0.02, 0, 0, -0.14], [0.04, -0.04, 0.03, 0, 0.2, 0, -0.06]], close: [[0, -0.024, 0.01, 0.01, 0.04, 0, 0]] },
     kicks: { load: [-0.006, 0.006, 0.01, 0.02, -0.05, 0.05], open: [0, 0.01, 0, 0.1, 0, 0.05], close: [0, -0.006, 0, -0.07, 0, -0.03] },
+  },
+  garand: {
+    rest: [-0.02, 0.006, 0, 0.03, 0, 0.04],
+    turns: {
+      open: [[-0.08, -0.03, 0, 0, 0.02, 0.04, -0.06]],
+      fresh: [[-0.1, -0.03, 0.012, 0, 0.07, 0.03, -0.1], [0.16, -0.04, 0.02, 0.01, 0.1, 0.05, -0.2]],
+      in: [[-0.24, -0.04, 0.012, 0.02, 0.02, 0.05, -0.12], [-0.02, -0.04, -0.008, 0.02, -0.05, 0.04, -0.06]],
+      close: [[0.02, -0.03, 0, 0.02, -0.02, 0.02, 0]],
+    },
+    kicks: { open: [0, 0.004, -0.02, 0.05, 0, 0.03], in: [0, -0.024, 0, -0.08, 0, 0.03], close: [0, 0, 0.026, -0.05, 0, 0.07] },
   },
   coach: {
     rest: [-0.02, 0.01, 0, 0.04, 0, 0.05],

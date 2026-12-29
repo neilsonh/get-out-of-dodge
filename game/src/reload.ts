@@ -148,9 +148,9 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
       beats.push([0.34, 'open'], [0.36, 'drop'])
       at = 0.36
     }
-    right.push([at + time * 0.26, 'pouch'], [at + time * 0.33, 'pouch'], [at + time * 0.56, 'pulled'], [at + time * 0.68, 'mag'], [at + time * 0.73, 'mag'], [at + time * 0.8, 'pulled'], [at + time, 'home'])
+    right.push([at + time * 0.22, 'pouch'], [at + time * 0.26, 'pouch'], [at + time * 0.48, 'pulled'], [at + time * 0.55, 'pulled'], [at + time * 0.68, 'mag'], [at + time * 0.73, 'mag'], [at + time * 0.92, 'home'])
     travel.push([at + time * 0.75, 1], [at + time * 0.8, 0])
-    beats.push([at + time * 0.3, 'fresh'], [at + time * 0.68, 'in'], [at + time * 0.76, 'close'])
+    beats.push([at + time * 0.24, 'fresh'], [at + time * 0.68, 'in'], [at + time * 0.76, 'close'])
     plan.long = at + time
   }
 
@@ -222,7 +222,7 @@ export class Reload {
   }
 
   get busy() {
-    const [up, down] = this.job.feed === 'rear' ? [0.5, 0.55] : this.job.feed === 'front' ? [0.4, 0.45] : [0.26, 0.28]
+    const [up, down] = this.job.feed === 'rear' ? [0.58, 0.55] : this.job.feed === 'front' ? [0.4, 0.45] : [0.26, 0.28]
     return smooth(Math.min(1, this.clock / up)) * smooth(Math.min(1, Math.max(0, this.plan.long - this.clock) / down))
   }
 
