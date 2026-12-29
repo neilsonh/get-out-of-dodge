@@ -16,7 +16,7 @@ from field import smoothstep
 
 HERE = Path(__file__).parent
 OUT = HERE.parent / 'game/src/reach'
-SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'pull', 'slap'), 'R': ('R', 'pull')}
+SLOTS = {'L': ('L', 'mag', 'extended', 'taped', 'quick', 'pull', 'slap'), 'R': ('R', 'pull')}
 RELAXED = [[0.0, 0.15, 0.25], [0.15, 0, 0], [0.2, 0, 0]] + [[0.32, 0, 0], [0.42, 0, 0], [0.25, 0, 0]] * 4
 LEATHER = 0.075
 ROOM = (115, 125, 135)
@@ -55,16 +55,6 @@ def slimmed(rest):
     anatomy.TIPS = (anatomy.TIPS[0] * grasp.SLIM[0], *anatomy.TIPS[1:])
     anatomy.GIRTH = (anatomy.GIRTH[0] * grasp.SLIM[1], *anatomy.GIRTH[1:])
     return {name: {**spec, 'at': [value * grasp.SLIM[0] for value in spec['at']]} if name[1:] == 'Finger02' else spec for name, spec in rest.items()}
-
-
-def unpacked(row):
-    row = np.array(row, float)
-    digits = np.zeros((15, 3))
-    digits[0], digits[1, 0], digits[2, 0] = row[10:13] / 1000, row[13] / 1000, row[14] / 1000
-    for digit in range(1, 5):
-        a, b, c, d = row[11 + digit * 4:15 + digit * 4] / 1000
-        digits[digit * 3, :2], digits[digit * 3 + 1, 0], digits[digit * 3 + 2, 0] = (a, b), c, d
-    return {'at': row[:3] / 1e4, 'turn': flesh.framed(row[3:7]), 'digits': digits, 'arm': row[7:10] / np.linalg.norm(row[7:10])}
 
 
 def matrices(hand, pose):
@@ -202,7 +192,7 @@ def main():
             relaxed = {'at': np.zeros(3), 'turn': np.eye(3), 'digits': np.array(RELAXED), 'arm': np.array([1.0, 0, 0])}
             moved, turned = finished(hand, relaxed, rest, None)
             arrays.update({**own, f'{side}moved': small(moved, UNITS['moved']), f'{side}turned': small(turned, UNITS['turned'])})
-        header['sleeve'], own = sleeve(unpacked(known['mp5']['L']))
+        header['sleeve'], own = sleeve(holds.unpacked(known['mp5']['L']))
         packed(OUT / 'arms.bin', header, {**arrays, **own})
     for gun in guns:
         header, arrays = {'units': UNITS, 'slots': {}}, {}
@@ -210,10 +200,10 @@ def main():
         for side, hand in hands.items():
             header['slots'][side] = [slot for slot in SLOTS[side] if slot in known[gun] and (slot != 'pull' or side == racks)]
             for slot in header['slots'][side]:
-                pose = unpacked(known[gun][slot])
+                pose = holds.unpacked(known[gun][slot])
                 print(gun, side, slot, flush=True)
                 middle = pose['at'] * 1000 + pose['turn'] @ np.array([60.0, 10, 0])
-                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM))
+                moved, turned = finished(hand, pose, rest, holds.solid(gun, holds.WORN.get(slot), middle, ROOM, held=holds.filled(hands['R'], holds.unpacked(known[gun]['R'])) if holds.GUNS[gun][slot].get('gripped') else None))
                 arrays.update({f'{side}{slot}moved': small(moved, UNITS['moved']), f'{side}{slot}turned': small(turned, UNITS['turned'])})
         packed(OUT / f'{gun}.bin', header, arrays)
 
