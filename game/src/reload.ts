@@ -4,7 +4,7 @@ import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
 export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
 export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
-export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop'
+export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop' | 'turn'
 type Track<T> = [at: number, value: T][]
 
 export interface Plan {
@@ -154,10 +154,13 @@ export function level(track: Track<number>, at: number) {
 
 type Seat = { y: number; z: number }
 
-export function raised(grip: Seat, well?: Seat | null, opens = 0) {
+const HANGS = 0.27
+
+export function raised(grip: Seat, well?: Seat | null, opens = 0, drawn = 0) {
   const back = Math.max(0, -grip.z - 0.036)
   const [behind, below] = well ? [Math.max(0, -well.z), Math.max(0, -well.y - 0.1)] : [0, 0]
-  return { out: back * 2.1 + behind * 1.3 + below * 0.6 + opens * 1.1, up: back * 0.6 + behind * 0.32 + below * 0.45 - opens * 0.33 }
+  const long = Math.max(0, -drawn - HANGS)
+  return { out: back * 2.1 + behind * 1.3 + below * 0.6 + opens * 1.1 + long * 0.6, up: back * 0.6 + behind * 0.32 + below * 0.45 - opens * 0.33 + long * 0.7 }
 }
 
 export class Reload {

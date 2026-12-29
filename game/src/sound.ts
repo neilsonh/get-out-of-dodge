@@ -585,6 +585,7 @@ export const sounds = {
     if (beat === 'pour') [0, 0.16, 0.32, 0.48].forEach((after) => (note(230 * vary(0.1), 390, 0.1, 0.14, 'sine', after), burst(0.08, 0.1, 1100, { type: 'bandpass', sweep: 1700, after })))
     if (beat === 'stop') note(60, 26, 0.3, 0.4, 'sawtooth')
     if (beat === 'out') (click(0, 1900 * heavy, 0.4), burst(0.14, 0.12, 1300, { type: 'bandpass', sweep: 700, after: 0.02 }))
+    if (beat === 'turn') (burst(0.16, 0.13, 700, { type: 'bandpass', sweep: 2100 }), click(0.1, 1500 * heavy, 0.3), burst(0.12, 0.07, 480, { type: 'bandpass', after: 0.13 }), click(0.15, 1050 * heavy, 0.38))
     if (beat === 'fresh' || beat === 'round') burst(0.09, 0.1, 900, { type: 'bandpass', sweep: 1500 })
     if (beat === 'in') (click(0, 1300 * heavy, 0.6), note(190 * heavy, 90, 0.06, 0.25), click(0.035, 2300 * heavy, 0.35))
     if (beat === 'load') (click(0, 1700, 0.4), click(0.05, 2500, 0.25))
