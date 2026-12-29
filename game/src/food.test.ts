@@ -78,7 +78,7 @@ test('hot food waits in the pack and heals its amount when eaten, up to full hea
   for (const label of ['Cheeseburger', 'Ribeye']) assert.equal(pockets.buy(food(label)), true)
   assert.deepEqual([pockets.health, pockets.bag.length], [20, 2])
   pockets.eat(pockets.unwrap(food('Cheeseburger'))!)
-  assert.deepEqual([pockets.health, pockets.bag.map(({ label }) => label)], [80, ['Ribeye']])
+  assert.deepEqual([pockets.health, pockets.bag.map(({ label }) => label)], [75, ['Ribeye']])
   pockets.eat(pockets.unwrap()!)
   assert.deepEqual([pockets.health, pockets.bag.length], [100, 0])
 })
@@ -88,7 +88,7 @@ test('with a full pack a hurt player eats on the spot, and first aid waits for r
   pockets.boards = ROOM
   assert.equal(pockets.offer(food('Bandages')).blocked, 'Full')
   assert.equal(pockets.buy(food('Cheeseburger')), true)
-  assert.deepEqual([pockets.health, pockets.bag.length], [80, 0])
+  assert.deepEqual([pockets.health, pockets.bag.length], [75, 0])
   pockets.health = 100
   assert.equal(pockets.offer(food('Fries')).blocked, 'Full')
 })
@@ -157,4 +157,10 @@ test('one key picks the right thing: bandages when bleeding, else the food that 
 test('a gamble heals somewhere between its least and its most', () => {
   const sushi = food('Gas station sushi')
   assert.deepEqual([0, 1].map((luck) => rich(10).eat(sushi, luck)), [sushi.least, sushi.heal])
+})
+
+test('no food heals as much as the pharmacy kit, and the hospital drip heals most', () => {
+  const strongest = Math.max(...all.filter(({ heal, stops }) => heal && !stops).map(({ heal }) => heal!))
+  assert.ok(strongest < food('Trauma kit').heal!)
+  assert.ok(food('Trauma kit').heal! < food('IV bag').heal!)
 })

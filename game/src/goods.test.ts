@@ -216,7 +216,7 @@ test('nothing refills the space heater', () => {
   pockets.spare.heater = 2
   pockets.refill()
   pockets.take('heater')
-  assert.ok(pockets.buy(find('guns', 'Pack-a-Punch')))
+  assert.ok(pockets.buy({ label: 'Pack-a-Punch', price: 5000, detail: '', tune: true }))
   assert.deepEqual([pockets.loaded.heater, pockets.spare.heater, pockets.clip('heater'), pockets.full('heater')], [1, 2, 20, 40])
 })
 

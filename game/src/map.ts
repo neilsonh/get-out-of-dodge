@@ -12,7 +12,7 @@ import type { Point, TownData } from './town'
 import { rough, SEARCH } from './trip'
 
 const SECRET: Trade[] = ['army', 'surplus']
-const CARE: string[] = ['medicine', 'hospital']
+const CARE: string[] = ['medicine', 'hospital', 'clinic']
 const RAILS = new Set(['tram', 'light_rail', 'standard_gauge', 'subway', 'narrow_gauge', 'monorail', 'funicular'])
 const [PAPER, BEYOND, BLOCK, EDGE] = ['#e9dfc6', '#d5c8a6', '#cdbf9f', '#b5a57f']
 const [MAIN, SIDE, WALK, LANE] = ['#6d5b41', '#9c8967', '#b9a883', '#f6eed9']
