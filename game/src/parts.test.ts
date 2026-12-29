@@ -24,7 +24,7 @@ const row = (pockets: Pockets, part: string, on: Gun) => shelf(pockets, town(['a
 
 test('a gun only takes parts that suit it', () => {
   assert.deepEqual(takes('m4'), ['scope', 'suppressor', 'extended', 'taped'])
-  assert.deepEqual(takes('aug'), ['suppressor'])
+  assert.deepEqual(takes('aug'), ['suppressor', 'extended', 'taped'])
   for (const gun of ['python', 'coach', 'rpg7', 'm79', 'chainsaw', 'bow'] as Gun[]) assert.deepEqual(takes(gun), [], gun)
   for (const gun of GUNS) if (SHOTS[gun].scope) assert.ok(!takes(gun).includes('scope'), gun)
 })
@@ -100,7 +100,7 @@ test('only shops that sell guns sell parts, and a town with a gun shop has every
 test('the counter lists parts for the guns carried, the held one first', () => {
   const [{ goods }] = town(['army'], () => 0)
   const pockets = armed('ak47', 'mp5')
-  assert.deepEqual(shelf(pockets, goods).filter(({ part }) => part).map(({ part, on }) => `${on} ${part}`), ['mp5', 'ak47'].flatMap((gun) => PARTS.map((part) => `${gun} ${part}`)))
+  assert.deepEqual(shelf(pockets, goods).filter(({ part }) => part).map(({ part, on }) => `${on} ${part}`), (['mp5', 'ak47'] as Gun[]).flatMap((gun) => takes(gun).map((part) => `${gun} ${part}`)))
   const bare = armed('python')
   const rows = shelf(bare, goods).filter(({ part }) => part)
   assert.deepEqual(rows.map((good) => bare.offer(good).blocked), PARTS.map(() => 'No gun'))
@@ -157,6 +157,21 @@ test('a long magazine holds more, reloads slower and counts with Pack-a-Punch', 
   assert.equal(pockets.loaded.ak47, 40)
   pockets.tuned.add('ak47')
   assert.equal(pockets.clip('ak47'), 60)
+})
+
+test('every gun with a longer magazine also has a faster reload, one or the other at a time', () => {
+  for (const [gun, { extended, taped, quick }] of Object.entries(FITTINGS) as [Gun, (typeof FITTINGS)[Gun] & {}][]) {
+    if (extended) assert.ok(Boolean(taped) !== Boolean(quick), gun)
+    if (quick) assert.ok(quick.label, gun)
+  }
+  const pockets = armed('glock')
+  const good = row(pockets, 'quick', 'glock')
+  assert.equal(good.label, 'Magwell')
+  assert.ok(pockets.buy(good))
+  assert.ok(pockets.slow('glock') < SHOTS.glock.reload * 0.85)
+  assert.ok(!pockets.flips('glock'))
+  pockets.buy(row(pockets, 'extended', 'glock'))
+  assert.deepEqual([pockets.parts.glock, pockets.clip('glock')], [['extended'], 33])
 })
 
 test('swapping a long magazine for a taped pair keeps the rounds', () => {

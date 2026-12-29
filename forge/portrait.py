@@ -11,7 +11,7 @@ EDGE = 8
 TURN, DROP = math.radians(13), math.radians(9)
 LAID = {'bow': math.radians(-90)}
 LEANT = math.radians(14)
-FACED = {'sten-long': math.radians(72), 'claymore': math.radians(58)}
+FACED = {'sten-long': math.radians(72), 'sten-quick': math.radians(72), 'claymore': math.radians(58)}
 COPIES = {'glass': {'ring': (-32, 38)}}
 LAMPS = [((-0.55, 0.35, 0.95), 0.75, 6.2), ((-0.9, -0.75, 0.15), 0.35, 1.9), ((0.35, 0.2, 1), 0.35, 4.6), ((-0.5, 0.9, -0.35), 0.4, 1.0)]
 
@@ -68,7 +68,7 @@ def shoot(path):
     world(scene)
     bpy.context.view_layer.update()
     items = [item for item in scene.objects if item.type == 'MESH']
-    held = path.stem.endswith(('-long', '-taped')) and path.stem not in FACED
+    held = path.stem.endswith(('-long', '-taped', '-quick')) and path.stem not in FACED
     turn = Matrix.Rotation(-math.pi / 2 + TURN + FACED.get(path.stem, 0), 3, 'Z') @ Matrix.Rotation(math.pi / 2 - DROP, 3, 'X') @ Matrix.Rotation(LAID.get(path.stem, 0), 3, 'Z')
     if held:
         turn = turn @ Matrix.Rotation(leaning(np.array([turn.transposed() @ (item.matrix_world @ vert.co) for item in items for vert in item.data.vertices])), 3, 'Z')
