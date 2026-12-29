@@ -8,6 +8,7 @@ import { openDesk } from './desk.ts'
 import { welcome } from './guard.ts'
 import { findHome, type Home } from './home.ts'
 import { openLine, type Line } from './line.ts'
+import type { openRenewal } from './renew.ts'
 import type { Order } from './src/orders.ts'
 import type { Whereabouts } from './src/roam.ts'
 
@@ -57,9 +58,9 @@ async function give(home: Home, request: IncomingMessage, reply: ServerResponse)
   createReadStream(file).on('error', () => reply.destroy()).pipe(reply)
 }
 
-export async function serve(home = findHome(), wanted = PORT) {
+export async function serve(home = findHome(), wanted = PORT, renewal?: ReturnType<typeof openRenewal>) {
   const lines = new Map<Line, Duplex>()
-  const desk = openDesk(home, (news) => lines.forEach((_, line) => line.send('desk:walls', news)))
+  const desk = openDesk(home, (news) => lines.forEach((_, line) => line.send('desk:walls', news)), renewal)
   const server = createServer((request, reply) => {
     for (const [name, value] of Object.entries(SAFE)) reply.setHeader(name, value)
     if (!welcome(request.headers, port())) return void reply.writeHead(403).end()

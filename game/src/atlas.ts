@@ -9,6 +9,7 @@ import { addFinder } from './find'
 import { extra, finds, hidden, holding, reachable, type Find } from './detours'
 import { fresh, headlines, promised, type Store } from './headlines'
 import { watch } from './health'
+import { renew } from './renewal'
 import { badge, icon, paint, type Icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
@@ -775,6 +776,7 @@ addEventListener('keydown', (event) => {
 })
 
 void watch(element('health'))
+void renew(element<HTMLButtonElement>('renewal'))
 const running = await orders.look()
 if (running?.stage === 'building' && !busy) {
   const join = () => void (busy || follow(running, orders.look()))

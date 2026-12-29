@@ -6,7 +6,7 @@ import numpy as np
 from drift import Drift
 from shelf import Shelf
 from skyline import STEPS
-from sweep import BLOCK, KEYS, Record, Sweep, cell_of, planned
+from sweep import BLOCK, KEYS, LONGEST, Record, Sweep, cell_of, planned, wanted
 
 TEAMS = {"fetch": (1, 2), "hang": (1, 1)}
 
@@ -257,3 +257,10 @@ def test_a_photo_used_by_two_blocks_is_sharpened_for_one_at_a_time(tmp_path):
     while sweep.step(lambda spot: float(np.hypot(*spot))) is not None:
         assert len([order for order in sweep.crew.busy.values() if order[1] in ("enlarge", "sharpen")]) <= 1
     assert sweep.record.walls[1, 0]["sharp"] and sweep.record.walls[2, 0]["sharp"]
+
+
+def test_near_walls_are_waited_for_but_not_forever():
+    asked = lambda far, spent, waiting=True: wanted(far, spent, 150, 300, 100, waiting)
+    assert asked(50, 140) and not asked(50, LONGEST + 1)
+    assert asked(400, 50) and not asked(400, 50, False) and not asked(200, 120)
+    assert wanted(50, 10**6, 150, 300, 0, False)

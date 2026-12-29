@@ -488,7 +488,7 @@ let rendered = 0
 addEventListener('resize', resize)
 resize()
 
-const named = data.roads.filter((road) => road.name)
+const named = streetsOnly.filter((road) => road.name)
 const street = element('street')
 const stats = element('stats')
 stats.hidden = !bench

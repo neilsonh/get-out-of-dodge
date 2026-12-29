@@ -13,6 +13,7 @@ import type { Home } from './home.ts'
 import { checkKey, readKey, writeKey } from './key.ts'
 import { listen, openLog, type Note } from './log.ts'
 import { Painter, type Page } from './painter.ts'
+import type { openRenewal } from './renew.ts'
 import { tradeOf } from './src/goods.ts'
 import { merge, numbered, readAddresses, readPlaces } from './src/search.ts'
 import type { Order } from './src/orders.ts'
@@ -73,7 +74,7 @@ function clearUnfinished({ data, towns, raw }: Home) {
 
 export type Desk = ReturnType<typeof openDesk>
 
-export function openDesk(home: Home, tell: (news: News) => void) {
+export function openDesk(home: Home, tell: (news: News) => void, renewal?: ReturnType<typeof openRenewal>) {
   let job: { build: Build; child: ChildProcess; over: Promise<void> } | null = null
   let last: Build | null = null
   let ending = Promise.resolve()
@@ -256,6 +257,11 @@ export function openDesk(home: Home, tell: (news: News) => void) {
       const state = await checkKey(key)
       if (state === 'saved') writeKey(home.key, key)
       return send(reply, 200, { state })
+    }
+    if (path === '/renewal') {
+      if (request.method !== 'POST') return send(reply, 200, renewal?.read() ?? { stage: 'none' })
+      if (!sameSite(request.headers)) return send(reply, 403, null)
+      return send(reply, 200, renewal?.act() ?? { stage: 'none' })
     }
     if (path === '/health') return send(reply, 200, health.read())
     if (path === '/credits') return send(reply, 200, await listCredits())

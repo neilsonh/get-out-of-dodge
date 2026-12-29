@@ -26,6 +26,7 @@ SPARE = 4
 FINEST_LEAST, STEEP = 18, 0.36
 BLOCK = 40
 SHARP, LATER, READY, TRIES = 75, 60, 2, 20
+LONGEST = 150
 TEAMS = {"fetch": (3 if plenty() else 1, 8), "hang": (team(8, 0.2 + KEPT * 0.018, 3.5), 1)}
 KEYS = ("id", "east", "north", "up", "kind", "around", "lens", "compass", "rotation", "trip", "credit", "size")
 
@@ -115,6 +116,12 @@ class Record:
         replace(self.folder / "tones.json", self.tones)
         replace(self.folder / "photos.json", self.photos)
         replace(self.folder / "done.json", sorted(self.done))
+
+
+def wanted(far, spent, radius, reach, seconds, waiting):
+    if far < radius:
+        return not seconds or spent < LONGEST
+    return spent < seconds and (far < reach or waiting)
 
 
 def hired(folder, labels, teams=TEAMS, quiet=False):
@@ -316,8 +323,8 @@ def main():
     sweep = Sweep(jobs, (ROOT / "raw" / args.name / SCAN).exists(), record, Shelf(labels), drift, sharp=args.sharp)
     sweep.crew = crew
     saved = began
-    wanted = lambda far: far < args.radius or time.time() - began < args.seconds and (far < args.reach or args.wait and not alone.is_set())
-    while sweep.step(lambda spot: away(spot) if wanted(away(spot)) else np.inf) is not None:
+    due = lambda far: wanted(far, time.time() - began, args.radius, args.reach, args.seconds, args.wait and not alone.is_set())
+    while sweep.step(lambda spot: away(spot) if due(away(spot)) else np.inf) is not None:
         if time.time() - saved > 5:
             saved = time.time()
             record.save()

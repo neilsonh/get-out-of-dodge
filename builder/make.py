@@ -6,7 +6,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import SimpleQueue
-from threading import Thread
+from threading import Thread, Timer
 
 from home import ROOT
 from pull import IMAGES, LAYERS
@@ -16,6 +16,7 @@ from system import together
 
 HERE = Path(__file__).parent
 PAINTING, PAINTED = 100, 300
+LOOKING, HANGING = 120, 240
 BEYOND = "far", "outskirts"
 OPTIONAL = "pull far", "pull outskirts", "sweep", "features", "objects", "street", "lots", "horizon", "distant", "landmarks"
 
@@ -26,6 +27,7 @@ class Step:
     options: tuple = ()
     after: tuple = ()
     held: tuple = ()
+    most: float = 0
 
 
 def planned(name, lon, lat):
@@ -40,8 +42,8 @@ def planned(name, lon, lat):
         "build": Step("build", (name,), (*near, "scan")),
         "steeples": Step("steeples", (name,), ("build",)),
         "depth": Step("depth", (name,), ("steeples",)),
-        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("scan",), ("depth", "photos")),
-        "landmarks": Step("landmarks", (name,), ("steeples",)),
+        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("scan",), ("depth", "photos"), HANGING),
+        "landmarks": Step("landmarks", (name,), ("steeples",), most=LOOKING),
         "horizon": Step("horizon", (name,), ("build", *(f"pull {part}" for part in BEYOND))),
         "objects": Step("objects", (name,), ("depth", "features")),
         "street": Step("street", (name,), ("objects",)),
@@ -60,21 +62,35 @@ class Steps:
         job = subprocess.Popen(command, stdin=subprocess.PIPE if step.held else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.running.add(label)
         if step.held:
-            self.waiting[label] = job.stdin, set(step.held)
+            self.waiting[label] = job, set(step.held), step.most
+        else:
+            self.limit(label, job, step.most)
         Thread(target=self.follow, args=(label, job), daemon=True).start()
 
     def follow(self, label, job):
         problem = job.stderr.read()
         self.ended.put((label, job.wait(), problem))
 
+    def limit(self, label, job, most):
+        if most:
+            timer = Timer(most, self.cut, (label, job))
+            timer.daemon = True
+            timer.start()
+
+    def cut(self, label, job):
+        if job.poll() is None:
+            job.terminate()
+            self.ended.put((label, 1, "took too long"))
+
     def release(self):
-        for label, (line, held) in list(self.waiting.items()):
+        for label, (job, held, most) in list(self.waiting.items()):
             if held <= self.done:
                 del self.waiting[label]
-                self.lines.append((label, line))
+                self.lines.append((label, job.stdin))
                 with suppress(OSError):
-                    line.write("go\n")
-                    line.flush()
+                    job.stdin.write("go\n")
+                    job.stdin.flush()
+                self.limit(label, job, most)
         if self.lines and self.running <= {label for label, _ in self.lines}:
             for _, line in self.lines:
                 with suppress(OSError):
@@ -98,6 +114,8 @@ class Steps:
                 self.start(label, left.pop(label))
             self.release()
             label, *result = self.ended.get()
+            if label in self.done:
+                continue
             self.finish(label, *result)
             then.get(label, lambda: None)()
 

@@ -1,4 +1,5 @@
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,8 @@ if "--wait" in rest:
     sys.stdin.read()
 if "slow" in rest:
     time.sleep(0.4)
+if "stuck" in rest:
+    time.sleep(30)
 if "bad" in rest:
     print("one bad item", file=sys.stderr)
     sys.exit(1)
@@ -32,7 +35,7 @@ def ran(tmp_path, monkeypatch):
     monkeypatch.setattr(make, "HERE", tmp_path)
 
     def run(plan, then={}):
-        Steps().run({label: Step("work", (label, *options), after, held) for label, (options, after, held) in plan.items()}, then)
+        Steps().run({label: Step("work", (label, *options), after, *held) for label, (options, after, *held) in plan.items()}, then)
         return (tmp_path / "log").read_text().splitlines()
 
     return run
@@ -58,6 +61,14 @@ def test_a_held_step_warms_up_early_and_works_until_it_is_the_last_one(ran):
 
 def test_a_held_step_that_broke_early_does_not_stop_the_town(ran):
     assert ran({"depth": (("slow",), (), ()), "sweep": (("bad",), (), ("depth",))}) == ["depth"]
+
+
+def test_an_extra_that_takes_too_long_is_cut_short(ran, capsys):
+    began = time.time()
+    plan = {"landmarks": (("stuck",), (), (), 0.5), "sweep": (("--wait", "stuck"), (), ("depth",), 0.5), "depth": ((), (), ()), "distant": ((), ("landmarks", "sweep"), ())}
+    assert ran(plan)[-1] == "distant" and time.time() - began < 10
+    told = capsys.readouterr()
+    assert told.err.count("took too long") == 2 and len(told.out.splitlines()) == 4
 
 
 def test_every_step_comes_after_steps_of_the_plan():

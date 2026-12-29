@@ -1,5 +1,7 @@
+import gzip
 import hashlib
 import json
+import os
 import plistlib
 import re
 import shutil
@@ -16,6 +18,9 @@ HERE = Path(__file__).parent
 REPO = HERE.parent
 OUT = REPO / "dist"
 NAME, IDENTITY, VERSION = "Get Out of Dodge", "com.get-out-of-dodge.game", "1.2.0"
+BASE = 1
+LAYER = "builder", "game", "towns"
+PARTED = re.compile(r"(?!\.)[\w. -]+", re.ASCII)
 ELECTRON = OUT / "electron-zip" / "electron-v45.8.2-darwin-arm64.zip", "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"
 PYTHON = OUT / "python-tar" / "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz", "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
 UNUSED = {"pytest", "setuptools"}
@@ -174,10 +179,11 @@ def lay_extensions(program):
 
 def lay_window(resources):
     (resources / "default_app.asar").unlink(missing_ok=True)
-    built = OUT / "main"
-    run(REPO / "game" / "node_modules" / ".bin" / "vite", "build", "--config", HERE / "vite.config.ts", "--outDir", built)
-    copy(built / "main.js", resources / "app" / "main.js")
-    (resources / "app" / "package.json").write_text(json.dumps({"name": NAME, "version": VERSION, "type": "module", "main": "main.js"}))
+    for entry, file, to in (("boot", "boot.js", resources / "app"), ("main", "main.mjs", resources / "program")):
+        built = OUT / entry
+        run(REPO / "game" / "node_modules" / ".bin" / "vite", "build", "--config", HERE / "vite.config.ts", "--outDir", built, env={**os.environ, "DODGE_ENTRY": entry})
+        copy(built / file, to / file)
+    (resources / "app" / "package.json").write_text(json.dumps({"name": NAME, "version": VERSION, "base": BASE, "type": "module", "main": "boot.js"}))
     for name in ("three", "maplibre-gl"):
         found = next(file for file in (REPO / "game" / "node_modules" / name).iterdir() if file.name.lower().startswith("license"))
         copy(found, resources / "licences" / f"{name}.txt")
@@ -247,6 +253,20 @@ def image(app, file):
         run("hdiutil", "create", "-quiet", "-volname", NAME, "-srcfolder", folder, "-format", "ULMO", "-ov", file)
 
 
+def pack_update(program, folder):
+    paths = [program / "main.mjs", *(path for part in LAYER for path in (program / part).rglob("*") if path.is_file())]
+    listed, at = {}, 0
+    with (folder / "update.pack").open("wb") as pack:
+        for path in sorted(paths):
+            name, content = path.relative_to(program).as_posix(), path.read_bytes()
+            if not all(PARTED.fullmatch(part) for part in name.split("/")):
+                raise SystemExit(f"{name} can not be part of an update")
+            small = gzip.compress(content, mtime=0)
+            listed[name] = [hashlib.sha256(content).hexdigest(), at, len(small)]
+            at += pack.write(small)
+    (folder / "update.json").write_text(json.dumps({"version": VERSION, "base": BASE, "files": listed}, separators=(",", ":")))
+
+
 def main():
     work = OUT / "mac"
     shutil.rmtree(work, ignore_errors=True)
@@ -272,6 +292,7 @@ def main():
     facts.write_bytes(plistlib.dumps(label(plistlib.loads(facts.read_bytes()), mac)))
     name_helpers(app)
     guard(app)
+    pack_update(resources / "program", work)
     sign(app)
     file = work / f"{NAME}.dmg"
     image(app, file)

@@ -1,9 +1,11 @@
+import gzip
 import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import pack
 from pack import HERE, belongs, checked, fetched, helper, label, leaks, needed, oldest_mac, shipped, used
 
 
@@ -91,3 +93,16 @@ def test_a_helper_is_named_after_the_game():
     assert told["CFBundleExecutable"] == told["CFBundleName"] == "Get Out of Dodge Helper (GPU)"
     assert told["CFBundleIdentifier"] == "com.get-out-of-dodge.game.helper.gpu" and told["LSUIElement"]
     assert helper({}, "Get Out of Dodge Helper")["CFBundleIdentifier"] == "com.get-out-of-dodge.game.helper"
+
+
+def test_an_update_lists_every_file_and_where_it_sits(tmp_path):
+    program = tmp_path / "program"
+    for name in ("main.mjs", "builder/make.py", "game/dist/index.html", "towns/shared/a.json"):
+        pack.copy(Path(__file__), program / name)
+    (program / "models").mkdir()
+    (program / "models" / "big").write_text("big")
+    pack.pack_update(program, tmp_path)
+    told, content = json.loads((tmp_path / "update.json").read_text()), (tmp_path / "update.pack").read_bytes()
+    assert set(told["files"]) == {"main.mjs", "builder/make.py", "game/dist/index.html", "towns/shared/a.json"}
+    for expected, start, size in told["files"].values():
+        assert hashlib.sha256(gzip.decompress(content[start : start + size])).hexdigest() == expected
