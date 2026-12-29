@@ -4,7 +4,7 @@ import { isOddFeed, reloading, type OddFeed } from './motions.ts'
 
 export type Feed = 'mag' | 'belt' | 'shell' | 'top' | 'strip' | 'break' | 'cylinder' | 'gate' | 'clip' | 'front' | 'rear' | OddFeed
 export type Spot = 'home' | 'mag' | 'pulled' | 'pouch' | 'under' | 'pushed' | 'port' | 'pressed' | 'breech' | 'barrel' | 'pull' | 'back' | 'lid' | 'raised'
-export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop'
+export type Beat = 'lift' | 'out' | 'drop' | 'fresh' | 'in' | 'round' | 'load' | 'open' | 'eject' | 'rack' | 'close' | 'catch' | 'tug' | 'pour' | 'start' | 'stop' | 'turn'
 type Track<T> = [at: number, value: T][]
 
 export interface Plan {

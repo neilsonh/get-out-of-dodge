@@ -11,7 +11,7 @@ export const FRESH: Swap = {
 
 export const FLIP: Swap = {
   left: [[0.14, 'mag'], [0.18, 'mag'], [0.27, 'pulled'], [0.42, 'pulled'], [0.51, 'mag'], [0.55, 'mag']],
-  beats: [[0.18, 'out'], [0.505, 'in']],
+  beats: [[0.18, 'out'], [0.28, 'turn'], [0.505, 'in']],
   seated: 0.55, end: 0.68,
 }
 

@@ -8,6 +8,7 @@ export interface Magazine {
   mag: THREE.Object3D
   rounds?: THREE.Object3D
   spare?: THREE.Object3D
+  well?: THREE.Object3D
   turn: THREE.Vector3 | null
   poses: Model['poses']
   clasp: Clasp | null
@@ -16,6 +17,7 @@ export interface Magazine {
 const PAST = 0.017
 const THUMB = 0.02
 const SIDEWAYS: Gun[] = ['sten']
+const APART = ['turn', 'well']
 const DRUM = 0.05
 const DEEP = 0.08
 
@@ -30,14 +32,15 @@ function gripped(mag: THREE.Object3D, height: number): { hold: Hold | null; at: 
 export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<Model, 'mag' | 'poses' | 'clasp'>): Magazine {
   const mag = new THREE.Group()
   mag.name = name
-  mag.add(...root.children.filter(({ name: kind }) => kind !== 'turn').map((node) => node.clone()))
+  mag.add(...root.children.filter(({ name: kind }) => !APART.includes(kind)).map((node) => node.clone()))
   const turn = root.getObjectByName('turn')?.position.clone() ?? null
   const rounds = mag.getObjectByName('rounds')
   const spare = mag.getObjectByName('spare')
-  if (SIDEWAYS.includes(gun)) return { mag, rounds, spare, turn, poses: own.poses, clasp: own.clasp }
+  const well = root.getObjectByName('well')?.clone()
+  if (well || SIDEWAYS.includes(gun)) return { mag, rounds, spare, well, turn, poses: own.poses, clasp: own.clasp }
   const box = new THREE.Box3().setFromObject(mag)
   const old = new THREE.Box3().setFromObject(new THREE.Group().add(...own.mag!.children.map((node) => node.clone())))
-  const well = turn ? turn.y * 2 - old.min.y + THUMB : 0
+  const inside = turn ? turn.y * 2 - old.min.y + THUMB : 0
   const size = box.getSize(new THREE.Vector3())
   let [hold, at]: [Hold | null, THREE.Vector3] = [null, new THREE.Vector3()]
   if (!turn && size.x > DRUM) {
@@ -47,7 +50,7 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
     hold = beside(mag, at, height + 0.02, height - 0.02, x, 0.05)
   } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.4, 0.115)))
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
-  const down = turn ? box.max.y - well + 0.012 : Math.min(0.17, size.y * 0.95)
+  const down = turn ? box.max.y - inside + 0.012 : Math.min(0.17, size.y * 0.95)
   const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
   return { mag, rounds, spare, turn, poses, clasp: hold && { side: 'L', hold, off: at.clone().negate() } }
 }
