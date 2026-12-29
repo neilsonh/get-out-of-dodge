@@ -9,11 +9,13 @@ import time
 import traceback
 from collections import deque
 from contextlib import suppress
+from itertools import cycle
 from multiprocessing.connection import Client, Connection, wait
 from pathlib import Path
 from threading import Thread
 
 LIVES = 6
+MINDS = 2
 LOADING, PATIENCE, UNHURRIED = 40, 10, 40
 SOON = 0.1
 LATER = ("label",)
@@ -65,9 +67,9 @@ def serve(line, desk, tasks):
         pass
 
 
-def staff(lines, door, start, given):
+def staff(lines, doors, start, given):
     tasks = start(*given)
-    threads = [Thread(target=serve, args=(line, Desk(door), tasks)) for line in lines]
+    threads = [Thread(target=serve, args=(line, Desk(door), tasks)) for line, door in zip(lines, doors)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -82,13 +84,14 @@ def limited(seconds, work, *given):
         signal.setitimer(signal.ITIMER_REAL, 0)
 
 
-def think(door, start, quiet, patience, turn):
+def think(start, quiet, patience, turn):
     end_quietly()
     minds, over = limited(LOADING, start), multiprocessing.parent_process().sentinel
     if over in wait([over, turn]):
         return
     if quiet:
         step_aside()
+    door = turn.recv()
     Path(door).unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX) as post:
         post.bind(door)
@@ -116,21 +119,24 @@ class Crew:
         self.context = multiprocessing.get_context("spawn")
         self.idle, self.busy, self.people, self.lives = {}, {}, [], LIVES
         self.folder = tempfile.mkdtemp()
-        self.minds = str(Path(self.folder) / "door"), minds, quiet, UNHURRIED if quiet else PATIENCE
-        self.quiet, self.spare = quiet, None
+        self.minds = minds, quiet, UNHURRIED if quiet else PATIENCE
+        self.quiet, self.spare, self.leads = quiet, None, {}
+        doors = [str(Path(self.folder) / f"door{number}") for number in range(1 if quiet else MINDS)]
+        turns = cycle(doors)
         before = {name: os.environ.get(name) for name in SINGLE}
         os.environ.update(dict.fromkeys(SINGLE, "1"))
         for team, (people, hands) in teams.items():
             self.idle[team] = deque()
             for _ in range(people):
                 near, far = zip(*(self.context.Pipe() for _ in range(hands)))
-                self.people.append(self.hire(staff, far, self.minds[0], start, given))
+                self.people.append(self.hire(staff, far, [next(turns) for _ in far], start, given))
                 for line in far:
                     line.close()
                 self.idle[team].extend(near)
         for name, value in before.items():
             os.environ.pop(name) if value is None else os.environ.update({name: value})
-        self.lead()
+        for door in doors:
+            self.lead(door)
 
     def ready(self):
         near, far = self.context.Pipe()
@@ -138,10 +144,11 @@ class Crew:
         far.close()
         return person, near
 
-    def lead(self):
-        self.mind, turn = self.spare or self.ready()
+    def lead(self, door):
+        mind, turn = self.spare or self.ready()
         with suppress(OSError):
-            turn.send(None)
+            turn.send(door)
+        self.leads[mind.sentinel] = mind, door
         self.spare = None if self.quiet else self.ready()
 
     def hire(self, work, *given):
@@ -155,12 +162,12 @@ class Crew:
         line.send((name, given))
 
     def answers(self):
-        for line in wait([*self.busy, self.mind.sentinel]):
-            if line == self.mind.sentinel:
+        for line in wait([*self.busy, *self.leads]):
+            if line in self.leads:
                 self.lives -= 1
                 if not self.lives:
                     raise RuntimeError("the models keep failing")
-                self.lead()
+                self.lead(self.leads.pop(line)[1])
                 continue
             name, content = line.recv()
             team, key = self.busy.pop(line)
@@ -177,7 +184,7 @@ class Crew:
         self.dismiss()
 
     def dismiss(self):
-        everyone = [*self.people, self.mind, *(self.spare or ())[:1]]
+        everyone = [*self.people, *(mind for mind, _ in self.leads.values()), *(self.spare or ())[:1]]
         for person in everyone:
             person.terminate()
         for person in everyone:

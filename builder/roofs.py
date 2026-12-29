@@ -1,7 +1,9 @@
 import numpy as np
 import shapely
-from scipy.ndimage import convolve, generic_filter
+from scipy.ndimage import convolve
 from scipy.spatial import Delaunay
+
+from middles import middles
 
 CELL = 0.5
 STEP = 1.25
@@ -37,12 +39,10 @@ def window(height, bounds, polygon):
     r1 = int((bounds.top - bottom) / CELL) + 1
     piece = height[r0:r1, c0:c1].astype("f4")
     piece = np.where(piece > 1.5, piece, np.nan)
-    with np.errstate(all="ignore"):
-        smooth = generic_filter(piece, np.nanmedian, size=3, mode="nearest")
     origin = type(bounds)(
         bounds.left + c0 * CELL, 0, 0, bounds.top - r0 * CELL
     )
-    return smooth, origin
+    return middles(piece), origin
 
 
 def is_planar(smooth, origin, inner):

@@ -83,8 +83,8 @@ def saved(file, picture):
 
 
 class Painter:
-    def __init__(self, target, shelf, covers):
-        self.target, self.shelf, self.covers = Path(target), Shelf(shelf), covers
+    def __init__(self, target, shelf):
+        self.target, self.shelf = Path(target), Shelf(shelf)
         self.kept, self.land = OrderedDict(), None
 
     def tasks(self):
@@ -210,7 +210,7 @@ class Painter:
 
     def entry(self, wall, chosen, picture, stretch):
         saved(self.file(wall), picture)
-        pixels, covers = np.asarray(picture), self.covers.get((wall["building"], wall["edge"]), ())
+        pixels = np.asarray(picture)
         span = covered(pixels[..., 3])
         return {
             "building": wall["building"],
@@ -231,7 +231,7 @@ class Painter:
             "span": span,
             "reach": reached(pixels[..., 3], span),
             "gain": evened(pixels),
-            "shades": [shade(pixels, cover, wall["bottom"]) for cover in covers],
+            "shades": [shade(pixels, cover, wall["bottom"]) for cover in wall["covers"]],
         }
 
     def sharpen(self, desk, photo, pairs):

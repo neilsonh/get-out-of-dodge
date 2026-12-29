@@ -370,17 +370,19 @@ def coarse(image):
 
 
 def matched(first, second):
-    a, b = coarse(first), coarse(second)
+    (a, known), (b, shown) = ((side[..., 0], side[..., 1] > 0) for side in (coarse(first), coarse(second)))
+    rows, columns = a.shape
     found = []
     for down in range(-TALLEST, TALLEST + 1):
         for right in range(-WIDEST, WIDEST + 1):
-            if abs(right) >= a.shape[1] or abs(down) >= a.shape[0]:
+            if abs(right) >= columns or abs(down) >= rows:
                 continue
-            moved = np.nan_to_num(shift(b, (down, right)))
-            both = (a[..., 1] > 0) & (moved[..., 1] > 0)
+            here = slice(max(0, down), rows + min(0, down)), slice(max(0, right), columns + min(0, right))
+            there = slice(max(0, -down), rows - max(0, down)), slice(max(0, -right), columns - max(0, right))
+            both = known[here] & shown[there]
             if both.any(axis=0).sum() < TOUCHING:
                 continue
-            p, q = a[..., 0][both], moved[..., 0][both]
+            p, q = a[here][both], b[there][both]
             found.append((float((p * q).sum() / np.sqrt((p * p).sum() * (q * q).sum() + 1e-6)), down, right))
     if not found:
         return None

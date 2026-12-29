@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from crew import LIVES, Crew
+from crew import LIVES, MINDS, Crew
 
 CHILD = "import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0) if hasattr(os, 'PRIO_DARWIN_BG') else 1)"
 
@@ -92,7 +92,7 @@ def loaded(file, count):
 
 def test_a_spare_mind_waits_unless_the_game_is_running(tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_TEST", str(tmp_path / "died"))
-    for quiet, minds_loaded in ((False, [2, 3]), (True, [1, 2])):
+    for quiet, minds_loaded in ((False, [MINDS + 1, MINDS + 2]), (True, [1, 2])):
         loads = tmp_path / f"loads-{quiet}"
         monkeypatch.setenv("CREW_LOADS", str(loads))
         (tmp_path / "died").unlink(missing_ok=True)

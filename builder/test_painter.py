@@ -5,7 +5,7 @@ from finder import BROAD, BUILDING, TALL
 from painter import Hand, Painter, covered, evened, reached, saved, shade
 from photos import DENSITY
 
-WALL = {"building": 1, "edge": 2, "start": (0, 10), "end": (12, 10), "length": 12, "out": (0, -1), "bottom": 0, "top": 6, "line": [[0, 6], [12, 6]], "crown": None}
+WALL = {"building": 1, "edge": 2, "start": (0, 10), "end": (12, 10), "length": 12, "out": (0, -1), "bottom": 0, "top": 6, "line": [[0, 6], [12, 6]], "crown": None, "covers": []}
 
 
 def test_the_part_of_a_wall_its_photo_reaches_is_measured():
@@ -82,7 +82,7 @@ def photographed(spot, roof):
 
 
 def corrected(tmp_path, *pairs):
-    painter = Painter(tmp_path, tmp_path / "seen", {})
+    painter = Painter(tmp_path, tmp_path / "seen")
     painter.shelf.pixels = {photo["id"]: pixels for photo, pixels in pairs}.__getitem__
     pixels = {photo["id"]: picture for photo, picture in pairs}
     painter.shelf.pixels = lambda photo: pixels[photo["id"]]

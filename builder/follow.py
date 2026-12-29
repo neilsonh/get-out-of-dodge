@@ -15,7 +15,7 @@ from drift import Drift
 from photos import LISTED, REACH, survey
 from shelf import Shelf
 from skyline import GROUND, SCAN
-from sweep import NEAR, ROOT, Record, Sweep, covers_of, key_of, middle, planned
+from sweep import NEAR, ROOT, Record, Sweep, key_of, middle, planned
 
 TEAMS = {"fetch": (1, 8), "hang": (4, 1)}
 CALM = 10
@@ -75,7 +75,7 @@ def main():
         entry = record.walls.get(key_of(wall))
         if entry and "sharp" not in entry:
             sweep.blur(wall, entry)
-    sweep.hire(covers_of(walls), True)
+    sweep.hire(True)
     saved, fresh = time.monotonic(), False
     while not (player.gone or sweep.finished):
         sweep.most = ROOM[player.room]
