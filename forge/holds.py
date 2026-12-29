@@ -149,12 +149,12 @@ GUNS = {
     'thompson': {
         'L': under(226, 34, thumb=(21, 50), far=(-21, 36)), 'R': behind(), 'off': [-20, 20, 60], 'trigger': [3, -3, 46],
         'mag': around([26, -98, 84]),
-        'extended': around([96, -92, 88], along=[-0.6, 0.25, 0.76], across=[0.2, 0.95, -0.2]),
+        'extended': around([92, -97, 86], along=[-0.4, 0.05, 0.91], goals=[(0, [68, -76, 62], 30), (2, [58, -100, 136], 20)]),
         'taped': around([49, -112, 86], **TWINNED),
         'pull': knob(-44, 61, 72),
     },
     'mp40': {
-        'L': under(208, 46, thumb=(20, 62), far=(-20, 48)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, -1, 44],
+        'L': under(204, 52, thumb=(20, 66), far=(-20, 52)), 'R': behind(), 'off': [-20, 22, 58], 'trigger': [3, -1, 44],
         'mag': around([28, -112, 128]),
         'extended': around([29, -135, 128]),
         'taped': around([53, -112, 128], **TWINNED),

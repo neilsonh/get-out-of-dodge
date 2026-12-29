@@ -88,9 +88,9 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
   }
 
   if (feed === 'belt') {
-    left.push([time * 0.08, 'lid'], [time * 0.16, 'raised'], [time * 0.26, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.48, 'pouch'], [time * 0.52, 'pouch'], [time * 0.64, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.84, 'raised'], [time * 0.9, 'lid'])
+    left.push([time * 0.08, 'lid'], [time * 0.16, 'raised'], [time * 0.26, 'mag'], [time * 0.29, 'mag'], [time * 0.37, 'pulled'], [time * 0.46, 'pouch'], [time * 0.6, 'pulled'], [time * 0.72, 'mag'], [time * 0.75, 'mag'], [time * 0.84, 'raised'], [time * 0.9, 'lid'])
     lid.push([time * 0.08, 0], [time * 0.16, 1], [time * 0.84, 1], [time * 0.9, 0])
-    beats.push([time * 0.09, 'lift'], [time * 0.29, 'out'], [time * 0.38, 'drop'], [time * 0.5, 'fresh'], [time * 0.715, 'in'], [time * 0.895, 'close'])
+    beats.push([time * 0.09, 'lift'], [time * 0.29, 'out'], [time * 0.38, 'drop'], [time * 0.455, 'fresh'], [time * 0.715, 'in'], [time * 0.895, 'close'])
     if (empty && racks) plan.long = rack(time * 0.9)
     else left.push([time, 'home'])
   }
@@ -128,9 +128,9 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
   }
 
   if (feed === 'break') {
-    left.push([time * 0.12, 'barrel'], [time * 0.24, 'barrel'], [time * 0.42, 'pouch'], [time * 0.48, 'pouch'], [time * 0.62, 'pulled'], [time * 0.7, 'breech'], [time * 0.73, 'breech'], [time * 0.8, 'barrel'], [time * 0.88, 'barrel'], [time, 'home'])
+    left.push([time * 0.12, 'barrel'], [time * 0.24, 'barrel'], [time * 0.38, 'pouch'], [time * 0.55, 'pulled'], [time * 0.59, 'pulled'], [time * 0.7, 'breech'], [time * 0.73, 'breech'], [time * 0.8, 'barrel'], [time * 0.88, 'barrel'], [time, 'home'])
     travel.push([time * 0.12, 0], [time * 0.24, 1], [time * 0.79, 1], [time * 0.88, 0])
-    beats.push([time * 0.14, 'open'], [time * 0.25, 'eject'], [time * 0.45, 'round'], [time * 0.7, 'in'], [time * 0.87, 'close'])
+    beats.push([time * 0.14, 'open'], [time * 0.25, 'eject'], [time * 0.385, 'round'], [time * 0.7, 'in'], [time * 0.87, 'close'])
   }
 
   if (feed === 'cylinder') {
@@ -171,8 +171,8 @@ function timed({ feed, time, count, empty, racks, spent = count, live = 0, flip,
   }
 
   if (feed === 'front' || feed === 'rear') {
-    left.push([time * 0.1, 'home'], [time * 0.26, 'pouch'], [time * 0.31, 'pouch'], [time * 0.5, 'pulled'], [time * 0.55, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
-    beats.push([time * 0.28, 'fresh'], [time * 0.75, 'in'], [time * 0.82, 'close'])
+    left.push([time * 0.1, 'home'], [time * 0.215, 'pouch'], [time * 0.41, 'pulled'], [time * 0.48, 'pulled'], [time * 0.76, 'mag'], [time * 0.81, 'mag'], [time, 'home'])
+    beats.push([time * 0.215, 'fresh'], [time * 0.75, 'in'], [time * 0.82, 'close'])
   }
   return plan
 }
