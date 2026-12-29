@@ -111,6 +111,7 @@ export class Fleet {
   private cars = new Map<number, Car>()
   private touched = new Set<number>()
   private count = FIRST
+  private out = new Set<number>()
   seat = 0
   guest = false
   full: () => boolean = () => true
@@ -297,11 +298,22 @@ export class Fleet {
     } else if (aboard && driver === this.seat && !steering) this.motion = still()
   }
 
+  lean(seat: number, out: boolean) {
+    if (this.out.has(seat) === out) return
+    out ? this.out.add(seat) : this.out.delete(seat)
+    for (const car of this.cars.values()) if (car.riders.includes(seat)) this.sit(car)
+  }
+
+  sill(seat: number) {
+    const car = [...this.cars.values()].find(({ riders }) => riders.includes(seat))
+    return car?.body ? car.body.localToWorld(car.body.sill(car.riders.indexOf(seat) + 1)) : null
+  }
+
   private sit(car: Car) {
     if (!car.body) return
     for (let place = 0; place < PLACES; place++) {
       const seat = place ? car.riders[place - 1] : car.driver
-      car.body.seat(seat === undefined || seat === null ? null : seat === this.seat ? this.driver() : this.riderOf(seat), place)
+      car.body.seat(seat === undefined || seat === null || (place && this.out.has(seat)) ? null : seat === this.seat ? this.driver() : this.riderOf(seat), place)
     }
   }
 

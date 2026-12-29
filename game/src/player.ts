@@ -358,7 +358,30 @@ export class Player {
     this.position.y = Math.max(floor, this.position.y + this.lift * delta)
     const pace = amount ? speed : stepping ? 1 : 0
     this.stride(pace, delta, grounded)
-    this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side: (right * speed) / (amount || 1), grounded: this.position.y <= floor + 0.01, fall: this.lift, squat: this.squat })
+    this.bear(delta, { amount, speed, side: (right * speed) / (amount || 1), pace, rush, locked, pushing, grounded, floor, aim })
+  }
+
+  perch(delta: number, spot: THREE.Vector3, turned: number) {
+    this.yaw += turned
+    this.sweep(delta)
+    this.squat = 0
+    this.zoom += (Number(this.sighting) - this.zoom) * Math.min(1, delta * 14)
+    this.eyes = 1
+    this.shake *= Math.exp(-delta * 5)
+    this.face()
+    this.breathe(false, delta)
+    this.moving = false
+    this.pace = this.lift = 0
+    this.going = [0, 0]
+    this.drift = [0, 0]
+    this.position.copy(spot)
+    const aim = this.yaw + Math.PI
+    this.body.rotation.y = aim
+    this.bear(delta, { amount: 0, speed: 0, side: 0, pace: 0, rush: 0, locked: true, pushing: false, grounded: true, floor: spot.y, aim })
+  }
+
+  private bear(delta: number, { amount, speed, side, pace, rush, locked, pushing, grounded, floor, aim }: { amount: number; speed: number; side: number; pace: number; rush: number; locked: boolean; pushing: boolean; grounded: boolean; floor: number; aim: number }) {
+    this.feel.update(delta, { yaw: this.yaw, pitch: this.pitch, speed: amount ? speed : 0, side, grounded: this.position.y <= floor + 0.01, fall: this.lift, squat: this.squat })
     this.person.update(delta, !amount ? 'idle' : pace > 6.5 ? 'sprint' : pace > 2.8 ? 'run' : 'walk', amount ? Math.max(rush, speed * 0.25) * (grounded ? 1 : 0.35) : undefined)
     this.hold += (Number(locked && this.armed) - this.hold) * Math.min(1, delta * 14)
     this.held += (this.hold - this.held) * Math.min(1, delta * 15)

@@ -100,7 +100,7 @@ export class Hud {
       if (event.code === 'KeyT') game.toss('flash')
       if (event.code === 'KeyB') game.toss('claymore')
       if (event.code === 'KeyQ') game.next(1)
-      if (event.code === 'KeyR') game.driving ? game.refuel() : game.reload()
+      if (event.code === 'KeyR') game.driving && !game.fleet.passenger ? game.refuel() : game.reload()
       if (event.code === 'Enter') game.begin()
       if (event.code === 'Digit1' || event.code === 'Digit2') game.hold(Number(event.code.slice(-1)) - 1)
     })
@@ -340,7 +340,7 @@ export class Hud {
     this.count()
     this.scope.hidden = !this.game.scoped
     this.scope.dataset.glass = (held && pockets.fitted(held, 'scope') && FITTINGS[held]?.scope?.piece) || (held && SHOTS[held].glass) || 'glass'
-    this.aim.hidden = this.game.driving || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
+    this.aim.hidden = this.game.seated || this.game.browsing || this.game.wheel !== null || Boolean(held) && this.game.runner.zoom > 0.6
     fill(this.boards, 'Pack', this.game.driving ? [] : [...this.carried(), ...this.tote()])
     const active: { icon: Icon; text?: string; kind?: string }[][] = [...pockets.perks].map((perk) => [{ icon: perk }])
     if (pockets.disguise > 0) active.unshift([{ icon: 'clothes', text: String(Math.ceil(pockets.disguise)), kind: 'timed' }])

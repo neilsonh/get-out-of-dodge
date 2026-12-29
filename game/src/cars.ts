@@ -567,9 +567,10 @@ function plain(design: Design): Model {
   return { levels, stages: [ROLLING], paint, glass, trim: spinning(trim, design.wheel), under: null, far: null, helm: seat(design) }
 }
 
-export type Steered = THREE.Group & { roll: (far: number, turn: number) => void; hurt: (stage: number) => void; seat: (rider: Rider | null, place?: number) => void }
+export type Steered = THREE.Group & { roll: (far: number, turn: number) => void; hurt: (stage: number) => void; seat: (rider: Rider | null, place?: number) => void; sill: (place: number) => THREE.Vector3 }
 
 const BEHIND = 0.85
+const [SILL, ABOVE, EYES] = [0.02, 0.16, 1.63]
 
 export function carBody(design: number, color: string, mark = 0) {
   const shape = DESIGNS[design] ?? DESIGNS[0]
@@ -606,6 +607,10 @@ export function carBody(design: number, color: string, mark = 0) {
     if (marks.getY(0) === stage) return
     marks.setY(0, stage)
     marks.needsUpdate = true
+  }
+  body.sill = (place) => {
+    const side = place % 2 ? -1 : 1
+    return new THREE.Vector3(side * (shape.half - SILL), DESIGNED[design].bar + ABOVE - EYES, model.helm.z - (place > 1 ? BEHIND : 0))
   }
   body.seat = (rider, place = 0) => {
     const before = aboard[place]

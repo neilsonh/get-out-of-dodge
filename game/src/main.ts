@@ -625,6 +625,8 @@ if (party) {
     riders[friend].geometry.dispose()
     riders[friend] = riding(friendly[friend], undefined, true)
   }
+  friends.onLean = (seat, out) => game.fleet.lean(seat, out)
+  friends.sill = (seat) => game.fleet.sill(seat)
   setInterval(spread, 250)
   game.fleet.riderOf = (seat) => riders[(seat > party.seat! ? seat - 1 : seat)] ?? null
   own = () => [{ x: player.position.x, y: player.position.y, z: player.position.z, facing: game.driving ? game.fleet.turn : player.body.rotation.y, speed: game.driving ? game.fleet.speed : player.pace }, { ...game.self, night }, () => game.news()]
@@ -658,10 +660,21 @@ const tick = (now: number) => {
     if (!game.stopped && !game.driving) player.update(step)
     if (!game.driving) player.aim(camera)
     game.update(step)
-    if (game.driving) game.fleet.chase(camera, player, step)
+    if (game.driving && game.hang < 1) game.fleet.chase(camera, player, game.hang ? 0 : step)
+    if (game.hang) {
+      const [from, turn, wide] = [camera.position.clone(), camera.quaternion.clone(), camera.fov]
+      player.aim(camera)
+      if (game.hang < 1) {
+        const share = game.hang * game.hang * (3 - 2 * game.hang)
+        camera.position.lerpVectors(from, camera.position, share)
+        camera.quaternion.slerpQuaternions(turn, camera.quaternion, share)
+        camera.fov = wide + (camera.fov - wide) * share
+        camera.updateProjectionMatrix()
+      }
+    }
     signalTime.value = bustle.traffic.time
     posts.update(step, player.position.x, player.position.z, game.driving)
-    player.body.visible = !game.scoped && !game.driving
+    player.body.visible = !game.scoped && !game.seated
     if (landing < 1 && !menu.open) {
       landing = Math.min(1, landing + Math.min(0.4, passed) / LANDING)
       swoop(camera, landing)
@@ -681,7 +694,7 @@ const tick = (now: number) => {
   sounds.field(camera.position, ahead, open)
   sounds.air(night, game.driving ? Math.abs(game.fleet.speed) : 0, held() || game.stopped)
   updateCars(player.position.x, player.position.z)
-  look.driving = Boolean(game.driving)
+  look.driving = game.seated
   pace.update(passed * 1000)
   look.scale = pace.scale
   look.easy = pace.easy

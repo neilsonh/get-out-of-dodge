@@ -305,6 +305,8 @@ interface News {
 const three = ({ x, y, z }: THREE.Vector3): Spot3 => [x, y, z]
 const [BESIDES, REVIVES, UP] = [2, 3.5, 0.5]
 
+const [LINGER, LEANING] = [1.6, 0.22]
+
 export class Game {
   readonly rounds = new Rounds()
   readonly pockets = new Pockets()
@@ -557,6 +559,14 @@ export class Game {
     return this.fleet.driving !== null
   }
 
+  get seated() {
+    return this.driving && !this.hang
+  }
+
+  hang = 0
+  private poised = 0
+  private bearing = 0
+
   private get mark() {
     const { x, z } = this.world.player.position
     const [dx, dz] = [-Math.sin(this.world.player.yaw), -Math.cos(this.world.player.yaw)]
@@ -653,6 +663,7 @@ export class Game {
       low: player.low,
       driving: this.driving,
       riding: this.fleet.passenger,
+      out: this.hang > 0,
       guise: this.world.person.guise,
       car: this.fleet.driving && !this.fleet.passenger ? { gas: this.fleet.driving.gas, health: this.fleet.driving.health, aimed: this.fleet.steering } : null,
       unknown,
@@ -975,7 +986,7 @@ export class Game {
       return { key: driving ? 'R' : 'E', icons: [car ? 'gas' : 'can', 'close'], note: car ? `${Math.floor(car.gas)} / ${TANK} mi` : `${this.pockets.can} / ${CAN} mi`, label: 'Stop pumping' }
     }
     if (this.touring) return null
-    if (this.fleet.passenger) return this.fleet.slow ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
+    if (this.fleet.passenger) return this.fleet.slow && !this.hang ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
     if (driving) {
       if (this.fleet.waiting) return { icons: ['way', 'car'], label: 'Everyone has to be in the car', lacking: true }
       if (this.fleet.short) return { icons: ['way', 'gas'], note: `${LEAVE} mi`, label: 'Not enough gas to leave', lacking: true }
@@ -1326,12 +1337,36 @@ export class Game {
   private passage(delta: number) {
     const { fleet } = this
     const { player } = this.world
-    this.firing = false
-    player.breathe(false, delta)
+    const { held } = this.pockets
     sounds.engine(delta && fleet.driving!.gas > 0 && fleet.driving!.health > 0 ? Math.abs(fleet.speed) / fleet.fast : null)
-    player.position.copy(fleet.at)
-    player.moving = false
+    const able = held !== null && !isOdd(held) && !this.leaving
+    if (!able) this.firing = false
+    this.poised = able && (this.firing || this.tapped > 0 || this.queue > 0 || player.sighting || this.loading) ? LINGER : this.poised - delta
+    const before = this.hang
+    this.hang = Math.min(1, Math.max(0, before + ((able && this.poised > 0 ? 1 : -1) * delta) / LEANING))
+    if (this.hang && this.hang < 1 && this.tapped > 0) this.tapped = TAP
+    if (!before && this.hang) {
+      this.bearing = fleet.turn
+      fleet.lean(fleet.seat, true)
+    }
+    const sill = this.hang ? fleet.sill(fleet.seat) : null
+    if (sill) player.perch(delta, sill, fleet.turn - this.bearing)
+    else {
+      if (before) this.duck()
+      player.breathe(false, delta)
+      player.position.copy(fleet.at)
+      player.moving = false
+    }
+    this.bearing = fleet.turn
     if (this.leaving && fleet.slow) this.alight()
+  }
+
+  private duck() {
+    this.hang = this.poised = 0
+    this.fleet.lean(this.fleet.seat, false)
+    if (!this.driving) return
+    this.stow()
+    for (const { body } of Object.values(this.guns)) body.visible = false
   }
 
   private ride(delta: number) {
@@ -1870,7 +1905,7 @@ export class Game {
   reload() {
     const { pockets } = this
     const gun = pockets.held
-    if (this.driving || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === pockets.clip(gun)) return
+    if ((this.driving && !this.fleet.passenger) || !gun || this.loading || this.meal || this.swing > 0 || this.throwing > 0 || !pockets.spare[gun] || pockets.loaded[gun] === pockets.clip(gun)) return
     const { feed: usual, strip, racks } = SHOTS[gun]
     const clip = pockets.clip(gun)
     this.queue = 0
@@ -2070,8 +2105,9 @@ export class Game {
     if (this.guest) this.mimic(delta)
     else if (hunts.length) this.chase(delta, hunts)
     else if (this.link) return this.lose()
+    if (this.hang && (!this.fleet.passenger || this.down)) this.duck()
     if (this.driving && !this.down) this.ride(delta)
-    if (this.driving || this.down) return this.fade(delta)
+    if (this.seated || this.down) return this.fade(delta)
 
     const { held } = this.pockets
     if (this.loading && held) {
@@ -2079,7 +2115,7 @@ export class Game {
       if (this.loading.done) this.stow()
     }
     this.wait -= delta
-    if (!this.odd(delta) && (this.firing || this.tapped > 0 || this.queue > 0) && this.wait <= 0) {
+    if (!this.odd(delta) && (this.firing || this.tapped > 0 || this.queue > 0) && this.wait <= 0 && (!this.driving || this.hang === 1)) {
       this.tapped = 0
       this.attack()
     }

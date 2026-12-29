@@ -12,6 +12,7 @@ import type { Pose } from './pose'
 import type { Ground } from './town'
 
 const LAID = 0.27
+const THIGHS = ['LThigh', 'RThigh']
 const UP = new THREE.Vector3(0, 1, 0)
 const paced = (speed: number): Move => (speed > 6.5 ? 'sprint' : speed > 2.8 ? 'run' : speed > 0.3 ? 'walk' : 'idle')
 const around = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -63,8 +64,9 @@ class Friend {
     return this.person.appear(self.guise)
   }
 
-  update(delta: number, at: Pose, self: Self) {
+  update(delta: number, at: Pose, self: Self, perched = false) {
     const { person, group, gait } = this
+    for (const name of THIGHS) person.bone(name).scale.setScalar(1)
     group.visible = true
     group.position.set(at.x, at.y, at.z)
     group.rotation.set(0, at.facing, 0)
@@ -89,7 +91,7 @@ class Friend {
       x: self.vx,
       z: self.vz,
       facing: at.facing,
-      grounded: at.y <= this.ground.floor(at.x, at.z) + 0.1,
+      grounded: perched || at.y <= this.ground.floor(at.x, at.z) + 0.1,
       fall: 0,
       squat: this.squat,
       aim,
@@ -108,8 +110,9 @@ class Friend {
     const ahead = new THREE.Vector3(Math.sin(gait.aim), 0, Math.cos(gait.aim))
     const left = new THREE.Vector3(ahead.z, 0, -ahead.x)
     const base = person.shoulder('R', new THREE.Vector3())
-    if (gun && !swinging) return this.point(gun, base, ahead, left, move === 'sprint')
-    if (!swinging) return
+    if (gun && !swinging) this.point(gun, base, ahead, left, move === 'sprint')
+    if (perched) for (const name of THIGHS) person.bone(name).scale.setScalar(0.001)
+    if (!swinging || perched) return
     const { out, high, elbow } = slash
     const hand = base.addScaledVector(ahead, 0.27 + out * 0.3).addScaledVector(left, 0.07 + across * 0.34).addScaledVector(UP, -0.17 + high * 0.26)
     person.grasp('R', hand, left.clone().multiplyScalar(-0.7 - elbow * 0.5).addScaledVector(UP, elbow * 1.15 - 1).addScaledVector(ahead, elbow * 0.2 - 0.3))
@@ -143,6 +146,8 @@ class Friend {
 export class Friends {
   private people: Friend[]
   onGuise: (friend: number) => void = () => undefined
+  onLean: (seat: number, out: boolean) => void = () => undefined
+  sill: (seat: number) => THREE.Vector3 | null = () => null
 
   constructor(scene: THREE.Scene, people: Person[], private party: Party, ground: Ground, blades: () => Record<string, THREE.Object3D>, gunOf: (gun: string) => Model | null) {
     this.people = people.map((person) => new Friend(person, blades(), scene, ground, gunOf))
@@ -159,9 +164,11 @@ export class Friends {
       const [friend, pose, self] = [this.person(seat), track.at(now), readSelf(this.party.selves.get(seat))]
       if (!friend || !pose) continue
       if (friend.dress(self)) this.onGuise(this.people.indexOf(friend))
-      if (self.driving) continue
+      const sill = self.riding && self.out && self.alive ? this.sill(seat) : null
+      this.onLean(seat, sill !== null)
+      if (self.driving && !sill) continue
       shown.add(friend)
-      friend.update(delta, pose, self)
+      friend.update(delta, sill ? { x: sill.x, y: sill.y, z: sill.z, facing: self.yaw + Math.PI, speed: 0 } : pose, self, sill !== null)
     }
     for (const friend of this.people) if (!shown.has(friend)) friend.hide()
   }

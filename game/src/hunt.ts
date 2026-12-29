@@ -24,6 +24,7 @@ export interface Self {
   vz: number
   car: { gas: number; health: number; aimed: number } | null
   riding: boolean
+  out: boolean
   guise: Guise
 }
 
@@ -62,6 +63,7 @@ export function readSelf(given: unknown): Self {
     vz: real(self.vz, 50),
     car: wheel(self.car),
     riding: self.riding === true,
+    out: self.out === true,
     guise: guise(self.guise),
   }
 }
