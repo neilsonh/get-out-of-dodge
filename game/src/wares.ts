@@ -1,5 +1,6 @@
 import { tradeOf, type Trade } from './goods.ts'
 import { apart, SIZE } from './places.ts'
+import { KITCHENS } from './run.ts'
 
 export interface Listing {
   name: string
@@ -26,4 +27,7 @@ export function within(spot: { lon: number; lat: number }, listings: Listing[]):
   return listings.filter((listing) => squared(spot, listing)).flatMap(({ name, kind, what }) => tradeOf(kind, what, name) ?? [])
 }
 
-export const tally = (sold: Trade[]) => WARES.map(({ icon, label, trades }) => ({ icon, label, count: sold.filter((trade) => trades.includes(trade)).length }))
+export const tally = (sold: Trade[]) => WARES.map(({ icon, label, trades }) => {
+  const count = sold.filter((trade) => trades.includes(trade)).length
+  return { icon, label, count: icon === 'meals' ? Math.min(KITCHENS, count) : count }
+})

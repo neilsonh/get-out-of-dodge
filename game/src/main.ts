@@ -40,7 +40,7 @@ import { keep, settings } from './settings'
 import { pixelsOf, surfaces } from './surface'
 import { listen, sounds } from './sound'
 import { addRim } from './rim'
-import { GUNS, shelve, type Gun } from './goods'
+import { GUNS, shelve, TUNE, type Gun } from './goods'
 import { forge, heavy, swatches } from './arsenal/forge'
 import { CLAYMORE } from './claymores'
 import { isPiece } from './gunsmith'
@@ -63,6 +63,8 @@ import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
 import { borderTown, nearest, stageOf, startOf } from './borders'
 import { COUNTRIES, NEEDED, townsFor } from './run'
+import { counter, hidden, holding } from './detours'
+import { stops } from './stops'
 import { fresh, luckOf } from './headlines'
 import { places } from './pantry'
 import type { Pack } from './trip'
@@ -206,6 +208,9 @@ if (speed) Math.random = seeded(1)
 const seed = pack?.seed ?? fresh()
 const spots = places(shops)
 const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
+const offers = pack?.here ?? (place ? holding(place, hidden(seed, startOf(pack, place)!, await stops())) : [])
+const punch = offers.includes('punch') ? counter(shops, reached, luckOf(`${seed}|punch|${name}`)) : null
+punch?.goods.push(TUNE)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
 const here: Point = [start.x, start.z]
 const shown = seen(photoWalls.lines, here, (x, z) => data.buildings.some(({ points }) => inside(points, x, z)))
@@ -241,6 +246,7 @@ let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 game.seed = seed
+if (!offers.includes('box')) game.box.leave()
 if (pack) game.unpack(pack)
 await game.arms.load(person)
 look.closeup.casters = [player.body, game.arms.group, ...Object.values(game.guns).map(({ body }) => body)]
@@ -415,11 +421,11 @@ function setLight() {
 setLight()
 
 game.onAway = (carried) => {
-  sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, from: place && { label: place.label, lon: place.lon, lat: place.lat }, start: first && { label: first.label, lon: first.lon, lat: first.lat }, driven: pack?.driven ?? 0, leaving: true }))
+  sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, here: offers, from: place && { label: place.label, lon: place.lon, lat: place.lat }, start: first && { label: first.label, lon: first.lon, lat: first.lat }, driven: pack?.driven ?? 0, leaving: true }))
   location.assign('/')
 }
 
-const map: TownMap = new TownMap(element('map'), data, shops.filter(({ shut }) => !shut), storefronts.found, pumps.spots, keeper, still, (open) => {
+const map: TownMap = new TownMap(element('map'), data, shops.filter(({ shut }) => !shut), storefronts.found, pumps.spots, keeper, punch, still, (open) => {
   if (game.driving) game.pedals.release()
   player.read(open)
   if (open) rest()

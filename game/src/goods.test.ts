@@ -281,7 +281,7 @@ const sellers = (sells: (good: Good) => unknown) => {
 test('each kind of store has one job', () => {
   const jobs: [(good: Good) => unknown, Trade[]][] = [
     [({ perk }) => perk === 'rapid' || perk === 'quick', ['guns']],
-    [({ tune }) => tune, ['guns']],
+    [({ tune }) => tune, []],
     [({ perk }) => perk === 'numb', ['army', 'surplus']],
     [({ thrown }) => thrown && !['nuke', 'claymore'].includes(thrown), ['army', 'surplus']],
     [({ thrown }) => thrown === 'claymore', ['army', 'surplus', 'guns']],

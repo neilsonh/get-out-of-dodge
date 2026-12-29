@@ -4,16 +4,18 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './atlas.css'
 import { borderTown, CROSSINGS, isOpen, nearest, startOf, toward } from './borders'
 import { showCredits } from './credits'
-import { SHOTS, tradeOf, type Headline, type Trade } from './goods'
+import { SHOTS, TUNE, tradeOf, type Headline, type Trade } from './goods'
 import { addFinder } from './find'
+import { extra, finds, hidden, holding, reachable, type Find } from './detours'
 import { fresh, headlines, promised, type Store } from './headlines'
 import { watch } from './health'
-import { badge, icon } from './icons'
+import { badge, icon, paint, type Icon } from './icons'
 import { askKey } from './key'
 import * as orders from './orders'
 import { ease, once } from './roaming'
 import { apart, circle, drive, LEAST, MILE, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
 import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
+import { stops } from './stops'
 import type { Pack } from './trip'
 import { GUNS, marks, nearby, VAGUE, vaguely } from './vague'
 import { squared, tally, WARES, within, type Listing } from './wares'
@@ -34,6 +36,7 @@ const POLL = 1000
 const SHOWN: Trade[] = [...GUNS, 'gas']
 const MARKED = ['guns', 'gas'] as const
 const AROUND = VAGUE / MILE
+const OFFERS = { box: { icon: 'box', label: 'Mystery box', order: -30000 }, punch: { icon: 'tools', label: TUNE.label, order: -20000 } } as const
 const ALWAYS: Trade[] = ['army', 'surplus']
 const WORLD: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 
@@ -62,6 +65,8 @@ const ring = pack && from ? circle(from, pack.gas) : null
 const reach = (spot: { lon: number; lat: number }) => (pack ? drive(pack, spot) : { miles: 0, open: true })
 let stores: Store[] = []
 let ahead: Headline[] = pack?.ahead ?? []
+let offers: Find[] = []
+let goals: { lon: number; lat: number }[] = []
 const frame: [number, number, number, number] = ring ? [ring[72][0], ring[48][1], ring[24][0], ring[0][1]] : COUNTRY
 const framing = { padding: ring && innerWidth > 640 ? { top: 116, right: 40, bottom: 40, left: 40 } : 40 }
 const map = new Atlas({ container: 'chart', style: STYLE, bounds: frame, fitBoundsOptions: framing, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxZoom: 19, zoomLevelsToOverscale: 18, maxBounds: LIMITS, attributionControl: { compact: true } })
@@ -104,7 +109,7 @@ function play({ id, label, lon, lat }: Place) {
   if (pack) {
     const moved = !from || !same(from, { lon, lat })
     const trail = moved ? { stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
-    sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
+    sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, here: moved ? holding(spot, offers) : pack.here, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
   location.assign(`/?town=${encodeURIComponent(id)}`)
 }
@@ -178,7 +183,7 @@ map.on('load', () => {
     map.addSource('left', { type: 'geojson', data: area([circle(from, LEAST)]) })
     map.addLayer({ id: 'left', type: 'fill', source: 'left', paint: { 'fill-color': '#14181d', 'fill-opacity': 0.55 } }, words)
     map.addLayer({ id: 'range', type: 'line', source: 'range', paint: { 'line-color': ['case', ['get', 'toward'], GOAL, '#f3efe6'], 'line-width': ['case', ['get', 'toward'], 5, 2] } })
-    void flag().then(() => stock(from, pack.gas))
+    void flag().then(scout).then(() => stock(from, pack.gas))
   }
   border()
   if (start) enclose(start)
@@ -254,8 +259,18 @@ async function stock(center: { lon: number; lat: number }, miles: number) {
   const seen = new Set(covered)
   if (covered) plot(seen)
   if (!pack || (!covered && ahead.length)) return
-  ahead = pack.ahead = headlines(pack.seed!, stores.filter(({ trade, lon, lat }) => ALWAYS.includes(trade) || seen.has(`${lon},${lat}`)), pack)
+  ahead = pack.ahead = headlines(pack.seed!, stores.filter(({ trade, lon, lat }) => ALWAYS.includes(trade) || seen.has(`${lon},${lat}`)), pack, offers.filter(({ kind }) => kind === 'gun'), (at) => (start ? extra(start, start, at) : 0))
   remember()
+  await flag()
+}
+
+async function scout() {
+  if (!pack || !start) return
+  const known = await stops()
+  const near = [...hidden(pack.seed!, start, known), ...finds(pack.seed!, start, known, 'gun')].filter((find) => reachable(pack, find))
+  if (!near.length) return
+  const seen = await get<string[]>(`/desk/covered?at=${near.map(({ lon, lat }) => `${lon},${lat}`).join(';')}`)
+  offers = near.filter(({ lon, lat }) => seen?.includes(`${lon},${lat}`))
   await flag()
 }
 
@@ -270,10 +285,18 @@ function shelveMap() {
   map.addLayer({ id: 'areas', type: 'fill', source: 'areas', minzoom: NEARBY - 1, paint: { 'fill-color': '#f3efe6', 'fill-opacity': 0.1 } })
   map.addLayer({ id: 'pumps', type: 'symbol', source: 'stores', minzoom: 8.5, filter: ['==', ['get', 'kind'], 'gas'], layout: layout as never })
   map.addLayer({ id: 'stores', type: 'symbol', source: 'stores', filter: ['!=', ['get', 'kind'], 'gas'], layout: layout as never, paint: { 'icon-opacity': ['case', ['get', 'open'], 1, 0.35] } })
-  if (map.getLayer('headlines')) for (const id of ['pumps', 'stores']) map.moveLayer(id, 'heads')
+  if (map.getLayer('headlines')) for (const id of ['pumps', 'stores']) map.moveLayer(id, 'headlines')
 }
 
-function plaque(shape: HTMLImageElement, label: string, way: boolean) {
+function emblem(name: Icon) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 88, height: 88 })
+  const pen = canvas.getContext('2d')!
+  pen.fillStyle = '#e5a93b'
+  paint(pen, name, 44, 44, 80)
+  return { source: canvas, width: 44, height: 44 }
+}
+
+function plaque(shape: { source: CanvasImageSource; width: number; height: number }, label: string, way: boolean) {
   const canvas = document.createElement('canvas')
   const pen = canvas.getContext('2d')!
   const font = '700 14px ui-sans-serif, system-ui, sans-serif'
@@ -295,7 +318,7 @@ function plaque(shape: HTMLImageElement, label: string, way: boolean) {
     pen.strokeStyle = GOAL
     pen.stroke()
   }
-  pen.drawImage(shape, (wide - shape.width) / 2, 7, shape.width, shape.height)
+  pen.drawImage(shape.source, (wide - shape.width) / 2, 7, shape.width, shape.height)
   pen.font = font
   pen.textAlign = 'center'
   pen.fillStyle = '#f3efe6'
@@ -304,37 +327,60 @@ function plaque(shape: HTMLImageElement, label: string, way: boolean) {
 }
 
 async function flag() {
-  if (!ahead.length && !map.getSource('headlines')) return
+  const signs = [
+    ...ahead.map((one) => ({ name: one.gun as string, order: -SHOTS[one.gun].price, goal: one })),
+    ...offers.flatMap((find) => (find.kind === 'gun' ? [] : [{ name: find.kind as string, order: OFFERS[find.kind].order, goal: find }])),
+  ]
+  goals = signs.map(({ goal }) => goal)
+  if (!signs.length && !map.getSource('headlines')) return
+  for (const [name, { icon: shape, label }] of Object.entries(OFFERS)) {
+    if (map.hasImage(name)) continue
+    map.addImage(name, plaque(emblem(shape), label, false), { pixelRatio: FINE })
+    map.addImage(`${name}-way`, plaque(emblem(shape), label, true), { pixelRatio: FINE })
+  }
   const { profile } = await import('./pictures')
   for (const gun of new Set(ahead.map(({ gun }) => gun))) {
     if (map.hasImage(gun)) continue
-    const shape = profile(gun)
-    await shape.decode()
+    const source = profile(gun)
+    await source.decode()
+    if (map.hasImage(gun)) continue
+    const shape = { source, width: source.width, height: source.height }
     map.addImage(gun, plaque(shape, SHOTS[gun].label, false), { pixelRatio: FINE })
     map.addImage(`${gun}-way`, plaque(shape, SHOTS[gun].label, true), { pixelRatio: FINE })
   }
   const data = {
     type: 'FeatureCollection' as const,
-    features: ahead.map((one, index) => ({ ...one, ...vaguely(one), index })).map(({ gun, lon, lat, index }) => ({ type: 'Feature' as const, properties: { index, gun: onWay({ lon, lat }) ? `${gun}-way` : gun, order: -SHOTS[gun].price }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
+    features: signs.map((one, index) => ({ ...one, ...vaguely(one.goal), index })).map(({ name, order, lon, lat, index }) => ({ type: 'Feature' as const, properties: { index, offer: order <= OFFERS.punch.order, gun: onWay({ lon, lat }) ? `${name}-way` : name, order }, geometry: { type: 'Point' as const, coordinates: [lon, lat] } })),
   }
+  const zones = { type: 'FeatureCollection' as const, features: signs.map(({ goal }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [circle(vaguely(goal), AROUND)] } })) }
+  map.getSource<GeoJSONSource>('zones')?.setData(zones)
   if (map.getSource('headlines')) map.getSource<GeoJSONSource>('headlines')!.setData(data)
   else {
     map.addSource('headlines', { type: 'geojson', data })
-    map.addLayer({ id: 'heads', type: 'circle', source: 'headlines', paint: { 'circle-color': '#f3efe6', 'circle-radius': 3.5, 'circle-stroke-color': '#14181d', 'circle-stroke-width': 1.5 } })
-    map.addLayer({ id: 'headlines', type: 'symbol', source: 'headlines', layout: { 'icon-image': ['get', 'gun'], 'icon-anchor': 'bottom', 'icon-offset': ['step', ['zoom'], ['literal', [0, -4]], NEARBY, ['literal', [0, -24]]], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.7, 10, 1] } })
+    map.addSource('zones', { type: 'geojson', data: zones })
+    map.addLayer({ id: 'zones', type: 'line', source: 'zones', minzoom: NEARBY - 1, paint: { 'line-color': '#f3efe6', 'line-width': 2, 'line-dasharray': [3, 2.5] } })
+    const shown = ['step', ['zoom'], 1, NEARBY, 0] as ExpressionSpecification
+    map.addLayer({ id: 'heads', type: 'circle', source: 'headlines', paint: { 'circle-color': '#f3efe6', 'circle-radius': ['step', ['zoom'], 3.5, NEARBY, 16], 'circle-opacity': shown, 'circle-stroke-opacity': shown, 'circle-stroke-color': '#14181d', 'circle-stroke-width': 1.5 } })
+    const layout = { 'icon-image': ['get', 'gun'], 'icon-anchor': 'bottom', 'icon-offset': ['step', ['zoom'], ['literal', [0, -4]], NEARBY, ['literal', [0, -24]]], 'symbol-sort-key': ['get', 'order'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.7, 10, 1] } as const
+    map.addLayer({ id: 'headlines', type: 'symbol', source: 'headlines', filter: ['!', ['get', 'offer']], layout: layout as never })
+    map.addLayer({ id: 'offers', type: 'symbol', source: 'headlines', filter: ['get', 'offer'], layout: { ...layout, 'icon-allow-overlap': true } as never })
   }
   if (chosen) pledge(chosen)
 }
 
 function pledge(spot: { lon: number; lat: number }) {
-  const due = reach(spot).open ? promised(spot, ahead) : null
+  const { open } = reach(spot)
+  const due = open ? promised(spot, ahead) : null
+  const more = open && pack ? holding(spot, offers).flatMap((kind) => (kind === 'gun' ? [] : [OFFERS[kind]])) : []
   const row = element('promise')
-  row.hidden = !due
-  if (!due) return row.replaceChildren()
-  if (row.dataset.gun === due.gun && row.childElementCount) return
-  row.dataset.gun = due.gun
-  row.replaceChildren(Object.assign(document.createElement('strong'), { textContent: SHOTS[due.gun].label }))
-  void import('./pictures').then(({ profile }) => row.dataset.gun === due.gun && row.childElementCount === 1 && row.prepend(profile(due.gun)))
+  const key = [due?.gun, ...more.map(({ label }) => label)].join()
+  row.hidden = !due && !more.length
+  if (row.hidden) return row.replaceChildren()
+  if (row.dataset.gun === key && row.childElementCount) return
+  row.dataset.gun = key
+  const named = (label: string) => Object.assign(document.createElement('strong'), { textContent: label })
+  row.replaceChildren(...(due ? [named(SHOTS[due.gun].label)] : []), ...more.flatMap(({ icon: shape, label }) => [icon(shape), named(label)]))
+  if (due) void import('./pictures').then(({ profile }) => row.dataset.gun === key && !row.querySelector('.shot') && row.prepend(profile(due.gun)))
 }
 
 function retry(act: () => void) {
@@ -628,9 +674,9 @@ roaming.onTap((event: MapMouseEvent) => {
   if (busy || !map.getSource('box')) return
   const [passage] = map.queryRenderedFeatures(event.point, { layers: ['crossings'] })
   if (leaves && passage?.properties.name === leaves.name) return leave()
-  const [store] = map.queryRenderedFeatures(event.point, { layers: ['headlines', 'heads', 'crossings', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
+  const [store] = map.queryRenderedFeatures(event.point, { layers: ['offers', 'headlines', 'heads', 'crossings', 'stores', 'pumps'].filter((id) => map.getLayer(id)) })
   if (store && store.layer.id !== 'crossings') {
-    const goal = (['stores', 'pumps'].includes(store.layer.id) ? stores : ahead)[store.properties.index]
+    const goal = (['stores', 'pumps'].includes(store.layer.id) ? stores : goals)[store.properties.index]
     const { lon, lat } = store.layer.id === 'pumps' ? goal : vaguely(goal)
     return void choose({ lng: lon, lat }, false, goal)
   }

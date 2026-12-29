@@ -2682,7 +2682,7 @@ export class Game {
     sounds.down()
     if (Number.isFinite(damage) && this.mouths.speak('down')) sounds.shout('down', cop.position, cop.voice)
     this.earn(reward)
-    if (!this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
+    if (this.box.body.visible && !this.box.clue && !this.box.found && Math.random() < TIPPED) return this.loot.drop('clue', [cop.position.x, cop.position.z])
     if (this.powered >= 4 || Math.random() > 0.05) return
     this.powered++
     this.loot.drop(POWERS[Math.floor(Math.random() * POWERS.length)], [cop.position.x, cop.position.z])

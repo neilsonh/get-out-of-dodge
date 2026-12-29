@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { KITCHENS } from './run.ts'
 import { tally, within, type Listing } from './wares.ts'
 
 const spot = { lon: -111, lat: 45 }
@@ -19,4 +20,8 @@ test('a big store counts for everything it sells', () => {
 test('a pawn shop, a gun store and an army surplus each count once, and look the same', () => {
   const each = [store('pawn_shop'), store('gun_store'), store('military_surplus_store')].map((one) => counts([one]))
   assert.deepEqual(each, Array(3).fill({ Guns: 1, Food: 0, Clothes: 0, Barricades: 0, Medicine: 0, Gas: 0 }))
+})
+
+test('food only counts the places that will be open', () => {
+  assert.equal(counts(Array.from({ length: 40 }, (_, i) => ({ ...store('pizza_restaurant', `Pizza ${i}`), kind: 'restaurant' }))).Food, KITCHENS)
 })

@@ -27,6 +27,7 @@ const WAIT = 6000
 const LISTED = 'photos.json'
 const KEPT = new Set([LISTED, 'seen', 'elevation.tif', 'height.npy'])
 const FARTHEST = 200
+const SPOTS = 40
 const NEARBY = 150
 const LETTER = 2000
 const UNFINISHED = 'unfinished'
@@ -177,14 +178,19 @@ export function openDesk(home: Home, tell: (news: News) => void) {
     return fetch(`${PHOTO_TILES}/${place}?access_token=${readKey(home.key)}`)
   }
 
+  function readSpots(text: string) {
+    const spots = text.split(';').slice(0, SPOTS).map((pair) => pair.split(',').map(Number))
+    return spots.every(([lon, lat]) => readRequest({ label: 'spot', lon, lat })) ? spots.map(([lon, lat]) => ({ lon, lat })) : null
+  }
+
   async function findCovered(asked: URLSearchParams, signal: AbortSignal) {
-    const stores: { lon: number; lat: number; kind: string; what: string; name: string }[] | null = await findStores(asked, signal)
+    const stores = asked.has('at') ? readSpots(asked.get('at')!) : await findStores(asked, signal)
     if (!stores) return null
     const file = join(home.raw, 'stores', `covered_${createHash('sha1').update(JSON.stringify(stores)).digest('hex').slice(0, 16)}.json`)
     if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
     const tiles = new Map<string, { key: string; at: [number, number]; meters: number }[]>()
     for (const store of stores) {
-      const trade = tradeOf(store.kind, store.what, store.name)
+      const trade = 'kind' in store ? tradeOf(store.kind, store.what, store.name) : 'guns'
       if (!trade || trade === 'gas') continue
       const { x, y, at, meters } = tileOf(store)
       const place = `${ZOOM}/${x}/${y}`

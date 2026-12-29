@@ -1,3 +1,4 @@
+import type { Kind } from './detours'
 import type { Part } from './fittings'
 import type { Gun, Headline, Melee, Perk, Thrown } from './goods'
 import type { Sales } from './pantry'
@@ -48,6 +49,7 @@ export interface Pack {
   seed?: number
   promise?: Headline | null
   ahead?: Headline[]
+  here?: Kind[]
 }
 
 export interface Spot {

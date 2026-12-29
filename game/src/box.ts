@@ -218,6 +218,15 @@ export class MysteryBox {
     this.free = corners.map((spot, i) => this.walls.add(spot, corners[(i + 1) % 4]))
   }
 
+  leave() {
+    for (const release of this.free) release()
+    this.free = []
+    this.body.visible = false
+    this.at = [Infinity, Infinity]
+    this.clue = null
+    this.found = false
+  }
+
   near(x: number, z: number) {
     return this.body.visible && Math.hypot(this.at[0] - x, this.at[1] - z) < REACH
   }

@@ -160,7 +160,7 @@ const FLASH: Good = { label: 'Flashbang', price: 200, detail: 'Blinds cops 6 s',
 const CLAYMORE: Good = { label: 'Claymore', price: 600, detail: 'Blast, 8 m ahead', thrown: 'claymore' }
 const STRIKE: Good = { label: 'Air strike', price: 4500, detail: 'Bombs a street', thrown: 'strike' }
 const NUKE: Good = { label: 'Nuke', price: 15000, detail: 'Every cop in town', thrown: 'nuke' }
-const TUNE: Good = { label: 'Pack-a-Punch', price: 5000, detail: 'Double damage, more ammo', tune: true }
+export const TUNE: Good = { label: 'Pack-a-Punch', price: 5000, detail: 'Double damage, more ammo', tune: true }
 
 const BAT: Good = { label: 'Bat', price: 750, detail: '360 damage', melee: 'bat' }
 const SHOES: Good = { label: 'Running shoes', price: 2000, detail: PERKS.wind, perk: 'wind' }
@@ -173,7 +173,7 @@ const JERRY: Good = { label: 'Gas can', price: 150, detail: 'Carries 25 miles', 
 const BIG: Good = { label: 'Big pack', price: 1500, detail: `${ROOMY} spaces`, icon: 'pack', room: ROOMY }
 
 const SOLD: Record<Trade, Good[]> = {
-  guns: [{ label: 'Light trigger', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, { label: 'Speed loader', price: 3000, detail: PERKS.quick, perk: 'quick' }, TUNE],
+  guns: [{ label: 'Light trigger', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, { label: 'Speed loader', price: 3000, detail: PERKS.quick, perk: 'quick' }],
   outdoors: [SHOES, BIG],
   mart: [LUMBER, PLAIN],
   army: [FRAG, FLASH, CLAYMORE, STRIKE, NUKE, ARMOR],
@@ -683,7 +683,7 @@ interface Style {
   racks: [Rack[], number][]
 }
 export const HEAVY: Rack[] = ['Machine guns', 'Launchers']
-const LIGHT: Rack[] = ['Pistols', 'Submachine guns', 'Shotguns', 'Rifles', 'Snipers']
+export const LIGHT: Rack[] = ['Pistols', 'Submachine guns', 'Shotguns', 'Rifles', 'Snipers']
 
 export const ARMED: Partial<Record<Trade, { from?: number; to?: number; styles: Style[] }>> = {
   guns: { to: STORE_TOP, styles: [
@@ -774,7 +774,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
   const supply = (good: Good, shop: Stocked | undefined) => shop && !shop.goods.includes(good) && shop.goods.push(good)
   supply(RACK[0], near.find(({ trade }) => FIRST.includes(trade)) ?? near[0])
   if (!near.some(({ goods }) => goods.includes(JERRY))) supply(JERRY, CANS.flatMap((trade) => near.find((shop) => shop.trade === trade) ?? [])[0] ?? near[0])
-  const keeper = promise && (near.find(({ trade, name }) => trade === promise.trade && name === promise.name) ?? near.find(({ trade }) => ARMED[trade]) ?? near[0] ?? null)
+  const keeper = promise && (near.find(({ trade, name }) => trade === promise.trade && name === promise.name) ?? near.find(({ trade }) => trade === promise.trade) ?? near.find(({ trade }) => ARMED[trade]) ?? near[0] ?? null)
   if (promise && keeper) supply(RACK.find(({ gun }) => gun === promise.gun)!, keeper)
   lay(near, luck)
   const order = (good: Good) => (good.gun ? RACK.indexOf(good) : RACK.length)

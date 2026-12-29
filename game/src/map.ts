@@ -16,6 +16,7 @@ const CARE: string[] = ['medicine', 'hospital']
 const RAILS = new Set(['tram', 'light_rail', 'standard_gauge', 'subway', 'narrow_gauge', 'monorail', 'funicular'])
 const [PAPER, BEYOND, BLOCK, EDGE] = ['#e9dfc6', '#d5c8a6', '#cdbf9f', '#b5a57f']
 const [MAIN, SIDE, WALK, LANE] = ['#6d5b41', '#9c8967', '#b9a883', '#f6eed9']
+const PUNCH = '#8a4fc0'
 const INK = '#3e3220'
 const [CELL, SLACK] = [200, 4]
 const [STREET_FONT, STORE_FONT] = ['600 13px Georgia, serif', '600 12px ui-sans-serif, system-ui, sans-serif']
@@ -114,7 +115,7 @@ export class TownMap {
   private blocks: Piece[]
   private bands: Band[]
   private known: { shop: Shop; trade: Trade }[]
-  private sought: { shop: Shop; area: Point; mark: Trade }[]
+  private sought: { shop: Shop; area: Point; mark: Trade; color: string; secret: boolean }[]
   private streets: { name: string; width: number; points: Point[] }[]
 
   constructor(
@@ -124,10 +125,12 @@ export class TownMap {
     private found: Set<Shop>,
     private pumps: Point[],
     keeper: Shop | null,
+    punch: Shop | null,
     private still: boolean,
     private toggled: (open: boolean) => void,
   ) {
-    this.sought = shops.filter((shop) => ARMED[shop.trade] || shop === keeper).map((shop) => ({ shop, area: rough(shop.door, data.size), mark: ARMED[shop.trade] ? shop.trade : 'guns' }))
+    this.sought = shops.filter((shop) => ARMED[shop.trade] || shop === keeper).map((shop) => ({ shop, area: rough(shop.door, data.size), mark: ARMED[shop.trade] ? shop.trade : 'guns', color: TRADES[ARMED[shop.trade] ? shop.trade : 'guns'].color, secret: SECRET.includes(shop.trade) }))
+    if (punch) this.sought.push({ shop: punch, area: rough(punch.door, data.size), mark: 'tools', color: PUNCH, secret: false })
     this.known = shops
       .filter((shop) => !ARMED[shop.trade] && shop.trade !== 'gas' && shop !== keeper)
       .sort((a, b) => weight(b.trade) - weight(a.trade))
@@ -475,8 +478,8 @@ export class TownMap {
     pen.fill()
   }
 
-  private stamp(pen: CanvasRenderingContext2D, x: number, y: number, size: number, trade: Trade | 'car') {
-    this.dot(pen, x, y, size, trade === 'car' ? '#c21f16' : TRADES[trade].color)
+  private stamp(pen: CanvasRenderingContext2D, x: number, y: number, size: number, trade: Trade | 'car', color = trade === 'car' ? '#c21f16' : TRADES[trade].color) {
+    this.dot(pen, x, y, size, color)
     pen.fillStyle = '#fffaf0'
     paint(pen, trade, x, y, (size * 24) / 17)
   }
@@ -505,17 +508,17 @@ export class TownMap {
       pen.strokeRect(px - 4.5, py - 4.5, 9, 9)
       pen.fillRect(px - 4.5, py - 4.5, 9, 9)
     }
-    for (const { shop, area, mark } of this.sought) {
+    for (const { shop, area, mark, color, secret } of this.sought) {
       if (this.found.has(shop)) {
         const [px, py] = this.at(shop.door)
-        this.stamp(pen, px, py, 12, mark)
+        this.stamp(pen, px, py, 12, mark, color)
         if (this.chart.scale >= NAMED) this.write(pen, this.word(clipped(shop.name), STORE_FONT, STORE_TALL), px, py + 23)
         continue
       }
-      if (SECRET.includes(shop.trade)) continue
+      if (secret) continue
       const spot = this.at(area)
-      this.ring(pen, ...spot, TRADES[mark].color)
-      this.stamp(pen, ...spot, 13, mark)
+      this.ring(pen, ...spot, color)
+      this.stamp(pen, ...spot, 13, mark, color)
     }
     const guess = box.found ? box.at : box.clue
     if (guess && Number.isFinite(guess[0])) {
