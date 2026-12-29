@@ -48,7 +48,7 @@ export function furnish(gun: Gun, root: THREE.Object3D, name: string, own: Pick<
     const { x, wide } = midst(mag, height)
     at = new THREE.Vector3(x + wide + PAST, height, box.max.z - 0.052)
     hold = beside(mag, at, height + 0.02, height - 0.02, x, 0.05)
-  } else ({ hold, at } = gripped(mag, turn ? turn.y : box.min.y + Math.min(size.y * 0.4, 0.115)))
+  } else ({ hold, at } = gripped(mag, turn ? turn.y : Math.max(box.min.y + Math.min(size.y * 0.4, 0.115), Math.min(own.poses.mag!.at.y, old.min.y) - 0.02)))
   const [along, across] = hold && at.equals(hold.palm) ? [hold.along, hold.across] : [aim(0.12, 0.12, 1), aim(0, 1, 0)]
   const down = turn ? box.max.y - inside + 0.012 : Math.min(0.17, size.y * 0.95)
   const poses = { ...own.poses, mag: { at, along, across }, pulled: { at: at.clone().add(new THREE.Vector3(0.015, -down, 0.02)), along: along.clone(), across: across.clone() } }
