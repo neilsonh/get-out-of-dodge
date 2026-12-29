@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { turn } from './turns'
 
+const FULL = 0.5e6
+
 let renderer: THREE.WebGLRenderer | null = null
 const target = new THREE.WebGLRenderTarget(1, 1)
 const scene = new THREE.Scene()
@@ -17,6 +19,8 @@ export function shapes(body: THREE.Object3D) {
   return [...found]
 }
 
+const bytes = ({ attributes, index }: THREE.BufferGeometry) => [...Object.values(attributes), ...(index ? [index] : [])].reduce((sum, { array }) => sum + array.byteLength, 0)
+
 export function ship(geometry: THREE.BufferGeometry) {
   if (!renderer) return
   const [before, clear] = [renderer.getRenderTarget(), renderer.autoClear]
@@ -29,8 +33,14 @@ export function ship(geometry: THREE.BufferGeometry) {
 }
 
 export async function send(body: THREE.Object3D) {
+  let room = 0
   for (const shape of shapes(body)) {
-    await turn()
+    const size = bytes(shape)
+    if (size > room) {
+      await turn()
+      room = FULL
+    }
+    room -= size
     ship(shape)
   }
 }
