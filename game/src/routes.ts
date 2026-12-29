@@ -40,7 +40,12 @@ export function shade(time: number, side: number, offset: number): Shade {
 
 export const offsetOf = (x: number, z: number) => Math.round((Math.abs(Math.sin(Math.round(x / 9) * 12.9898 + Math.round(z / 9) * 78.233) * 43758.5453) % 1) * CYCLE)
 
-export function laneCenters({ width, oneway }: Pick<Road, 'width' | 'oneway'>, parked: boolean): number[] {
+export function laneCenters({ width, oneway, highway }: Pick<Road, 'width' | 'oneway' | 'highway'>, parked: boolean): number[] {
+  if (highway) {
+    const [from, to] = [oneway ? highway.shoulders[0] - width / 2 : 0, width / 2 - highway.shoulders[1]]
+    const count = Math.max(1, Math.round((to - from) / LANE))
+    return Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count)
+  }
   const edge = width / 2 - (parked ? PARKING : 0.45)
   const from = oneway ? -edge : width >= WIDE && !parked ? LANE / 2 : 0.17
   const count = Math.max(1, Math.floor((edge - from) / NARROWEST))
@@ -211,7 +216,7 @@ export function network(roads: Road[], lots: Pick<Lots, 'signals' | 'parked'> | 
       const light = lit[to] && !inner ? lightAt(cluster, into) : null
       const gate = counts[to] < 3 || inner ? null : { at: total, light, rank: light ? 2 : level(to) ? 0 : rank === top(to) ? 2 : 0 }
       const [x, z] = nodes[to]
-      lanes.push(ways.push({ points: line, marks, long: total, next: [], pace: PACES[road.kind], rank, turn: null, gate, junction: cluster, exit: Math.max(Math.abs(x), Math.abs(z)) > size / 2 - EDGE }) - 1)
+      lanes.push(ways.push({ points: line, marks, long: total, next: [], pace: road.highway?.pace ?? PACES[road.kind], rank, turn: null, gate, junction: cluster, exit: road.highway !== undefined || Math.max(Math.abs(x), Math.abs(z)) > size / 2 - EDGE }) - 1)
     }
     if (lanes.length) groups.push({ arm, lanes, into, out })
   }

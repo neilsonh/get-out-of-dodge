@@ -46,11 +46,23 @@ void main() {
   gl_FragColor = vec4(mix(color, haze, max(air, thick)), 1.0);
 }`
 
-export async function addHorizon(scene: THREE.Object3D, name: string, data: TownData, sun: THREE.Vector3): Promise<Horizon | null> {
+export interface Far {
+  heights: Float32Array
+  map: THREE.Texture
+  outskirts: Outskirts
+  on?: (x: number, z: number) => number | null
+}
+
+export async function loadHorizon(name: string): Promise<Far | null> {
   const reply = await fetch(`/${name}/horizon.bin`)
   if (!reply.ok || reply.headers.get('content-type')?.includes('html')) return null
   const heights = new Float32Array(await reply.arrayBuffer())
   const map = await print(`/${name}/horizon.jpg`, { color: true }, false)
+  const outskirts = (await fetch(`/${name}/outskirts.json`).then((reply) => reply.json())) as Outskirts
+  return { heights, map, outskirts }
+}
+
+export function addHorizon(scene: THREE.Object3D, { heights, map, outskirts, on }: Far, data: TownData, sun: THREE.Vector3): Horizon {
   map.wrapS = THREE.RepeatWrapping
   map.anisotropy = 8
   const around = heights.length / RINGS
@@ -99,6 +111,8 @@ export async function addHorizon(scene: THREE.Object3D, name: string, data: Town
   show(split, RINGS - 1, true)
   show(0, split, false)
   const at = (x: number, z: number) => {
+    const inner = on?.(x, z) ?? null
+    if (inner !== null) return inner
     const ring = (Math.log((Math.max(Math.abs(x), Math.abs(z)) * 2) / data.size) / Math.log(REACH)) * (RINGS - 1)
     const turn = ((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1) * around
     const [r, k] = [Math.max(0, Math.floor(ring)), Math.floor(turn)]
@@ -106,7 +120,7 @@ export async function addHorizon(scene: THREE.Object3D, name: string, data: Town
     const [v, u] = [Math.max(0, ring - r), turn - k]
     return (spot(0, 0) * (1 - u) + spot(0, 1) * u) * (1 - v) + (spot(1, 0) * (1 - u) + spot(1, 1) * u) * v
   }
-  await addOutskirts(scene, name, at)
+  addOutskirts(scene, outskirts, at)
   return {
     set: (haze, thick, light) => {
       uniforms.haze.value.set(haze)
@@ -116,7 +130,7 @@ export async function addHorizon(scene: THREE.Object3D, name: string, data: Town
   }
 }
 
-interface Outskirts {
+export interface Outskirts {
   buildings: [x: number, z: number, long: number, wide: number, angle: number, high: number][]
   trees: [x: number, z: number, high: number][]
 }
@@ -126,8 +140,7 @@ function gable() {
   return new THREE.ExtrudeGeometry(shape, { depth: 1.05, bevelEnabled: false }).translate(0, 0, -0.525).rotateY(Math.PI / 2)
 }
 
-async function addOutskirts(scene: THREE.Object3D, name: string, at: (x: number, z: number) => number) {
-  const { buildings, trees } = (await fetch(`/${name}/outskirts.json`).then((reply) => reply.json())) as Outskirts
+function addOutskirts(scene: THREE.Object3D, { buildings, trees }: Outskirts, at: (x: number, z: number) => number) {
   const dummy = new THREE.Object3D()
   const color = new THREE.Color()
   const scatter = <T extends [number, number, ...number[]]>(geometry: THREE.BufferGeometry, items: T[], put: (item: T, i: number) => string) => {

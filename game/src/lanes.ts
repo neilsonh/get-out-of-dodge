@@ -3,6 +3,8 @@ import type { Road } from './town'
 const LANE = 3.5
 const NARROWEST = 3.1
 const WIDE = 17
+const FULL = 3.6
+const STRIPE = 0.16
 const PARKING = 2.4
 
 export interface Mark {
@@ -12,7 +14,16 @@ export interface Mark {
   dashed: boolean
 }
 
-export function laneMarks(road: Pick<Road, 'width' | 'oneway'>, parked: boolean): Mark[] {
+function highwayMarks({ width, oneway }: Pick<Road, 'width' | 'oneway'>, [left, right]: [number, number]): Mark[] {
+  const [from, to] = [left - width / 2, width / 2 - right]
+  const line = (at: number, yellow: boolean, dashed = false): Mark => ({ at, wide: STRIPE, yellow, dashed })
+  const count = Math.max(1, Math.round((to - from) / FULL))
+  const middle = oneway ? Array.from({ length: count - 1 }, (_, i) => line(from + ((to - from) * (i + 1)) / count, false, true)) : [line(-0.18, true), line(0.18, true)]
+  return [line(from, Boolean(oneway)), ...middle, line(to, false)]
+}
+
+export function laneMarks(road: Pick<Road, 'width' | 'oneway' | 'highway'>, parked: boolean): Mark[] {
+  if (road.highway) return highwayMarks(road, road.highway.shoulders)
   const half = road.width / 2
   const edge = parked ? half - PARKING : half - 0.45
   const line = (at: number, yellow = false, dashed = false, wide = 0.11): Mark => ({ at, wide, yellow, dashed })

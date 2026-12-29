@@ -220,3 +220,4 @@ body:has(#hud[hidden]) :is(#street, #stats) { visibility: hidden; }
 body:has(#map:not([hidden])) :is(#street, #body, #kit, #aim, #round, #prompt, #hits) { visibility: hidden; }
 body:has(#map:not([hidden])) #top { padding: 8px 16px; border-radius: 6px; background: #12161be6; }
 [data-loose] #view { cursor: none; }
+body[data-tour] :is(#top, #round, #body, #perks, #kit, #low) { display: none; }

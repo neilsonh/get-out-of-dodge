@@ -23,6 +23,13 @@ const [CRASH, AGAIN, SHOT] = [3, 0.7, 0.35]
 const AIM = 0.5
 const [TOUGH, ARMORED] = [100, 170]
 
+export interface Tour {
+  finish: Point
+  fast: number
+  within: (x: number, z: number) => boolean
+  done: (x: number, z: number) => boolean
+}
+
 export interface Car extends Parked {
   gas: number
   health: number
@@ -58,11 +65,10 @@ export class Fleet {
   private far = 0
   private aimed = 0
   private wait = 0
+  private kept: Point = [0, 0]
 
-  constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[]) {
-    const ends = exits(streets, size)
-    const roads = new Roads(size, (x, z) => field.solid(x, z), ends)
-    this.ways = ends.filter((at) => roads.leads(at))
+  constructor(private scene: THREE.Scene, private ground: Ground, private walls: Walls, private field: Field, private streets: Road[], private size: number, parked: Parked[], private tour: Tour | null = null) {
+    this.ways = tour ? [tour.finish] : this.leads(exits(streets, size))
     for (const at of this.ways) {
       const gate = beam('#7fd08a', 40, 2.4)
       gate.position.set(at[0], ground.at(...at), at[1])
@@ -71,6 +77,23 @@ export class Fleet {
     this.gates.visible = false
     scene.add(this.gates)
     for (const car of parked) this.list({ ...car, gas: gasIn(Math.random()), health: TOUGH, locked: Math.random() < LOCKED, known: false, body: null, free: [] })
+  }
+
+  private leads(ends: Point[]) {
+    const roads = new Roads(this.size, (x, z) => this.field.solid(x, z), ends)
+    return ends.filter((at) => roads.leads(at))
+  }
+
+  get fast() {
+    return this.tour?.fast ?? FAST
+  }
+
+  place([x, z]: Point, angle: number, speed: number) {
+    this.at.set(x, this.at.y, z)
+    this.kept = [x, z]
+    this.turn = angle
+    this.speed = speed
+    this.settle(1)
   }
 
   private key(x: number, z: number) {
@@ -299,18 +322,18 @@ export class Fleet {
     const throttle = car.gas > 0 && car.health > 0 && !brake ? Math.min(1, Math.max(-1, pressed + push)) : 0
     const steer = Math.min(1, Math.max(-1, turned + bend))
     const braking = throttle * this.speed < 0
-    this.speed += (brake ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (FAST * 1.35))) * delta)
+    this.speed += (brake ? -Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * delta) : throttle * (braking ? 24 : 9.5 * (1 - Math.max(0, this.speed) / (this.fast * 1.35))) * delta)
     this.speed *= Math.exp(-delta * (throttle ? 0.05 : 0.7))
-    this.speed = Math.min(FAST, Math.max(-BACK, this.speed))
-    if (throttle) car.gas = Math.max(0, car.gas - (Math.abs(this.speed) * delta) / BURN)
-    const grip = Math.min(1, Math.abs(this.speed) / 6) * Math.sign(this.speed) * (1 - (0.45 * Math.abs(this.speed)) / FAST)
+    this.speed = Math.min(this.fast, Math.max(-BACK, this.speed))
+    if (throttle && !this.tour) car.gas = Math.max(0, car.gas - (Math.abs(this.speed) * delta) / BURN)
+    const grip = Math.min(1, Math.abs(this.speed) / 6) * Math.sign(this.speed) * (1 - (0.45 * Math.min(FAST, Math.abs(this.speed))) / FAST) * Math.min(1, FAST / (Math.abs(this.speed) || 1))
     this.turn += steer * grip * 1.9 * delta
     this.roll += (steer * grip * Math.abs(this.speed) * 0.0028 - this.roll) * Math.min(1, delta * 6)
     const fast = Math.abs(this.speed)
     const skid = Math.max(brake || braking ? (fast - 5) / 8 : 0, (Math.abs(steer * grip) * fast - 6) / 5, throttle && !braking && fast < 4 && fast > 0.5 ? 0.45 : 0)
     this.slip += (Math.min(1, Math.max(0, skid)) - this.slip) * Math.min(1, delta * 14)
     this.far += this.speed * delta
-    this.aimed += (steer * AIM * (1 - (0.6 * fast) / FAST) - this.aimed) * Math.min(1, delta * 9)
+    this.aimed += (steer * AIM * (1 - (0.6 * Math.min(FAST, fast)) / FAST) - this.aimed) * Math.min(1, delta * 9)
     car.body!.roll(this.far, this.aimed)
     this.show(car)
     const reach = car.long / 2 - car.half
@@ -347,6 +370,14 @@ export class Fleet {
   }
 
   private border({ gas }: Car) {
+    if (this.tour) {
+      if (this.tour.within(this.at.x, this.at.z)) this.kept = [this.at.x, this.at.z]
+      else {
+        this.at.set(this.kept[0], this.at.y, this.kept[1])
+        this.speed *= 0.5
+      }
+      return
+    }
     const limit = this.size / 2 - EDGE
     const over = Math.max(Math.abs(this.at.x), Math.abs(this.at.z)) > limit
     this.short = over && gas < LEAVE
@@ -408,7 +439,7 @@ export class Fleet {
     const [x, z] = [this.at.x + bx * flat, this.at.z + bz * flat]
     const high = this.at.y + 2.5 + Math.max(0, 3 - reach) * 0.4
     camera.position.set(x, Math.max(this.ground.at(x, z) + 0.8, high + Math.sin(tilt) * reach), z)
-    camera.fov = 62 + (Math.abs(this.speed) / FAST) * 12
+    camera.fov = 62 + (Math.abs(this.speed) / this.fast) * 12
     camera.near = 0.1
     camera.updateProjectionMatrix()
     const down = Math.atan2(high - this.at.y - 1.1, reach + 4) + tilt

@@ -49,10 +49,10 @@ import { Tactics } from './tactics'
 import { FORMED, Train } from './train'
 import { Throws } from './thrown'
 import type { Person } from './person'
-import { Fleet, toughness, type Car } from './fleet'
+import { Fleet, toughness, type Car, type Tour } from './fleet'
 import { overlaps } from './crowd'
 import { slotAt, steer, type Slot } from './wheel'
-import type { Parked } from './cars'
+import { DESIGNED, type Parked } from './cars'
 import type { Pumps } from './pumps'
 import { LEAVE, type Pack } from './trip'
 import { HALT, Pedals } from './pedals'
@@ -138,6 +138,7 @@ export interface World {
   under: (x: number, z: number) => Surface
   top: (x: number, z: number) => number
   police: Police
+  tour?: Tour | null
 }
 
 const BULKY = new Set<Gun>(['mg42', 'm60', 'chainsaw'])
@@ -226,6 +227,7 @@ const [CALLED, FINE, EARSHOT, STEAL] = [8, 200, 45, 1.3]
 const [WALKED, ROLLED, HOSE] = [2.7, 5.5, 7]
 const PAID = 10
 const NAIL = 0.8
+const WALKS = 3
 const FROM_STATION = 0.4
 const BESIDE = 3
 const THROW = 0.95
@@ -425,6 +427,7 @@ export class Game {
   pedal: [throttle: number, steer: number] = [0, 0]
   readonly pedals = new Pedals()
   private leaving = false
+  private stranded = 0
   private places: Map<Shop, string>
 
   constructor(private world: World) {
@@ -454,7 +457,7 @@ export class Game {
     this.raids = new Raids(world.scene, (x, z) => world.ground.floor(x, z))
     this.box = new MysteryBox(scene, world.ground, world.walls, world.field, roads, world.trees, [player.position.x, player.position.z], (gun) => made().includes(gun))
     this.loot = new LootPile(scene, world.ground)
-    this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars)
+    this.fleet = new Fleet(scene, world.ground, world.walls, world.field, roads, world.size, world.cars, world.tour)
     this.tactics = new Tactics(world.field)
     this.train = new Train(world.field)
     world.bustle.traffic.heel = () => (this.train.size >= FORMED ? this.train.behind(HEEL) : null)
@@ -476,7 +479,20 @@ export class Game {
         return Array.from({ length: count }, (_, k): Point => [a[0] + ((b[0] - a[0]) * k) / count, a[1] + ((b[1] - a[1]) * k) / count])
       }),
     )
-    this.supply()
+    if (world.tour) this.box.body.visible = false
+    else this.supply()
+  }
+
+  get touring() {
+    return Boolean(this.world.tour)
+  }
+
+  depart(at: Point, angle: number, speed: number) {
+    const car = this.fleet.mine ?? this.fleet.adopt({ design: 0, color: '#8d1f1c', x: at[0], z: at[1], angle, ...DESIGNED[0] })
+    car.gas = Math.max(1, car.gas)
+    this.board(car)
+    this.fleet.place(at, angle, speed)
+    this.world.player.yaw = angle + Math.PI
   }
 
   get runner() {
@@ -645,6 +661,7 @@ export class Game {
       const { car } = this.filling
       return { key: driving ? 'R' : 'E', icons: [car ? 'gas' : 'can', 'close'], note: car ? `${Math.floor(car.gas)} / ${TANK} mi` : `${this.pockets.can} / ${CAN} mi`, label: 'Stop pumping' }
     }
+    if (this.touring) return null
     if (driving) {
       if (this.fleet.short) return { icons: ['way', 'gas'], note: `${LEAVE} mi`, label: 'Not enough gas to leave', lacking: true }
       const pump = this.fleet.slow && this.world.pumps.near(x, z, ROLLED)
@@ -948,10 +965,10 @@ export class Game {
     }
     if (dent(crash) > 0 && this.dented <= 0) {
       this.dented = 0.8
-      this.take('crash', dent(crash))
+      if (!this.touring) this.take('crash', dent(crash))
       this.damage(dent(crash) * 35)
     }
-    sounds.engine(delta && fleet.driving!.gas > 0 && fleet.driving!.health > 0 ? Math.abs(fleet.speed) / 23 : null)
+    sounds.engine(delta && fleet.driving!.gas > 0 && fleet.driving!.health > 0 ? Math.abs(fleet.speed) / fleet.fast : null)
     sounds.skid(delta ? fleet.slip : 0, this.world.under(fleet.at.x, fleet.at.z))
     player.position.copy(fleet.at)
     player.moving = Math.abs(fleet.speed) > 5
@@ -990,12 +1007,19 @@ export class Game {
         this.bounce(fate)
       }
     }
-    if (!fleet.gone) return this.leaving && fleet.slow ? this.alight() : undefined
+    if (this.world.tour) this.tour(this.world.tour, delta)
+    if (!fleet.gone) return this.touring ? undefined : this.leaving && fleet.slow ? this.alight() : undefined
     sounds.engine(null)
     player.keys.clear()
     player.frozen = true
-    this.towns++
+    if (!this.touring) this.towns++
     this.onAway(this.pack(false))
+  }
+
+  private tour({ done }: Tour, delta: number) {
+    const { fleet } = this
+    if (fleet.driving!.health <= 0) this.stranded += delta
+    fleet.gone = this.stranded > WALKS || done(fleet.at.x, fleet.at.z)
   }
 
   private bounce(fate: Fate) {
@@ -1117,7 +1141,7 @@ export class Game {
   }
 
   use() {
-    if (this.stopped || this.forcing || this.wheel || this.claymores.busy) return
+    if (this.touring || this.stopped || this.forcing || this.wheel || this.claymores.busy) return
     if (this.driving) return this.alight()
     if (this.browsing) return this.purchase()
     const { x, z } = this.world.player.position
@@ -1501,7 +1525,7 @@ export class Game {
   }
 
   begin() {
-    if (this.rounds.phase !== 'prep' || this.stopped) return
+    if (this.touring || this.rounds.phase !== 'prep' || this.stopped) return
     this.rounds.begin()
     this.start()
   }
@@ -1590,7 +1614,7 @@ export class Game {
     this.barriers.update(delta)
     this.nailing -= delta
     if (this.nailing <= 0 && player.keys.has('KeyE') && !this.driving && this.broken && !this.near && !this.browsing) this.use()
-    const event = this.rounds.update(delta, this.standing + this.aboard)
+    const event = this.touring ? null : this.rounds.update(delta, this.standing + this.aboard)
     if (event === 'began') this.start()
     if (event === 'send' && !this.send()) this.rounds.waiting++
     if (event === 'survived') this.rest()

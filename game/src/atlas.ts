@@ -14,8 +14,9 @@ import { askKey } from './key'
 import * as orders from './orders'
 import { ease, once } from './roaming'
 import { apart, circle, drive, LEAST, MILE, milesApart, nameTown, nearestTown, outline, progress, same, SIZE, type Build, type Place } from './places'
-import { CLOSED, COUNTRIES, covered as share, NEEDED, ready, townsFor } from './run'
+import { CLOSED, COUNTRIES, covered as share, DRIVES, NEEDED, ready, SHORTEST, townsFor } from './run'
 import { stops } from './stops'
+import { written } from './stretch'
 import type { Pack } from './trip'
 import { GUNS, marks, nearby, VAGUE, vaguely } from './vague'
 import { squared, tally, WARES, within, type Listing } from './wares'
@@ -111,7 +112,8 @@ function play({ id, label, lon, lat }: Place) {
     const trail = moved ? { stayed: 0, towns: pack.towns } : { towns: pack.towns - 1 }
     sessionStorage.setItem('pack', JSON.stringify({ ...pack, ...trail, gas: pack.gas - reach({ lon, lat }).miles, driven: (pack.driven ?? 0) + reach({ lon, lat }).miles, from: { label, lon, lat }, here: moved ? holding(spot, offers) : pack.here, leaving: false, promise: promised(spot, ahead), ahead: undefined }))
   }
-  location.assign(`/?town=${encodeURIComponent(id)}`)
+  const road = DRIVES && pack?.car && from && milesApart(from, { lon, lat }) >= SHORTEST ? `drive=${written(from, { lon, lat })}&` : ''
+  location.assign(`/?${road}town=${encodeURIComponent(id)}`)
 }
 
 const pins = places.filter((place) => from && same(from, place)).map((place) => {

@@ -14,6 +14,9 @@ export const [BATON_FROM, BATON_RISE, BATON_MOST] = [5, 0.35, 2.5]
 export const [GAS, PAY_RISE] = [10, 0.25]
 export const [FIRST_BREAK, LATER_BREAK, LEAST_BREAK, BREAK_KEPT] = [120, 90, 15, 0.8]
 
+export const DRIVES = false
+export const [SHORTEST, HIGHWAY] = [6, 36]
+
 export const COUNTRIES = { mexico: 'Mexico', canada: 'Canada' } as const
 export type Country = keyof typeof COUNTRIES
 

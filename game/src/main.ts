@@ -7,7 +7,7 @@ import { Faraway, read } from './faraway'
 import { Fixed } from './fixed'
 import { grained } from './grain'
 import { addRoads, addTerrain } from './landscape'
-import { addHorizon } from './horizon'
+import { addHorizon, loadHorizon } from './horizon'
 import { Bustle } from './bustle'
 import { riding } from './garage/riders'
 import { loadCast } from './cast'
@@ -61,8 +61,12 @@ import { addPosts } from './posts'
 import { Storefronts } from './storefronts'
 import { Game, PATROL, RIOT, SWAT } from './game'
 import { Hud } from './hud'
+import { bounds, highway, roadAt } from './highway'
+import { addVerge } from './verge'
+import { along } from './routes'
+import { spotsIn } from './stretch'
 import { borderTown, nearest, stageOf, startOf } from './borders'
-import { COUNTRIES, NEEDED, townsFor } from './run'
+import { COUNTRIES, HIGHWAY, NEEDED, townsFor } from './run'
 import { counter, hidden, holding } from './detours'
 import { stops } from './stops'
 import { fresh, luckOf } from './headlines'
@@ -75,6 +79,8 @@ import { inside, loadList, loadTown, nearestRoad, settle, type Front, type Lots,
 import { seeded } from './tally'
 import { bestStreet, seen, streets } from './view'
 
+const [SETTING, TESTING] = [24, 120]
+
 const query = new URLSearchParams(location.search)
 const speed = query.has('speed')
 const bench = speed || query.has('bench')
@@ -82,7 +88,8 @@ if (speed) Math.random = seeded(1)
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = element<HTMLCanvasElement>('view')
 const name = query.get('town') ?? 'sonora'
-const drawn = query.has('drawn') || query.has('hand')
+const ends = spotsIn(query.get('drive'))
+const drawn = ends !== null || query.has('drawn') || query.has('hand')
 const fill = (share: number) => {
   element('loading-bar').style.transform = `scaleX(${share})`
   element('loading-share').textContent = `${Math.round(share * 100)}%`
@@ -111,7 +118,7 @@ await loaded(0.04)
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
 renderer.debug.checkShaderErrors = import.meta.env.DEV && query.has('bench')
 sending(renderer)
-const extras = Promise.all([
+const extras = ends ? null : Promise.all([
   read<Street>(`/${name}/street.json`),
   read<Lots>(`/${name}/lots.json`),
   new THREE.TextureLoader().loadAsync(`/${name}/cover.png`).catch(() => null),
@@ -119,25 +126,26 @@ const extras = Promise.all([
   drawn ? [] : loadWallPhotos(name),
   drawn ? ({} as Tones) : loadTones(name),
 ])
-const { data, ground } = await loadTown(name)
-fill(0.06)
-counting(0.06, 0.42)
+const road = ends && (await highway(...ends, (share) => fill(0.04 + share * 0.3)))
+const { data, ground } = road ?? (await loadTown(name))
+fill(road ? 0.34 : 0.06)
+counting(road ? 0.34 : 0.06, 0.42)
 const [fronts, shapes, objects, materials, person, { locals, police, uniform }, photo] = await Promise.all([
-  !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
-  loadList<Shape>(name, 'shapes'),
-  loadList<StreetObject>(name, 'objects'),
+  road || !drawn ? [] : loadList<Front>(name, query.has('hand') ? 'hand' : 'matched'),
+  road ? [] : loadList<Shape>(name, 'shapes'),
+  road ? [] : loadList<StreetObject>(name, 'objects'),
   loadMaterials(),
   Person.load(),
   loadCast(PATROL, RIOT, SWAT),
-  print(`/${name}/ground.jpg`, { color: true, sharp: 8 }),
+  road?.photo ?? print(`/${name}/ground.jpg`, { color: true, sharp: 8 }),
   stock(),
 ])
 THREE.DefaultLoadingManager.onProgress = () => undefined
 performance.mark('files')
 await loaded(0.43)
-const [laid, lots, cover, tint, photographed, tones] = await extras
+const [laid, lots, cover, tint, photographed, tones] = (await extras) ?? [road!.laid, road!.lots, road!.cover, road!.tint, [], {} as Tones]
 settle(data, shapes)
-const sheet = query.has('flat') || !drawn ? null : await read<PaintSheet>(`/${name}/paint.json`)
+const sheet = road || query.has('flat') || !drawn ? null : await read<PaintSheet>(`/${name}/paint.json`)
 if (sheet) setPaint(await print(`/${name}/paint.png`, { flip: false }, false))
 
 const scene = new THREE.Scene()
@@ -146,7 +154,8 @@ scene.add(town)
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200)
 const look = new Look(renderer, scene, camera)
 
-look.horizon = await addHorizon(town, name, data, Look.SUN)
+const far = road?.far ?? (await loadHorizon(name))
+look.horizon = far && addHorizon(town, far, data, Look.SUN)
 await loaded(0.45)
 const matches = matchPlaces(data)
 const canopies = addCanopies(scene, data, ground)
@@ -155,6 +164,7 @@ const roads = new RoadIndex(data.roads)
 const earth = addTerrain(town, data, ground, photo, cover, tint, materials)
 if (laid) ground.raised = raised([laid.walks, laid.medians, laid.lawns], data.size)
 addRoads(town, data, ground, roads, materials, laid, earth, lots)
+const rails = road ? addVerge(town, road, materials, label) : []
 await loaded(0.48)
 performance.mark('ground')
 const updateTrees = addTrees(town, data, ground, laid?.trees ?? null, laid?.shrubs ?? [])
@@ -182,11 +192,11 @@ const faraway = new Faraway(renderer, (mesh) => {
 const photoWalls = new WallPhotos(scene, name, data, faraway, wallPhotos)
 photoWalls.arrived = hang
 const signs = new Signs(scene, data, ground)
-const blocks = [...stumps(laid?.trees ?? data.trees.map(([x, z, height]) => [x, z, height, 0, 0]), props, poles, (lots?.signals ?? []).map(([x, z]) => [x, z]), cars), ...canopies]
+const blocks = [...stumps(laid?.trees ?? data.trees.map(([x, z, height]) => [x, z, height, 0, 0]), props, poles, (lots?.signals ?? []).map(([x, z]) => [x, z]), cars), ...canopies, ...rails]
 const walls = new Walls([...blocks, ...cars, ...backs, ...solid])
 const player = new Player(ground, walls, data.size, canvas, person)
 const field = new Field(data.size, solid.map(({ points }) => points), [...cars, ...backs].map(({ points }) => points))
-addRim(scene, ground, data.size, (x, z) => field.solid(x, z))
+if (!road) addRim(scene, ground, data.size, (x, z) => field.solid(x, z))
 const shops = findShops(data, matches, field)
 for (const { points } of blocks) field.block(points)
 const storefronts = new Storefronts(scene, shops, ground)
@@ -195,20 +205,22 @@ scene.add(player.body)
 const streetsOnly = data.roads.filter(drivable)
 const [startX, startZ] = data.start ?? [0, 0]
 let start = nearestRoad(streetsOnly.length ? streetsOnly : data.roads, Number(query.get('x') ?? startX), Number(query.get('z') ?? startZ))
+const finish = road && along(road.stretch, road.stretch.to)
+if (road) start = roadAt(road.stretch, road.stretch.from, road.carriageways[0])
 const reached = field.reachable(start.x, start.z)
 const posts = addPosts(scene, data, ground, walls, field, roads, reached)
 shops.push(...posts.shops)
-if (!query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
+if (!road && !query.has('x')) start = standOff(start, posts.shops.map(({ door }) => door), streetsOnly, reached)
 player.position.set(start.x, ground.at(start.x, start.z), start.z)
 const north = start.dz > 0 ? -1 : 1
 const packed = sessionStorage.getItem('pack')
 const pack = packed ? (JSON.parse(packed) as Pack) : null
-if (!shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
+if (!road && !shops.some(({ door }) => reached(door))) shops.push({ name: 'Garage sale', trade: 'garage', ...roadside(start, reached), goods: [], stand: true })
 if (speed) Math.random = seeded(1)
 const seed = pack?.seed ?? fresh()
 const spots = places(shops)
 const keeper = shelve(shops, [start.x, start.z], reached, Math.random, pack?.promise, (shop) => luckOf(`${seed}|${name}|${spots.get(shop)}`))
-const offers = pack?.here ?? (place ? holding(place, hidden(seed, startOf(pack, place)!, await stops())) : [])
+const offers = road ? [] : pack?.here ?? (place ? holding(place, hidden(seed, startOf(pack, place)!, await stops())) : [])
 const punch = offers.includes('punch') ? counter(shops, reached, luckOf(`${seed}|punch|${name}`)) : null
 punch?.goods.push(TUNE)
 const pumps = new Pumps(scene, data, ground, walls, field, roads, reached)
@@ -222,9 +234,9 @@ performance.mark('shops')
 const under = surfaces({ size: data.size, side: cover?.image.width ?? 0, pixels: cover && pixelsOf(cover.image), paved: laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => false, lawn: pavement([laid?.lawns], data.size), road: (x, z) => roads.covers(x, z, 0) })
 const walked = new RoadIndex(laid ? [] : data.roads.filter(({ kind }) => STREETS.has(kind)))
 const top = tread({ raised: laid ? ground.raised : null, road: (x, z, margin) => roads.covers(x, z, margin), path: laid ? pavement([laid.paths, laid.corners, laid.trails], data.size) : () => false, street: (x, z, margin) => walked.covers(x, z, margin) })
-const net = network(data.roads, lots, data.size, (x, z) => field.solid(x, z))
+const net = network(road ? [] : data.roads, lots, data.size, (x, z) => field.solid(x, z))
 const signalTime = addSignals(scene, lots?.signals ?? [], ground, net.lamps)
-const walks = strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
+const walks = road ? [] : strolls(data.roads, data.size, (x, z) => field.solid(x, z), laid ? pavement([laid.walks, laid.corners, laid.paths], data.size) : () => true)
 const bustle = new Bustle(scene, net, walks, locals, police.patrol, shops, ground, field, walls)
 bustle.traffic.onHonk = ({ x, z }) => sounds.horn(Math.max(0.2, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 14))
 
@@ -241,13 +253,14 @@ if (eye) {
 }
 
 await forge(renderer, (name) => GUNS.includes(name as Gun) || isHeavy(name) || isPiece(name) || name === CLAYMORE)
-const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top })
+const game = new Game({ scene, camera, player, person, ground, walls, field, shops, roads: streetsOnly, town: name, stations: stationSpots(data), pumps, trees: (laid?.trees ?? data.trees).map(([x, z]) => [x, z]), cars, size: data.size, bustle, police, under, top, tour: road && finish && { finish: [finish.x, finish.z], fast: HIGHWAY, ...bounds(road) } })
 let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 game.seed = seed
 if (!offers.includes('box')) game.box.leave()
 if (pack) game.unpack(pack)
+if (road) game.depart(...road.lane(road.stretch.from), SETTING)
 await game.arms.load(person)
 look.closeup.casters = [player.body, game.arms.group, ...Object.values(game.guns).map(({ body }) => body)]
 const hud = new Hud(game, new Showcase(renderer, game.smith))
@@ -274,11 +287,13 @@ game.onUniform = (on) => {
 }
 storefronts.added = (body) => lamplight.reach(body)
 element('hud').hidden = !bench
+if (road) document.body.dataset.tour = 'true'
 
 let night = pack?.night ?? (query.has('night') || settings.night)
 const menu = element<HTMLDialogElement>('start')
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 let landing = 1
+element('back').hidden = Boolean(road)
 let escaping = false
 const grab = () => (escaping ? player.free(true) : player.lock(canvas))
 const picked = (name: string) => menu.querySelector<HTMLInputElement>(`[name=${name}]:checked`)!.value
@@ -296,13 +311,13 @@ element('go').addEventListener('click', () => {
   keep({ night, first: player.first })
   menu.close()
   grab()
-  landing = still ? 1 : 0
-  element('hud').hidden = !still
+  landing = still || road ? 1 : 0
+  element('hud').hidden = landing < 1
 })
 element('start-name').textContent = label
 const first = startOf(pack, place)
-if (first && place) game.rounds.stage = Math.max(pack?.stage ?? 1, stageOf(first, place))
-if (first && place) {
+if (!road && first && place) game.rounds.stage = Math.max(pack?.stage ?? 1, stageOf(first, place))
+if (!road && first && place) {
   const { crossing, miles } = nearest(first, place)
   game.border = Boolean(borderTown(first, place))
   const facts = [[COUNTRIES[crossing.country], `${crossing.name} ${Math.round(miles)} mi`], ...(pack ? [] : [['Towns', String(townsFor(miles))]]), ...(game.border ? [['Rounds to cross', String(NEEDED)]] : [])]
@@ -427,6 +442,13 @@ function setLight() {
 setLight()
 
 game.onAway = (carried) => {
+  if (road) {
+    const { car } = carried
+    const whole = (car?.health ?? 0) > 0
+    const spare = pack ?? { from: place && { label: place.label, lon: place.lon, lat: place.lat }, start: first && { label: first.label, lon: first.lon, lat: first.lat }, gas: TESTING }
+    sessionStorage.setItem('pack', JSON.stringify({ ...carried, ...spare, first: player.first, night, car: whole ? car : null, gas: whole ? spare.gas : 0 }))
+    return location.assign(place ? `/?town=${encodeURIComponent(name)}` : '/')
+  }
   sessionStorage.setItem('pack', JSON.stringify({ ...carried, night, here: offers, from: place && { label: place.label, lon: place.lon, lat: place.lat }, start: first && { label: first.label, lon: first.lon, lat: first.lat }, driven: pack?.driven ?? 0, leaving: true }))
   location.assign('/')
 }
@@ -586,7 +608,7 @@ element('loading').hidden = true
 if (!eye && !bench) menu.showModal()
 ready = true
 performance.mark('ready')
-if (!eye && !drawn && (!bench || query.has('paint'))) {
+if (!eye && !road && !drawn && (!bench || query.has('paint'))) {
   roam(name, () => ({ x: player.position.x, z: player.position.z, room: game.stopped ? 2 : pace.easy ? 0 : 1 }), ({ walls, tones }) => {
     for (const [building, { color }] of Object.entries(tones)) {
       const known = wallColor(data.buildings[Number(building)], color)
@@ -596,7 +618,7 @@ if (!eye && !drawn && (!bench || query.has('paint'))) {
   })
 }
 if (query.has('bench')) {
-  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, heavy, field, shops, map } })
+  Object.assign(window, { dodge: { bustle, signalTime, THREE, scene, camera, renderer, look, player, report, game, hud, heavy, field, shops, map, road, warp: (far: number, speed = 0) => road && game.fleet.place(...road.lane(far), speed) } })
   const context = renderer.getContext()
   const pixels = new Uint8Array(4)
   const draw = () => {

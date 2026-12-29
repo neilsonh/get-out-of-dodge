@@ -76,6 +76,7 @@ export interface Road {
   kind: string
   width: number
   oneway?: boolean
+  highway?: { pace: number; shoulders: [left: number, right: number] }
 }
 
 export interface Lots {

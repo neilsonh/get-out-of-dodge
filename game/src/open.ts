@@ -23,7 +23,7 @@ addEventListener(
   true,
 )
 
-loading.hidden = !['town', 'bench', 'eye'].some((key) => query.has(key))
+loading.hidden = !['town', 'bench', 'eye', 'drive'].some((key) => query.has(key))
 if (loading.hidden) {
   await needKey()
   await import('./atlas')

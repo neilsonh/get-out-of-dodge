@@ -12,7 +12,7 @@ export function surfaces({ size, side, pixels, paved, lawn, road }: { size: numb
   }
 }
 
-export function pixelsOf(image: HTMLImageElement) {
+export function pixelsOf(image: HTMLImageElement | HTMLCanvasElement) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = image.width
   const pen = canvas.getContext('2d', { willReadFrequently: true })!
