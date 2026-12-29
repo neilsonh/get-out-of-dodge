@@ -204,6 +204,20 @@ def label(told, mac):
     }
 
 
+def helper(told, name):
+    kind = "".join(re.findall(r"\((\w+)\)", name)).lower()
+    return told | {"CFBundleName": name, "CFBundleDisplayName": name, "CFBundleExecutable": name, "CFBundleIdentifier": ".".join(filter(None, [IDENTITY, "helper", kind]))}
+
+
+def name_helpers(app):
+    for old in list((app / "Contents" / "Frameworks").glob("Electron Helper*.app")):
+        name = old.stem.replace("Electron", NAME)
+        new = old.rename(old.with_name(f"{name}.app"))
+        (new / "Contents" / "MacOS" / old.stem).rename(new / "Contents" / "MacOS" / name)
+        facts = new / "Contents" / "Info.plist"
+        facts.write_bytes(plistlib.dumps(helper(plistlib.loads(facts.read_bytes()), name)))
+
+
 def private():
     kept = REPO / ".env"
     keys = re.findall(r"^\w+=[\"']?([^\"'\s]{9,})", kept.read_text(), re.M) if kept.exists() else []
@@ -249,6 +263,7 @@ def main():
     lay_licences(resources, "mac")
     facts = contents / "Info.plist"
     facts.write_bytes(plistlib.dumps(label(plistlib.loads(facts.read_bytes()), mac)))
+    name_helpers(app)
     guard(app)
     sign(app)
     zipped = work / f"{NAME} {VERSION} Mac.zip"

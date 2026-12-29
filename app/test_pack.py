@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pack import HERE, belongs, checked, fetched, label, leaks, needed, oldest_mac, shipped, used
+from pack import HERE, belongs, checked, fetched, helper, label, leaks, needed, oldest_mac, shipped, used
 
 
 def test_only_what_the_builder_needs_is_packed():
@@ -84,3 +84,10 @@ def test_only_the_code_of_the_models_that_run_is_packed():
     kept = lambda path: used(Path("transformers/models") / path)
     assert kept("__init__.py") and kept("dpt/modeling_dpt.py") and used(Path("torch/nn/a.py"))
     assert not kept("bert/modeling_bert.py")
+
+
+def test_a_helper_is_named_after_the_game():
+    told = helper({"LSUIElement": True}, "Get Out of Dodge Helper (GPU)")
+    assert told["CFBundleExecutable"] == told["CFBundleName"] == "Get Out of Dodge Helper (GPU)"
+    assert told["CFBundleIdentifier"] == "com.get-out-of-dodge.game.helper.gpu" and told["LSUIElement"]
+    assert helper({}, "Get Out of Dodge Helper")["CFBundleIdentifier"] == "com.get-out-of-dodge.game.helper"
