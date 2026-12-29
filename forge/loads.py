@@ -184,16 +184,5 @@ def python_quick():
     return {'round': [plate, knob, ring, *[item for y, z in spots for item in pistol(11, y, z, metal, tip)]]}
 
 
-def colt_quick():
-    metal, tip, hide = brass(), shop['LEAD'], leather()
-    cuff = moved([loft('cuff', [(98, 44, 13.4, 14.4, 2.6), (99, 44, 14.6, 15.6, 2.6), (149, 44, 14.6, 15.6, 2.6), (150, 44, 13.4, 14.4, 2.6)], hide, 56, 3)], y=-4)
-    made = [*cuff]
-    for i in range(5):
-        x = 103.6 + i * 10.4
-        made += moved(pistol(0, 0, 0, metal, tip), x, 15.8, 41, True)
-        made.append(lathe('loop', [(31, 5), (31.8, 6.2), (47, 6.2), (47.8, 5)], hide, axis='Z', at=x, y=15.8, sides=26))
-    return {'holder': made}
-
-
 parts = globals()[f'{GUN}_{KIND}']()
 work(f'{GUN}-{KIND}', parts, paints, {}, {}, {}, {'round': 0.7} if len(parts) > 1 else {}, {key: () for key in parts}, side=1024, samples=20)
