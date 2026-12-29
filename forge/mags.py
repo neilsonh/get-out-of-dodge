@@ -256,11 +256,11 @@ def rpk():
 
 def p90():
     back, front, smoke = shop['BACK'], shop['FRONT'], shop['SMOKE']
-    hump = slab('hump', [(back + 1, 87, 3), (-52, 87, 3), (-74, 111, 9), (back + 3, 111, 12)], -21, 21, smoke, 2.6, 3, 7)
-    cut(hump, slab('hollow', [(back + 48, 93), (-80, 93), (-92, 120), (back + 48, 120)], -17.6, 17.6, smoke, 0))
-    spans = [slab('span', [(x, 107), (x + 4, 107), (x + 4, 111, 1), (x, 111, 1)], -19.4, 19.4, smoke, 0.7, 2) for x in (-190, -158, -126)]
-    lid = slab('lid', [(back + 46, 104), (-84, 104), (-88, 108.6), (back + 46, 108.6)], -18.4, 18.4, shop['AMBER'], 0.4)
-    band = slab('band', [(back + 40, 86.4), (back + 46, 86.4), (back + 46, 112, 1), (back + 40, 112, 1)], -21.8, 21.8, shop['DARK'], 0.8, 2)
+    hump = slab('hump', [(back + 56, 87, 3), (-52, 87, 3), (-74, 109, 9), (back + 66, 109, 10)], -21, 21, smoke, 2.6, 3, 7)
+    cut(hump, slab('hollow', [(back + 90, 93), (-80, 93), (-92, 120), (back + 90, 120)], -17.6, 17.6, smoke, 0))
+    spans = [slab('span', [(x, 105), (x + 4, 105), (x + 4, 109, 1), (x, 109, 1)], -19.4, 19.4, smoke, 0.7, 2) for x in (-150, -120)]
+    lid = slab('lid', [(back + 88, 102), (-84, 102), (-88, 106.6), (back + 88, 106.6)], -18.4, 18.4, shop['AMBER'], 0.4)
+    band = slab('band', [(back + 80, 86.4), (back + 86, 86.4), (back + 86, 110, 1), (back + 80, 110, 1)], -21.8, 21.8, shop['DARK'], 0.8, 2)
     return [*own('tray', 'drum', 'side', 'end', 'span'), hump, *spans, lid, band]
 
 
