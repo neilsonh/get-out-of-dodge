@@ -256,7 +256,7 @@ export async function measure({ town, renderer, game, player, look, supply, menu
   }
 
   const total = marks.reduce((sum, { ms }) => sum + ms, 0)
-  const report = { town, guns: shop?.one.goods.flatMap(({ gun }) => gun ?? []), box: box.prize, load: Object.fromEntries([...marks.map(({ name, ms }) => [name, Math.round(ms)]), ['total', Math.round(total)]]), frames: rows(frames), slow: slowest(frames) }
+  const report = { town, guns: shop?.one.goods.flatMap(({ gun }) => gun ?? []), box: box.prize, at: box.at.map(Math.round), load: Object.fromEntries([...marks.map(({ name, ms }) => [name, Math.round(ms)]), ['total', Math.round(total)]]), frames: rows(frames), slow: slowest(frames) }
   show(report)
   Object.assign(window, { speed: { ...report, all: frames } })
   document.title = `speed ${Math.round(total)} ms`
