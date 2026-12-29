@@ -24,6 +24,10 @@ export class Armory {
     this.store = store
   }
 
+  knows(arm: Arm) {
+    return this.states.has(arm)
+  }
+
   get fitted() {
     return [...this.states].filter(([, state]) => state === 'fitted').map(([gun]) => gun)
   }
