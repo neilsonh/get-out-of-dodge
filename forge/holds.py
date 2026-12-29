@@ -43,7 +43,7 @@ def hooked(palm, along, across, goals, arm=(-0.45, 0.3, 0.84)):
 
 GUNS = {
     'mp5': {
-        'L': under(236), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [-1, -1, 49],
+        'L': under(236), 'R': behind(), 'off': [-20, 22, 62], 'trigger': [3, -1, 47],
         'mag': around([28, -112, 112]),
         'extended': around([70, -92, 112], along=[-0.6, 0.25, 0.76], across=[0.2, 0.95, -0.2]),
         'taped': around([52, -94, 114], along=[-0.25, 0.12, 0.96], goals=[(0, [34, -72, 92], 25)]),
