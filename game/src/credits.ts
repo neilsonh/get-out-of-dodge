@@ -25,6 +25,10 @@ export const CREDITS: Record<string, Credit[]> = {
   ],
   Ground: [
     ['USGS 3D Elevation Program', 'Ground and 3D scans', 'Public domain', 'https://www.usgs.gov/3d-elevation-program'],
+    ['Mapzen', 'Highway hills, with USGS 3DEP, GMTED2010 and SRTM', 'Terms of each source', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
+    ['NOAA', 'Highway hills, ETOPO1', 'Public domain', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
+    ['Government of Canada', 'Highway hills across the border', 'Open Government Licence – Canada', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
+    ['INEGI', 'Highway hills across the border, Continental relief, 2016', 'INEGI terms', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
     ['Utah Geospatial Resource Center', '3D scans, changed', 'CC BY 4.0', 'https://gis.utah.gov/documentation/policy/license/'],
   ],
   Models: [

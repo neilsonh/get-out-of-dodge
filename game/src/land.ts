@@ -1,11 +1,11 @@
 import type { flat } from './stretch'
 import { readTile, tileAt, type Shape, type Tile } from './tiles'
-import { patched, readHeights, sampler } from './tiff'
+import { decoded, gathered, pixelAt, sampler, TILE, zoomFor } from './heights'
 import type { Point } from './town'
 
 const MAP = 'https://tiles.openfreemap.org/planet'
 const PHOTO = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile'
-const HEIGHT = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'
+const HEIGHT = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'
 const PATIENCE = 14000
 
 type Near = ReturnType<typeof flat>
@@ -65,11 +65,24 @@ export async function photographed(near: Near, span: number, side: number, zooms
   return canvas
 }
 
+async function heightsOf({ z, x, y }: Tile) {
+  const pull = () => get(`${HEIGHT}/${z}/${x}/${y}.png`).then((reply) => reply.blob())
+  const image = await createImageBitmap(await pull().catch(pull), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const pen = Object.assign(document.createElement('canvas'), { width: TILE, height: TILE }).getContext('2d', { willReadFrequently: true })!
+  pen.drawImage(image, 0, 0)
+  image.close()
+  const { data } = pen.getImageData(0, 0, TILE, TILE)
+  return Float32Array.from({ length: TILE * TILE }, (_, i) => decoded(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]))
+}
+
 export async function measured(near: Near, span: number, side: number) {
-  const [a, b] = [near.back([-span / 2, span / 2]), near.back([span / 2, -span / 2])]
-  const query = new URLSearchParams({ bbox: [a.lon, a.lat, b.lon, b.lat].join(','), bboxSR: '4326', imageSR: '4326', size: `${side},${side}`, format: 'tiff', pixelType: 'F32', interpolation: 'RSP_BilinearInterpolation', f: 'image' })
-  const pull = () => get(`${HEIGHT}?${query}`).then((reply) => reply.arrayBuffer()).then(readHeights)
-  return sampler(patched(await pull().catch(pull)), span)
+  const z = zoomFor(near.back([0, 0]).lat, span / side)
+  const [a, b] = [near.back([-span / 2, -span / 2]), near.back([span / 2, span / 2])].map((spot) => pixelAt(spot, z))
+  const [west, north, east, south] = [a.column - 1, a.row - 1, b.column + 1, b.row + 1].map((at) => Math.floor(at / TILE))
+  const across = east - west + 1
+  const tiles = await Promise.all(Array.from({ length: across * (south - north + 1) }, (_, i) => heightsOf({ z, x: west + (i % across), y: north + Math.floor(i / across) })))
+  const read = (column: number, row: number) => tiles[(Math.floor(row / TILE) - north) * across + Math.floor(column / TILE) - west][(row % TILE) * TILE + (column % TILE)]
+  return sampler(gathered(near.back, span, side, z, read), span)
 }
 
 export function rolling(x: number, z: number) {
