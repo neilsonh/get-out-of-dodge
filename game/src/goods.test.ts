@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { wave } from './rounds.ts'
-import { arm, ARMED, BEST, BOX, CAN, GUNS, HEAVY, MILE, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
+import { arm, ARMED, BEST, BOX, CAN, GUNS, HEAVY, Pockets, RACK, REFILL, REWARD, ROOM, shelve, SHOTS, stock, TANK, tradeOf, TRADES, type Good, type Gun, type Headline, type Trade } from './goods.ts'
 import { isOdd } from './oddments.ts'
 
 const LADDER = [...GUNS].sort((a, b) => SHOTS[a].price - SHOTS[b].price).map((gun) => SHOTS[gun].label)
@@ -78,14 +78,14 @@ test('real store names decide who sells guns', () => {
 test('gas costs money and stops when the car or the can is full or the money runs out', () => {
   const pockets = new Pockets()
   const car = { gas: TANK - 1.4 }
-  assert.deepEqual([pockets.pump(car), pockets.pump(car)], [true, false])
-  assert.equal(pockets.money, 500 - MILE)
-  assert.equal(pockets.pump(null), false)
-  Object.assign(pockets, { can: 0, money: MILE * 3 })
-  while (pockets.pump(null));
+  assert.deepEqual([pockets.pump(car, 20), pockets.pump(car, 20)], [true, false])
+  assert.equal(pockets.money, 480)
+  assert.equal(pockets.pump(null, 20), false)
+  Object.assign(pockets, { can: 0, money: 60 })
+  while (pockets.pump(null, 20));
   assert.deepEqual([pockets.can, pockets.money], [3, 0])
   pockets.money = 5000
-  while (pockets.pump(null));
+  while (pockets.pump(null, 20));
   assert.equal(pockets.can, CAN)
 })
 

@@ -4,7 +4,7 @@ import { Cop, type Kind, type Target } from './cops'
 import type { Shop } from './doors'
 import { WALL, type Field } from './field'
 import { Barriers } from './barriers'
-import { BLOWS, BOX, CAN, GUNS, MILE, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
+import { BLOWS, BOX, CAN, GUNS, Pockets, REWARD, SHOTS, TANK, type Good, type Gun, type Melee, type Thrown, stock, foodNamed } from './goods'
 import { clearance, outrun } from './flank'
 import { dent, type Harm } from './harm'
 import { LOOT, LootPile, type Loot } from './loot'
@@ -14,7 +14,7 @@ import { flipping } from './flip'
 import { Handling } from './handling'
 import { Gunsmith } from './gunsmith'
 import { gone, places, sell, type Sales } from './pantry'
-import { CHEW, JOLT } from './run'
+import { CHEW, gasFor, JOLT } from './run'
 import { counter, LOUD as HEARD, QUIET, sane } from './parts'
 import { firm, free, LIFT, made, modelGun, modelKnife, modelThrown, OPEN, prepare, refit, type Model } from './guns'
 import { basis, drawn, HUNG, resting, rounding, sheathed, slung, type Holder } from './carry'
@@ -626,6 +626,10 @@ export class Game {
     return !this.near && this.box.near(x, z)
   }
 
+  private get mile() {
+    return gasFor(this.rounds.stage)
+  }
+
   get prompt(): Prompt | null {
     if (this.stopped || this.browsing || this.wheel) return null
     const { x, z } = this.world.player.position
@@ -637,15 +641,15 @@ export class Game {
     if (driving) {
       if (this.fleet.short) return { icons: ['way', 'gas'], note: `${LEAVE} mi`, label: 'Not enough gas to leave', lacking: true }
       const pump = this.fleet.slow && this.world.pumps.near(x, z, ROLLED)
-      if (pump && driving.gas + 1 <= TANK) return { key: 'R', icons: ['gas'], note: `$${MILE} / mi`, label: 'Pump gas', lacking: this.pockets.money < MILE }
+      if (pump && driving.gas + 1 <= TANK) return { key: 'R', icons: ['gas'], note: `$${this.mile} / mi`, label: 'Pump gas', lacking: this.pockets.money < this.mile }
       if (driving.gas <= 0 && this.pockets.can) return { key: 'R', icons: ['can'], note: `+${this.pockets.can} mi`, label: 'Pour gas' }
       return this.fleet.slow ? { key: 'E', icons: ['exit'], label: 'Get out' } : null
     }
     if (this.forcing) return { icons: ['lock'], note: this.forcing.left.toFixed(1), label: 'Breaking in' }
     if (this.world.pumps.near(x, z, WALKED)) {
       const target = this.thirsty
-      if (target) return { key: 'E', icons: [target.car ? 'car' : 'can', 'gas'], note: `$${MILE} / mi`, label: 'Pump gas', lacking: this.pockets.money < MILE }
-      if (!this.fleet.near(x, z)) return { icons: ['gas'], note: `$${MILE} / mi`, label: 'Needs a car or gas can', lacking: true }
+      if (target) return { key: 'E', icons: [target.car ? 'car' : 'can', 'gas'], note: `$${this.mile} / mi`, label: 'Pump gas', lacking: this.pockets.money < this.mile }
+      if (!this.fleet.near(x, z)) return { icons: ['gas'], note: `$${this.mile} / mi`, label: 'Needs a car or gas can', lacking: true }
     }
     if (this.mark) return { key: 'V', icons: ['knife'], label: 'Takedown' }
     if (this.shut) return { icons: ['army', 'cops'], note: String(this.sentries.alerted), label: 'Guards alerted', lacking: true }
@@ -1154,7 +1158,7 @@ export class Game {
   }
 
   private fuel(target: { car: Car | null } | null) {
-    if (!target || this.pockets.money < MILE) return sounds.empty()
+    if (!target || this.pockets.money < this.mile) return sounds.empty()
     this.filling = target
     this.poured = this.lured = 0
     sounds.clang()
@@ -1198,7 +1202,7 @@ export class Game {
       this.rounds.waiting++
     }
     for (this.poured += delta * FLOW; this.poured >= 1; this.poured--) {
-      if (!this.pockets.pump(car)) return this.cap()
+      if (!this.pockets.pump(car, this.mile)) return this.cap()
       if (Math.floor(car ? car.gas : this.pockets.can!) % 4 === 0) sounds.tick()
     }
   }
@@ -1414,7 +1418,7 @@ export class Game {
   }
 
   private earn(amount: number) {
-    this.gain(Math.round(amount * (this.powers.double > 0 ? 2 : 1)))
+    this.gain(Math.round(amount * this.rounds.bonus * (this.powers.double > 0 ? 2 : 1)))
   }
 
   private gain(paid: number) {

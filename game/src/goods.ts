@@ -788,7 +788,6 @@ const zero = () => Object.fromEntries(GUNS.map((gun) => [gun, 0])) as Record<Gun
 
 export const TANK = 200
 export const CAN = 25
-export const MILE = 10
 export const REFILL = 1200
 const MINED = 0.4
 const RESALE = 0.25
@@ -930,12 +929,12 @@ export class Pockets {
     return this.health - before
   }
 
-  pump(car: { gas: number } | null) {
+  pump(car: { gas: number } | null, price: number) {
     const full = car ? car.gas + 1 > TANK : this.can === null || this.can + 1 > CAN
-    if (full || this.money < MILE) return false
+    if (full || this.money < price) return false
     if (car) car.gas++
     else this.can!++
-    this.money -= MILE
+    this.money -= price
     return true
   }
 

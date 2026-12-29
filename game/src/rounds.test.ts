@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Rounds, wave } from './rounds.ts'
-import { baton, breakFor, CALLED, CALLS, pressure, STAGES, toughness } from './run.ts'
+import { baton, breakFor, CALLED, CALLS, gasFor, payFor, pressure, STAGES, toughness } from './run.ts'
 
 test('prep runs out, the whole wave is sent, and clearing it wins the round', () => {
   const rounds = new Rounds()
@@ -88,6 +88,16 @@ test('levels stay whole numbers between stages, and batons and breaks stop at th
   }
   assert.deepEqual([baton(1), baton(5), baton(30)], [1, 1, 2.5])
   assert.equal(breakFor(false, 40), 15)
+})
+
+test('gas and pay rise together toward the border', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(gasFor), [10, 20, 30, 40, 50])
+  assert.deepEqual([1, 2, 3, 4, 5].map(payFor), [1, 1.3, 1.5, 1.8, 2])
+  const rounds = new Rounds()
+  for (let i = 0; i < 6; i++) survive(rounds)
+  assert.equal(rounds.bonus, 1)
+  rounds.stage = 5
+  assert.equal(rounds.bonus, 2)
 })
 
 test('alarms bring only so many extra cops a round', () => {

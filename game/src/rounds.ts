@@ -1,4 +1,4 @@
-import { baton, breakFor, CALLED, CALLS, pressure, toughness } from './run.ts'
+import { baton, breakFor, CALLED, CALLS, payFor, pressure, toughness } from './run.ts'
 
 export type Phase = 'prep' | 'round' | 'over'
 
@@ -44,6 +44,10 @@ export class Rounds {
 
   get stayed() {
     return Math.max(0, this.round - this.arrived - Number(this.phase === 'round'))
+  }
+
+  get bonus() {
+    return payFor(this.stage)
   }
 
   get wave() {

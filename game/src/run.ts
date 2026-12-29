@@ -8,6 +8,7 @@ export const STAGES = 5
 export const [STAGE_PRESSURE, ROUND_PRESSURE, MOST_PRESSURE] = [2, 1.5, 30]
 export const [STAGE_HEALTH, ROUND_HEALTH] = [1, 0.5]
 export const [BATON_FROM, BATON_RISE, BATON_MOST] = [5, 0.35, 2.5]
+export const [GAS, PAY_RISE] = [10, 0.25]
 export const [FIRST_BREAK, LATER_BREAK, LEAST_BREAK, BREAK_KEPT] = [120, 90, 15, 0.8]
 
 export const COUNTRIES = { mexico: 'Mexico', canada: 'Canada' } as const
@@ -20,5 +21,7 @@ export const stageAt = (total: number, left: number) => 1 + (STAGES - 1) * Math.
 export const pressure = (stage: number, round: number) => Math.min(MOST_PRESSURE, Math.floor(STAGE_PRESSURE * (stage - 1)) + Math.floor(ROUND_PRESSURE ** (round - 1)))
 export const toughness = (stage: number, round: number) => 1 + Math.floor(STAGE_HEALTH * (stage - 1) + ROUND_HEALTH * (round - 1))
 export const baton = (level: number) => Math.min(BATON_MOST, 1 + Math.max(0, level - BATON_FROM) * BATON_RISE)
+export const gasFor = (stage: number) => Math.round(GAS * stage)
+export const payFor = (stage: number) => Math.round((1 + PAY_RISE * (stage - 1)) * 10) / 10
 export const breakFor = (first: boolean, survived: number) => Math.max(LEAST_BREAK, Math.round((first ? FIRST_BREAK : LATER_BREAK) * BREAK_KEPT ** survived))
 export const covered = (left: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, 1 - left / total)) : 0)
