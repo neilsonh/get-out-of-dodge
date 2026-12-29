@@ -351,7 +351,7 @@ GUNS |= {
     'crossbow': {
         'L': under(196, 32, thumb=(22, 34), far=(-22, 26)), 'R': stocked((-26, -12, -92), (-19, 10, -44)), 'off': [-20, -2, 22], 'trigger': [3, -26, 4],
         'pull': {**around([-32, 222, -8], along=[0.3, 0, 0.95]), 'side': 'R', 'loose piece': 'tool', 'arm': [-0.1, 0.35, 0.93]},
-        'round': {**around([-44, 50, -32], along=[0.72, -0.42, 0.55], across=[-0.5, 0.1, -0.86]), 'kind': 'pinch', 'side': 'R', 'loose piece': 'load', 'seated': True, 'arm': [0.35, 0.5, 0.79], 'goals': [(0, [-7, 4, -36], 40), (1, [7, 4, -12], 40)], 'fingers': {2: (0, 0, 0), 3: (0, 0, 0), 4: (0, 0, 0)}, 'pads': NO_PALM},
+        'round': {**around([-44, 50, -32], along=[0.72, -0.42, 0.55], across=[-0.5, 0.1, -0.86]), 'kind': 'pinch', 'side': 'R', 'loose piece': 'load', 'seated': True, 'arm': [0.35, 0.5, 0.79], 'goals': [(0, [-5, 7, -34], 120), (1, [5, 6, -14], 60)], 'fingers': {2: (0, 0, 0), 3: (0, 0, 0), 4: (0, 0, 0)}, 'pads': NO_PALM},
     },
     'nailgun': {
         'L': under(76, 40, thumb=(26, 48), far=(-26, 40)), 'R': behind((-29, -30, -22), thumb=(19, -8, 6)), 'off': [-22, 24, 52], 'trigger': [3, -4, 47],

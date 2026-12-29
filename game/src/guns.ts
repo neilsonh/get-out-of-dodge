@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { pause } from './breath'
-import { beside, claw, cradle, handle, shaped, support, tray, type Clasp, type Hold } from './fingers'
+import type { Clasp, Hold } from './fingers'
 import type { Build, Placed, Style, Swinging } from './arsenal/build'
 import { casting, forged } from './arsenal/forge'
 import { HANDGUNS } from './arsenal/handguns'
@@ -42,7 +42,6 @@ export interface Model {
   butt: number
   tilt: number
   eye: number
-  upright: boolean
   style: Style
   action: THREE.Object3D | null
   bolt: THREE.Object3D | null
@@ -109,11 +108,6 @@ function posed({ low, pull, stroke = 0, poses = {}, lid, tilt }: Build, mag: THR
 const cartridge = (x: number, y: number, z: number, wide = 5.4, long = 46) => round(z - long, z + long * 0.08, z + long * 0.5, y, wide, x)
 const shell = (x: number) => [rod(-26, 34, 0, 9.8, RED, x), rod(-30, -14, 0, 10.4, BRASS, x)]
 const loader = () => [rod(-22, -8, 0, 10, DARK), rod(-8, -2, 0, 17, DARK), ...Array.from({ length: 6 }, (_, i) => cartridge(Math.sin(i * 1.0472) * 12.4, Math.cos(i * 1.0472) * 12.4, 24, 5, 26)).flat()]
-const cupped = (hold: Hold): Hold => {
-  const { section: { tall } } = hold
-  const middle = new THREE.Vector3().setFromMatrixPosition(hold.frame)
-  return { ...hold, palm: middle.add(new THREE.Vector3(0, -tall - 0.021, -0.016)), along: new THREE.Vector3(-0.25, 0.12, 0.96).normalize(), across: new THREE.Vector3(0.96, 0, 0.25).normalize(), thumb: new THREE.Vector3(0, -0.01, -0.028) }
-}
 const stripper = () => [box(13, 46, 4, [0, 0, -44], STEEL, 0.8), ...[0, 1, 2, 3, 4].flatMap((i) => cartridge(0, -20 + i * 10, 8, 5, 50))]
 
 function hinged(body: THREE.Object3D, part: Swinging | undefined, x = part?.across ?? 0) {
@@ -133,21 +127,18 @@ function modelOdd(gun: Odd, made = prop(gun)): Model {
   const { body, spot } = made
   const model: Model = {
     body, holds: { R: clasped(grip(gun, 'R')!, 'R'), L: clasped(grip(gun, 'L')!, 'L') }, clasp: null, fore: grip(gun, 'L')!.wrist.clone(), muzzle: spot('muzzle').position.clone(), port: new THREE.Vector3(),
-    long: gun !== 'nailgun', sight: spot('sights').position.y, butt: 0.1, tilt: 0, eye: 0, upright: false, style: 'tube', action: null, bolt: null, drum: null, trigger: null, hammer: null, mag: null, lid: null, round: null, strip: null,
+    long: gun !== 'nailgun', sight: spot('sights').position.y, butt: 0.1, tilt: 0, eye: 0, style: 'tube', action: null, bolt: null, drum: null, trigger: null, hammer: null, mag: null, lid: null, round: null, strip: null,
     poses: {}, stroke: 0, rig: rigged(gun, made),
   }
   model.rig!({ draw: 0, cord: 0, spin: 0, squeeze: 0 })
   return model
 }
 
-const LOW = 0.014
-
 const underway = new Map<Gun, Iterator<void, Model>>()
 
 function* started(gun: Gun): Generator<void, Model> {
   dress()
   const model = isOdd(gun) ? modelOdd(gun) : yield* modelled(gun, BUILD[gun]())
-  if (!isOdd(gun)) loosen(gun, [model.holds.R, model.holds.L])
   for (const shape of shapes(model.body)) {
     yield
     ship(shape)
@@ -175,23 +166,8 @@ export function modelGun(gun: Gun): Model {
   return model
 }
 
-const loose = new Map<Gun, { hold: Hold; solid: Hold['solid'] }[]>()
-
-function loosen(gun: Gun, holds: Hold[]) {
-  loose.set(gun, holds.map((hold) => ({ hold, solid: hold.solid })))
-  for (const hold of holds) hold.solid = undefined
-}
-
-async function built(gun: Gun) {
-  while (!advance(gun)) await pause()
-}
-
 export async function firm(gun: Gun) {
-  await built(gun)
-  const holds = loose.get(gun) ?? []
-  loose.delete(gun)
-  await shaped(holds.map(({ hold, solid }) => ({ ...hold, solid })), pause)
-  for (const { hold, solid } of holds) hold.solid = solid
+  while (!advance(gun)) await pause()
 }
 
 const plains = new Map<Gun, { model: Model; pieces: THREE.Object3D[] }>()
@@ -201,7 +177,7 @@ export const made = () => [...models.keys()]
 
 export function free(gun: Gun) {
   for (const piece of plains.get(gun)?.pieces ?? models.get(gun)?.body.children ?? []) piece.traverse((node) => node instanceof THREE.Mesh && node.geometry.dispose())
-  for (const kept of [models, loose, plains, waiting]) kept.delete(gun)
+  for (const kept of [models, plains, waiting]) kept.delete(gun)
 }
 
 function reforged(gun: Gun) {
@@ -211,12 +187,11 @@ function reforged(gun: Gun) {
 }
 
 export async function prepare(gun: Gun) {
-  await built(gun)
+  await firm(gun)
   await pause()
   const model = reforged(gun)
   if (!model) return
   await pause()
-  await shaped([model.holds.R, model.holds.L, model.clasp?.hold], pause)
   await send(model.body)
   waiting.set(gun, model)
 }
@@ -240,17 +215,14 @@ export function refit(gun: Gun) {
 
 function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   yield
-  const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0, upright = false } = build
+  const { parts, action, bolt, pivot = [0, 0], fore, muzzle, port, long, style, sight, stroke = 0, butt, tilt = 0, eye = 0 } = build
   const { feed, strip, pellets, clip } = SHOTS[gun]
   const pieces = build.dot ? [...parts, ...lenses(...build.dot)] : parts
   const body = pieces[0]?.geometry.userData.forged ? weld(pieces) : yield* fused(pieces, fuse)
   yield
   const moving = hinged(body, action && { parts: action, pivot: [pivot[0], pivot[1]] }, pivot[2])
   const sliding = hinged(body, bolt && { parts: bolt, pivot: [0, 0] })
-  const pull = build.finger ? metres(build.finger).z : build.trigger ? new THREE.Box3().setFromObject(new THREE.Group().add(...build.trigger.parts.map((part) => part.clone()))).getCenter(new THREE.Vector3()).z + 0.0095 : 0.026
-  const [right, left] = (['R', 'L'] as const).map((side) => { const own = grip(gun, side); return own && clasped(own, side) })
-  const main = right ?? handle(body, 'R', -0.036, -0.014, new THREE.Vector3(-0.001, -0.007, pull), long ? LOW : 0)
-  const holds = { R: main, L: left ?? (!long ? support(main) : upright ? handle(body, 'L', fore[1] / 1000, fore[2] / 1000) : cradle(body, fore[2] / 1000)) }
+  const holds = { R: clasped(grip(gun, 'R')!, 'R'), L: clasped(grip(gun, 'L')!, 'L') }
   yield
   const drum = hinged(body, build.drum)
   if (drum && moving) {
@@ -262,15 +234,6 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   yield
   const [cover, trigger, hammer, link] = [build.lid, build.trigger, build.hammer, build.link].map((part) => hinged(body, part))
   yield
-  if (trigger && !right) {
-    const reach = new THREE.Box3().setFromObject(trigger)
-    main.trigger!.set(-0.001, reach.min.y * 0.45 + reach.max.y * 0.55, (reach.min.z + reach.max.z) / 2 + 0.0095)
-    if (build.finger) main.trigger!.copy(metres(build.finger))
-  }
-  if (build.palm && !right) {
-    const { y, z } = metres(build.palm)
-    main.palm.setY(y).setZ(z)
-  }
   const loose = (pieces: THREE.Mesh[] | null) => {
     if (!pieces) return null
     const round = weld(pieces)
@@ -280,7 +243,7 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   }
   const round = loose(feed === 'cylinder' ? loader() : feed === 'break' ? (pellets > 1 ? Array.from({ length: clip }, (_, i) => shell((i - (clip - 1) / 2) * 23)).flat() : grenade()) : feed === 'shell' && pellets > 1 ? shell(0) : feed === 'gate' ? cartridge(0, 0, 9, 6, 30) : feed === 'shell' || feed === 'top' ? cartridge(0, 0, 12) : null)
   const model: Model = {
-    body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, upright, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
+    body, fore: metres(fore), muzzle: metres([0, ...muzzle]), port: metres(port), long, style, tilt, eye: eye / 1000, sight: sight / 1000, stroke: stroke / 1000,
     butt: butt ? butt / 1000 : -new THREE.Box3().setFromObject(body).min.z,
     action: moving, bolt: sliding, drum, link, trigger, hammer, mag, rounds: mag?.getObjectByName('rounds'), lid: cover, round, strip: loose(strip ? stripper() : null), poses: posed(build, mag, gun), tips: build.tips,
     holds, clasp: null,
@@ -301,8 +264,6 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
     poses.slap = { at: palm, along, across, grip: slap }
   }
   const taken = feed === 'strip' ? model.strip : feed === 'top' ? round : null
-  const foot = build.low && mag ? new THREE.Box3().setFromObject(mag).min.y : null
-  const box = feed === 'mag' && mag && poses.mag && !grip(gun, 'mag') ? (foot === null ? beside(mag, poses.mag.at) : beside(mag, poses.mag.at, foot + 0.034, foot + 0.014)) : null
   const loaded = loosened(gun)
   const seat = (hold: Hold, spots: Partial<Record<Spot, readonly [number, number, number]>>, rides?: Pose['rides']) => {
     for (const [spot, at] of Object.entries(spots)) poses[spot as Spot] = { at: hold.palm.clone().add(metres(at)), along: hold.along.clone(), across: hold.across.clone(), rides, grip: loaded?.held }
@@ -311,38 +272,27 @@ function* modelled(gun: Gun, build: Build): Generator<void, Model> {
   if (own) {
     Object.assign(poses, own.poses)
     model.clasp = own.clasp
-  } else if (box) model.clasp = { side: 'L', hold: box, off: poses.mag!.at.clone().negate() }
-  else if (feed === 'clip' && mag && poses.mag) model.clasp = { side: 'R', hold: claw(mag), off: poses.mag.at.clone().negate() }
-  else if (gun === 'bazooka' && mag) {
-    const hold = tray(new THREE.Box3(metres([-18, 70, -640]), metres([18, 106, -520])), mag)
-    seat(hold, { mag: [0, 0, 0], pulled: [0, -2, -330] })
-    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
-  } else if (build.held && mag) {
-    const [left, bottom, right, top, z] = build.held
-    const taken = claw(new THREE.Box3(metres([left, bottom, z - 40]), metres([right, top, z + 40])), 'L', gun === 'p90' ? 'above' : 'below', undefined, 0.02, mag)
-    const hold = gun === 'sten' ? cupped(taken) : taken
-    seat(hold, { mag: [0, 0, 0], pulled: build.drawn ?? [50, -70, -10] })
-    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate() }
-  } else if (round && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
-    const hold = loaded?.hold ?? claw(round, 'L', feed === 'shell' || feed === 'cylinder' ? 'below' : 'above', undefined, feed === 'shell' ? 0.034 : 0.02)
+  } else if (round && loaded && (feed === 'break' || feed === 'cylinder' || feed === 'gate' || feed === 'shell')) {
+    const { hold, held } = loaded
     if (feed === 'break') seat(hold, { pulled: [12, port[1] + 2, -56], breech: [0, port[1] - 3, 10] }, 'action')
     if (feed === 'cylinder') seat(hold, { breech: [18, 20, 4], pressed: [18, 20, 34] })
     if (feed === 'gate') seat(hold, { breech: [port[0] - 6, port[1] + 3, port[2] - 32], pressed: [port[0], port[1], port[2] + 28] })
     if (feed === 'shell') seat(hold, { under: [0, -34, 46], pushed: [0, -4, 80] })
-    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
-  } else if (round && feed === 'top' && !strip) {
-    const hold = loaded?.hold ?? claw(round, 'R', 'below', 20 / 1000)
+    model.clasp = { side: 'L', hold, off: hold.palm.clone().negate(), grip: held }
+  } else if (round && loaded && feed === 'top' && !strip) {
+    const { hold, held } = loaded
     seat(hold, { port: [-80, 104, -10], pressed: [-34, 88, 34] })
-    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
-  } else if (taken) {
-    const grabbed = claw(taken)
-    const hold = loaded?.hold ?? claw(taken, 'R', 'above', -34 / 1000)
-    const slid = hold.palm.clone().sub(grabbed.palm)
+    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: held }
+  } else if (taken && loaded) {
+    const { hold, held } = loaded
+    const box = new THREE.Box3().setFromObject(taken)
+    const above = box.getCenter(new THREE.Vector3()).add(new THREE.Vector3(-0.022, (box.max.y - box.min.y) / 2 + 0.02, -0.004))
     for (const spot of [poses.port, poses.pressed]) {
-      spot?.at.add(slid)
-      if (spot && loaded) Object.assign(spot, { along: hold.along.clone(), across: hold.across.clone(), grip: loaded.held })
+      if (!spot) continue
+      spot.at.add(hold.palm).sub(above)
+      Object.assign(spot, { along: hold.along.clone(), across: hold.across.clone(), grip: held })
     }
-    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: loaded?.held }
+    model.clasp = { side: 'R', hold, off: hold.palm.clone().negate(), grip: held }
   }
   return model
 }

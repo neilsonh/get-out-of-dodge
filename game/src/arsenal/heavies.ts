@@ -91,7 +91,6 @@ const mg42 = (): Build => ({
   bolt: [box(3, 13, 60, [-20.6, 34, 130], STEEL, 1.4)],
   mag: [lathe([[62, 48], [66, 54], [146, 54], [150, 48]], PARK, { y: 6, x: 74 }), ...[84, 106, 128].map((z) => hoop(z, z + 4, 55.4, 53, PARK, 6, 74)), rod(148, 154, 6, 16, DARK, 74), hoop(60, 64, 26, 20, DARK, 6, 74), box(28, 10, 46, [36, 58, 106], DARK, 2), ...[0, 1, 2, 3].flatMap((i) => [...round(74, 124, 146, 73 - i * 1.5, 5.6, -8 + i * 13)])],
   trigger: pull(17), fore: [0, -2, 268], muzzle: [50, 707], port: [-23, 32, 130], long: true, style: 'gas', sight: 111, stroke: 74, pull: ['R', -56, 52, 146],
-  held: [20, -48, 128, 60, 106],
 })
 
 const m60 = (): Build => ({
@@ -106,7 +105,6 @@ const m60 = (): Build => ({
   bolt: [box(3, 16, 70, [-20.4, 42, 128], STEEL, 1.4)],
   mag: [box(66, 104, 118, [60, -34, 108], OLIVE, 6), box(70, 12, 122, [60, 14, 108], OLIVE, 3), box(34, 26, 3, [60, 2, 47.6], OLIVE, 1), pin(8, 46.4, 2, 36, STEEL, 60), ...[-1, 1].map((side) => box(2.4, 74, 92, [60 + side * 33.4, -38, 108], OLIVE, 1.1)), ...[-1, 1].map((side) => box(60, 5, 3, [60, -34 + side * 28, 168], OLIVE, 1)), stamp('100 CARTRIDGES\n7.62 MM NATO\nM80 BALL', 93, -36, 108, 13, 'rgba(230, 200, 90, 0.85)'), ...[0, 1, 2, 3, 4].flatMap((i) => { const [x, y] = [[-6, 70], [8, 69], [22, 66], [34, 56], [42, 43]][i]; return [...round(76, 128, 150, y, 5.6, x), box(5, 13, 12, [x, y, 100], DARK, 1)] })],
   trigger: pull(17), fore: [0, -2, 280], muzzle: [56, 765], port: [-23, 40, 128], long: true, style: 'gas', sight: 107, stroke: 74, pull: ['R', -56, 46, 156],
-  held: [25, -86, 95, 20, 108],
 })
 
 const m79 = (): Build => ({
@@ -143,7 +141,7 @@ const rpg7 = (): Build => ({
   ],
   mag: warhead(84, 420),
   trigger: pull(17), hammer: { pivot: [24, -30], parts: [plate([[-36, 18, 2], [-26, 18, 2], [-28, 40, 2], [-38, 46, 2], [-48, 46, 2], [-46, 40, 2]], 8, STEEL)] },
-  fore: [0, 2, 146], upright: true, muzzle: [84, 376], port: [0, 84, 380], long: true, style: 'tube', sight: 140, butt: 230, tilt: 1,
+  fore: [0, 2, 146], muzzle: [84, 376], port: [0, 84, 380], long: true, style: 'tube', sight: 140, butt: 230, tilt: 1,
   poses: { mag: { at: [52, 84, 470], along: [-0.7, 0, -0.7], across: [0, 1, 0] }, pulled: { at: [60, 60, 800], along: [-0.7, 0, -0.7], across: [0, 1, 0] } },
 })
 
@@ -158,7 +156,7 @@ const bazooka = (): Build => ({
     box(20, 16, 70, [0, 126, -300], OLIVE, 4), box(20, 10, 30, [0, 126, -650], DARK, 2), stamp('LAUNCHER, ROCKET, A.T.\nM1A1  2.36 INCH', 34.6, 92, 300, 12, 'rgba(225, 205, 130, 0.75)'), stamp('DO NOT FIRE IN TEMP.\nBELOW 0 F.', 34.6, 88, -340, 8, 'rgba(225, 205, 130, 0.6)'),
   ],
   mag: rocket(88, -480),
-  trigger: pull(18), fore: [0, 2, 174], upright: true, muzzle: [88, 621], port: [0, 88, -690], long: true, style: 'tube', sight: 172, butt: 230, tilt: -1, eye: 34,
+  trigger: pull(18), fore: [0, 2, 174], muzzle: [88, 621], port: [0, 88, -690], long: true, style: 'tube', sight: 172, butt: 230, tilt: -1, eye: 34,
   poses: { mag: { at: [44, 88, -560], along: [-0.5, 0, 0.86], across: [0.1, 1, 0] }, pulled: { at: [50, 80, -740], along: [-0.5, 0, 0.86], across: [0.1, 1, 0] } },
 })
 

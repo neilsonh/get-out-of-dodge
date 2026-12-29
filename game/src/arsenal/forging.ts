@@ -57,7 +57,6 @@ export function assemble(root: THREE.Object3D): Build {
     const [x, y, z] = parts ? spot(name) : [0, 0, 0]
     return parts && { parts, pivot: [y, z] as [number, number], across: x }
   }
-  const marked = (name: string) => (spots.has(name) ? spot(name) : undefined)
   const [, high, ahead] = spot('muzzle')
   const [eye, sight] = spot('sights')
   const [action, mag] = [swinging('action'), pieces.get('mag')]
@@ -67,7 +66,7 @@ export function assemble(root: THREE.Object3D): Build {
     parts: still, action: action?.parts, pivot: action && [...action.pivot, action.across], bolt: pieces.get('bolt'), trigger: swinging('trigger'), hammer: swinging('hammer'), lid: swinging('lid'), link: swinging('link'),
     drum: drum && { ...drum, parts: [...drum.parts, ...(pieces.get('cases') ?? [])] },
     mag: mag && [...mag, ...(pieces.get('rounds') ?? [])], fore: spot('leftGrip'), muzzle: [high, ahead], port: spot('ejection'),
-    long, style, sight, eye, stroke: stroke * 1000, low, finger: marked('finger'), palm: marked('rightGrip'), pull: pull && spots.has('pull') ? [pull, ...spot('pull')] : undefined,
+    long, style, sight, eye, stroke: stroke * 1000, low, pull: pull && spots.has('pull') ? [pull, ...spot('pull')] : undefined,
     ...(JSON.parse(facts) as Partial<Build>),
   }
 }

@@ -43,10 +43,9 @@ const crossbow = () => {
     strap([[60, 15], [50, -20], [0, -38], [-70, -42], [-128, -38]], 6, 11, DARK), ...[-24, 24].map((x) => strap([[322, 24], [380, 22], [450, 22]], 8, 9, DARK, x)), pin(22, 450, 5, 56, DARK), pin(24, 150, 5, 72, DARK),
     ...[-1, 1].map((side) => box(8, 26, 7, [side * 5.8, 58, 9], DARK, 1)), box(2.4, 24, 3, [0, 57, 318], BRASS, 0.8), hoop(284, 312, 29, 24, TAN, 23),
   ], left, right,
-  spot('rightGrip', [0, -26, -84], [0.4, -0.5, 0.77], [0, 0.84, 0.55], { radius: 25 }), spot('leftGrip', [0, 20, 196], [-1, 0, 0], [0, 0, 1], { radius: 23, slant: 0.5 }),
   spot('muzzle', [0, 47, 346]), spot('sights', [0, 69, 0]), spot('nockFree', [0, 49, 290]), spot('nockDrawn', [0, 49, 58]),
-  part('tool', [...upright([rod(26, 182, 0, 6, DARK), rod(180, 268, 0, 11, WALNUT)]), box(66, 12, 14, [0, 30, 0], DARK, 2), ...[-30, 30].map((x) => box(6, 134, 12, [x, -34, -4], DARK, 2)), ...[-12, 12].map((x) => box(6, 34, 6, [x, 10, 8], DARK, 2))], spot('toolGrip', [0, 222, 0], [0.2, 0, 1], [0, 1, 0], { radius: 11 })))
-  const loaded = part('load', shaft(-120, 138, 6, 82), spot('boltGrip', [0, 12, -6], [0.72, -0.55, 0.42], [0.3, 0, -1], { radius: 15 }))
+  part('tool', [...upright([rod(26, 182, 0, 6, DARK), rod(180, 268, 0, 11, WALNUT)]), box(66, 12, 14, [0, 30, 0], DARK, 2), ...[-30, 30].map((x) => box(6, 134, 12, [x, -34, -4], DARK, 2)), ...[-12, 12].map((x) => box(6, 34, 6, [x, 10, 8], DARK, 2))]))
+  const loaded = part('load', shaft(-120, 138, 6, 82))
   loaded.position.set(0, 0.047, 0.18)
   body.add(loaded)
   return body
@@ -57,7 +56,7 @@ const bow = () => {
   const limbs = [1, -1].map((side) => limb(side > 0 ? 'limbA' : 'limbB', [0, side * 130, -6], strap(curve, 9, 34, BEECH), [[1, 0, 0], [0, 0, 1], [0, side, 0]], [0, side * 606, -54]))
   const body = part('bow', [
     ...upright([loft([[-150, 0, 13, 15], [-96, 8, 17, 15], [-52, 8, 19, 13], [-20, 2, 17, 14], [20, 2, 17, 14], [54, 10, 17, 10], [100, 8, 17, 14], [150, 0, 13, 15]], WALNUT, 2.6)]), box(12, 3, 16, [10, 40, 0], RUBBER, 1),
-  ], ...limbs, spot('leftGrip', [0, 0, 2], [0, 0, 1], [0, 1, 0], { radius: 16, slant: -0.1 }), spot('rightGrip', [0, -36, -200], [0, 0, 1], [0, 1, 0], { radius: 8 }), spot('muzzle', [12, 46, 40]), spot('nockFree', [0, 46, -190]), spot('nockDrawn', [0, 46, -610]))
+  ], ...limbs, spot('muzzle', [12, 46, 40]), spot('nockFree', [0, 46, -190]), spot('nockDrawn', [0, 46, -610]))
   const loaded = part('load', shaft(0, 720, 3.6, 70))
   body.add(loaded)
   return body
@@ -76,10 +75,10 @@ const nailgun = () => part('nailgun', [
   grip(RUBBER, 104, 0.1), box(46, 60, 96, [0, 38, 4], BRASS, 12), box(48, 44, 70, [0, 42, 62], DARK, 9), rod(94, 150, 38, 13, DARK), rod(148, 176, 38, 8, STEEL), box(18, 5, 22, [0, 24, 166], STEEL, 1),
   box(50, 40, 92, [0, -118, -6], DARK, 7), box(40, 18, 60, [0, -146, -6], BRASS, 5), strap([[30, 12], [34, 2], [33, -8], [38, -16]], 5, 10, RED), plate([[148, 26], [160, 12], [54, -112], [30, -112], [30, -96]], 14, STEEL, { bevel: 1 }), hoop(150, 152, 7, 3, DARK, 58), box(3, 10, 3, [0, 72, 130], DARK, 0.6), box(16, 10, 6, [0, 70, -30], DARK, 1),
 ],
-spot('rightGrip', [0, -36, -8], [0, -0.08, 1], [0, 1, 0.1], { radius: 18, slant: -0.12, finger: [0, 0, 42] }), spot('leftGrip', [0, -44, -6], [-0.1, -0.1, 1], [0, 1, 0.1], { radius: 32, slant: -0.25 }), spot('muzzle', [0, 38, 178]), spot('sights', [0, 78, 0]),
+spot('muzzle', [0, 38, 178]), spot('sights', [0, 78, 0]),
 spot('pull', [26, -96, 60], [-0.5, 0.3, 0.8], [0.2, 0.9, 0.4]), spot('back', [26, -122, 24], [-0.5, 0.3, 0.8], [0.2, 0.9, 0.4]), spot('mouth', [60, -60, -20]),
 (() => {
-  const strip = part('load', [plate([[66, 6], [72, 0], [-52, -140], [-64, -134]], 8, TAN, { bevel: 0.4 }), ...Array.from({ length: 12 }, (_, i) => box(9.4, 2.4, 8, [0, -4 - i * 11.4, 68 - i * 10], BRASS, 0.4))], spot('stripGrip', [0, -112, -26], [-0.35, 0.25, 0.9], [0, 0.95, 0.3], { radius: 11 }))
+  const strip = part('load', [plate([[66, 6], [72, 0], [-52, -140], [-64, -134]], 8, TAN, { bevel: 0.4 }), ...Array.from({ length: 12 }, (_, i) => box(9.4, 2.4, 8, [0, -4 - i * 11.4, 68 - i * 10], BRASS, 0.4))])
   strip.position.set(0, 0.018, 0.082)
   return strip
 })())
@@ -94,16 +93,16 @@ const chainsaw = () => part('chainsaw', [
 ],
 part('chainTop', teeth(1)), part('chainLow', teeth(-1)), toggle(),
 Object.assign(bottle(), { visible: false }),
-spot('rightGrip', [0, 26, -16], [0, -0.62, 0.78], [0, 0.78, 0.62], { radius: 15, slant: 0, finger: [0, 0, 12] }), spot('leftGrip', [10, 112, 134], [0, -0.15, 1], [-1, 0, 0], { radius: 11, slant: 0 }), spot('muzzle', [0, -5, 700]), spot('sights', [0, 160, 0]),
+spot('muzzle', [0, -5, 700]), spot('sights', [0, 160, 0]),
 spot('cordRest', [58, 44, 214]), spot('pull', [66, 66, 200], [-0.1, -0.7, 0.7], [-1, 0, 0]), spot('back', [30, 210, -60], [-0.1, -0.5, 0.85], [-1, 0, 0]), spot('mouth', [-34, 74, 138]), spot('hang', [-10, -150, 150]))
 
 function toggle() {
-  const bar = part('cord', [pin(0, 0, 7, 62, DARK)], spot('cordGrip', [0, 0, 0], [0, -0.6, 0.8], [1, 0, 0], { radius: 8 }))
+  const bar = part('cord', [pin(0, 0, 7, 62, DARK)])
   bar.position.set(0.058, 0.044, 0.214)
   return bar
 }
 
-const bottle = () => part('round', [...upright([lathe([[-70, 34], [-66, 38], [40, 38], [62, 16], [86, 13], [88, 9]], GREEN)]), box(30, 40, 2, [0, -14, 38], TAN, 1)], spot('canGrip', [0, -10, 0], [0.5, 0, 0.86], [0, 1, 0], { radius: 38 }))
+const bottle = () => part('round', [...upright([lathe([[-70, 34], [-66, 38], [40, 38], [62, 16], [86, 13], [88, 9]], GREEN)]), box(30, 40, 2, [0, -14, 38], TAN, 1)])
 
 const sword = () => part('sword', [
   ...upright([lathe([[-168, 10], [-160, 17], [-146, 17], [-138, 11]], BRASS), lathe([[-140, 13], [-60, 15], [36, 13]], RUBBER, { sides: 12 }), ...Array.from({ length: 11 }, (_, i) => hoop(-132 + i * 15, -129 + i * 15, 16, 12, BRASS))]),

@@ -6,17 +6,19 @@ import { GRIPS } from './arsenal/grips.ts'
 import { Forelimb, palmed, wristed, wristing, type Side } from './forelimb.ts'
 import { clasped, clutch, folded, grip, POISED } from './grips.ts'
 import { posed, unpacked } from './page.ts'
+import { isOdd } from './oddments.ts'
+import { SHOTS } from './goods.ts'
 
 type Spot = [number, number, number]
 const WORN: Record<string, string> = { extended: 'long', taped: 'taped', quick: 'quick' }
 const PINCHED = ['Finger0', 'Finger1']
-const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'aa12 quick': PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
+const TOUCHING: Record<string, string[]> = { pull: [...PINCHED, 'Finger2'], slap: ['Hand'], 'm1911 mag': PINCHED, 'm1911 quick': PINCHED, 'glock mag': PINCHED, 'glock quick': PINCHED, round: PINCHED, 'nailgun mag': PINCHED, 'bow R': ['Finger1', 'Finger2', 'Finger3'], 'chainsaw pull': ['Hand', 'Finger1', 'Finger2', 'Finger3', 'Finger4'], 'aa12 quick': PINCHED, 'garand mag': PINCHED, ...Object.fromEntries(['beretta', 'luger', 'p38', 'eagle'].flatMap((gun) => [[`${gun} mag`, PINCHED], [`${gun} quick`, PINCHED]])) }
 const NEAR = 0.0015
 const CLOSE = 0.0035
 const BOTH = new Set(['m1911', 'glock', 'beretta', 'luger', 'p38', 'eagle', 'colt', 'python'])
 const REACH = 0.02
 
-function triangles(file: string, left: string[] = []) {
+function triangles(file: string, left: string[] = [], only?: string) {
   const data = readFileSync(new URL(`./arsenal/forged/${file}.glb`, import.meta.url))
   const long = data.readUInt32LE(12)
   const sheet = JSON.parse(data.subarray(20, 20 + long).toString())
@@ -30,10 +32,10 @@ function triangles(file: string, left: string[] = []) {
   }
   const found: THREE.Triangle[] = []
   for (const { name, mesh, translation = [0, 0, 0] } of sheet.nodes) {
-    if (mesh === undefined || left.includes(name)) continue
+    if (mesh === undefined || left.includes(name) || (only && name !== only)) continue
     for (const { attributes, indices } of sheet.meshes[mesh].primitives) {
       const spots = column(attributes.POSITION)
-      const corner = (i: number) => new THREE.Vector3(...spots.slice(i * 3, i * 3 + 3)).add(new THREE.Vector3(...translation))
+      const corner = (i: number) => new THREE.Vector3(...spots.slice(i * 3, i * 3 + 3)).add(new THREE.Vector3(...(only ? [0, 0, 0] : translation)))
       const order = column(indices)
       for (let i = 0; i < order.length; i += 3) found.push(new THREE.Triangle(corner(order[i]), corner(order[i + 1]), corner(order[i + 2])))
     }
@@ -52,6 +54,13 @@ const loose = (gun: string) => ROUNDS[gun].flatMap(([from, to, wide, aside = 0])
   const rod = new THREE.CylinderGeometry(wide / 1000, wide / 1000, (to - from) / 1000, 20).rotateX(Math.PI / 2).translate(aside / 1000, 0, (from + to) / 2000).toNonIndexed().getAttribute('position')
   return Array.from({ length: rod.count / 3 }, (_, i) => new THREE.Triangle(...([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(rod, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])))
 })
+
+const APART: Record<string, string[]> = { bow: ['load'], crossbow: ['tool'], chainsaw: ['round', 'cord'] }
+const MOVING: Record<string, string> = { 'crossbow pull': 'tool', 'crossbow round': 'load', 'nailgun mag': 'load', 'chainsaw pull': 'cord', 'chainsaw mag': 'round' }
+const string = () => {
+  const spots = new THREE.CylinderGeometry(0.0017, 0.0017, 0.24, 20).toNonIndexed().getAttribute('position')
+  return Array.from({ length: spots.count / 3 }, (_, i) => new THREE.Triangle(...([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(spots, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])))
+}
 
 const page = async (name: string) => {
   const { buffer, byteOffset, byteLength } = readFileSync(new URL(`./reach/${name}.bin`, import.meta.url))
@@ -92,7 +101,8 @@ for (const gun of Object.keys(GRIPS)) {
   test(`every gloved finger on the ${gun} touches it`, () => {
     const { slots } = pages[gun].head
     for (const side of ['L', 'R'] as const) for (const slot of slots[side]) {
-      const faces = slot === 'round' ? loose(gun) : WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun)
+      const moving = MOVING[`${gun} ${slot}`]
+      const faces = moving ? triangles(gun, [], moving) : `${gun} ${slot}` === 'bow R' ? string() : slot === 'round' ? loose(gun) : WORN[slot] ? [...triangles(gun, ['mag', 'rounds']), ...triangles(`${gun}-${WORN[slot]}`)] : triangles(gun, APART[gun])
       const digits = gloved(gun, side, slot)
       for (const name of TOUCHING[`${gun} ${slot}`] ?? TOUCHING[slot] ?? [...digits.keys()]) {
         const off = gap(digits.get(name)!, faces)
@@ -163,5 +173,13 @@ test('the sleeve reaches the shoulder however far away it is', () => {
     const elbow = new THREE.Vector3(head.sleeve.fore, 0, 0).applyMatrix4(limb.sleeve[4])
     assert.ok(end.distanceTo(elbow) > shoulder.distanceTo(elbow) - 1e-4)
     assert.ok(end.clone().sub(elbow).angleTo(shoulder.clone().sub(elbow)) < 1e-3)
+  }
+})
+
+test('every gun has both hands and something to hold while reloading', () => {
+  for (const gun of Object.keys(SHOTS)) {
+    assert.ok(grip(gun, 'L') && grip(gun, 'R'), gun)
+    if (isOdd(gun)) continue
+    assert.ok(grip(gun, 'mag') || grip(gun, 'round'), gun)
   }
 })

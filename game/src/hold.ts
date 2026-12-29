@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { seated } from './fingers.ts'
 import { shifted, type Fist } from './grips.ts'
 import type { Model } from './guns'
 import type { Person } from './person'
@@ -7,7 +6,6 @@ import type { Person } from './person'
 const UP = new THREE.Vector3(0, 1, 0)
 const REACH = 0.97
 const EASY = 0.9
-const SLIDE = 0.09
 
 const PALM = 0.08
 const BEHIND = 0.95
@@ -24,7 +22,6 @@ const HUNG = 0.16
 const SWAY = 22
 const FIRM = 200
 const SWIVEL = 6
-const SLICE = 3
 
 export const between = (share: number) => 4 * share * (1 - share)
 
@@ -79,14 +76,13 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const local = (x: number, y: number, z: number) => body.localToWorld(new THREE.Vector3(x, y, z))
 
   const facing = (way: THREE.Vector3) => mix(way.x, way.y, way.z)
-  const [near, fore] = [seated(holds.R, 'R'), seated(holds.L, 'L', holds.L.over ? SLICE : Infinity)]
+  const { R: near, L: fore } = holds
   const [pull, stack, cup, lift] = [near.along, near.across, fore.along, fore.across].map(facing)
   const fists = { L: away.L?.fist ?? null, R: away.R?.fist ?? null }
   const firm = (side: 'L' | 'R') => Math.max(holds[side].grip ? 1 - (away[side]?.share ?? 0) : 0, fists[side]?.tight ?? 0)
   const arms = { L: aimed('L'), R: aimed('R') }
-  let slid = 0
   const main = () => local(near.palm.x, near.palm.y, near.palm.z).addScaledVector(pull, -PALM)
-  const second = () => local(fore.palm.x, fore.palm.y, fore.palm.z + (holds.L.slides ? slip - (style === 'pump' ? 0 : slid) : 0)).addScaledVector(cup, -PALM)
+  const second = () => local(fore.palm.x, fore.palm.y, fore.palm.z + slip).addScaledVector(cup, -PALM)
   function aimed(side: 'L' | 'R') {
     const [own, fist] = [holds[side].grip?.arm, fists[side] && shifted(fists[side]).arm]
     if (!own && !fist) return null
@@ -105,7 +101,6 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
       const target = spot()
       const over = target.distanceTo(from) - person.span(side) * (side === 'L' && !steady ? EASY : REACH)
       if (over > 0 && steady) person.nudge(from.sub(target).normalize().multiplyScalar(-over * here))
-      else if (over > 0 && side === 'L' && holds.L.slides && !holds.L.grip) slid = Math.min(SLIDE, slid + over * 1.1)
       else if (over > 0) body.position.addScaledVector(from.sub(target).normalize(), over * here)
       body.updateMatrixWorld(true)
     }
@@ -125,10 +120,9 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
     const { upper, fore } = person.arm(side)
     const low = side === 'R' ? loading : 0
     const crossed = side === 'R' ? Math.max(0, -person.chest().left.dot(ahead)) * loading : 0
-    const upright = side === 'L' && !holds.L.over && !holds.L.slides
-    const line = ahead.clone().addScaledVector(out, side === 'L' && !holds.L.over ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, upright ? 0.8 : 0.42 + 0.28 * low + 2 * crossed).normalize().lerp(along, 0.3).lerp(arms[side] ?? along, arms[side] ? firm(side) : 0).normalize()
+    const line = ahead.clone().addScaledVector(out, side === 'L' ? -0.75 : -0.42 + 0.14 * low).addScaledVector(up, side === 'L' ? 0.8 : 0.42 + 0.28 * low + 2 * crossed).normalize().lerp(along, 0.3).lerp(arms[side] ?? along, arms[side] ? firm(side) : 0).normalize()
     const elbow = person.trail(side, spot().addScaledVector(line, -fore))
-    if (steady && (side === 'R' || holds.L.over || holds.L.grip)) {
+    if (steady) {
       const from = person.shoulder(side, new THREE.Vector3())
       const way = elbow.clone().sub(from).normalize().lerp(ahead.clone().multiplyScalar(0.45).addScaledVector(up, -0.85).addScaledVector(out, 0.2).normalize(), 0.5).normalize()
       person.slide(side, elbow.clone().addScaledVector(way, -upper).sub(from).clampLength(0, SLID).multiplyScalar(here))
@@ -187,7 +181,7 @@ export function hold(person: Person, model: Model, { at, toward, roll = 0, slip 
   const { left: side, ahead: front } = person.chest()
   const gone = away.L?.share ?? 0
   const low = gone * (1 - (away.L?.over ?? 0))
-  settle('L', ...mixed('L', second(), cup, lift), elbows.L.lerp(side.clone().multiplyScalar(0.3 + 0.3 * low).addScaledVector(UP, -1).addScaledVector(front, -0.45 * low).normalize(), holds.L.solid ? 0.15 + 0.85 * gone : 1).normalize(), CUPPED + (WRIST - CUPPED) * gone)
+  settle('L', ...mixed('L', second(), cup, lift), side.clone().multiplyScalar(0.3 + 0.3 * low).addScaledVector(UP, -1).addScaledVector(front, -0.45 * low).normalize(), CUPPED + (WRIST - CUPPED) * gone)
   if (clutched('L')) return
   const tight = clasp && !fists[clasp.side] ? away[clasp.side]?.clasp ?? 0 : 0
   if (clasp && tight > 0) {

@@ -1,11 +1,10 @@
 import * as THREE from 'three'
 import { bring, casting, shaped } from './arsenal/forge'
-import { pause } from './breath'
 import { FITTINGS, PIECES, SLOT, type Fitting, type Part, type Piece } from './fittings'
 import type { Gun } from './goods'
 import type { Flipped } from './flip'
 import { gild, type Model } from './guns'
-import { fingered, furnish, rolled, turned, type Magazine } from './magazines'
+import { furnish, rolled, turned, type Magazine } from './magazines'
 import type { Parts } from './parts'
 import { send } from './ship'
 
@@ -107,7 +106,6 @@ export class Gunsmith {
     model.body.remove(mag)
     model.body.add(now.mag, ...(now.well ? [now.well] : []))
     Object.assign(model, { mag: now.mag, rounds: now.rounds, poses: now.poses, clasp: now.clasp })
-    this.coming.set(fitting.piece, fingered(now, clasp, pause))
   }
 
   private hand(gun: Gun, { fitting }: Fitted) {

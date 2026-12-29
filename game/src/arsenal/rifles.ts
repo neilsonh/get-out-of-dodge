@@ -131,7 +131,7 @@ const aug = (): Build => ({
   ],
   action: [box(16, 9, 14, [24, 56, 84], DARK, 2.4)],
   bolt: [box(3, 12, 50, [-21.6, 24, -173], STEEL, 1)],
-  mag: magazine(-128, -18, 44, 158, 28, 23, SMOKE, 3), trigger: pull(8, DARK), fore: [0, -14, 172], upright: true, muzzle: [44, 491], port: [-26, 26, -170], long: true, style: 'gas', sight: 106, stroke: 50, pull: ['L', 50, 56, 84],
+  mag: magazine(-128, -18, 44, 158, 28, 23, SMOKE, 3), trigger: pull(8, DARK), fore: [0, -14, 172], muzzle: [44, 491], port: [-26, 26, -170], long: true, style: 'gas', sight: 106, stroke: 50, pull: ['L', 50, 56, 84],
 })
 
 const remington = (): Build => ({

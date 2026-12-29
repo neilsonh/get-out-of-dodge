@@ -38,12 +38,7 @@ export interface Build {
   butt?: number
   tilt?: 1 | -1
   eye?: number
-  upright?: boolean
   low?: boolean
-  finger?: Spot3
-  palm?: Spot3
-  drawn?: Spot3
-  held?: readonly [left: number, bottom: number, right: number, top: number, z: number]
   tips?: number
   pull?: [side: 'L' | 'R' | 'over', x: number, y: number, z: number]
   poses?: Partial<Record<Spot, Placed>>

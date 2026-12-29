@@ -5,7 +5,7 @@ import { dress } from './arsenal/smith'
 import type { Hold } from './fingers'
 import type { Heavy, Odd } from './oddments'
 
-export type Named = 'rightGrip' | 'leftGrip' | 'muzzle' | 'sights' | 'hang' | 'tip' | 'pull' | 'back' | 'mouth' | 'nockFree' | 'nockDrawn' | 'cordRest' | 'toolGrip' | 'boltGrip' | 'cordGrip' | 'canGrip' | 'stripGrip'
+export type Named = 'rightGrip' | 'leftGrip' | 'muzzle' | 'sights' | 'hang' | 'tip' | 'pull' | 'back' | 'mouth' | 'nockFree' | 'nockDrawn' | 'cordRest'
 export type Part = 'load' | 'round' | 'limbA' | 'limbB' | 'limbATip' | 'limbBTip' | 'chainTop' | 'chainLow' | 'cord' | 'tool' | 'nut' | 'lever'
 
 export interface Prop {
@@ -79,12 +79,11 @@ interface Grip {
   radius?: number
   deep?: number
   slant?: number
-  finger?: [number, number, number] | null
 }
 
 export function gripped(node: THREE.Object3D, side: 'L' | 'R'): Hold {
   const out = side === 'L' ? 1 : -1
-  const { radius = 15, deep = radius, slant = 0, finger = null } = node.userData as Grip
+  const { radius = 15, deep = radius, slant = 0 } = node.userData as Grip
   const wide = radius / 1000
   node.updateMatrix()
   const [, across, along] = ways(node)
@@ -97,6 +96,5 @@ export function gripped(node: THREE.Object3D, side: 'L' | 'R'): Hold {
     along: along.clone().addScaledVector(across, slant).addScaledVector(beside, out * 0.2).normalize(),
     across: across.clone().addScaledVector(along, -slant).normalize(),
     thumb: new THREE.Vector3(-out * (wide + THUMB), 0.012, -0.012),
-    trigger: finger ? new THREE.Vector3(...finger).multiplyScalar(0.001) : undefined,
   }
 }

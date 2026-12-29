@@ -953,7 +953,7 @@ export class Person {
       const bone = this.bone(`${side}Finger${finger}${joint}`)
       return { bone, rest: this.unbent(bone) }
     })
-    wrap(this.bone(`${side}Hand`), [1, 2, 3, 4].map(chain), chain(0), body, held, settled, side === 'R' ? this.squeeze : 1)
+    wrap(this.bone(`${side}Hand`), [1, 2, 3, 4].map(chain), chain(0), body, held, settled)
   }
 
   open(side: 'L' | 'R', share: number, amount: number) {

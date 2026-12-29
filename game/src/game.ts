@@ -383,7 +383,6 @@ export class Game {
     if (this.risen === DRAWN) return this.outside ? 1 : returned(this.swing, this.raise)
     return Math.max(0, (this.raise - this.risen) / (1 - this.risen))
   }
-  private studied = new Set<object>()
   private raise = 1
   private drawn: Gun | null = null
   private throwing = 0
@@ -1466,20 +1465,9 @@ export class Game {
     if (this.world.player.eyes > 0.5) this.ready = this.eager = 1
   }
 
-  private study() {
-    for (const gun of this.pockets.guns) for (const side of ['R', 'L'] as const) {
-      const { solid } = this.guns[gun].holds[side]
-      if (!solid || this.studied.has(solid)) continue
-      this.studied.add(solid)
-      solid()
-      return
-    }
-  }
-
   update(delta: number) {
     this.lapse = delta
     this.arm(delta)
-    this.study()
     this.clock += delta
     this.mouths.update(delta)
     this.climb(delta)
