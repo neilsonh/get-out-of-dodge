@@ -1,5 +1,7 @@
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +15,7 @@ from sections import guessed, shape, shaped
 
 ROOT = Path(__file__).parent.parent
 CELL = 0.5
+TEAM = 6
 AROUND = 2.5
 RISES = 4
 STEP = 0.5
@@ -350,7 +353,7 @@ def measured(building, window, green, place, outline, rising):
     return shaped(spots, window[clear], outline, axes, everything * share, guess)
 
 
-def raised(buildings, scan, aerial, places, note=lambda *_: None):
+def raised(buildings, scan, aerial, places, note=lambda *_: None, turn=0, turns=1):
     half = scan.shape[0] * CELL / 2
     outlines = [shapely.Polygon(building["points"]).buffer(0) for building in buildings]
     index = shapely.STRtree(outlines)
@@ -362,7 +365,7 @@ def raised(buildings, scan, aerial, places, note=lambda *_: None):
     special = crowned(buildings, outlines, index, places)
     for spot, (building, outline) in enumerate(zip(buildings, outlines)):
         holy = special.get(spot)
-        if building["tops"] or outline.area < (COTTAGE if building["gable"] else SIZABLE):
+        if spot % turns != turn or building["tops"] or outline.area < (COTTAGE if building["gable"] else SIZABLE):
             continue
         x0, z0, x1, z1 = outline.buffer(AROUND + 1).bounds
         c0, r0 = (max(0, int((value + half) / CELL)) for value in (x0, z0))
@@ -392,6 +395,14 @@ def raised(buildings, scan, aerial, places, note=lambda *_: None):
     return buildings
 
 
+def share(name, turn):
+    raw = ROOT / "raw" / name
+    town = json.loads((ROOT / "towns" / name / "town.json").read_text())
+    with rasterio.open(raw / "aerial.tif") as source:
+        aerial = source.read()
+    return raised(town["buildings"], np.load(raw / "height.npy"), aerial, town["places"], turn=turn, turns=TEAM)[turn::TEAM]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
@@ -400,9 +411,9 @@ def main():
     if not (raw / "height.npy").exists() or not (raw / "aerial.tif").exists():
         return
     town = json.loads(target.read_text())
-    with rasterio.open(raw / "aerial.tif") as source:
-        aerial = source.read()
-    town["buildings"] = raised(town["buildings"], np.load(raw / "height.npy"), aerial, town["places"])
+    with ProcessPoolExecutor(TEAM) as pool:
+        for turn, mine in enumerate(pool.map(partial(share, args.name), range(TEAM))):
+            town["buildings"][turn::TEAM] = mine
     target.write_text(json.dumps(town))
 
 

@@ -194,15 +194,26 @@ def listed(name, crs, center, middles):
     return raw
 
 
-def survey(name):
+def around(items, to_world, spot, reach):
+    west, south, east, north = to_world.transform_bounds(spot[0] - reach, spot[1] - reach, spot[0] + reach, spot[1] + reach)
+    spots = [(item.get("computed_geometry") or item["geometry"])["coordinates"] for item in items]
+    return [item for item, (lon, lat) in zip(items, spots) if west <= lon <= east and south <= lat <= north]
+
+
+def survey(name, reach=None):
     town = ROOT / "towns" / name
     file = town / "shapes.json"
     walls = Walls(town, json.loads(file.read_text()) if file.exists() else ())
     crs, center = placed(name, walls.town["size"])
     project = projection(crs, center)
-    lean = lean_of(crs, *Transformer.from_crs(crs, 4326, always_xy=True).transform(*center))
+    to_world = Transformer.from_crs(crs, 4326, always_xy=True)
+    lean = lean_of(crs, *to_world.transform(*center))
     middles = np.array([np.add(wall["start"], wall["end"]) / 2 for wall in walls.near(0, 0, REACH)]).reshape(-1, 2)
-    return walls, [describe(item, project, walls, lean) for item in listed(name, crs, center, middles).values() if item.get("computed_geometry") or item.get("geometry")]
+    items = [item for item in listed(name, crs, center, middles).values() if item.get("computed_geometry") or item.get("geometry")]
+    if reach:
+        x, z = walls.town.get("start", (0, 0))
+        items = around(items, to_world, (center[0] + x, center[1] - z), reach)
+    return walls, [describe(item, project, walls, lean) for item in items]
 
 
 def main():

@@ -14,6 +14,7 @@ from painter import minds, start
 from photos import REACH, survey
 from shelf import Shelf, read, replace
 from skyline import SCAN
+from walls import MOST_FAR
 
 ROOT = Path(__file__).parent.parent
 NEAR = 150
@@ -296,11 +297,12 @@ def main():
         return
     began = time.time()
     lap = lambda what: print(f"{time.time() - began:5.1f}s {what}", flush=True)
-    walls, photos = survey(args.name)
+    far = (max(args.radius, args.reach) if args.seconds else args.radius) + 2 * BLOCK
+    walls, photos = survey(args.name, None if args.start else far + 2 * MOST_FAR)
     lap(f"{len(photos)} photos")
     x, z = walls.town.get("start", (0, 0))
     start_at = args.start or (x, -z)
-    everyone = walls.near(*start_at, (max(args.radius, args.reach) if args.seconds else args.radius) + 2 * BLOCK)
+    everyone = walls.near(*start_at, far)
     away = lambda spot: float(np.hypot(*(spot - start_at)))
     jobs = planned(Album(photos, walls.index), everyone, [away(middle(wall)) < NEAR for wall in everyone])
     lap(f"{len(everyone)} walls, {len(jobs)} seen in photos")

@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
@@ -30,6 +30,7 @@ class Step:
 def planned(name, lon, lat):
     spot = name, lon, lat
     pulls = {f"pull {part}": Step("pull", (*spot, "--only", part)) for part in [*LAYERS, *IMAGES]}
+    pulls["pull far"] = replace(pulls["pull far"], after=("pull aerial", "scan"))
     near = tuple(label for label in pulls if label not in {f"pull {part}" for part in (*BEYOND, "infrastructure")})
     return pulls | {
         "scan": Step("scan", (name,), ("pull elevation", "pull building")),
@@ -38,7 +39,7 @@ def planned(name, lon, lat):
         "build": Step("build", (name,), (*near, "scan")),
         "steeples": Step("steeples", (name,), ("build",)),
         "depth": Step("depth", (name,), ("steeples",)),
-        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("build",), ("depth", "photos")),
+        "sweep": Step("sweep", (name, "--reach", PAINTED, "--seconds", PAINTING, "--wait"), ("scan",), ("depth", "photos")),
         "landmarks": Step("landmarks", (name,), ("steeples",)),
         "horizon": Step("horizon", (name,), ("build", *(f"pull {part}" for part in BEYOND))),
         "objects": Step("objects", (name,), ("depth", "features")),
