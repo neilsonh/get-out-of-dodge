@@ -4,7 +4,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import numpy as np
-import openvdb
 
 from field import bump, carve, cone, egg, framed, join, smoothstep
 
@@ -154,6 +153,8 @@ class Hand:
             spots = np.concatenate([np.repeat(xs, len(across))[:, None], np.tile(across, (len(xs), 1))], 1)
             field[i:i + 12] = (self.solid(spots) - self.relief(spots) - 0.012).reshape(len(xs), shape[1], shape[2])
         field = soften(field, round(0.03 / step ** 2)) if step < 0.16 else field
+        import openvdb
+
         volume = openvdb.FloatGrid(1.0)
         volume.copyFromArray(field)
         points, quads = volume.convertToQuads(0.0)

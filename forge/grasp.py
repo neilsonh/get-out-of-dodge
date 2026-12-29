@@ -389,7 +389,8 @@ class Fit:
         arm = torch.tensor(unit(spec['arm']), dtype=torch.float32)
         way = torch.einsum('nji,j->ni', turn, arm)
         flex, side = torch.atan2(way[:, 1], way[:, 0]), torch.atan2(way[:, 2] * hand.flip, way[:, 0])
-        total = total + torch.relu(flex.abs() - 0.45) ** 2 * 30 + torch.relu(side.abs() - 0.3) ** 2 * 30
+        most, lean = spec.get('wrist', (0.45, 0.3))
+        total = total + torch.relu(flex.abs() - most) ** 2 * 30 + torch.relu(side.abs() - lean) ** 2 * 30
         for digit, goal, pull in spec.get('goals', []):
             name = f'Finger{digit}2'
             tip = bones[name][:, :3, 3] + bones[name][:, :3, 0] * TIPS[digit] * 0.75 + bones[name][:, :3, 1] * GIRTHS[digit][2] * 0.8
