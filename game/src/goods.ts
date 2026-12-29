@@ -177,7 +177,7 @@ const BIG: Good = { label: 'Big pack', price: 1500, detail: `${ROOMY} spaces`, i
 const SOLD: Record<Trade, Good[]> = {
   guns: [{ label: 'Light trigger', price: 2000, detail: PERKS.rapid, perk: 'rapid' }, { label: 'Speed loader', price: 3000, detail: PERKS.quick, perk: 'quick' }],
   outdoors: [SHOES, BIG],
-  mart: [LUMBER, PLAIN],
+  mart: [LUMBER, PLAIN, BIG],
   army: [FRAG, FLASH, CLAYMORE, STRIKE, NUKE, ARMOR],
   surplus: [FRAG, FLASH, CLAYMORE, STRIKE, ARMOR],
   gas: [JERRY],
@@ -770,7 +770,7 @@ export function shelve<T extends Stocked>(shops: T[], from: [number, number], re
     const menu = serves.has(shop) || shop.trade === 'medicine' ? menuOf(shop.trade, shop.what, shop.name) : null
     const { feast } = kitchen(shop)
     const odd = oddly(shop.trade, shop.what)
-    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cooks.get(shop)!, shop.trade === 'medicine' ? undefined : DISHES) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
+    shop.goods = [...arm(shop.trade, luck), ...RACK.filter(({ gun }) => isOdd(gun!) && odd.guns.includes(gun)), ...odd.melee, ...SOLD[shop.trade], ...(shop.trade === 'clothes' && shop.what === 'department_store' ? [BIG] : []), ...(shop.trade === 'guns' && luck() < MINED ? [CLAYMORE] : []), ...(menu ? serve(menu, cooks.get(shop)!, shop.trade === 'medicine' ? undefined : DISHES) : []), ...(feast ? [{ label: feast, price: 2500, detail: PERKS.tough, perk: 'tough' as const, icon: 'dish' as const }] : [])]
   }
   const near = (within.length ? within : shops).filter(({ shut }) => !shut).sort((a, b) => away(a) - away(b))
   const supply = (good: Good, shop: Stocked | undefined) => shop && !shop.goods.includes(good) && shop.goods.push(good)

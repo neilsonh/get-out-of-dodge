@@ -326,7 +326,8 @@ test('each kind of store has one job', () => {
     [({ thrown }) => thrown === 'claymore', ['army', 'surplus', 'guns']],
     [({ thrown }) => thrown === 'nuke', ['army']],
     [({ gun }) => gun && HEAVY.includes(SHOTS[gun].rack), ['army', 'surplus']],
-    [({ perk, room }) => perk === 'wind' || room, ['outdoors', 'sport']],
+    [({ perk }) => perk === 'wind', ['outdoors', 'sport']],
+    [({ room }) => room, ['outdoors', 'sport', 'mart']],
     [({ boards }) => boards, ['mart', 'tools', 'furniture', 'used', 'garage']],
     [({ melee }) => melee === 'crowbar', ['tools']],
     [({ revive, stops }) => revive || stops, ['medicine']],
@@ -338,6 +339,15 @@ test('each kind of store has one job', () => {
     [({ gun }) => gun && gun !== 'm1911' && !isOdd(gun), ['guns', 'outdoors', 'mart', 'army', 'surplus', 'pawn']],
   ]
   for (const [sells, trades] of jobs) assert.deepEqual([...sellers(sells)].sort(), [...trades].sort(), String(sells))
+})
+
+test('a department store sells the big pack, and other clothing stores do not', () => {
+  const sells = (what: string) => {
+    const shop = { trade: tradeOf(null, what, 'Moon')!, what, name: 'Moon', door: [0, 0] as [number, number], goods: [] as Good[] }
+    shelve([shop], [0, 0])
+    return shop.goods.some(({ room }) => room)
+  }
+  assert.deepEqual(['department_store', 'clothing_store', 'fashion_boutique'].map(sells), [true, false, false])
 })
 
 test('secondhand things are never better than the real store', () => {
