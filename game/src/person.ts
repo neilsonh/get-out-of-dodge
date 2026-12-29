@@ -12,6 +12,7 @@ import { armsOnly, grown, enliven, supple } from './flesh'
 import { breathe } from './breath'
 import { fabric, fitted, folded, reached, sewn, sleeved, snug, tailor, tucked, without } from './jacket'
 import { wrap, type Hold } from './fingers'
+import { bent, folded as closed } from './grips'
 import { eased } from './hold'
 import { cycle, pace as stride, wrap as around, type Gait } from './gait'
 import { tressed } from './hair'
@@ -21,6 +22,7 @@ import { ballcap as sewnCap, shades as glasses } from './hats'
 import { wardrobe } from './wardrobe'
 import { bending, flexing, hidden, rigged, type Pair } from './worn'
 import { refine } from './hands'
+import { leather } from './leather'
 import { articulate, flex } from './joints'
 import { staggered } from './weight'
 import { smooth } from './smooth'
@@ -415,6 +417,7 @@ export class Person {
     skeleton.boneInverses[skeleton.bones.indexOf(this.bone('Head') as THREE.Bone)].decompose(item.position, item.quaternion, item.scale)
   }
 
+  weave: THREE.Texture | null = null
   private hat: Pair | undefined
   private pair: Pair | undefined
   private tresses: THREE.Mesh | null = null
@@ -431,6 +434,7 @@ export class Person {
   private async dress() {
     const mesh = this.body.getObjectsByProperty('isSkinnedMesh', true)[0] as THREE.SkinnedMesh
     const { color, normal, detail } = await fabric()
+    this.weave = detail
     const armed = await this.armed(mesh, { color, normal, detail })
     const pair = armed ? (await wardrobe()).get('jacket') : undefined
     this.jacket = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, color: USUAL.jacket, vertexColors: !pair, side: THREE.DoubleSide, roughness: 0.85 })
@@ -542,7 +546,9 @@ export class Person {
     const pair = (await wardrobe()).get('hands')
     if (!pair) return false
     try {
-      const hands = new THREE.SkinnedMesh(this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry, supple(pair.material))
+      const shape = this.sleeves ? tucked(pair.geometry, mesh.skeleton) : pair.geometry
+      if (!shape.hasAttribute('arm')) shape.setAttribute('arm', new THREE.BufferAttribute(new Float32Array(shape.getAttribute('position').count).fill(1), 1))
+      const hands = new THREE.SkinnedMesh(shape, await leather().catch(() => supple(pair.material)))
       hands.name = 'hands'
       hands.castShadow = hands.receiveShadow = true
       hands.frustumCulled = false
@@ -936,6 +942,13 @@ export class Person {
   }
 
   wrap(side: 'L' | 'R', body: { matrixWorld: THREE.Matrix4 }, held: Hold, settled: boolean) {
+    if (held.grip) {
+      closed(held.grip, side === 'R' ? this.squeeze : 1).forEach(([bend, spread, roll], i) => {
+        const bone = this.bone(`${side}Finger${Math.floor(i / 3)}${['', '1', '2'][i % 3]}`)
+        bent(this.unbent(bone), bone.quaternion, bend, spread, roll)
+      })
+      return
+    }
     const chain = (finger: number) => ['', '1', '2'].map((joint) => {
       const bone = this.bone(`${side}Finger${finger}${joint}`)
       return { bone, rest: this.unbent(bone) }

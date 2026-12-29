@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Grip } from './grips.ts'
 import { depth, shell, solidifying, type Solid } from './touch.ts'
 
 export interface Section {
@@ -18,6 +19,7 @@ export interface Hold {
   slides?: boolean
   solid?: () => Solid
   over?: Hold
+  grip?: Grip
 }
 
 const SQUARE = 4

@@ -235,7 +235,8 @@ let seated = riding(person, undefined, true)
 game.fleet.driver = () => seated
 bustle.fill(player.position.x, player.position.z)
 if (pack) game.unpack(pack)
-look.closeup.casters = [player.body, ...Object.values(game.guns).map(({ body }) => body)]
+await game.arms.load(person)
+look.closeup.casters = [player.body, game.arms.group, ...Object.values(game.guns).map(({ body }) => body)]
 const hud = new Hud(game, new Showcase(renderer, game.smith))
 const lamplight = new Lamplight([...glows, ...shops.map(({ door }) => ({ x: door[0], z: door[1], reach: 8, bright: 0.45 }))], data.size, ground)
 lamplight.reach(scene)
