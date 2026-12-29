@@ -12,7 +12,7 @@ export const sharpness = (wide: number, tall: number, ratio: number) => Math.min
 export class Pace {
   scale = 1
   easy = false
-  lean = false
+  lean: 0 | 1 | 2 = 0
   private gaps: number[] = []
   private steady = 0
   private patience = PATIENCE
@@ -48,8 +48,8 @@ export class Pace {
     }
     if (late > OFTEN) {
       if (this.scale === 1 && this.resting) return
-      if (this.scale === LEAST && !this.lean) {
-        this.lean = true
+      if (this.scale === LEAST && this.lean < 2) {
+        this.lean = 2
         return
       }
       if (this.scale === LEAST && !this.resting) this.stuck.push(usual)
@@ -64,12 +64,18 @@ export class Pace {
       this.steady = 0
       this.raised = Infinity
       if (this.easy || late > HEAVY) this.scale = Math.max(LEAST, Number((this.scale - STEP * (late > HEAVY ? 2 : 1)).toFixed(2)))
+      if (this.easy) this.lean = this.lean || 1
       this.easy = true
       return
     }
     this.stuck = []
     this.steady = late < SELDOM ? this.steady + long : 0
     if (!this.easy || this.steady < this.patience) return
+    if (this.scale === 1 && this.lean) {
+      this.lean = this.lean === 2 ? 1 : 0
+      this.steady = this.raised = 0
+      return
+    }
     if (this.scale === 1) this.easy = false
     this.scale = Math.min(1, Number((this.scale + STEP).toFixed(2)))
     this.steady = this.raised = 0

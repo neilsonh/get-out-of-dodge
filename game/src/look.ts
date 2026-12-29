@@ -8,6 +8,8 @@ import { Surroundings } from './surroundings'
 const DAY: Weather = { top: '#566d84', high: '#8496a5', low: '#b4b7b4', rim: '#d3c6ad', glow: '#ffc787', cloud: '#e2d9c8', shade: '#8b8e94', cover: 0.47, stars: 0 }
 const NIGHT: Weather = { top: '#070b16', high: '#0e1628', low: '#1d273e', rim: '#36394a', glow: '#8fa6d8', cloud: '#343d54', shade: '#141c30', cover: 0.52, stars: 1 }
 
+const [SHADOWS, SMOOTH] = [[4096, 2048, 1024], [4, 2, 2]]
+
 export class Look {
   private sky = new THREE.HemisphereLight()
   private sun = new THREE.DirectionalLight()
@@ -47,14 +49,14 @@ export class Look {
     this.finish.scale = share
   }
 
-  set lean(on: boolean) {
+  set lean(level: 0 | 1 | 2) {
     const { shadow } = this.sun
-    const side = on ? 2048 : 4096
+    const side = SHADOWS[level]
     if (shadow.mapSize.x === side) return
     shadow.mapSize.set(side, side)
     shadow.map?.dispose()
     shadow.map = null
-    this.finish.smooth = on ? 2 : 4
+    this.finish.smooth = SMOOTH[level]
   }
 
   set(night: boolean) {

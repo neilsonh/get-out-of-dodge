@@ -99,12 +99,14 @@ test('time spent in another tab does not count', () => {
   assert.equal(pace.scale, 1)
 })
 
-test('a computer that is still slow with the smallest picture gets lighter shadows, and keeps them', () => {
+test('a slow computer gets lighter shadows and edges, then lighter still, and all of it back once play is smooth', () => {
   const pace = new Pace()
-  run(pace, 33, 1.1)
-  assert.equal(pace.lean, false)
+  run(pace, 16.7, 5)
+  assert.equal(pace.lean, 0)
+  run(pace, 33, 2.1)
+  assert.equal(pace.lean, 1)
   run(pace, 33, 5)
-  assert.equal(pace.lean, true)
-  run(pace, 16.7, 60)
-  assert.equal(pace.lean, true)
+  assert.deepEqual([pace.lean, pace.scale], [2, 0.6])
+  run(pace, 16.7, 300)
+  assert.deepEqual([pace.lean, pace.scale, pace.easy], [0, 1, false])
 })
