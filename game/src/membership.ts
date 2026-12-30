@@ -2,6 +2,7 @@ import { coin, type Trip } from './group'
 
 export interface Membership {
   code: string
+  helper: string
   hosting: boolean
   id: string
   pass: string
@@ -19,9 +20,9 @@ export function membership(): Membership | null {
   }
 }
 
-export const enlist = (given: Pick<Membership, 'hosting'> & { code?: string }) => {
+export const enlist = (given: Pick<Membership, 'hosting' | 'helper'> & { code?: string }) => {
   const dice = (most: number) => crypto.getRandomValues(new Uint32Array(1))[0] % most
-  sessionStorage.setItem(KEPT, JSON.stringify({ code: given.code ?? coin(dice), hosting: given.hosting, id: crypto.randomUUID(), pass: crypto.randomUUID() } satisfies Membership))
+  sessionStorage.setItem(KEPT, JSON.stringify({ code: given.code ?? coin(dice), helper: given.helper, hosting: given.hosting, id: crypto.randomUUID(), pass: crypto.randomUUID() } satisfies Membership))
 }
 
 export const briefed = (trip: Trip | undefined) => sessionStorage.setItem(KEPT, JSON.stringify({ ...membership(), trip }))

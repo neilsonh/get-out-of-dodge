@@ -1,7 +1,8 @@
 import { CHARACTERS } from './characters'
 import { portrait } from './faces'
-import { Group, LONG, spaced, typed, type Stand, type State } from './group'
+import { Group, spaced, typed, type Stand, type State } from './group'
 import { steady } from './gather'
+import { helperOf, inviteOf, readInvite } from './invite'
 import { enlist, membership, quit } from './membership'
 import { answer, meeting, wire } from './meeting'
 import type { Status } from './net'
@@ -11,6 +12,7 @@ import { openTalk } from './talk'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const BEAT = 500
+const LOCAL = Boolean(import.meta.env.VITE_LOCAL)
 const TROUBLE: Record<Exclude<State | Status | 'stuck', 'in'>, string> = { opening: 'Connecting', waiting: 'Waiting for host to let you in', denied: 'Host said no', closed: 'Game ended', offline: 'No connection', stuck: 'Could not connect', seeking: 'Connecting', missing: 'No game found', full: 'Game full', edition: 'Different version', lost: 'Host disconnected' }
 
 function doing({ at, label, share }: Stand, hosting: boolean) {
@@ -25,9 +27,9 @@ export function openLobby(onStand: (stand: Stand, group: Group, say: (text: stri
   door.hidden = mine !== null
   panel.hidden = mine === null
   const player = element<HTMLInputElement>('meet-player')
-  const enter = (hosting: boolean, code?: string) => {
-    keep({ name: player.value.trim() })
-    enlist({ hosting, code })
+  const enter = (hosting: boolean, helper: string, code?: string) => {
+    keep({ name: player.value.trim(), ...(hosting ? { helper } : { met: helper }) })
+    enlist({ hosting, helper, code })
     if (!hosting) sessionStorage.removeItem('pack')
     location.reload()
   }
@@ -37,21 +39,30 @@ export function openLobby(onStand: (stand: Stand, group: Group, say: (text: stri
   const code = element<HTMLInputElement>('meet-code')
   const join = element<HTMLButtonElement>('meet-join')
   const host = element<HTMLButtonElement>('meet-host')
-  host.addEventListener('click', () => enter(true))
+  const helper = element<HTMLInputElement>('meet-helper')
+  const invite = () => readInvite(code.value, settings.met || settings.helper, LOCAL)
+  host.addEventListener('click', () => {
+    const own = helperOf(helper.value, LOCAL)
+    if (own) enter(true, own)
+  })
   const ready = () => {
-    host.disabled = !player.value.trim()
-    join.disabled = host.disabled || typed(code.value).length < LONG
+    const named = Boolean(player.value.trim())
+    host.disabled = !named || !helperOf(helper.value, LOCAL)
+    join.disabled = !named || !invite()
   }
   player.value = settings.name
+  helper.value = settings.helper
   player.addEventListener('input', ready)
+  helper.addEventListener('input', ready)
   code.addEventListener('input', () => {
-    code.value = spaced(typed(code.value))
+    if (!code.value.includes('@')) code.value = spaced(typed(code.value))
     ready()
   })
   ready()
   element('meet-form').addEventListener('submit', (event) => {
     event.preventDefault()
-    if (!join.disabled) enter(false, typed(code.value))
+    const given = invite()
+    if (!join.disabled && given) enter(false, given.helper, given.code)
   })
   if (!mine) return null
 
@@ -59,9 +70,9 @@ export function openLobby(onStand: (stand: Stand, group: Group, say: (text: stri
   const net = meeting()!
   element('lobby-code').textContent = spaced(mine.code)
   element('lobby-copy').addEventListener('click', () => {
-    void navigator.clipboard.writeText(spaced(mine.code)).then(() => {
+    void navigator.clipboard.writeText(inviteOf(mine.code, mine.helper)).then(() => {
       element('lobby-copy').textContent = 'Copied'
-      setTimeout(() => (element('lobby-copy').textContent = 'Copy'), 1500)
+      setTimeout(() => (element('lobby-copy').textContent = 'Copy invite'), 1500)
     })
   })
   element('lobby-leave').addEventListener('click', async () => {

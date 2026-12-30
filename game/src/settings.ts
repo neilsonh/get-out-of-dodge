@@ -5,9 +5,11 @@ export interface Settings {
   first: boolean
   who: number
   name: string
+  helper: string
+  met: string
 }
 
-const START: Settings = { sound: 1, mouse: 1, night: false, first: false, who: 0, name: '' }
+const START: Settings = { sound: 1, mouse: 1, night: false, first: false, who: 0, name: '', helper: '', met: '' }
 
 function load(): Settings {
   try {

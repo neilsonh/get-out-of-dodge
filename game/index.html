@@ -114,9 +114,11 @@
       <h1 id="meet-name">Multiplayer</h1>
       <label for="meet-player">Name</label>
       <input id="meet-player" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+      <label for="meet-helper">Helper address</label>
+      <input id="meet-helper" type="text" placeholder="name.workers.dev" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
       <button id="meet-host">Host a game</button>
       <form id="meet-form">
-        <label for="meet-code">Code</label>
+        <label for="meet-code">Invite</label>
         <input id="meet-code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" />
         <button id="meet-join" disabled>Join</button>
       </form>
@@ -135,7 +137,7 @@
       <button id="renewal" hidden></button>
       <button id="together" hidden>Multiplayer</button>
       <section id="lobby" class="card" aria-label="Multiplayer" hidden>
-        <p class="code"><strong id="lobby-code"></strong><button id="lobby-copy">Copy</button></p>
+        <p class="code"><strong id="lobby-code"></strong><button id="lobby-copy">Copy invite</button></p>
         <ul id="lobby-players"></ul>
         <p id="lobby-state" role="status"></p>
         <ul id="lobby-door" role="status"></ul>

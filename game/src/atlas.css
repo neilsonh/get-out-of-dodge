@@ -113,7 +113,7 @@
 #meet-host { width: 100%; height: 48px; margin: 20px 0; }
 #meet-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 20px; }
 #meet-form label { grid-column: 1 / -1; color: #b9bdc2; }
-#meet-form input { min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 700 20px/1 ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+#meet-form input { min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 600 16px/1 ui-monospace, monospace; }
 #meet-form input:focus { outline: 2px solid #e5a93b; }
 @media (prefers-reduced-motion: reduce) { #together { transition: none; } }
 @media (max-width: 640px) { #lobby { bottom: auto; top: 210px; } }
@@ -125,5 +125,6 @@
 #lobby #lobby-door button { width: auto; padding: 10px 14px; font-size: 14px; }
 #lobby #lobby-door button:first-of-type { background: #e5a93b; color: #1b1405; }
 #meet > label { display: block; margin: 20px 0 8px; color: #b9bdc2; }
-#meet-player { box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 600 18px/1 ui-sans-serif, system-ui, sans-serif; }
-#meet-player:focus { outline: 2px solid #e5a93b; }
+#meet > input { box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: #14181d; color: #f3efe6; font: 600 16px/1 ui-sans-serif, system-ui, sans-serif; }
+#meet > input::placeholder { color: #a9afb6; }
+#meet > input:focus { outline: 2px solid #e5a93b; }
