@@ -206,7 +206,7 @@ dialog button:disabled { background: #2b323a; color: #a9afb6; cursor: default; }
 #key-state:is([data-state='wrong'], [data-state='offline']) { color: #f0806f; }
 #key-state[data-state='saved'] { color: #9ee0a8; }
 #key .choices { align-items: center; }
-#key-back[hidden] { display: none; }
+:is(#key-back, #key-join)[hidden] { display: none; }
 #key a { margin-left: auto; padding: 9px 4px; }
 :is(#key, #credits) a { border-radius: 6px; color: #e5a93b; font-weight: 700; text-underline-offset: 3px; }
 :is(#key, #credits) a:focus-visible { outline: 2px solid #f3efe6; outline-offset: 2px; }

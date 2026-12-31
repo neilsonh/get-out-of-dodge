@@ -11,7 +11,7 @@ async function save(key: string): Promise<KeyState> {
   }
 }
 
-export function askKey(first: boolean) {
+export function askKey(first: boolean, joins = false) {
   const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
   const dialog = element<HTMLDialogElement>('key')
   const form = element<HTMLFormElement>('key-form')
@@ -31,6 +31,7 @@ export function askKey(first: boolean) {
   }
   input.value = ''
   element('key-back').hidden = first
+  element('key-join').hidden = !joins
   say(null)
   dialog.showModal()
   return new Promise<boolean>((done) => {
@@ -55,6 +56,7 @@ export function askKey(first: boolean) {
       leave()
     }, on)
     element('key-back').addEventListener('click', leave, on)
+    element('key-join').addEventListener('click', () => !asking && finish(false), on)
     form.addEventListener('submit', async (event) => {
       event.preventDefault()
       if (asking || !input.value.trim()) return
@@ -69,9 +71,9 @@ export function askKey(first: boolean) {
   })
 }
 
-export async function needKey() {
+export async function needKey(joins: boolean) {
   const { set } = await fetch('/desk/key')
     .then((reply) => (reply.ok ? reply.json() : { set: true }))
     .catch(() => ({ set: true }))
-  if (!set) await askKey(true)
+  return set || (await askKey(true, joins))
 }

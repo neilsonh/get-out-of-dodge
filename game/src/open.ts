@@ -1,6 +1,6 @@
 import { leave } from './breath'
 import { needKey } from './key'
-import { follows, quit } from './membership'
+import { follows, membership, quit } from './membership'
 
 const query = new URLSearchParams(location.search)
 const loading = document.getElementById('loading')!
@@ -27,8 +27,12 @@ addEventListener(
 
 loading.hidden = !['town', 'bench', 'eye', 'drive'].some((key) => query.has(key))
 if (loading.hidden) {
-  await needKey()
+  const keyed = follows() || (await needKey(!membership()))
   await import('./atlas')
+  if (!keyed) {
+    document.getElementById('together')!.click()
+    document.getElementById('meet')!.addEventListener('close', () => location.reload())
+  }
 } else await import('./main')
 
 export {}
